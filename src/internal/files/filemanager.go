@@ -64,18 +64,19 @@ type EpisodeStruct struct {
 	BatchStart int `json:"batch_start,omitempty"`
 	BatchEnd   int `json:"batch_end,omitempty"`
 	// TorrentSize is the size Nyaa announced for the torrent, in bytes, 0 when unknown (an old record
-	// or a hand-pasted magnet). The disk guard needs it for a torrent still waiting in the queue: rain
-	// only learns BytesTotal from the metadata, which a queued torrent never fetched (decisions/101).
+	// or a hand-pasted magnet). The disk guard needs it for a torrent still waiting in the queue: the
+	// client only learns BytesTotal from the metadata, which a queued torrent may not have fetched
+	// (decisions/101).
 	TorrentSize int64 `json:"torrent_size,omitempty"`
-	// LibraryPaths are the hardlink paths created in the completed-anime library by
-	// JobOrganize. Empty means "not yet organized" — the marker JobOrganize uses to fire
+	// LibraryPaths are the episode's files in the library, recorded by JobOrganize (hardlinks
+	// into a per-entry folder for a record from hardlink mode, before it was removed). Empty means "not yet organized" — the marker JobOrganize uses to fire
 	// the completion webhook and write-back exactly once (idempotent across restarts).
 	LibraryPaths []string `json:"library_paths,omitempty"`
-	// TorrentReleased marks that disable_seeding removed this record's torrent (and its download
-	// copy) right after organize. The episode lives only in the library from then on, so the
-	// torrent missing from the session is not a loss: without the flag the pass reads it as one
-	// and downloads the episode again. Stays true if disable_seeding is turned off later — the
-	// file is still in the library.
+	// TorrentReleased marks a record whose torrent left the client on purpose with its files kept:
+	// disable_seeding right after organize, Shoko moving the files, or the first start without the
+	// built-in client (daemon.RetireRain). The episode lives in the library, so the torrent missing
+	// from qBittorrent is not a loss: without the flag the pass reads it as one and downloads the
+	// episode again. Stays true if disable_seeding is turned off later.
 	TorrentReleased bool `json:"torrent_released,omitempty"`
 	// HandedToShoko marks a record whose files went to Shoko: its download root is one of Shoko's
 	// import folders (ShokoPathMap), so Shoko imports (and may move) them while the torrent keeps
@@ -90,8 +91,9 @@ type EpisodeStruct struct {
 	// chain episode count). Organize slices a multi-season/cour pack with (offset, offset+total].
 	// Zero is season/cour 1. Old records omit it and Organize keeps the whole torrent.
 	SeriesOffset int `json:"series_offset,omitempty"`
-	// DirectLibrary marks a record organized in direct library mode: its LibraryPaths are the
-	// torrent's own files under <Series>/Season NN/, not hardlinks in a per-entry folder. The
+	// DirectLibrary marks a record organized from a placement (every record since hardlink mode
+	// went): its LibraryPaths are the torrent's own files under <Series>/Season NN/, not hardlinks
+	// in a per-entry folder. The
 	// series tvshow.nfo is written by organize, so BackfillShowNFOs leaves these records alone.
 	DirectLibrary bool `json:"direct_library,omitempty"`
 }
@@ -153,6 +155,11 @@ type Config struct {
 	// NyaaRequestDelaySeconds is the minimum gap between two Nyaa page requests (search pages and
 	// torrent detail pages), across every search of the pass. 0 disables the wait.
 	NyaaRequestDelaySeconds float64 `json:"nyaa_request_delay_seconds"`
+	// NyaaSections is which of Nyaa's anime categories the search reads (english, non-english, raw)
+	// and whether it keeps trusted uploaders only. The categories are a fallback, in that fixed order:
+	// a later one is searched only when the earlier ones found nothing. A download queue can have its
+	// own (DownloadQueue.NyaaSections); the others follow this one (decisions/180).
+	NyaaSections nyaa.Sections `json:"nyaa_sections"`
 	// TypedAliases lets the anime page (and `animes aliases add`) take extra names to match an anime
 	// by. Off by default: aliases then come only from accepted reviews (decisions/173).
 	TypedAliases bool `json:"typed_aliases"`
@@ -162,15 +169,16 @@ type Config struct {
 	MinFreeDiskGB     int `json:"min_free_disk_gb"`
 	EpisodeRetryLimit int `json:"episode_retry_limit"`
 	// MaxConcurrentDownloads limits how many INCOMPLETE torrents download at the same time; the excess
-	// waits in the queue (torrents.queue). 0 disables the limit. Seeding never counts.
+	// waits in qBittorrent's queue, which the app sets only with qbittorrent_manage_settings
+	// (decisions/144). 0 disables the limit. Seeding never counts.
 	//
 	// No migration needed: LoadConfigs deserializes ON TOP of DefaultConfig(), so a config.json
 	// older than this field already loads with the default.
 	MaxConcurrentDownloads int `json:"max_concurrent_downloads"`
-	// DisableSeeding stops every upload: the torrent session never unchokes a peer (not even
-	// during the download), and a torrent is removed, download copy included, as soon as it is
-	// organized into the library. Toggling it rebuilds the torrent session. See decisions/119.
-	// With qBittorrent it is "almost no upload": QBittorrentDisableSeedingUploadKiB (decisions/144).
+	// DisableSeeding is "almost no upload": every torrent is held at
+	// QBittorrentDisableSeedingUploadKiB while it downloads (qBittorrent can't refuse uploads,
+	// decisions/144), and leaves qBittorrent as soon as it is organized, its files kept: they are
+	// the library. See decisions/119.
 	DisableSeeding bool `json:"disable_seeding"`
 	// CheckForUpdates lets the daemon ask GitHub once a day for the latest release (the update badge
 	// and update_available). false = no request ever leaves; whoever installs from a container image
@@ -197,43 +205,35 @@ type Config struct {
 	AnimeIDsAreMediaIDs bool                `json:"anime_ids_are_media_ids"`
 	Notifications       NotificationsConfig `json:"notifications"`
 	Priorities          nyaa.Priorities     `json:"priorities"`
-	// LibraryMode picks how torrents reach the library. "direct" (the default) writes each torrent
-	// straight to its final <Series>/Season NN/ path through the torrents placement storage and
-	// seeds from there: no hardlink, no download copy. "hardlink" downloads into DownloadPath() and
-	// hardlinks into CompletedAnimePath. An empty value in config.json or a PUT /config becomes
-	// "direct" on the way in; the zero value of a Config built in code stays hardlink, since
-	// IsDirectMode tests for "direct" only (decisions/159).
-	LibraryMode string `json:"library_mode"`
-	// AutoDeleteDownloads governs torrents ADDED in direct mode, whatever the mode is now: false =
-	// keep forever, no automatic path deletes them (and, while direct mode is on,
-	// max_episodes_per_anime is ignored — LiftsEpisodeLimit). true = the usual deletion rules
-	// apply, and deleting also stops the seed (the library file is the torrent's data).
+	// AutoDeleteDownloads governs the torrents the app places in the library (every torrent it adds:
+	// qBittorrent writes each one straight to its <Series>/Season NN/ path and seeds from there):
+	// false = keep forever, no automatic path deletes them, and max_episodes_per_anime is ignored
+	// (LiftsEpisodeLimit). true = the usual deletion rules apply, and deleting also stops the seed
+	// (the library file is the torrent's data). There is no library_mode any more: an old config's
+	// "hardlink" turns this on once, on load (decisions/159).
 	AutoDeleteDownloads bool `json:"auto_delete_downloads"`
-	// IncompleteFiles (direct mode only): "part" (default) writes "<name>.part" and renames on
+	// IncompleteFiles: "part" (default) writes "<name>.part" and renames on
 	// completion, so the media server never scans a half-written episode; "in_place" writes the
 	// final name from the start.
 	IncompleteFiles string `json:"incomplete_files"`
-	// EpisodeNumbering (direct mode, with RenameFilesForJellyfin): how a split cour sharing one
+	// EpisodeNumbering (with RenameFilesForJellyfin): how a split cour sharing one
 	// Season NN folder is named. "season" (default) continues the season's numbering (Part 2
 	// episode 1 = S02E13); "entry" keeps the AniList entry's own numbers plus a part tag.
 	EpisodeNumbering string `json:"episode_numbering"`
-	// IncompletePath (direct mode only): an existing folder on a fast drive where torrents download
+	// IncompletePath: an existing folder on a fast drive where torrents download
 	// before their files move into the library, so a library on a slow or SMR disk only ever takes
 	// one sequential write per file (decisions/141). Empty = off: torrents write straight to the
 	// library. The app never creates this folder (ProbeIncompleteFolder).
 	IncompletePath string `json:"incomplete_path"`
-	// DownloadRoots are the folders direct mode downloads into, in fill order (the direct-library
-	// -mode spec, PR 2). Empty = one root, completed_anime_path, named "library". Hardlink mode
-	// ignores them. See Config.Roots and decisions/154.
+	// DownloadRoots are the folders torrents download into, in fill order (the direct-library-mode
+	// spec, PR 2). Empty = one root, completed_anime_path, named "library". See Config.Roots and
+	// decisions/154.
 	DownloadRoots []DownloadRoot `json:"download_roots"`
 	// IncompleteMinFreeDiskGB is MinFreeDiskGB for the IncompletePath volume, in GiB. Only checked
 	// when that folder is on another filesystem than the library.
 	IncompleteMinFreeDiskGB int `json:"incomplete_min_free_disk_gb"`
-	// TorrentClient picks the BitTorrent client. "builtin" (the default, and what an empty value
-	// means) is the embedded rain session; "qbittorrent" drives an external qBittorrent 5.0+ through
-	// its Web API, in direct mode only. Read once at startup: changing it takes a restart.
-	TorrentClient string `json:"torrent_client"`
-	// QBittorrentURL is the qBittorrent WebUI address ("http://127.0.0.1:8080").
+	// QBittorrentURL is the WebUI address of the user's own qBittorrent 5.0+ ("http://127.0.0.1:8080"),
+	// the app's only torrent client: it ships none (decisions/021).
 	QBittorrentURL string `json:"qbittorrent_url"`
 	// QBittorrentUsername and QBittorrentPassword sign in when there is no API key. The password is
 	// a secret: GET /config answers SecretPlaceholder instead of it (MaskSecrets).
@@ -308,17 +308,17 @@ type PathMapping struct {
 	QBittorrent string `json:"qbittorrent"`
 }
 
-// Library modes, the direct-mode option values and the torrent clients.
+// The option values of incomplete_files and episode_numbering.
 const (
-	LibraryModeHardlink      = "hardlink"
-	LibraryModeDirect        = "direct"
-	IncompleteFilesPart      = "part"
-	IncompleteFilesInPlace   = "in_place"
-	EpisodeNumberingSeason   = "season"
-	EpisodeNumberingEntry    = "entry"
-	TorrentClientBuiltin     = "builtin"
-	TorrentClientQBittorrent = "qbittorrent"
+	IncompleteFilesPart    = "part"
+	IncompleteFilesInPlace = "in_place"
+	EpisodeNumberingSeason = "season"
+	EpisodeNumberingEntry  = "entry"
 )
+
+// DefaultQBittorrentURL is qBittorrent's own default WebUI address, on this machine. An empty
+// qbittorrent_url means it, on load and on save (decisions/159).
+const DefaultQBittorrentURL = "http://127.0.0.1:8080"
 
 // SecretPlaceholder stands in for a saved secret (the qBittorrent password and API key) in what
 // GET /config returns. A PUT that sends it back keeps the saved value (KeepSecrets), so the web UI
@@ -345,11 +345,6 @@ func (c *Config) CustomListsOf(username string) []string {
 	return lists
 }
 
-// IsDirectMode reports whether torrents are written straight to their library path.
-func (c *Config) IsDirectMode() bool {
-	return c.LibraryMode == LibraryModeDirect
-}
-
 // DownloadRoot is one folder direct mode downloads into: a name the user picks (what an anime's
 // override and the status page show), an absolute path, and how far its drive fills.
 type DownloadRoot struct {
@@ -364,10 +359,9 @@ type DownloadRoot struct {
 // LibraryRootName is the name of the one root a config without download_roots has.
 const LibraryRootName = "library"
 
-// Roots returns the folders new torrents can go to, in fill order: download_roots in direct mode,
-// else the library (completed_anime_path) alone, named LibraryRootName (decisions/154).
+// Roots returns the folders new torrents can go to, in fill order: download_roots, else the library (completed_anime_path) alone, named LibraryRootName (decisions/154).
 func (c *Config) Roots() []DownloadRoot {
-	if c.IsDirectMode() && len(c.DownloadRoots) > 0 {
+	if len(c.DownloadRoots) > 0 {
 		return c.DownloadRoots
 	}
 	return []DownloadRoot{{Name: LibraryRootName, Path: c.CompletedAnimePath}}
@@ -392,11 +386,6 @@ func (c *Config) RootNamed(name string) (DownloadRoot, bool) {
 		}
 	}
 	return DownloadRoot{}, false
-}
-
-// UsesQBittorrent reports whether the external qBittorrent client is selected.
-func (c *Config) UsesQBittorrent() bool {
-	return c.TorrentClient == TorrentClientQBittorrent
 }
 
 // SecretConfigKeys are the config.json keys MaskSecrets hides: what `config set` must not print
@@ -466,13 +455,12 @@ func sameQBittorrentURL(a, b string) bool {
 	return norm(a) == norm(b)
 }
 
-// LiftsEpisodeLimit reports whether max_episodes_per_anime is ignored: direct mode with keep
-// forever (auto_delete_downloads off). It depends on the current mode on purpose — a hardlink-mode
-// install keeps its limit. Sparing direct-mode torrents from automatic deletion does NOT depend
-// on the mode: that is daemon.withoutKeptForever, gated on AutoDeleteDownloads alone
-// (decisions/137).
+// LiftsEpisodeLimit reports whether max_episodes_per_anime is ignored: keep forever
+// (auto_delete_downloads off), which downloads every aired episode and deletes none. A former
+// hardlink install loads with auto_delete_downloads on, so it keeps its limit (decisions/137,
+// decisions/159).
 func (c *Config) LiftsEpisodeLimit() bool {
-	return c.IsDirectMode() && !c.AutoDeleteDownloads
+	return !c.AutoDeleteDownloads
 }
 
 // KeepsShokoPackEpisodes reports whether a pack chosen for this anime keeps the episodes the user
@@ -531,39 +519,23 @@ func UnderFolder(path, folder string) bool {
 	return path == folder || strings.HasPrefix(path, folder+"/") || strings.HasPrefix(path, folder+`\`)
 }
 
-// StagingPath is where new torrents download before moving into the library: IncompletePath in
-// direct mode, "" otherwise (hardlink mode never stages, decisions/141).
+// StagingPath is where new torrents download before moving into the library: IncompletePath, ""
+// for none (decisions/145).
 func (c *Config) StagingPath() string {
-	if !c.IsDirectMode() {
-		return ""
-	}
 	return c.IncompletePath
 }
 
-// UsePartFiles reports whether direct mode writes incomplete files under a .part name.
+// UsePartFiles reports whether incomplete files are written under a .part name.
 func (c *Config) UsePartFiles() bool {
 	return c.IncompleteFiles != IncompleteFilesInPlace
 }
 
-// downloadDirName is the name of the download directory inside the library. The dot hides it from
-// Jellyfin's scanner on Linux; the .ignore file created by Librarian.ProbePath covers the other
-// platforms.
-const downloadDirName = ".torrents"
-
-// DownloadPath is the directory where torrents download and keep seeding. It's derived from
-// CompletedAnimePath, never stored: that way the hardlink constraint (source and destination on the
-// same filesystem) is impossible to violate through configuration.
-//
-// Returns "" when the library isn't configured. This guard is mandatory: without it filepath.Join
-// would produce the relative path ".autoAnimeDownloader" and the rain session would be created in
-// the process's working directory. With "", SessionManager.Ensure returns ErrSessionNotReady, which
-// is the current behavior for an incomplete config.
-func (c *Config) DownloadPath() string {
-	if c.CompletedAnimePath == "" {
-		return ""
-	}
-	return filepath.Join(c.CompletedAnimePath, downloadDirName)
-}
+// LegacyDownloadDirName is the folder inside the library where hardlink mode downloaded and seeded,
+// until it was removed with the built-in client (decisions/031). The app never creates it any more.
+// The first start without that client removes from it only the files the library holds under
+// another name (daemon.RetireRain); what is left there (a pack's other seasons, extras) is the
+// user's, and the library sweep skips it.
+const LegacyDownloadDirName = ".torrents"
 
 type AnimeSettings struct {
 	// Progress is the MANUAL progress, and exists for the standalone anime: GetMediaByID returns a
@@ -718,6 +690,7 @@ func DefaultConfig() *Config {
 		MaxEpisodeTorrentSizeGB: 5,
 		MinSeeders:              3,
 		MaxSearchPages:          5,
+		NyaaSections:            nyaa.DefaultSections(),
 		MinFreeDiskGB:           10,
 		EpisodeRetryLimit:       5,
 		MaxConcurrentDownloads:  3,
@@ -725,23 +698,25 @@ func DefaultConfig() *Config {
 		CheckForUpdates:         true,
 		// DeleteWatchedEpisodes comes on by default: with no slack the episode disappears as soon as it's
 		// marked watched. Two forgive "I marked it by mistake" and "I wanted to rewatch".
-		WatchedEpisodesToKeep:              2,
-		ExcludedLists:                      []string{},
-		DownloadCustomLists:                []CustomListSource{},
-		DownloadStatuses:                   []string{"CURRENT", "REPEATING"},
-		DownloadMediaStatuses:              []string{"RELEASING", "FINISHED"},
-		DeleteStatuses:                     []string{},
-		Notifications:                      NotificationsConfig{Webhooks: []WebhookPreset{}, BatchWindowSeconds: 60},
-		Priorities:                         nyaa.DefaultPriorities(),
-		LibraryMode:                        LibraryModeDirect,
-		DownloadRoots:                      []DownloadRoot{},
-		IncompleteFiles:                    IncompleteFilesPart,
-		IncompleteMinFreeDiskGB:            10,
-		EpisodeNumbering:                   EpisodeNumberingSeason,
-		TorrentClient:                      TorrentClientBuiltin,
-		QBittorrentCategory:                "autoanimedownloader",
-		QBittorrentPathMap:                 []PathMapping{},
-		ShokoPathMap:                       []ShokoPathMapping{},
+		WatchedEpisodesToKeep:   2,
+		ExcludedLists:           []string{},
+		DownloadCustomLists:     []CustomListSource{},
+		DownloadStatuses:        []string{"CURRENT", "REPEATING"},
+		DownloadMediaStatuses:   []string{"RELEASING", "FINISHED"},
+		DeleteStatuses:          []string{},
+		Notifications:           NotificationsConfig{Webhooks: []WebhookPreset{}, BatchWindowSeconds: 60},
+		Priorities:              nyaa.DefaultPriorities(),
+		DownloadRoots:           []DownloadRoot{},
+		IncompleteFiles:         IncompleteFilesPart,
+		IncompleteMinFreeDiskGB: 10,
+		EpisodeNumbering:        EpisodeNumberingSeason,
+		QBittorrentCategory:     "autoanimedownloader",
+		QBittorrentPathMap:      []PathMapping{},
+		ShokoPathMap:            []ShokoPathMapping{},
+		// qBittorrent's own defaults: its WebUI on this machine, user admin. Only the password
+		// (or an API key) is the user's to type.
+		QBittorrentURL:                     DefaultQBittorrentURL,
+		QBittorrentUsername:                "admin",
 		QBittorrentDisableSeedingUploadKiB: 16,
 		ShokoRefreshHours:                  24,
 		ShokoWatch:                         true,
@@ -790,6 +765,26 @@ func (m *FileManager) ConfigExists() bool {
 
 	_, err := m.fs.Stat(m.configPath)
 	return err == nil
+}
+
+// LegacyTorrentClient is the torrent_client key config.json still carries from before rain was
+// dropped: "builtin", "qbittorrent", or "" when the file or the key is missing (a config written
+// before the key existed ran rain too). Read once at boot, before anything rewrites the file,
+// for daemon.RetireRain.
+func (m *FileManager) LegacyTorrentClient() string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	data, err := m.fs.ReadFile(m.configPath)
+	if err != nil {
+		return ""
+	}
+	var raw struct {
+		TorrentClient string `json:"torrent_client"`
+	}
+	if json.Unmarshal(data, &raw) != nil {
+		return ""
+	}
+	return raw.TorrentClient
 }
 
 func (m *FileManager) LoadConfigs() (*Config, error) {
@@ -880,10 +875,21 @@ func (m *FileManager) LoadConfigs() (*Config, error) {
 			logger.Logger.Warn().Err(err).Msg("Failed to save migrated config")
 		}
 	}
-	// An empty library_mode in config.json means direct (decisions/159). IsDirectMode tests for
-	// "direct" only, so the value is filled in here, where the file comes in.
-	if config.LibraryMode == "" {
-		config.LibraryMode = LibraryModeDirect
+	// library_mode is gone: direct is the only mode (decisions/159). A hardlink install had the usual
+	// deletions and the per-anime episode limit, which in direct mode is auto_delete_downloads on
+	// (LiftsEpisodeLimit), so its "hardlink" turns it on. Detected by shape and saved once, which
+	// drops the key (decisions/090).
+	var legacy struct {
+		LibraryMode string `json:"library_mode"`
+	}
+	if json.Unmarshal(file, &legacy) == nil && legacy.LibraryMode == "hardlink" {
+		config.AutoDeleteDownloads = true
+		if err := m.saveConfigsLocked(config); err != nil {
+			logger.Logger.Warn().Err(err).Msg("Failed to save migrated config")
+		}
+	}
+	if strings.TrimSpace(config.QBittorrentURL) == "" {
+		config.QBittorrentURL = DefaultQBittorrentURL
 	}
 
 	ApplyNyaaSettings(config)
@@ -1107,9 +1113,8 @@ func (m *FileManager) DeleteEpisodesFromFile(keys []EpisodeKey) error {
 // DeleteEmptyFolders removes leftover anime directories from the library: empty ones, and
 // ones that only contain Jellyfin leftover metadata (`.nfo` files and a `.chapters` dir).
 // A poster, a video, or any other subdirectory keeps the folder. The download directory
-// lives inside the library (see Config.DownloadPath), and rain allocates <download>/<id>
-// before writing any byte — that's why the sweep skips it explicitly, otherwise it would
-// delete freshly added torrents.
+// hardlink mode used, inside the library (LegacyDownloadDirName), may hold what that mode seeded
+// from — that's why the sweep skips it explicitly.
 func (m *FileManager) DeleteEmptyFolders(completedAnimeSaveFolder string) error {
 	if completedAnimeSaveFolder == "" {
 		return fmt.Errorf("completed anime path cannot be empty")
@@ -1361,7 +1366,7 @@ func (m *FileManager) deleteEmptyFolders(path string) error {
 			continue
 		}
 
-		if entry.Name() == downloadDirName {
+		if entry.Name() == LegacyDownloadDirName {
 			continue
 		}
 

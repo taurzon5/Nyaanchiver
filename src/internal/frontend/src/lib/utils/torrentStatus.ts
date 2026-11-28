@@ -1,9 +1,8 @@
 import * as m from '../i18n/messages.js'
 
-// Slugs emitted by the backend (src/internal/torrents/status.go, statusSlug()) plus 'queued',
-// which the download queue writes itself (queue.markQueued), and 'moving', a finished torrent
-// being copied from the incomplete folder into the library (torrents.StatusMoving) — neither is
-// the rain enum. Same list as
+// Slugs emitted by the backend (src/internal/torrents/status.go, qbitStatusSlug() in
+// torrents/qbittorrent.go): qBittorrent's states mapped onto them, 'moving' being a finished
+// torrent qBittorrent moves from the incomplete folder into the library. Same list as
 // src/lib/utils/torrentFilters.ts (KNOWN_STATUSES) — duplicated here only as an array of
 // values because that file doesn't export it; don't invent slugs beyond these.
 export const STATUS_SLUGS = [
@@ -14,7 +13,6 @@ export const STATUS_SLUGS = [
   'verifying',
   'downloading',
   'seeding',
-  'stopping',
   'moving',
 ] as const
 
@@ -35,8 +33,6 @@ export function statusLabel(status: string): string {
       return m.downloads_status_downloading()
     case 'seeding':
       return m.downloads_status_seeding()
-    case 'stopping':
-      return m.downloads_status_stopping()
     case 'moving':
       return m.downloads_status_moving()
     default:

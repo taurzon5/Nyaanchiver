@@ -17,7 +17,8 @@ implementation, not a refactor.
 
 ## Nyaa (current source)
 
-`https://nyaa.si/?f=0&c=1_2&q=<title>&s=seeders&o=desc`, paginated with `&p=N`.
+`https://nyaa.si/?f=0&c=1_2&q=<title>&s=seeders&o=desc`, paginated with `&p=N`. `c` and `f` come
+from `nyaa_sections` (one search per category, [decisions/180](decisions/180-nyaas-categories-are-a-fallback-in-a-fixed-order.md)).
 
 **Limits that matter for the algorithm:**
 
@@ -38,11 +39,53 @@ implementation, not a refactor.
 
   In other words: RSS delivers the 75 most recent uploads and stops. You cannot walk 5 pages or
   sort by seeders. Switching HTML→RSS drops goquery and drops the search with it.
-- `f=1` filters "trusted" only, `f=2` filters "no remakes". Today the daemon uses `f=0`.
+- `f=0` is no filter, `f=1` **no remakes**, `f=2` **trusted only** (read from the page's filter
+  select and the row classes, 27 Nov 2026: `q=frieren&c=1_2` page 1 has 49 trusted / 22 plain / 4
+  remake rows with `f=0`, 52 / 23 / 0 with `f=1`, 75 / 0 / 0 with `f=2`). An earlier note here had 1
+  and 2 swapped. The daemon sends `f=0`, or `f=2` with `nyaa_sections.trusted_only`. Trusted rows
+  are mostly SubsPlease and Erai-raws (160 of 337 English rows over five titles); ToonsHub, Judas,
+  ASW, EMBER, VARYG and Anime Time, with big swarms, are not marked.
 
 **Why HTML scraping stays:** `s=seeders&o=desc` combined with `&p=N` exists only on the HTML
 interface. None of the measured alternatives (Nyaa RSS, AnimeTosho JSON) sort by seeders. goquery
 is not accidental debt — it is the price of the only interface that sorts.
+
+### The anime categories, one search each (measured 27 Nov 2026)
+
+Nyaa's anime section has four categories: Anime Music Video (`1_1`), English-translated (`1_2`),
+Non-English-translated (`1_3`) and Raw (`1_4`); `c=1_0` is all of them. The app reads `1_2`, `1_3`
+and `1_4` as a fallback in that order ([decisions/180](decisions/180-nyaas-categories-are-a-fallback-in-a-fixed-order.md)).
+
+**The parent `c=1_0` buries the small categories**, as the August subtitle spec found for `1_3`.
+Results per query (`s=seeders&o=desc`; totals cap at 1000), and the raw rows in the parent's first
+three pages (225 rows):
+
+| query | `1_0` | `1_1` | `1_2` | `1_3` | `1_4` | raws in parent top 225 |
+|---|---|---|---|---|---|---|
+| frieren | 1000 | 1 | 937 | 779 | 259 | 0 |
+| dandadan | 689 | 0 | 349 | 188 | 152 | 0 |
+| kusuriya no hitorigoto | 1000 | 0 | 1000 | 543 | 310 | 0 |
+| one piece | 1000 | 35 | 1000 | 1000 | 1000 | 73 |
+| azumanga daioh | 63 | 1 | 37 | 17 | 8 | all 8 |
+| dandadan 5 | 73 | 0 | 53 | 10 | 10 | all 10 |
+
+Top seeders run 660–3698 in English, 75–445 non-English and 8–40 raw (One Piece's ToonsHub raws,
+300, are the exception). A popular title's parent page 1 is 72–73 English rows of 75. When the whole
+result fits one page (an episode query often does: 21, 35 and 73 results of four tried), the
+parent's page 1 holds every category; the fallback makes that rarely worth it, since an English
+result ends the search.
+
+**What each holds:**
+
+- `1_1` is a dumping ground: creditless OP/EDs, trailers, a TV special, and episodes and packs
+  filed there by mistake (`One piece 616-633`, `(anime) Azumanga Daioh 01-26 (complete)`). Not
+  offered: OP/EDs get a section of the app of their own.
+- `1_4`: WEB-DL raws (VARYG, ToonsHub `(Japanese Sub)`, New-raws), TV captures (`.ts`, AT-X
+  MPEG2), BD rips, leaks. None of 395 rows contains the default block-list entry `[raw]`.
+- `1_3`: of 345 rows, 91% name their language: French (VOSTFR, MULTi) 178, Chinese (CHT/CHS,
+  Chinese script) 118, MULTi 54, Spanish 11, a few others. The rest carry it only in the group name
+  (Greek-Nakama, Naruto-Kun.Hu).
+- `-Tsundere-Raws` releases sit in `1_2` and `1_3`: "Raws" in a group name isn't the category.
 
 ### Detail page (`/view/<id>`) — what it adds
 
@@ -105,8 +148,9 @@ return to the search.
 
 **2. A per-episode ceiling instead of a total-size ceiling** — a policy change, not a bugfix. The
 pack above fails any sane `max_batch_torrent_size_gb`, but it is ~300 MiB/episode, which is great.
-**It does not save download:** `rain` does not select files (see AnimeTosho's "What it does NOT
-solve"), so the whole pack still comes down — only the accept criterion changes. It is only worth
+**It does not save download:** the pass downloads a pack it picks whole (file choice through
+qBittorrent is the user's, in the picker and in Downloads, [decisions/165](decisions/165-a-torrents-files-are-chosen-with-qbittorrents-file.md)),
+so the whole pack still comes down — only the accept criterion changes. It is only worth
 it if the current ceiling is rejecting a pack the user wants.
 
 > **Measured on 30 Aug 2026, and the precondition did NOT hold — do not do this.** 58 real packs
@@ -121,7 +165,7 @@ it if the current ceiling is rejecting a pack the user wants.
 >   1.6 GiB/ep). All under 100 GB because they are short.
 >
 > The size ceiling is anti-correlated with per-episode economy — but that was never its job. It
-> guards **disk**, and because `rain` downloads the whole pack, disk is the right axis for
+> guards **disk**, and because the pass downloads the whole pack, disk is the right axis for
 > "does this fit here". Switching to a per-episode ceiling would mean accepting 172–587 GiB of
 > download; only reopen if the user says they want a whole-series pack.
 
@@ -130,8 +174,7 @@ decision — name with no range (`EndEpisode == 0`) or pack above the ceiling. T
 per anime. And **outside `parseRow`**, after sort/filter: inside the page loop it becomes one
 request per row.
 
-**What remains unanswered:** dead swarm, file selection inside the pack (`rain` limitation), and
-sorting.
+**What remains unanswered:** dead swarm, automatic file selection inside the pack, and sorting.
 
 ---
 
@@ -247,10 +290,11 @@ as "empty pack".
 
 ### What it does NOT solve
 
-It does not let you download only some files from a pack. That is a **client** limitation, not a
-source one: `rain` v2.3.1 has no file selection (`Torrent.Files()`/`FileStats()` are read-only, and
-there is no per-file priority/skip in the module). Per-episode selection inside a pack would need
-a `rain` fork or a client swap.
+It does not let you download only some files from a pack. That is a **client** question, not a
+source one: the built-in client of the time, `rain` v2.3.1, had no file selection. The client swap
+it needed happened: qBittorrent is now the only client and skips files by priority
+([decisions/165](decisions/165-a-torrents-files-are-chosen-with-qbittorrents-file.md)), with no
+source change.
 
 It also does not solve a dead swarm (same infohash) or replace seeder sorting — see above.
 
@@ -271,8 +315,8 @@ sorting and of seeder freshness.
 | **AniDex** | **Unviable** (measured 16 Aug): `GET anidex.info/rss/?q=…` → **HTTP 403**, DDoS-Guard js-challenge (`/.well-known/ddos-guard/js-challenge/`). Would require a headless browser on every daemon request. Out of scope. |
 | **TokyoTosho** | **The earlier verdict ("same content as Nyaa") fell.** Measured 16 Aug: `rss.php?terms=…&type=1` → 147 items, and it **aggregates other indexers** — trackers `t.acg.rip`, `tr.bangumi.moe`, `open.acgtracker.com`, `tracker.kamigami.org`, hosts `acg.rip` and `files.catbox.moe`. Different infohash ⇒ potentially different swarm: it is the only candidate that could resurrect dead content. **The catch:** the RSS does not expose seeders — the `<item>` tags are only `title`, `category`, `link`, `description`, `guid`, `pubDate` (the magnet is in the `description` HTML, and the infohash is in **base32**, not hex). With no seeders, `min_seeders` has nothing to filter; measuring "is it alive?" requires going to the swarm. |
 | **Direct fansub RSS** (SubsPlease, Erai-raws) | Very clean signal and no noise for the current season; **useless for backlog** (they do not host an old catalog). Serves as a "preferred source" for airing anime, not as a general source. |
-| **Usenet / NZB** | AnimeTosho carries `nzb_url`. HTTP speed, no seeder problem, long retention. Requires a paid provider + indexer + a whole download path in parallel with `rain`. Large change. |
-| **Debrid** (Real-Debrid, AllDebrid) | You send the magnet, the service downloads on its side, and you pick **which files** to pull over HTTP. It is the only way to get per-episode selection inside a pack without touching `rain`. Costs a monthly fee and becomes an external dependency. |
+| **Usenet / NZB** | AnimeTosho carries `nzb_url`. HTTP speed, no seeder problem, long retention. Requires a paid provider + indexer + a whole download path in parallel with qBittorrent. Large change. |
+| **Debrid** (Real-Debrid, AllDebrid) | You send the magnet, the service downloads on its side, and you pick **which files** to pull over HTTP. When measured it was the only way to get per-episode selection inside a pack without touching the built-in client (`rain`); qBittorrent now has it. Costs a monthly fee and becomes an external dependency. |
 
 ---
 

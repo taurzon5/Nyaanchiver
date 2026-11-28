@@ -57,7 +57,7 @@ func TestParseInfoHashHybridMagnetBase32Btih(t *testing.T) {
 	}
 }
 
-// v2-only magnets carry no v1 info hash, so there is nothing to use as rain's torrent ID.
+// v2-only magnets carry no v1 info hash, the hash the app keys every torrent by.
 func TestParseInfoHashBtmhOnlyIsRejected(t *testing.T) {
 	magnet := "magnet:?xt=urn:btmh:1220caa2b6bd2f8a6e4a3b0e4b6f0f2a1c3d4e5f60718293a4b5c6d7e8f90a1b2c3"
 	_, err := parseInfoHash(magnet)
@@ -69,8 +69,7 @@ func TestParseInfoHashBtmhOnlyIsRejected(t *testing.T) {
 	}
 }
 
-// Base32 decoding is case-sensitive on purpose: it mirrors rain's own parser, so a magnet
-// accepted here is one rain will also accept at AddURI time.
+// Base32 is read as base32.StdEncoding reads it: uppercase only.
 func TestParseInfoHashBase32IsCaseSensitive(t *testing.T) {
 	raw := make([]byte, 20)
 	for i := range raw {

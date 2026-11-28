@@ -177,52 +177,43 @@ func runDebugAnime(animeId int) {
 	os.Exit(0)
 }
 
-// newTorrentBackend picks the torrent client from torrent_client, read once here: changing it
-// takes a restart. qBittorrent reads its connection settings on every Ensure, so a changed URL or
-// password applies on the next pass.
+// newTorrentBackend is the user's own qBittorrent, the app's only torrent client (decisions/021).
+// It reads its connection settings on every Ensure, so a changed URL or password applies on the
+// next pass.
 func newTorrentBackend(dataDir string, fileManager *files.FileManager) torrents.TorrentBackend {
-	if configs, err := fileManager.LoadConfigs(); err == nil && configs != nil && configs.UsesQBittorrent() {
-		logger.Logger.Info().Msg("Torrent client: qBittorrent")
-		return torrents.NewQBitBackend(dataDir, func() (torrents.QBitSettings, error) {
-			configs, err := fileManager.LoadConfigs()
-			if err != nil {
-				return torrents.QBitSettings{}, err
-			}
-			return daemon.QBitSettingsFrom(configs), nil
-		})
-	}
-	// The resume database lives in the data dir, not the download dir, so resume data survives a
-	// save-path change.
-	return torrents.NewSessionManager(filepath.Join(dataDir, "session.db"))
+	return torrents.NewQBitBackend(dataDir, func() (torrents.QBitSettings, error) {
+		configs, err := fileManager.LoadConfigs()
+		if err != nil {
+			return torrents.QBitSettings{}, err
+		}
+		return daemon.QBitSettingsFrom(configs), nil
+	})
 }
 
-// ensureStartupSession creates the torrent session (or connects to qBittorrent) at boot when a
-// save path is already configured, so seeding starts with the process instead of waiting for the
-// first verification pass. An incomplete config is not an error here — the session stays lazy and
-// the verification pass creates it once the config is saved.
+// ensureStartupSession connects to qBittorrent at boot when a library is already configured, so
+// the completion events flow from the start instead of waiting for the first verification pass.
+// An incomplete config, or a qBittorrent not reachable yet, is not an error here: the
+// verification pass connects once it can.
 func ensureStartupSession(manager torrents.TorrentBackend, fileManager *files.FileManager) {
 	configs, err := fileManager.LoadConfigs()
 	if err != nil {
 		logger.Logger.Warn().Err(err).Msg("Failed to load configs at startup; torrent session will be created on the first verification pass")
 		return
 	}
-	if configs == nil || configs.DownloadPath() == "" {
+	if configs == nil || configs.CompletedAnimePath == "" {
 		logger.Logger.Info().Msg("Completed anime path not configured; torrent session will be created once the configuration is saved")
 		return
 	}
-	// Before Ensure: the new session runs the queue adoption as soon as it's born, and it needs to
-	// know the limit already so it doesn't promote everything rain reopened stopped.
+	// Before Ensure: qBittorrent's managed queue and disable_seeding's upload floor are applied when
+	// it connects.
 	manager.SetMaxActiveDownloads(configs.MaxConcurrentDownloads)
-	// Before Ensure too: rain reads the unchoke settings only when the session opens, so a session
-	// born without it would upload until the first pass rebuilt it.
 	manager.SetUploadDisabled(configs.DisableSeeding)
-	manager.SetDirectMode(configs.IsDirectMode())
-	downloadPath := configs.DownloadPath()
+	downloadPath := configs.CompletedAnimePath
 	if _, err := manager.Ensure(downloadPath); err != nil {
-		logger.Logger.Error().Err(err).Str("download_path", downloadPath).Msg("Failed to start the torrent client at startup; the verification pass will retry")
+		logger.Logger.Error().Err(err).Str("download_path", downloadPath).Msg("Failed to connect to qBittorrent at startup; the verification pass will retry")
 		return
 	}
-	logger.Logger.Info().Str("download_path", downloadPath).Msg("Torrent client started; seeding is active independently of the daemon loop")
+	logger.Logger.Info().Str("download_path", downloadPath).Msg("Connected to qBittorrent")
 }
 
 func main() {
@@ -268,6 +259,9 @@ func main() {
 	// Before any LoadConfigs: it's what creates config.json with the defaults, which would erase the
 	// first-run signal.
 	firstBoot := !fileManager.ConfigExists()
+	// Before anything can rewrite config.json without the key: which client an install ran before
+	// rain was dropped decides what RetireRain does with its records.
+	legacyClient := fileManager.LegacyTorrentClient()
 
 	// AniList cache on disk. Before anything that talks to AniList: it's what keeps the screens and
 	// the pass standing while it's down, restart included.
@@ -292,6 +286,12 @@ func main() {
 			daemon.NotifyPreviousCrash(fileManager, *at)
 		}
 	}
+	// The first start without the built-in client: its torrents are forgotten and their files kept
+	// (decisions/021). Before the job queue and the first pass, which would read its records as lost
+	// downloads; a failure is retried by the pass, which refuses to run until it worked.
+	if err := daemon.RetireRain(fileManager, dataDir, legacyClient); err != nil {
+		logger.Logger.Error().Err(err).Msg("Failed to retire the built-in torrent client's records; the verification pass will retry")
+	}
 	jobQueue := daemon.NewJobQueue(fileManager, filepath.Join(dataDir, "pending_jobs.json"))
 	// What each added torrent was (the anime page's torrent cards), written at every add.
 	daemon.SetReleaseStore(files.NewReleaseStore(filepath.Join(dataDir, daemon.ReleasesFileName)))
@@ -302,9 +302,8 @@ func main() {
 	// Torrent file lists never change: each is read from Nyaa once and kept (decisions/163).
 	nyaa.SetFileListCacheDir(filepath.Join(dataDir, nyaa.FileListCacheFolder))
 
-	// The torrent client (the embedded rain session, or qBittorrent) and the library organizer
-	// (hardlinks into the completed-anime folder). The session is created lazily once the save path
-	// is known (config may be incomplete at startup).
+	// The torrent client (the user's qBittorrent) and the library organizer. The connection is made
+	// lazily once the library is known (config may be incomplete at startup).
 	torrentManager := newTorrentBackend(dataDir, fileManager)
 	librarian := files.NewLibrarian(files.NewOSFileSystem())
 
@@ -337,27 +336,20 @@ func main() {
 		librarian.BackfillShowNFOs(saved)
 	}
 	// Defers run LIFO: register Close first so jobQueue.Stop() (which may run organize jobs
-	// that use the session) runs before the session is closed.
+	// that use the backend) runs before the backend is closed.
 	defer func() {
 		if err := torrentManager.Close(); err != nil {
-			logger.Logger.Warn().Err(err).Msg("Error closing torrent session")
+			logger.Logger.Warn().Err(err).Msg("Error closing the qBittorrent connection")
 		}
 	}()
 	defer jobQueue.Stop()
-	// Runs before jobQueue.Stop (LIFO): an organize job copying a big pack from the incomplete
-	// folder into the library would hold the shutdown for minutes. It starts over next time.
-	// Only rain copies from the incomplete folder; qBittorrent has no such copy to cancel.
-	if session, ok := torrentManager.(*torrents.SessionManager); ok {
-		defer session.CancelMoves()
-	}
 
-	// Create the session at startup when the config is already complete, so seeding resumes
-	// with the process and is independent of the daemon loop (stopping the loop from the
-	// WebUI must not stop seeding). Runs after jobQueue.Start() because arming the resume
-	// listeners can fire a completion immediately, and Start() reloads jobs from disk over
-	// whatever is in memory. With no library configured the session stays lazy: the Ensure
-	// in the verification pass creates it once the config is saved. Startup reconciliation
-	// stays in the verification pass (safety net) and runs on its first tick.
+	// Connect at startup when the config is already complete, so completion events flow with the
+	// process and independently of the daemon loop. Runs after jobQueue.Start() because the first
+	// poll can fire a completion immediately, and Start() reloads jobs from disk over whatever is
+	// in memory. With no library configured the connection stays lazy: the Ensure in the
+	// verification pass makes it once the config is saved. Startup reconciliation stays in the
+	// verification pass (safety net) and runs on its first tick.
 	ensureStartupSession(torrentManager, fileManager)
 
 	state := daemon.NewState()

@@ -11,6 +11,8 @@
 #   curl -fsSL https://raw.githubusercontent.com/taurzon5/Nyaanchiver/master/install.sh | sudo bash -s -- --system
 #
 # Running it again updates: install-user stops the service, replaces the binaries and starts it.
+# The app downloads through the user's own qBittorrent and installs none: the script only says so,
+# and warns when it finds no qBittorrent here (it may run on another machine).
 # The asset is picked by its suffix, not by its full name, so the project prefix in the zip name can
 # change without breaking this script. The checksum check is mandatory: this is curl into bash.
 set -euo pipefail
@@ -76,3 +78,13 @@ if [ "$TARGET" = install-user ]; then
 	*) echo "note: $HOME/.local/bin is not in your PATH; add it to use the CLI" ;;
 	esac
 fi
+
+# The app ships no torrent client (decisions/021): it drives the user's own qBittorrent.
+echo
+echo "AutoAnimeDownloader downloads through your own qBittorrent (5.0 or later), which it does not install."
+if ! command -v qbittorrent-nox >/dev/null 2>&1 && ! command -v qbittorrent >/dev/null 2>&1; then
+	echo "No qBittorrent was found on this machine: install one (on Debian/Ubuntu, 'sudo apt install"
+	echo "qbittorrent-nox'), or use one on another machine that sees the same library folder."
+fi
+echo "Turn on its WebUI, then give the app its address and sign-in in Settings -> Torrent Client"
+echo "(default http://127.0.0.1:8080, user admin). How to run one: https://github.com/$REPO#requirements"

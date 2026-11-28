@@ -164,7 +164,7 @@ the snapshot calls `EnablePersistence` **after** installing the mock, and forces
 
 ### 2. Interface Injection (Torrent backend)
 
-Torrent logic sits behind the `torrents.TorrentBackend` interface. Production uses the rain-backed `SessionManager`/`Session`; tests use the in-memory `torrents.FakeBackend` instead of a mock qBittorrent HTTP server:
+Torrent logic sits behind the `torrents.TorrentBackend` interface. Production uses `QBitBackend`, the user's qBittorrent through its Web API; the daemon's tests use the in-memory `torrents.FakeBackend` instead of a mock qBittorrent HTTP server (the backend's own tests have their fakes, [below](#qbittorrent-live-test)):
 
 ```go
 type TorrentBackend interface {
@@ -185,9 +185,9 @@ backend.CompleteTorrent("abcd...hash", "/save/abcd") // fires onComplete
 backend.FailTorrent("abcd...hash", err)              // fires onFailed
 ```
 
-`FakeBackend.Remove` on an unknown hash is a **no-op returning `nil`**, deliberately mirroring rain's `RemoveTorrent` (which returns `(nil, nil)` for an id absent from its map). Don't assert an error there — the fake used to return one, and since `removeEpisodesAndLinks` and `HandleTorrentFailure` both log a `Warn` when `Remove` fails, that made tests observe warnings production never emits.
+`FakeBackend.Remove` on an unknown hash is a **no-op returning `nil`**, as removing a hash the client doesn't have is in production. Don't assert an error there — the fake used to return one, and since `removeEpisodesAndLinks` and `HandleTorrentFailure` both log a `Warn` when `Remove` fails, that made tests observe warnings production never emits.
 
-Library hardlinking is likewise tested through the `files.Librarian` interface (`NewLibrarian`) backed by a `MockFileSystem`, so `Organize`/`ProbePath` can be exercised without touching a real disk. Two cases need a **real** disk instead (`t.TempDir()` + `OSFileSystem`), because they turn on file identity and link counts that an in-memory fake cannot model: `Organize`'s same-inode vs. different-inode branch (decision 28), and "deleting an episode removes both links" (`TestRemoveEpisodesAndLinks_RealHardlinks`).
+Library file removal is likewise tested through the `files.Librarian` interface (`NewLibrarian`) backed by a `MockFileSystem`, without touching a real disk. There is no hardlink organize left to test: `Organize`/`ProbePath` went with hardlink mode. Deleting a record whose library file and torrent data are both real files (a hardlink-era record, `TestRemoveEpisodesAndLinks_RealHardlinks`) needs a **real** disk instead (`t.TempDir()` + `OSFileSystem`).
 
 ### 3. In-Memory FileSystem
 
@@ -244,15 +244,7 @@ It writes into a **mutex-guarded** buffer and restores the previous logger from 
 - `AnimeVerification` fans out into goroutines that all log through the package-level logger, so an unsynchronized `bytes.Buffer` is a real data race. `-race` reports it from inside zerolog's writer, several frames away from the test that caused it.
 - Restoring the logger on the last line of the test body is skipped by any `t.Fatal` above it, leaving the global logger writing into a dead test's buffer — which silently swallows the output every later test in the package asserts on.
 
-### 6. Real rain Sessions (`torrents` package)
-
-`SessionManager`'s own tests open **real** rain sessions, with DHT turned off via the unexported `sessionOptions{disableDHT: true}` seam (`newTestManager` sets it; production's `NewSession` always leaves DHT on).
-
-Creating a session is the only thing that binds a **fixed** port — rain's `DefaultConfig.DHTPort`, 7246/udp — so with DHT on, the whole package failed with `address already in use` whenever the user's daemon was running, and every test run started chatting with the public DHT bootstrap routers. Turning it off makes the package hermetic and cut its runtime from ~0.5s to ~0.02s. Peer ports (20000–30000) are only bound when a torrent is actually added, which these tests never do.
-
-Run this package with `-race`: `TestSessionManagerConcurrentEnsureAndDelegation` exists specifically to exercise the window where `Ensure`/`Close` could swap the session out from under a delegated call.
-
-### 7. `nyaaSearcher` Injection (`processAnimeEpisodes`)
+### 6. `nyaaSearcher` Injection (`processAnimeEpisodes`)
 
 `nyaaSearcher` (`daemon/search.go`) has three search fields: `searchAnime`, `searchSingleEpisode`, `searchMovie` — no `searchBatch`/`searchMultiple` anymore — plus `packRange` (the detail page, below) and `misses` (the per-episode miss backoff, decisions/100). A fake searcher leaves `misses` nil, which turns the backoff off: every uncovered episode is searched on every call. A test of the backoff itself sets `misses: &searchMisses{byKey: map[files.EpisodeKey]searchMiss{}}` and moves `retryAt` into the past to end the wait (`TestEmptyEpisodeSearchWaitsAndStopsTheLaterOnes`). `searchAnime` alone returns **both** packs and episodes in one list (mirroring `nyaa.ScrapNyaaForAnime`); production splits them with `daemon.partitionSearchResults`.
 
@@ -387,14 +379,27 @@ data does not cover: [commands.md](commands.md#running-the-daemon).
 
 ## Docker Mock Servers
 
-`src/tests/mocks/` contains standalone HTTP servers for integration tests:
+`src/tests/mocks/` contains standalone HTTP servers (each its own Go module) for the integration
+stack and the sandbox:
 
 | Mock | Default Port | Env Control |
 |------|-------------|-------------|
 | `anilist/mock_server.go` | 8080 | `SCENARIO=empty` → empty media list |
-| `nyaa/mock_server.go` | 8081 | `SCENARIO=empty` → no results |
+| `nyaa/mock_server.go` | 8081 | `SCENARIO=empty` → no results. Each result's magnet is a real v1 info hash (the SHA-1 of its title) with the title as `dn`, so a client can add it |
+| `github/mock_server.go` | 8082 | `LATEST_TAG` → the latest release it answers |
+| `qbittorrent/mock_server.go` | 8080 | `QBIT_USERNAME`/`QBIT_PASSWORD` (`admin`/`adminadmin`), `QBIT_API_KEY`, `MOCK_DOWNLOAD_SECONDS` (30), `MOCK_FILE_MB` (350), `MOCK_WEBAPI` (`2.16.2`, qBittorrent 5.3's answers; `2.11.3` answers like 5.0) |
 
-There is no qBittorrent mock server anymore — `src/tests/mocks/` contains the Anilist and Nyaa mocks only (the torrent client is embedded). `docker-compose.test.yml` wires daemon env vars `ANILIST_API_URL` and `NYAA_URL` to point at these mocks.
+The **qBittorrent mock** speaks the part of qBittorrent 5.0's Web API (2.11) that
+`torrents/qbit_client.go` calls and fakes a swarm on its own clock: a magnet gets a file list made
+up from its name a second after the add (a range such as `01-12` makes a pack, one file per
+episode inside a folder; anything else is one file), downloads in `MOCK_DOWNLOAD_SECONDS`, writes
+each finished file as a sparse file where qBittorrent would, honours file priorities, renames,
+`setDownloadPath`, rechecks and its download queue, and reports `missingFiles` when a finished
+file is deleted under it. It is **not** the backend's unit-test fake
+(`torrents/qbittorrent_fake_test.go`), which records every call and lets a test drive each step by
+hand; a change to the Web API calls the backend makes needs both
+([decisions/167](decisions/167-the-qbittorrent-web-api-has-two-fakes-the-unit.md)). `docker-compose.test.yml` wires
+daemon env vars `ANILIST_API_URL` and `NYAA_URL` to point at these mocks.
 
 ## Frontend Tests
 

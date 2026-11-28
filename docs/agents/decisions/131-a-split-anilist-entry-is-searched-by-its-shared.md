@@ -1,6 +1,7 @@
 # 131. A split AniList entry is searched by its shared base title, with the prequel's episodes added, when every other search came back empty
 
-**Location:** `internal/daemon/search.go` — `searchNyaaForSingleEpisode` (the last fallback),
+**Location:** `internal/daemon/search.go` — `searchSingleEpisodeIn` (the last fallback, once per
+Nyaa category: [#180](180-nyaas-categories-are-a-fallback-in-a-fixed-order.md)),
 `splitEntryContinuation` and `suffixOrdinal`, over `nyaa.CutTitleSuffix` (the same cut the
 romaji-base + English-subtitle variant uses); pinned by `TestSearchSingleEpisode_SplitEntry*`,
 `TestSplitEntryContinuation_OrdinalRule` and `TestSuffixOrdinal` in
@@ -19,7 +20,8 @@ from the entry's titles contains "2nd 3rd stage", so Erai never came back; the a
 cycle with "No torrent found". Measured with `make debug-anime ID=210482`: 0 magnets before, all 9
 aired episodes resolved to the right Erai release after. The shared base, not the format, is the
 evidence that the prequel's episodes are part of the count, so an ONA counts here; a movie never
-does. It runs last, so it only acts where the normal and the offset searches found nothing.
+does. It runs last, so it only acts where the normal and the offset searches found nothing; with
+several Nyaa categories on, it runs inside each category before the next one starts (#180).
 
 **Both suffixes need an ordinal: 1 on the prequel, later on the entry.** "Last" is not rare: right
 after an episode airs, before any group uploads, the other searches come back empty every cycle. A

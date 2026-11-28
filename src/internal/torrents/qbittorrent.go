@@ -18,12 +18,12 @@ import (
 	"AutoAnimeDownloader/src/internal/logger"
 )
 
-// QBitBackend drives an external qBittorrent 5.0+ through its Web API (torrent_client
-// "qbittorrent", the qBittorrent spec). It is direct mode only: qBittorrent writes every placed
-// torrent straight into the library.
+// QBitBackend drives the user's own qBittorrent 5.0+ through its Web API: the app's only torrent
+// client, as it ships none (decisions/021). qBittorrent writes every placed torrent straight into
+// the library.
 //
 // What the app sees comes from one poll loop on sync/maindata: List and Get read its snapshot, and
-// a torrent crossing into "complete" or into an error fires the callbacks, as rain's events do.
+// a torrent crossing into "complete" or into an error fires the callbacks.
 //
 // Placement is the app's (planFiles, placements.json), applied through qBittorrent: a placed
 // torrent is added at the library root, stopped as soon as its file list is known
@@ -56,7 +56,7 @@ type QBitBackend struct {
 	rid     int64
 	// complete and failed remember, per torrent seen in this run, its last completion and failure
 	// state: a callback fires on a CHANGE. A torrent first seen already complete fires nothing (the
-	// verification pass's reconcile handles it, as with rain).
+	// verification pass's reconcile handles it).
 	complete map[string]bool
 	failed   map[string]bool
 	// applied marks placed torrents whose files carry their planned names. awaitingStart holds the
@@ -133,8 +133,8 @@ const qbitApplyPerPoll = 10
 // qbitETAInfinity is qBittorrent's "no estimate" ETA (100 days).
 const qbitETAInfinity = 8640000
 
-// qbitProgressScale is how progress stands in for rain's piece bitfield in TorrentInfo: torrents/info
-// has no piece counts, and the daemon reads PiecesHave > 0 as "this torrent has data on disk worth
+// qbitProgressScale is how progress stands in for piece counts in TorrentInfo: torrents/info
+// has none, and the daemon reads PiecesHave > 0 as "this torrent has data on disk worth
 // keeping" (decisions/024) and PiecesHave/PiecesTotal as its progress in the disk budget.
 const qbitProgressScale = 10000
 
@@ -153,7 +153,7 @@ type qbitSent struct {
 }
 
 // NewQBitBackend returns a backend whose state (placements.json, the download root id) lives in
-// dataDir, next to where rain keeps the same files. settings is read on every Ensure, so a changed
+// dataDir. settings is read on every Ensure, so a changed
 // URL or password applies on the next pass without a restart.
 func NewQBitBackend(dataDir string, settings func() (QBitSettings, error)) *QBitBackend {
 	return &QBitBackend{
@@ -211,7 +211,7 @@ func (b *QBitBackend) Ensure(savePath string) (bool, error) {
 		if _, err := client.webAPIVersion(ctx); err != nil {
 			return false, err
 		}
-		// Every pass, as rain's manager does: a library moved or replaced while the app runs is
+		// Every pass: a library moved or replaced while the app runs is
 		// reported on the next pass, not on the next reconnect (decisions/034).
 		b.checkSwap(savePath)
 		// Every pass too: a queue changed by hand in qBittorrent goes back to the app's.
@@ -251,7 +251,7 @@ func (b *QBitBackend) Ensure(savePath string) (bool, error) {
 	b.client = client
 	b.current = settings
 	b.savePath = savePath
-	b.libraryRoot = libraryRootOf(savePath)
+	b.libraryRoot = savePath
 	b.raw = map[string]map[string]json.RawMessage{}
 	b.decoded = map[string]qbitTorrent{}
 	b.rid = 0
@@ -333,17 +333,24 @@ func qbitWantedQueue(maxActive int) qbitQueuePrefs {
 	return qbitQueuePrefs{QueueingEnabled: true, MaxActiveDownloads: downloads, MaxActiveUploads: -1, MaxActiveTorrents: -1}
 }
 
-// checkRootMarkers is SessionManager.checkRoot for the qBittorrent backend: the same pair of markers,
-// checked on every Ensure, so a download folder the user moved, trashed or replaced is reported the
-// same way.
-func checkRootMarkers(idPath, savePath string) (swapped bool, id string, err error) {
+// checkRootMarkers compares the pair of download root markers (decisions/034) on every Ensure, so a
+// library the user moved, trashed or replaced is reported. The marker in the library is
+// <library>/.aad_root; one with none reads the one hardlink mode kept in <library>/.torrents, so the
+// first start after that mode went is not read as a swap (and the marker is then written at the
+// new place).
+func checkRootMarkers(idPath, library string) (swapped bool, id string, err error) {
 	expected, err := readRootID(idPath)
 	if err != nil {
 		return false, "", err
 	}
-	actual, err := readRootID(filepath.Join(savePath, RootMarkerName))
+	actual, err := readRootID(filepath.Join(library, RootMarkerName))
 	if err != nil {
 		return false, "", err
+	}
+	if actual == "" {
+		if actual, err = readRootID(filepath.Join(library, legacyMarkerDir, RootMarkerName)); err != nil {
+			return false, "", err
+		}
 	}
 	if expected == "" {
 		fresh, err := newRootID()
@@ -354,6 +361,10 @@ func checkRootMarkers(idPath, savePath string) (swapped bool, id string, err err
 	}
 	return actual != expected, expected, nil
 }
+
+// legacyMarkerDir is the folder the library's root marker lived in while torrents downloaded to
+// <library>/.torrents (files.LegacyDownloadDirName, hardlink mode).
+const legacyMarkerDir = ".torrents"
 
 func writeRootMarkers(idPath, savePath, id string) {
 	if id == "" {
@@ -468,11 +479,10 @@ func (b *QBitBackend) poll() {
 
 // guardStaging keeps staged torrents off a missing incomplete folder (an unmounted drive). Measured
 // on 5.3.0: qBittorrent creates a missing download folder when its user can write the parent, so a
-// running torrent would recreate <incomplete_path> on the system disk; rain refuses to (decisions/141).
-// The poll stops a running staged torrent whose folder is gone, and once the folder is back it
-// rechecks and starts the ones it stopped, held back (applyPlacement) or saw fail — with rain the
-// download queue restarts those on every pass, and nothing does for qBittorrent. A torrent the user
-// had stopped stays stopped (decisions/145).
+// running torrent would recreate <incomplete_path> on the system disk, which the app never creates
+// (decisions/141). The poll stops a running staged torrent whose folder is gone, and once the
+// folder is back it rechecks and starts the ones it stopped, held back (applyPlacement) or saw fail:
+// nothing else restarts them. A torrent the user had stopped stays stopped (decisions/145).
 func (b *QBitBackend) guardStaging(ctx context.Context, client *qbitClient) {
 	b.mu.Lock()
 	var stop, back []string
@@ -719,7 +729,7 @@ func qbitIsChecking(state string) bool {
 }
 
 // stopError is the error a failed torrent reports. Missing files of a finished placement are files
-// deleted outside the app: the same ErrPlacedFileMissing rain reports, so the daemon flags the row
+// deleted outside the app: ErrPlacedFileMissing, so the daemon flags the row
 // instead of downloading them again (decisions/139).
 func (b *QBitBackend) stopError(t qbitTorrent) error {
 	// Its download root is gone (an unmounted drive): it waits, as for the incomplete folder
@@ -752,7 +762,7 @@ func (b *QBitBackend) stopError(t qbitTorrent) error {
 }
 
 // qbitStatusSlug maps qBittorrent's torrent state onto the app's status slugs (the same contract
-// with the web UI as statusSlug for rain).
+// with the web UI as src/lib/utils/torrentStatus.ts).
 func qbitStatusSlug(state string) string {
 	switch state {
 	case "metaDL", "forcedMetaDL":
@@ -890,8 +900,8 @@ func (b *QBitBackend) connection() (*qbitClient, QBitSettings, string, string, e
 }
 
 // Add adds a magnet to qBittorrent in the app's category. A placed torrent goes to the library root
-// and stops at its metadata; the poll loop renames its files and starts it. An unplaced one (added
-// while direct mode was off) goes to the download path as it is.
+// and stops at its metadata; the poll loop renames its files and starts it. An unplaced one (the app
+// places every torrent it adds) goes to the library as it is.
 func (b *QBitBackend) Add(magnet string) (string, error) {
 	hash, err := InfoHash(magnet)
 	if err != nil {
@@ -952,7 +962,7 @@ func (b *QBitBackend) Add(magnet string) (string, error) {
 		return "", err
 	}
 	// torrents/add answers before qBittorrent has the torrent; wait until it lists it, so the caller
-	// can Get it at once, as with rain.
+	// can Get it at once.
 	for attempt := 0; attempt < 40; attempt++ {
 		listed, err := client.info(ctx, "", hash)
 		if err == nil && len(listed) > 0 {
@@ -1171,8 +1181,8 @@ func (b *QBitBackend) Files(hash string) ([]FileInfo, error) {
 }
 
 // Remove deletes the torrent from qBittorrent. A placed torrent's files are deleted by the app, with
-// the same rule as rain's placed storage (RemovePlacedFiles: the .part and .nfo names too, and the
-// folders left empty); qBittorrent only drops the torrent.
+// RemovePlacedFiles (the .part and .nfo names too, and the folders left empty); qBittorrent only
+// drops the torrent.
 func (b *QBitBackend) Remove(hash string, keepData bool) error {
 	client, _, _, root, err := b.connection()
 	if err != nil {
@@ -1193,7 +1203,7 @@ func (b *QBitBackend) Remove(hash string, keepData bool) error {
 	if !placed || keepData {
 		return nil
 	}
-	// rain's rule: a torrent that never got its metadata in qBittorrent wrote nothing this time, and
+	// A torrent that never got its metadata in qBittorrent wrote nothing this time, and
 	// a Kept placement's files are the user's (decisions/137) — even when an earlier run froze its
 	// file map. Nothing is deleted.
 	if !hadMetadata && p.Kept {
@@ -1325,9 +1335,6 @@ func (b *QBitBackend) SetUploadDisabled(disabled bool) {
 	b.uploadDisabled = disabled
 }
 
-// SetDirectMode is a no-op: this backend is always direct mode.
-func (b *QBitBackend) SetDirectMode(bool) {}
-
 func (b *QBitBackend) SetPlacement(req PlacementRequest) error {
 	_, err := b.placements.register(req)
 	return err
@@ -1361,7 +1368,7 @@ func (b *QBitBackend) Placements() []Placement {
 // whole ones keep their names. Always in place, incomplete_path or not: qBittorrent keeps a
 // torrent's files in one place, and a download path set while it is incomplete would move every
 // file of it, the whole ones too, out of the library and back (measured on 5.3.0; decisions/145).
-func (b *QBitBackend) RedownloadPlacement(hash, _ string) error {
+func (b *QBitBackend) RedownloadPlacement(hash string) error {
 	client, err := b.connectionHash(hash)
 	if err != nil {
 		return err
@@ -1372,7 +1379,7 @@ func (b *QBitBackend) RedownloadPlacement(hash, _ string) error {
 	if err := client.setDownloadPath(ctx, hash, ""); err != nil {
 		return err
 	}
-	if err := b.placements.reopen(hash, ""); err != nil {
+	if err := b.placements.reopen(hash); err != nil {
 		return err
 	}
 	b.mu.Lock()
@@ -1426,7 +1433,7 @@ func (b *QBitBackend) FinalizePlacement(hash string) error {
 	if err != nil {
 		return err
 	}
-	// Settled, like rain's FinalizePlacement (decisions/140): complete, not checking or moving, and not
+	// Settled (decisions/140): complete, not checking or moving, and not
 	// a reopened torrent whose "complete" is the state from before its recheck.
 	b.mu.Lock()
 	t, listed := b.decoded[hash]
@@ -1574,7 +1581,7 @@ func (b *QBitBackend) WantPlacedFiles(hash string, torrentPaths []string) error 
 		if err := client.setDownloadPath(ctx, hash, ""); err != nil {
 			return err
 		}
-		if err := b.placements.reopen(hash, ""); err != nil {
+		if err := b.placements.reopen(hash); err != nil {
 			return err
 		}
 		// Until qBittorrent shows the torrent incomplete, its old complete state neither fires

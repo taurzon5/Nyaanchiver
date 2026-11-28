@@ -41,6 +41,40 @@ func queueRanking(mediaID int) *nyaa.Priorities {
 	return q.Priorities
 }
 
+// searchSections is the Nyaa categories a search for queue reads: the queue's own when it has some,
+// else config.json's nyaa_sections (decisions/180). A nil config (tests, debug runs) searches as
+// before the setting.
+func searchSections(configs *files.Config, queue files.DownloadQueue) nyaa.Sections {
+	switch {
+	case queue.NyaaSections != nil:
+		return *queue.NyaaSections
+	case configs == nil:
+		return nyaa.DefaultSections()
+	}
+	return configs.NyaaSections
+}
+
+// animeFallback is how a search for mediaID walks Nyaa's categories: its queue's (searchSections),
+// with the pass's filters as "found something" (fallbackFor).
+func animeFallback(configs *files.Config, mediaID int) categoryFallback {
+	_, q := files.QueueOf(loadQueues(), mediaID)
+	return fallbackFor(configs, searchSections(configs, q))
+}
+
+// queueSearcher searches as queue does: in its Nyaa categories, ranked with its priorities (nil for
+// the default queue: the active priorities). aliases are the anime's (decisions/173).
+func queueSearcher(configs *files.Config, queue files.DownloadQueue, aliases ...string) nyaaSearcher {
+	searcher := defaultNyaaSearcherFor(fallbackFor(configs, searchSections(configs, queue)), aliases)
+	searcher.ranking = queue.Priorities
+	return searcher
+}
+
+// animeSearcher is queueSearcher for mediaID's queue.
+func animeSearcher(configs *files.Config, mediaID int, aliases ...string) nyaaSearcher {
+	_, q := files.QueueOf(loadQueues(), mediaID)
+	return queueSearcher(configs, q, aliases...)
+}
+
 // queueGroups splits the pass's anime by queue, in the queues' order: the pass searches one group
 // after the other, so a later queue's searches wait for the earlier queues' (decisions/164). The
 // download limit stays shared: a torrent found by a later queue still starts as soon as a slot is

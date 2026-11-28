@@ -80,9 +80,6 @@ func (st *ShokoStatus) setImport(configs *files.Config, svc *daemon.ShokoService
 	for _, f := range imp.Folders {
 		st.ImportFolders = append(st.ImportFolders, ShokoImportFolder{ID: f.ID, Name: f.Name, Path: f.Path, AppPath: configs.AppPathFromShoko(f.Path), DropType: f.DropType, DropSource: f.IsDropSource(), Watched: f.Watched})
 	}
-	if !configs.IsDirectMode() {
-		return
-	}
 	for _, r := range configs.Roots() {
 		row := ShokoDownloadFolder{Name: r.Name, Path: r.Path}
 		if f, ok := svc.ShokoFolder(configs, r.Path); ok {

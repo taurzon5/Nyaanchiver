@@ -4,9 +4,8 @@
 - `internal/torrents`: `PlacementRequest.Skip` and `SkipMatcher` (`planFiles` marks the
   `PlacedFile.Skipped` files), `QBitBackend.applyPlacement` (priority 0 before the start, on every
   apply), `TorrentBackend.WantPlacedFiles` (`placementStore.setSkipped` both ways; qBittorrent
-  priority 1, rain and the fake only the mark), `Placement.DiskNames`, `ErrFilesNotPlanned`.
-- `internal/daemon/file_selection.go`: `CheckFileSelection`/`selectsFiles` (qBittorrent saved and
-  running), `PickedRelease.selectedBytes`, `skippedEpisodes` and `withoutSkipForPlacedTorrent`
+  priority 1, the fake only the mark), `Placement.DiskNames`, `ErrFilesNotPlanned`.
+- `internal/daemon/file_selection.go`: `PickedRelease.selectedBytes`, `skippedEpisodes` and `withoutSkipForPlacedTorrent`
   for the two picker adds (`ManualDownloadAnimeWithMagnet`, `DownloadStandaloneAnimeWithMagnet`),
   `ChooseTorrentFiles` and `followFileChoice` for a change later, `episodesOfFiles`, `packSkips`,
   which `adoptCoveredEpisodes` (`coverage.go`) consults, and `repicksUnticked`, which the pass's
@@ -32,8 +31,6 @@ API's `torrent_file_choice_test.go`, and the frontend's `fileChoice.test.ts`,
 `TorrentFiles.choice.test.ts` and `TorrentPicker.test.ts` ("choosing files").
 
 **What it looks like:**
-- Every picker add and every file panel asks the daemon which torrent client is running, and the
-  boxes vanish with the built-in one.
 - An add whose files were unticked writes fewer episode records than its range names, and the
   coverage adoption, which reads ranges, now reads the placement too.
 - Unticking a file that was downloaded deletes it, and its episode's record goes with it, while
@@ -44,12 +41,11 @@ API's `torrent_file_choice_test.go`, and the frontend's `fileChoice.test.ts`,
 files and whole entries in the picker before and after the download", decided with the user on
 2026-11-23 (rows 2 and 3 of its table).
 
-- **qBittorrent only.** rain v2 has no file selection: it downloads every file of a torrent
-  ([#153](153-a-packs-episodes-already-in-shoko-are-removed-for.md)). A choice with it would be a
-  lie, so the add and the change refuse with `FILE_SELECTION_UNSUPPORTED` (409), and the boxes
-  show only while qBittorrent runs. The check reads the running backend as well as the config: a
-  saved `torrent_client` switch only takes effect after a restart. Replace checks before it
-  deletes the anime's episodes.
+- **Always on.** qBittorrent is the only torrent client, and it selects files, so the picker's
+  and the Downloads panel's boxes always show and neither the add nor the change checks the
+  client. Until the built-in client went (2026-11-27), which downloaded every file of a torrent,
+  both refused with `FILE_SELECTION_UNSUPPORTED` (409) and the boxes showed only while qBittorrent
+  ran; that check (`CheckFileSelection`) and the error are gone.
 - **Priority 0 before the start.** A placed torrent is added stopped at its metadata (#142), so
   `applyPlacement` sets the skipped files to priority 0 before the recheck and the start:
   qBittorrent never writes them. Set on every apply, which only repeats a value qBittorrent keeps.
@@ -107,9 +103,11 @@ files and whole entries in the picker before and after the download", decided wi
   is deleted, since Shoko never imports one (measured: its video extensions exclude `.part`). An
   episode whose file is still on disk (kept now or by an earlier change) still has it, so its
   record stays.
-- **Block is optional.** Without it, an episode left with no file is missing again, and the pass
-  may download it from another torrent. With it (`--block`, the confirm's box), it is blocked like
-  deleting a torrent with block. Proposed default; the user hasn't chosen yet.
+- **Block is optional, off by default.** Without it, an episode left with no file is missing
+  again, and the pass may download it from another torrent. With it (`--block`, the confirm's
+  box), it is blocked like deleting a torrent with block. The user chose off by default on
+  2026-11-27. Unticking says "not this file", not "never this episode", and a block nobody asked
+  for would keep every later pass from fetching it.
 
 Trade-offs accepted:
 - The disk guard of a pick counts the size Nyaa gives minus the unticked files; for a torrent the
@@ -118,12 +116,12 @@ Trade-offs accepted:
   episode keeps its record and the adoption doesn't see the skip.
 
 **Don't "fix" by:**
-- Recording a skip with rain "to keep the UI the same": rain downloads the file anyway, and the
-  record would say the file isn't there.
 - Writing the records for every episode in the pack's range, as before: the anime page would show
   unticked episodes as downloaded, and the pass would never fetch them.
 - Dropping the `packSkips` check from the adoption: the next pass would write the records back,
   pointing at files that were never downloaded.
+- Blocking an unticked file's episode by default, or ticking the confirm's block box from the
+  start: the user chose a missing episode the pass can fetch elsewhere (2026-11-27).
 - Skipping in the pass now: the pass still takes whole packs, and the season-range hold
   ([#83](083-the-pack-names-range-is-the-first-plausible-match.md)) stays until the pass chooses
   files itself (spec step 3, with "Download related seasons").

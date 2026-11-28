@@ -35,8 +35,7 @@ const saved = {
   watched_episodes_to_keep: 2,
   min_free_disk_gb: 10,
   incomplete_min_free_disk_gb: 10,
-  library_mode: 'direct',
-  torrent_client: 'qbittorrent',
+ 
   qbittorrent_url: 'http://127.0.0.1:8080',
   qbittorrent_username: 'admin',
   qbittorrent_password: '__saved__',
@@ -136,12 +135,12 @@ describe('Config — torrent client', () => {
   })
 
   it('saves the placeholder back untouched, so the saved password stays', async () => {
-    vi.mocked(client.updateConfig).mockResolvedValueOnce({ message: 'ok', restart_required: true })
+    vi.mocked(client.updateConfig).mockResolvedValueOnce({ message: 'ok' })
     await openClientGroup()
     await fireEvent.submit(document.querySelector('form') as HTMLFormElement)
     await flush()
     expect(client.updateConfig).toHaveBeenCalledWith(expect.objectContaining({
-      torrent_client: 'qbittorrent', qbittorrent_password: '__saved__',
+      qbittorrent_password: '__saved__',
     }))
   })
 
@@ -170,12 +169,12 @@ describe('Config — torrent client', () => {
     expect(screen.getByTestId('qbittorrent-test-result').textContent).toContain(want)
   })
 
-  it('says in Downloads which queue applies and what disable seeding means with qBittorrent', async () => {
+  it('says in Downloads which queue applies and what disable seeding means', async () => {
     await openClientGroup()
     await fireEvent.click(screen.getByRole('button', { name: 'Downloads' }))
     await flush()
     expect(screen.getByTestId('max-concurrent-qbittorrent').textContent).toContain("doesn't apply")
-    expect(screen.getByTestId('disable-seeding-qbittorrent').textContent).toContain('almost no upload')
+    expect(document.getElementById('disable_seeding-hint')?.textContent).toContain('almost nothing')
     expect(document.getElementById('qbittorrent_disable_seeding_upload_kib')).toBeNull()
     await fireEvent.click(document.getElementById('disable_seeding') as HTMLInputElement)
     await flush()
@@ -187,17 +186,9 @@ describe('Config — torrent client', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Downloads' }))
     await flush()
     expect(screen.getByTestId('max-concurrent-qbittorrent').textContent).toContain("sets qBittorrent's own download queue")
-
-    await fireEvent.click(screen.getByRole('button', { name: /Torrent Client/ }))
-    await flush()
-    await fireEvent.click(document.getElementById('use_qbittorrent') as HTMLInputElement)
-    await fireEvent.click(screen.getByRole('button', { name: 'Downloads' }))
-    await flush()
-    expect(screen.queryByTestId('max-concurrent-qbittorrent')).toBeNull()
-    expect(screen.queryByTestId('disable-seeding-qbittorrent')).toBeNull()
   })
 
-  it('refuses to save an upload limit under 1 KiB/s with qBittorrent', async () => {
+  it('refuses to save an upload limit under 1 KiB/s', async () => {
     vi.mocked(client.getConfig).mockResolvedValue({ ...structuredClone(saved), disable_seeding: true, qbittorrent_disable_seeding_upload_kib: 0 } as never)
     await openClientGroup()
     await fireEvent.submit(document.querySelector('form') as HTMLFormElement)
@@ -217,11 +208,11 @@ describe('Config — torrent client', () => {
     expect(client.updateConfig).toHaveBeenCalled()
   })
 
-  it('hides the qBittorrent fields with the built-in client', async () => {
+  it('shows qBittorrent, the only client, with no switch to turn it off', async () => {
     await openClientGroup()
-    await fireEvent.click(document.getElementById('use_qbittorrent') as HTMLInputElement)
-    await flush()
-    expect(document.getElementById('qbittorrent_url')).toBeNull()
+    expect(document.getElementById('use_qbittorrent')).toBeNull()
+    expect(screen.getByTestId('client-intro').textContent).toContain('your own qBittorrent')
+    expect(document.getElementById('qbittorrent_url')).not.toBeNull()
   })
 })
 

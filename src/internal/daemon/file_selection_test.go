@@ -33,7 +33,7 @@ func cacheFileList(t *testing.T, nyaaID int, list []nyaa.TorrentFile) {
 
 func qbitConfig(lib string) *files.Config {
 	c := directConfig(lib)
-	c.TorrentClient = files.TorrentClientQBittorrent
+	c.QBittorrentURL = "http://qbit:8080"
 	return c
 }
 
@@ -45,23 +45,14 @@ func frierenPackFiles() []nyaa.TorrentFile {
 	return append(list, nyaa.TorrentFile{Name: "[SubsPlease] Frieren S2/NCOP.mkv", SizeBytes: 50})
 }
 
-// A whole-title pick with files unticked (decisions/165): refused with the built-in client before
-// anything is added; with qBittorrent the placement carries the skip, the disk guard counts only
-// the ticked bytes, and the unticked episodes get no record.
+// A whole-title pick with files unticked (decisions/165): the placement carries the skip, the disk
+// guard counts only the ticked bytes, and the unticked episodes get no record.
 func TestDownloadStandaloneAnimeWithMagnet_FileChoice(t *testing.T) {
 	defer mockAniListRouter(t, emptyAniListPage, mediaForFrierenSeason2)()
 	cacheFileList(t, 4242, frierenPackFiles())
 	name := "[SubsPlease] Frieren Season 2 (01-12) [1080p]"
 	skip := []string{"[SubsPlease] Frieren S2/Frieren S2 - 11 (1080p).mkv", "[SubsPlease] Frieren S2/Frieren S2 - 12 (1080p).mkv", "[SubsPlease] Frieren S2/NCOP.mkv"}
 	picked := PickedRelease{Name: name, NyaaID: 4242, SizeBytes: 1250, Skip: skip}
-
-	builtin := torrents.NewFakeBackend()
-	if _, err := DownloadStandaloneAnimeWithMagnet(&mockFileManagerForEpisodes{}, builtin, directConfig(t.TempDir()), 700, standaloneMagnet, picked); !errors.Is(err, ErrFileSelectionNeedsQBittorrent) {
-		t.Fatalf("built-in client: err = %v, want ErrFileSelectionNeedsQBittorrent", err)
-	}
-	if len(builtin.List()) != 0 {
-		t.Fatal("a refused file choice must add nothing")
-	}
 
 	if got := picked.selectedBytes(); got != 1000 {
 		t.Fatalf("selectedBytes = %d, want 1000 (ten episodes of 100)", got)
@@ -181,7 +172,7 @@ func TestChooseTorrentFiles_SkipDeletesAndWantBringsBack(t *testing.T) {
 }
 
 // A file in one of Shoko's import folders is Shoko's (decisions/152): unticking it skips it but
-// never deletes it. The built-in client, an unknown path or a path in both lists change nothing.
+// never deletes it. An unknown path or a path in both lists change nothing.
 func TestChooseTorrentFiles_GuardsAndRefusals(t *testing.T) {
 	defer mockAniListRouter(t, emptyAniListPage, `{"data": {"Media": null}}`)()
 	configs, backend, fm, placed := packOfThree(t)
@@ -212,7 +203,7 @@ func TestChooseTorrentFiles_GuardsAndRefusals(t *testing.T) {
 	if err := os.WriteFile(part, []byte("half"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := partBackend.RedownloadPlacement(directHash, ""); err != nil {
+	if err := partBackend.RedownloadPlacement(directHash); err != nil {
 		t.Fatal(err)
 	}
 	_ = os.Remove(partPlaced[1].Path)
@@ -224,10 +215,6 @@ func TestChooseTorrentFiles_GuardsAndRefusals(t *testing.T) {
 		t.Fatalf("result = %+v, part there %v; want the partial file deleted even in Shoko's folder", result, exists(part))
 	}
 
-	builtin := directConfig(configs.CompletedAnimePath)
-	if _, err := ChooseTorrentFiles(fm, backend, builtin, nil, directHash, []string{placed[2].Torrent}, nil, false); !errors.Is(err, ErrFileSelectionNeedsQBittorrent) {
-		t.Fatalf("built-in client: err = %v", err)
-	}
 	if _, err := ChooseTorrentFiles(fm, backend, configs, nil, directHash, []string{"Pack/nope.mkv"}, nil, false); !errors.Is(err, ErrUnknownTorrentFile) {
 		t.Fatalf("unknown path: err = %v", err)
 	}

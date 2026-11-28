@@ -1,3 +1,4 @@
+import type { NyaaCategory, NyaaSections } from '../domain/nyaaSections.js'
 import { toast } from '../stores/toast.js'
 import { animeIdFromEndpoint, isUnexpectedFailure, reportHref, type ReportContext } from '../report.js'
 import { backendHealth } from '../stores/backendHealth.js'
@@ -163,9 +164,6 @@ export interface StatusResponse {
   /** A newer release the daemon's update check found, and its page; "" when none. Absent on the WebSocket push. */
   latest_version?: string
   latest_version_url?: string
-  /** The torrent client the daemon runs, picked at start; restart is true while the saved one differs. */
-  torrent_client?: "builtin" | "qbittorrent" | ""
-  torrent_client_restart?: boolean
 }
 
 /**
@@ -228,6 +226,8 @@ export interface Config {
   max_search_pages: number
   /** Minimum seconds between two Nyaa page requests, across every search. 0 disables. */
   nyaa_request_delay_seconds: number
+  /** Nyaa's anime categories the search reads, tried in a fixed order, and trusted-only (decisions/180). */
+  nyaa_sections?: NyaaSections
   /** Typed aliases on the anime page; off, aliases come only from accepted reviews (decisions/173). */
   typed_aliases?: boolean
   /** Slack the disk guard keeps on the library volume, in GiB. 0 disables the policy. */
@@ -241,20 +241,18 @@ export interface Config {
   /** AniList custom lists whose anime download whatever their status: account is "anilist:<username>". */
   download_custom_lists?: { account: string; custom_list: string }[]
   rename_files_for_jellyfin: boolean
-  /** "hardlink" (default) or "direct": write torrents straight to <Series>/Season NN/, no hardlinks. */
-  library_mode: "hardlink" | "direct"
-  /** Direct mode: false = keep forever (no automatic deletion, no per-anime episode limit). */
+  /** false = keep forever (no automatic deletion, no per-anime episode limit). */
   auto_delete_downloads: boolean
   /** The anime page keeps the card of a torrent that is gone, marked removed. */
   keep_removed_release_cards?: boolean
-  /** Direct mode: "part" writes <name>.part until the torrent completes; "in_place" doesn't. */
+  /** "part" writes <name>.part until the torrent completes; "in_place" doesn't. */
   incomplete_files: "part" | "in_place"
-  /** Direct mode: existing folder where torrents download before moving into the library ("" = off). */
+  /** Existing folder where torrents download before moving into the library ("" = off). */
   incomplete_path: string
-  /** Direct mode's download folders, in fill order; empty = the library alone (decisions/154). */
+  /** The download folders, in fill order; empty = the library alone (decisions/154). */
   download_roots: DownloadRoot[]
   incomplete_min_free_disk_gb: number
-  /** Direct mode + Jellyfin renaming: "season" numbers a split cour across its season (S02E13). */
+  /** With Jellyfin renaming: "season" numbers a split cour across its season (S02E13). */
   episode_numbering: "season" | "entry"
   /** No upload at all, and each torrent is removed once organized into the library. */
   disable_seeding: boolean
@@ -268,8 +266,7 @@ export interface Config {
     batch_window_seconds: number
   }
   priorities: Priorities
-  /** "builtin" (rain, the default) or "qbittorrent". Read at startup: changing it needs a restart. */
-  torrent_client?: "builtin" | "qbittorrent" | ""
+  /** The user's own qBittorrent, the app's only torrent client; empty means http://127.0.0.1:8080. */
   qbittorrent_url?: string
   qbittorrent_username?: string
   /** A saved secret comes back as SECRET_PLACEHOLDER; sending it back keeps the saved value. */
@@ -317,11 +314,9 @@ export const SECRET_PLACEHOLDER = "__saved__"
 
 export interface UpdateConfigResult {
   message: string
-  /** The torrent client changed: it is picked at startup. */
-  restart_required?: boolean
 }
 
-/** One of direct mode's download folders: a name the user picks and an absolute path. */
+/** One of the download folders: a name the user picks and an absolute path. */
 export interface DownloadRoot {
   name: string
   path: string
@@ -352,7 +347,7 @@ export interface TorrentClientTestResult {
   incomplete_checked?: boolean
   incomplete_visible?: boolean
   incomplete_path?: string
-  /** The same check for each download folder other than the library (direct mode). */
+  /** The same check for each download folder other than the library. */
   folders?: { name: string; path: string; visible: boolean; problem?: string }[]
   problem?: string
   /** qBittorrent's own download queue; max_active_downloads -1 = no limit. */
@@ -480,14 +475,14 @@ export interface TorrentFile {
   /** RAW relative path, as in the metadata — fansub, resolution and codec come from here. */
   path: string
   size: number
-  /** null = unknown (stopped torrent: rain releases the pieces). It's not "nothing downloaded". */
+  /** null = unknown. It's not "nothing downloaded". */
   bytes_completed: number | null
   /** Number extracted from the FILE NAME by the backend; null when nothing matches. */
   episode: number | null
   /**
    * Video codec read from the file HEADER (Matroska/EBML), not from the name — most releases don't
    * write the codec in the name. Absent when it can't be answered: not a `.mkv`, or not finished
-   * downloading yet (rain doesn't download sequentially, so the header may not be on disk).
+   * downloading yet (a torrent doesn't download sequentially, so the header may not be on disk).
    */
   codec?: string
   /** Not downloaded: unticked by the user, or an episode already in Shoko (decisions/165). */
@@ -585,6 +580,8 @@ export interface Queue {
   default: boolean
   animes: number[]
   priorities: Priorities
+  /** The queue's own Nyaa categories; null follows the global setting, always on the default queue (decisions/180). */
+  nyaa_sections?: NyaaSections | null
 }
 
 export async function getQueues(): Promise<Queue[]> {
@@ -613,6 +610,16 @@ export async function updateQueuePriorities(id: string, priorities: Priorities):
   await apiRequest<unknown>('PUT', `/queues/${encodeURIComponent(id)}/priorities`, priorities)
 }
 
+/** Gives a queue its own Nyaa categories (decisions/180). */
+export async function setQueueNyaaSections(id: string, sections: NyaaSections): Promise<void> {
+  await apiRequest<unknown>('PUT', `/queues/${encodeURIComponent(id)}/nyaa-sections`, sections)
+}
+
+/** Makes a queue follow the global Nyaa categories again. */
+export async function clearQueueNyaaSections(id: string): Promise<void> {
+  await apiRequest<unknown>('DELETE', `/queues/${encodeURIComponent(id)}/nyaa-sections`)
+}
+
 export async function moveAnimeToQueue(animeId: number, queue: string): Promise<void> {
   await apiRequest<unknown>('PUT', `/animes/${animeId}/queue`, { queue })
 }
@@ -628,12 +635,12 @@ export async function testTorrentClient(config: Config): Promise<TorrentClientTe
   return apiRequest<TorrentClientTestResult>('POST', '/torrent-client/test', {
     completed_anime_path: config.completed_anime_path,
     incomplete_path: config.incomplete_path ?? '',
-    qbittorrent_url: config.qbittorrent_url ?? '',
+    // Empty is qBittorrent's default, as the server reads it; empty here would test the saved config.
+    qbittorrent_url: config.qbittorrent_url?.trim() || 'http://127.0.0.1:8080',
     qbittorrent_username: config.qbittorrent_username ?? '',
     qbittorrent_password: config.qbittorrent_password ?? '',
     qbittorrent_api_key: config.qbittorrent_api_key ?? '',
     qbittorrent_path_map: config.qbittorrent_path_map ?? [],
-    library_mode: config.library_mode ?? '',
     download_roots: config.download_roots ?? [],
   })
 }
@@ -747,7 +754,7 @@ export interface ShokoStatus {
   /** Shoko's import folders, read from Shoko and never managed by the app (decisions/152). */
   import_folders?: ShokoImportFolder[]
   import_folders_error?: string
-  /** Each download folder as saved, and the import folder of Shoko that holds it (direct mode). */
+  /** Each download folder as saved, and the import folder of Shoko that holds it. */
   download_roots?: ShokoDownloadFolder[]
 }
 
@@ -856,7 +863,7 @@ export async function replaceEpisodeWithMagnet(
   animeId: number,
   episodeNumber: number,
   magnet: string,
-  pick?: { name?: string; nyaa_id?: number; size_bytes?: number },
+  pick?: { name?: string; nyaa_id?: number; size_bytes?: number; category?: NyaaCategory },
 ): Promise<void> {
   return apiRequest<void>('POST', `/animes/${animeId}/episodes/${episodeNumber}/replace`, { magnet, ...pick })
 }
@@ -868,7 +875,7 @@ export async function replaceEpisodeWithMagnet(
 export async function replaceAnimeWithMagnet(
   animeId: number,
   magnet: string,
-  pick?: { name?: string; nyaa_id?: number; size_bytes?: number; skip_files?: string[] },
+  pick?: { name?: string; nyaa_id?: number; size_bytes?: number; category?: NyaaCategory; skip_files?: string[] },
 ): Promise<void> {
   return apiRequest<void>('POST', `/animes/${animeId}/replace`, { magnet, ...pick })
 }
@@ -911,6 +918,8 @@ export interface AnimeReleaseCard {
   leechers?: number
   trusted?: boolean
   remake?: boolean
+  /** The Nyaa category the release came from; absent for a pasted magnet or a record from before the categories. */
+  category?: NyaaCategory
   release: ReleaseTags
   state: ReleaseState
   progress: number
@@ -1064,6 +1073,8 @@ export interface TorrentCandidate {
   range_start: number
   range_end: number
   nyaa_id: number
+  /** The Nyaa category the release came from (decisions/180); sent back with the add (decisions/181). */
+  category?: NyaaCategory
   /** What the name says about holding several AniList entries; the detail's mapping confirms it. */
   megapack_signals?: string[]
 }
@@ -1179,7 +1190,7 @@ export async function getTorrentCandidateDetail(
  */
 export async function addStandaloneAnime(
   mediaId: number,
-  opts?: { magnet?: string; name?: string; nyaa_id?: number; size_bytes?: number; unblacklist?: boolean; queue?: string; skip_files?: string[] },
+  opts?: { magnet?: string; name?: string; nyaa_id?: number; size_bytes?: number; category?: NyaaCategory; unblacklist?: boolean; queue?: string; skip_files?: string[] },
 ): Promise<{ added: number }> {
   const body: Record<string, unknown> = { media_id: mediaId }
   if (opts?.skip_files?.length) body.skip_files = opts.skip_files

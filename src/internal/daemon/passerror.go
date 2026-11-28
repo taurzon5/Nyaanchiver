@@ -7,14 +7,14 @@ import "errors"
 // sentence. Before this the Status screen banner showed the raw `error.Error()`, which in
 // practice meant dumping an AniList response JSON in the user's face.
 const (
-	PassErrConfig  = "config"  // couldn't read or write the configuration
-	PassErrSetup   = "setup"   // setup is incomplete (library folder)
-	PassErrLibrary = "library" // the library folder doesn't accept hardlinks
-	// PassErrLibraryUnwritable is direct mode's library failure: it needs no hardlinks, only a
-	// folder it can write to.
+	PassErrConfig = "config" // couldn't read or write the configuration
+	PassErrSetup  = "setup"  // setup is incomplete (library folder)
+	// PassErrLibraryUnwritable is the library failure: qBittorrent writes into it, so the app needs a
+	// folder it can write to. (The "library" code of hardlink mode, a folder without hardlinks, went
+	// with that mode.)
 	PassErrLibraryUnwritable = "library_unwritable"
 	PassErrIncomplete        = "incomplete_folder" // incomplete_path is gone or not writable (decisions/141)
-	PassErrTorrent           = "torrent_backend"   // the torrent client didn't start
+	PassErrTorrent           = "torrent_backend"   // the app couldn't connect to qBittorrent
 	PassErrAnilist           = "anilist"           // AniList didn't answer
 	PassErrMAL               = "mal"               // every MyAnimeList account failed and nothing else answered
 	PassErrStorage           = "storage"           // the app's own data (episodes.json, migrations)
@@ -26,10 +26,8 @@ const (
 // clear, and none of them needs to change. A new site that forgets to wrap falls into
 // PassErrUnknown, which has its own sentence — it degrades, it doesn't break.
 var (
-	errCauseConfig  = errors.New("configuration")
-	errCauseSetup   = errors.New("incomplete configuration")
-	errCauseLibrary = errors.New("library")
-	// Checked before errCauseLibrary: it is the more specific one.
+	errCauseConfig            = errors.New("configuration")
+	errCauseSetup             = errors.New("incomplete configuration")
 	errCauseLibraryUnwritable = errors.New("library not writable")
 	errCauseIncomplete        = errors.New("incomplete downloads folder")
 	errCauseTorrent           = errors.New("torrent client")
@@ -51,8 +49,6 @@ func passErrorCode(err error) string {
 		return PassErrLibraryUnwritable
 	case errors.Is(err, errCauseIncomplete):
 		return PassErrIncomplete
-	case errors.Is(err, errCauseLibrary):
-		return PassErrLibrary
 	case errors.Is(err, errCauseTorrent):
 		return PassErrTorrent
 	// Before AniList: searchAnilist's error is wrapped in errCauseAnilist at the abort site, so a

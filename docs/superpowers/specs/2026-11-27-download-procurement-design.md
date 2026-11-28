@@ -42,10 +42,20 @@ Erai-raws: airing shows only); a paid second path (Debrid, Usenet).
   the related"): Nyaa's anime section has four — Anime Music Video (`1_1`), English-translated
   (`1_2`, the default), Non-English-translated (`1_3`) and Raw (`1_4`) — plus the trusted-only
   filter. All of them are offered, with the same guide and the same global-then-per-queue setting.
+- **Settled while building** (same day, the user's answers): several categories combine as a
+  **fallback in a fixed order**, English → Non-English → Raw, a later one searched only when the
+  earlier ones found nothing; **Anime Music Video is left out** of the anime search, since it holds
+  OP/EDs, which get a section of their own (below); the release parser reads every subtitle
+  language, but choosing by language waits for the filters (step 5). Built as `nyaa_sections`
+  ([decisions/180](../../agents/decisions/180-nyaas-categories-are-a-fallback-in-a-fixed-order.md)).
 - **Separate sections for what isn't anime** (same day): **books** (Nyaa's Literature, `3_x`:
-  manga, light novels), **pictures** (`5_x`), **OST** (Audio, `2_x`) and **live action** (`4_x`)
+  manga, light novels), **pictures** (`5_x`), **OST** (Audio, `2_x`), **live action** (`4_x`) and
+  **OP/EDs** (Nyaa's Anime Music Video, `1_1`, which also holds trailers and mis-filed episodes)
   each get a section of the app of their own, not a setting of the anime search. Each needs its
   own design pass after this one (the manga and novel note in `docs/backlog/` is the first of them).
+  **Live action comes from Nyaa too**, not from Sonarr or Radarr (asked the same day; the user:
+  "i want live action sourced from nyaa, we'll build it later"):
+  [live-action-from-nyaa.md](../../backlog/live-action-from-nyaa.md).
 
 ## Step 2. When to look — decided 2026-11-27
 
@@ -243,6 +253,9 @@ approval setting; not built.
 **Today:** the built-in client (rain) is the default and qBittorrent an option; only qBittorrent
 chooses files (decisions/165) and keeps a seeding queue of its own; seeding is one switch,
 `disable_seeding`.
+
+> **Done since:** dropping rain (below) is built and on master since 2026-11-27; seeding to a ratio
+> or time limit is not.
 
 **Decided:**
 

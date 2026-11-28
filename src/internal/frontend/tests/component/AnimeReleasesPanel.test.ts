@@ -51,6 +51,20 @@ describe('AnimeReleasesPanel', () => {
     expect(old.textContent).toContain('Added before release details were kept')
   })
 
+  it('says when a release came from the Raw category (decisions/181)', async () => {
+    vi.mocked(client.getAnimeReleases).mockResolvedValue([
+      {
+        hash: 'raw', name: '[Koi-Raws] Show - 02 (MBS 1920x1080 x264 AAC).mkv', episodes: [2], state: 'seeding', progress: 1,
+        recorded: true, category: 'raw', release: { resolution: '1080p', audio_languages: ['ja'], assumed: ['audio_languages'] },
+      },
+    ])
+    render(AnimeReleasesPanel, { props: { animeId: 7 } })
+    await flush()
+    const card = screen.getByTestId('release-card')
+    expect(card.textContent).toContain('Raw')
+    expect(card.textContent).not.toContain('Subs')
+  })
+
   it('shows nothing for an anime with no torrent', async () => {
     vi.mocked(client.getAnimeReleases).mockResolvedValue([])
     render(AnimeReleasesPanel, { props: { animeId: 7 } })

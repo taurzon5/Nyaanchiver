@@ -45,11 +45,6 @@ type StatusResponse struct {
 	// build is "dev". Here because /status is what the shell already polls for the version.
 	LatestVersion    string `json:"latest_version" example:"2.11.0"`
 	LatestVersionURL string `json:"latest_version_url" example:"https://github.com/taurzon5/Nyaanchiver/releases/tag/v2.11.0"`
-	// TorrentClient is the client the daemon runs, "builtin" or "qbittorrent": picked once at start
-	// (newTorrentBackend in cmd/daemon), so a saved change takes a restart. TorrentClientRestart is
-	// true while the saved torrent_client differs from it; the Settings page and `status` say so.
-	TorrentClient        string `json:"torrent_client,omitempty" example:"builtin"`
-	TorrentClientRestart bool   `json:"torrent_client_restart" example:"false"`
 }
 
 // StatusDisk is one download root's volume in GET /status.
@@ -76,16 +71,11 @@ func handleStatus(server *Server) http.HandlerFunc {
 		status, lastCheck, hasError := server.State.GetAll()
 
 		var diskTotal, diskFree, incompleteTotal, incompleteFree uint64
-		running := runningTorrentClient(server.Torrents)
-		restart := false
 		cfg, cfgErr := server.FileManager.LoadConfigs()
-		if cfgErr == nil && cfg != nil && running != "" {
-			restart = running != clientOf(cfg)
-		}
 		diskLow := false
 		var disks []StatusDisk
-		// The library volume holds the download directory by construction (Config.DownloadPath); the
-		// incomplete folder, when set on another drive, is reported on its own (decisions/141).
+		// The library volume is where qBittorrent writes; the incomplete folder, when set on another
+		// drive, is reported on its own (decisions/141).
 		if cfgErr == nil && cfg != nil && cfg.CompletedAnimePath != "" {
 			diskTotal, diskFree, _ = files.DiskSpace(cfg.CompletedAnimePath)
 			var session []torrents.TorrentInfo
@@ -106,17 +96,15 @@ func handleStatus(server *Server) http.HandlerFunc {
 		}
 
 		response := StatusResponse{
-			TorrentClient:        running,
-			TorrentClientRestart: restart,
-			Status:               string(status),
-			LastCheck:            lastCheck,
-			HasError:             hasError,
-			Version:              version.Version,
-			DiskTotal:            diskTotal,
-			DiskFree:             diskFree,
-			DiskLow:              diskLow,
-			Disks:                disks,
-			Anilist:              anilist.CurrentHealth(),
+			Status:    string(status),
+			LastCheck: lastCheck,
+			HasError:  hasError,
+			Version:   version.Version,
+			DiskTotal: diskTotal,
+			DiskFree:  diskFree,
+			DiskLow:   diskLow,
+			Disks:     disks,
+			Anilist:   anilist.CurrentHealth(),
 
 			IncompleteDiskTotal: incompleteTotal,
 			IncompleteDiskFree:  incompleteFree,
@@ -127,18 +115,5 @@ func handleStatus(server *Server) http.HandlerFunc {
 		}
 
 		JSONSuccess(w, http.StatusOK, response)
-	}
-}
-
-// runningTorrentClient names the client the daemon started with, from the backend it runs. "" when
-// there is none (tests that build a Server without one).
-func runningTorrentClient(b torrents.TorrentBackend) string {
-	switch b.(type) {
-	case nil:
-		return ""
-	case *torrents.QBitBackend:
-		return files.TorrentClientQBittorrent
-	default:
-		return files.TorrentClientBuiltin
 	}
 }

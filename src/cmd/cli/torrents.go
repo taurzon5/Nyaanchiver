@@ -25,7 +25,7 @@ func torrentsCommand() *cli.Command {
 			},
 			{
 				Name:      "skip",
-				Usage:     "Stop downloading files of a torrent (qBittorrent only); a file already on disk is deleted",
+				Usage:     "Stop downloading files of a torrent; a file already on disk is deleted",
 				ArgsUsage: "<hash> <file…>",
 				Description: "Files are the numbers `torrents files` prints, or their paths. qBittorrent stops\n" +
 					"downloading them and keeps seeding the rest. A file already downloaded is deleted,\n" +
@@ -39,7 +39,7 @@ func torrentsCommand() *cli.Command {
 			},
 			{
 				Name:      "want",
-				Usage:     "Download skipped files of a torrent again (qBittorrent only)",
+				Usage:     "Download skipped files of a torrent again",
 				ArgsUsage: "<hash> <file…>",
 				Description: "Files are the numbers `torrents files` prints, or their paths. Their episodes get\n" +
 					"their records back and are unblocked.",

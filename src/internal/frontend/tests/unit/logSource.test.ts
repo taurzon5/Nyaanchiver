@@ -23,7 +23,7 @@ describe('logSourceFromCaller', () => {
   })
 
   it('maps a torrents package file to torrent', () => {
-    expect(logSourceFromCaller('sessionmanager.go:301')).toBe('torrent')
+    expect(logSourceFromCaller('qbittorrent.go:301')).toBe('torrent')
   })
 
   it('falls back to "other" for files outside the five known packages', () => {
@@ -36,6 +36,6 @@ describe('logSourceFromCaller', () => {
   })
 
   it('strips a leading path before matching the basename', () => {
-    expect(logSourceFromCaller('internal/torrents/session.go:12')).toBe('torrent')
+    expect(logSourceFromCaller('internal/torrents/qbit_client.go:12')).toBe('torrent')
   })
 })

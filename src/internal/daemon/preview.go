@@ -25,6 +25,7 @@ type TorrentCandidate struct {
 	RangeStart int // ExtractBatchInfo from the NAME only. 0 = unknown. Do not fetch /view.
 	RangeEnd   int
 	NyaaID     int
+	Category   string
 }
 
 const maxTorrentCandidates = 8
@@ -55,18 +56,21 @@ func pickerMediaFrom(anime *anilist.MediaList) PickerMedia {
 
 // aliases are the anime's (AnimeAliases, decisions/173): searched after its titles and matched like them.
 func PreviewWholeTitleTorrents(configs *files.Config, mediaID int, query string, aliases ...string) (WholeTitlePreview, error) {
-	return previewWholeTitle(configs, mediaID, query, queueRanking(mediaID), aliases)
+	_, q := files.QueueOf(loadQueues(), mediaID)
+	return previewWholeTitle(configs, mediaID, query, q, aliases)
 }
 
-// PreviewWholeTitleTorrentsInQueue is PreviewWholeTitleTorrents ranked by queue's priorities instead
-// of the anime's own queue's: Add anime searches before the anime is in the queue it chose
-// (decisions/164). An unknown queue ranks as the default one.
+// PreviewWholeTitleTorrentsInQueue is PreviewWholeTitleTorrents searched in queue's Nyaa categories
+// and ranked by its priorities instead of the anime's own queue's: Add anime searches before the
+// anime is in the queue it chose (decisions/164, decisions/180). An unknown queue searches and ranks
+// as the default one.
 func PreviewWholeTitleTorrentsInQueue(configs *files.Config, mediaID int, query, queue string, aliases ...string) (WholeTitlePreview, error) {
 	q, _ := files.FindQueue(loadQueues(), queue)
-	return previewWholeTitle(configs, mediaID, query, q.Priorities, aliases)
+	return previewWholeTitle(configs, mediaID, query, q, aliases)
 }
 
-func previewWholeTitle(configs *files.Config, mediaID int, query string, ranking *nyaa.Priorities, aliases []string) (WholeTitlePreview, error) {
+func previewWholeTitle(configs *files.Config, mediaID int, query string, queue files.DownloadQueue, aliases []string) (WholeTitlePreview, error) {
+	ranking, fallback := queue.Priorities, fallbackFor(configs, searchSections(configs, queue))
 	empty := WholeTitlePreview{}
 	anime, err := anilist.GetMediaByID(mediaID, anilist.PriorityCritical)
 	if err != nil && !errors.Is(err, anilist.ErrFromCache) {
@@ -81,12 +85,15 @@ func previewWholeTitle(configs *files.Config, mediaID int, query string, ranking
 	var results []nyaa.TorrentResult
 	if isAnimeMovie(*anime) {
 		if used == "" {
-			used, results, err = previewSearchWithVariants(anime.Media.Title, matchNames{aliases: aliases}, func(title string) ([]nyaa.TorrentResult, error) {
-				return nyaa.ScrapNyaaForMovie(title, true)
-			}, nyaa.SortMovieResults)
+			used, results, err = previewInSections(fallback, func(scope nyaa.Scope) (string, []nyaa.TorrentResult, error) {
+				return previewSearchWithVariants(anime.Media.Title, matchNames{aliases: aliases}, func(title string) ([]nyaa.TorrentResult, error) {
+					return nyaa.ScrapNyaaForMovie(scope, title, true)
+				}, nyaa.SortMovieResults)
+			})
 		} else {
-			results, err = nyaa.ScrapNyaaForMovie(used, true)
-			results, _ = splitUnsure(results)
+			results, err = previewQueryInSections(fallback, func(scope nyaa.Scope) ([]nyaa.TorrentResult, error) {
+				return nyaa.ScrapNyaaForMovie(scope, used, true)
+			})
 		}
 		if err != nil {
 			return WholeTitlePreview{Query: used, Media: media}, wrapNyaaSearchError(err)
@@ -95,12 +102,15 @@ func previewWholeTitle(configs *files.Config, mediaID int, query string, ranking
 	} else {
 		season, part := seasonPartOf(anime.Media)
 		if used == "" {
-			used, results, err = previewSearchWithVariants(anime.Media.Title, matchNames{aliases: aliases, synonyms: anime.Media.OwnSynonyms()}, func(title string) ([]nyaa.TorrentResult, error) {
-				return nyaa.ScrapNyaaForAnime(title, nil, season, part)
-			}, nyaa.SortTorrentResults)
+			used, results, err = previewInSections(fallback, func(scope nyaa.Scope) (string, []nyaa.TorrentResult, error) {
+				return previewSearchWithVariants(anime.Media.Title, matchNames{aliases: aliases, synonyms: anime.Media.OwnSynonyms()}, func(title string) ([]nyaa.TorrentResult, error) {
+					return nyaa.ScrapNyaaForAnime(scope, title, nil, season, part)
+				}, nyaa.SortTorrentResults)
+			})
 		} else {
-			results, err = nyaa.ScrapNyaaForAnime(used, nil, nil, nil)
-			results, _ = splitUnsure(results)
+			results, err = previewQueryInSections(fallback, func(scope nyaa.Scope) ([]nyaa.TorrentResult, error) {
+				return nyaa.ScrapNyaaForAnime(scope, used, nil, nil, nil)
+			})
 		}
 		if err != nil {
 			return WholeTitlePreview{Query: used, Media: media}, wrapNyaaSearchError(err)
@@ -137,14 +147,17 @@ func PreviewEpisodeTorrents(configs *files.Config, mediaID, episode int, query s
 	finished := anime.Media.Status == anilist.MediaStatusFinished
 	used := strings.TrimSpace(query)
 	season, part := seasonPartOf(anime.Media)
+	// Any row counts: the episode picker lists what a click may choose, limits aside (decisions/160).
+	fallback := animeFallback(configs, mediaID).anyRow()
 	var results []nyaa.TorrentResult
 	if used == "" {
-		results, _ = splitUnsure(searchNyaaForSingleEpisode(anilist.AiringNode{Episode: episode}, anime.Media, aliases, total))
+		results, _ = splitUnsure(searchNyaaForSingleEpisode(fallback, anilist.AiringNode{Episode: episode}, anime.Media, aliases, total))
 		if len(results) == 0 {
 			// The pass's search swallows Nyaa's errors: an empty list must still tell an outage from
-			// "no release" (previewSearchWithVariants exists for the same reason).
+			// "no release" (previewSearchWithVariants exists for the same reason). The first category
+			// is the one every search asks.
 			if _, _, err := previewSearchWithVariants(anime.Media.Title, matchNames{aliases: aliases}, func(title string) ([]nyaa.TorrentResult, error) {
-				return nyaa.ScrapNyaa(title, episode, season, part, total)
+				return nyaa.ScrapNyaa(fallback.sections.Scopes()[0], title, episode, season, part, total)
 			}, nil); err != nil {
 				return WholeTitlePreview{Media: media}, wrapNyaaSearchError(err)
 			}
@@ -152,11 +165,12 @@ func PreviewEpisodeTorrents(configs *files.Config, mediaID, episode int, query s
 	} else {
 		// The typed query as is, but with the anime's season and part: the single-episode scrape
 		// reads a missing season as season 1 and would drop a sequel's rows (decisions/108).
-		results, err = nyaa.ScrapNyaa(used, episode, season, part, total)
+		results, err = previewQueryInSections(fallback, func(scope nyaa.Scope) ([]nyaa.TorrentResult, error) {
+			return nyaa.ScrapNyaa(scope, used, episode, season, part, total)
+		})
 		if err != nil {
 			return WholeTitlePreview{Query: used, Media: media}, wrapNyaaSearchError(err)
 		}
-		results, _ = splitUnsure(results)
 	}
 	results = rankSeriesResults(results, finished, queueRanking(mediaID))
 	if len(results) > maxTorrentCandidates {
@@ -219,6 +233,44 @@ func previewSearchWithVariants(titles anilist.Title, names matchNames, searchFn 
 	return variants[0], all, nil
 }
 
+// previewInSections is categoryFallback.run for the picker, so it offers releases from the category
+// the pass would take from: the first category that found something wins, with the query it used.
+// An error from Nyaa ends the walk: with nothing found before it, it is returned, so the picker
+// says Nyaa is down instead of offering a later category's releases.
+func previewInSections(fallback categoryFallback, search func(nyaa.Scope) (string, []nyaa.TorrentResult, error)) (string, []nyaa.TorrentResult, error) {
+	firstUsed, first := "", []nyaa.TorrentResult(nil)
+	for i, scope := range fallback.sections.Scopes() {
+		used, results, err := search(scope)
+		if i == 0 {
+			firstUsed = used
+		}
+		if err == nil && fallback.found(results) {
+			return used, results, nil
+		}
+		if first == nil && len(results) > 0 {
+			firstUsed, first = used, results
+		}
+		if err != nil {
+			if first != nil {
+				return firstUsed, first, nil
+			}
+			return used, nil, err
+		}
+	}
+	return firstUsed, first, nil
+}
+
+// previewQueryInSections is previewInSections for a typed query, which has no title variants.
+func previewQueryInSections(fallback categoryFallback, search func(nyaa.Scope) ([]nyaa.TorrentResult, error)) ([]nyaa.TorrentResult, error) {
+	_, results, err := previewInSections(fallback, func(scope nyaa.Scope) (string, []nyaa.TorrentResult, error) {
+		results, err := search(scope)
+		// A typed query's unsure rows are left out too: a picker lists sure candidates (decisions/172).
+		sure, _ := splitUnsure(results)
+		return "", sure, err
+	})
+	return results, err
+}
+
 func toCandidates(results []nyaa.TorrentResult) []TorrentCandidate {
 	if len(results) == 0 {
 		return nil
@@ -242,6 +294,7 @@ func toCandidates(results []nyaa.TorrentResult) []TorrentCandidate {
 			RangeStart: info.StartEpisode,
 			RangeEnd:   info.EndEpisode,
 			NyaaID:     nyaa.ParseNyaaID(tr.DetailURL),
+			Category:   tr.Category,
 		}
 	}
 	return out

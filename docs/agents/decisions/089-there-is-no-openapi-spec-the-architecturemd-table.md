@@ -19,12 +19,13 @@ written by hand. The only reader was the `/swagger/` console in the browser, whi
 
 `@Param`/`@Success` only repeated type and HTTP code and died with no substitute. But **11
 `@Description`s carried an invariant that was nowhere else** — `bytes_completed` null on a paused
-torrent because rain frees the piece data; `resume` puts it at the END of the queue and is not
-"start now"; `prioritize` demotes the least-progressed and rain keeps the bitfield; batch
-prioritize ignores an unknown hash on purpose; the deletion boundary is the torrent, not the
-episode. Those became a **normal doc comment** on top of the handler, which is better than the
-annotation: it shows up in `go doc` and in the editor hover, and does not depend on regeneration
-to be right.
+torrent because the built-in client (removed 2026-11-27) freed the piece data; `resume` puts it at
+the END of the queue and is not "start now"; `prioritize` demotes the least-progressed and that
+client kept the bitfield; batch prioritize ignores an unknown hash on purpose; the deletion
+boundary is the torrent, not the episode. Those became a **normal doc comment** on top of the
+handler, which is better than the annotation: it shows up in `go doc` and in the editor hover, and
+does not depend on regeneration to be right. The comments about that client went with its code;
+the place for such an invariant is still the handler's doc comment.
 
 **Don't "fix" by:**
 - Re-adding `swag` "because the new endpoint deserves docs": the new endpoint's docs go in the

@@ -10,7 +10,6 @@
   import { ChevronDown, ChevronRight, ChevronsUp, Pause, Play, RefreshCw, Trash2 } from "@lucide/svelte";
   import {
     getAnimes,
-    getStatus,
     getTorrents,
     pauseTorrent,
     resumeTorrent,
@@ -117,15 +116,13 @@
   // the dialog's 2nd checkbox stops tracking the anime instead of only blocking the episodes.
   let standaloneAnimeIds = new Set<number>();
 
-  // 'queued' can be paused: with an explicit `paused` in the queue, pausing a queued torrent means
-  // "don't start on your own when a slot frees up" — before that, the only way to keep an episode
-  // from starting was to delete the torrent.
+  // 'queued' can be paused: qBittorrent never starts a stopped torrent on its own, so pausing a
+  // queued one means "don't start when a slot frees up".
   function canPause(t: TorrentInfo): boolean {
-    return t.status !== "stopped" && t.status !== "stopping";
+    return t.status !== "stopped";
   }
-  // 'queued' can be resumed: with a limit on simultaneous downloads, resuming means "back to the
-  // END of the queue", so on an already-queued torrent the button deprioritizes it — exactly the
-  // opposite of Prioritize next to it, which is why both exist side by side.
+  // 'queued' can be resumed: qBittorrent's queue keeps deciding when it runs. Prioritize next to it
+  // is the "start now", which is why both exist side by side.
   function canResume(t: TorrentInfo): boolean {
     return t.status === "stopped" || t.status === "queued";
   }
@@ -321,7 +318,7 @@
   }
 
   // Bulk actions: each one filters what makes sense (e.g. doesn't pause what's already
-  // stopped/stopping) and fires N requests to the existing per-hash endpoints — there is no bulk
+  // stopped) and fires N requests to the existing per-hash endpoints — there is no bulk
   // endpoint in the backend.
   async function runBulk(
     hashes: string[],
@@ -495,10 +492,6 @@
   }
 
   let pollInterval: ReturnType<typeof setInterval> | null = null;
-  // The file panel offers its boxes only with qBittorrent running: rain downloads every file
-  // (decisions/165).
-  let clientSelectsFiles = false;
-
   // The "no connection" banner (spec §9.3) reads the app-wide connection (lib/websocket/shared.ts).
   // ensureWsConnected() revives it if the client had given up; Downloads doesn't show daemon
   // state, it only needs to know whether the channel is up.
@@ -507,12 +500,8 @@
     viewState = decodeViewState($querystring ?? "");
     load();
     loadCovers();
-    getStatus({ silent: true })
-      .then((s) => (clientSelectsFiles = s.torrent_client === "qbittorrent"))
-      .catch(() => {});
     ensureWsConnected();
-    // Polling only while the screen is mounted: each snapshot costs one Stats() per torrent, which
-    // is a blocking round-trip into each one's goroutine.
+    // Polling only while the screen is mounted.
     pollInterval = setInterval(load, POLL_MS);
   });
 
@@ -895,9 +884,8 @@
                       {:else if t.bytes_total === 0}
                         —
                       {:else if t.bytes_completed === 0 && t.progress > 0}
-                        <!-- Pausing zeroes bytes_completed (rain releases the pieces' data) but
-                             `progress` still reports the real fraction. Showing "0 B / 1.4 GB"
-                             next to a non-empty bar would read as a contradiction. -->
+                        <!-- No byte count while `progress` reports a real fraction: showing
+                             "0 B / 1.4 GB" next to a non-empty bar would read as a contradiction. -->
                         {formatPercent(t.progress, fmtLocale)}
                       {:else}
                         {formatPercent(t.progress, fmtLocale)} · {formatBytes(t.bytes_completed, fmtLocale)} / {formatBytes(t.bytes_total, fmtLocale)}
@@ -995,7 +983,7 @@
                   </div>
                 </div>
                 {#if openFiles.has(t.hash)}
-                  <TorrentFiles hash={t.hash} mode="raw" tick={filesTick} selectable={clientSelectsFiles} />
+                  <TorrentFiles hash={t.hash} mode="raw" tick={filesTick} selectable={true} />
                 {/if}
               {/each}
             {/if}

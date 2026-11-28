@@ -17,7 +17,7 @@ covers the window, or `magnetsByEpisode` / the per-episode search does. Same out
 
 The reservation stays for the pass, so `attemptDownloadWithRetries` sees the hash already counted
 and does not pay twice. If `Add` then fails for a non-disk reason, that reservation is not given
-back — conservative for one pass, rebuilt from the session on the next.
+back — conservative for one pass, rebuilt from qBittorrent's torrents on the next.
 
 **Don't "fix" by:** dropping reserved from `checkRootBudgetSpace` (that is #101); splitting `reserve`
 into a check and a later count (the parallel animes would race between the two); or waiting until

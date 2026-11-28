@@ -19,7 +19,6 @@ const directMagnet = "magnet:?xt=urn:btih:" + directHash
 func directConfig(lib string) *files.Config {
 	c := files.DefaultConfig()
 	c.CompletedAnimePath = lib
-	c.LibraryMode = files.LibraryModeDirect
 	return c
 }
 
@@ -141,22 +140,13 @@ func TestPlacementRequest_PackAndMovieKinds(t *testing.T) {
 	}
 }
 
-func TestRegisterPlacement_OnlyInDirectMode(t *testing.T) {
+func TestRegisterPlacement_BeforeTheAdd(t *testing.T) {
 	backend := torrents.NewFakeBackend()
-	hardlink := files.DefaultConfig()
-	hardlink.LibraryMode = files.LibraryModeHardlink // direct is the default (decisions/159)
-	hardlink.CompletedAnimePath = "/lib"
-	if err := registerPlacement(hardlink, backend, directMagnet, torrentTarget{anime: titledAnime(1, "A", anilist.MediaFormatTV), episode: 1}, files.DownloadRoot{}); err != nil {
-		t.Fatal(err)
-	}
-	if _, ok := backend.Placement(directHash); ok {
-		t.Fatal("hardlink mode must not register placements")
-	}
 	if err := registerPlacement(directConfig("/lib"), backend, directMagnet, torrentTarget{anime: titledAnime(1, "A", anilist.MediaFormatTV), episode: 1}, files.DownloadRoot{}); err != nil {
 		t.Fatal(err)
 	}
 	if _, ok := backend.Placement(directHash); !ok {
-		t.Fatal("direct mode must register the placement before the add")
+		t.Fatal("the placement must be registered before the add")
 	}
 }
 
@@ -175,7 +165,7 @@ func TestOrganizeTorrent_DirectModeFinalizesAndRecordsThePlacedFiles(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	// What rain wrote: the .part file.
+	// What qBittorrent wrote: the .part file.
 	if err := os.MkdirAll(filepath.Dir(p.Files[0].Path), 0755); err != nil {
 		t.Fatal(err)
 	}
@@ -286,7 +276,7 @@ func TestKeepForeverLiftsTheEpisodeLimit(t *testing.T) {
 }
 
 // placedOnDisk registers a direct-mode placement for hash, plans it and writes its file, the
-// state a torrent leaves after rain wrote it.
+// state a torrent leaves once qBittorrent wrote it.
 func placedOnDisk(t *testing.T, backend *torrents.FakeBackend, configs *files.Config, hash string, episode int) string {
 	t.Helper()
 	magnet := "magnet:?xt=urn:btih:" + hash
@@ -397,21 +387,6 @@ func TestRegisterPlacement_PinsTheSeriesFolder(t *testing.T) {
 	p, _ := backend.Placement(s2)
 	if p.SeriesDir != "/lib/Old Title" {
 		t.Fatalf("season 2 must join the series' existing folder, got %q", p.SeriesDir)
-	}
-}
-
-// A switch back to hardlink mode must not start deleting what keep forever kept: the torrent keeps
-// the mode it was added in.
-func TestWithoutKeptForever_SurvivesASwitchBackToHardlinkMode(t *testing.T) {
-	configs := directConfig("/lib")
-	backend := torrents.NewFakeBackend()
-	if err := registerPlacement(configs, backend, directMagnet, torrentTarget{anime: titledAnime(3, "Show", anilist.MediaFormatTV), episode: 1}, files.DownloadRoot{}); err != nil {
-		t.Fatal(err)
-	}
-	configs.LibraryMode = files.LibraryModeHardlink
-	saved := []files.EpisodeStruct{{AnimeID: 3, EpisodeNumber: 1, EpisodeHash: directHash}}
-	if got := withoutKeptForever(configs, backend, []files.EpisodeKey{{AnimeID: 3, Episode: 1}}, saved); len(got) != 0 {
-		t.Fatalf("a kept direct-mode torrent must stay kept after the switch, got %v", got)
 	}
 }
 
@@ -576,12 +551,12 @@ func TestOrganizeTorrent_LeavesAFinishedTorrentWithMissingFilesAlone(t *testing.
 	}
 }
 
-func TestLibraryMissingItem_SaysWhatHappensInEachMode(t *testing.T) {
-	if got := libraryMissingItem("/lib", 3, false).Text; !strings.Contains(got, "3 episodes will be downloaded again") {
-		t.Errorf("hardlink mode re-downloads, got %q", got)
+func TestLibraryMissingItem_NamesTheWayBack(t *testing.T) {
+	if got := libraryMissingItem("/lib", 0).Text; strings.Contains(got, "will be downloaded again") || !strings.Contains(got, "Redownload missing files") {
+		t.Errorf("torrents do not download again on their own, and the alert names the way back, got %q", got)
 	}
-	if got := libraryMissingItem("/lib", 3, true).Text; strings.Contains(got, "will be downloaded again") || !strings.Contains(got, "Redownload missing files") {
-		t.Errorf("direct mode does not on its own, and names the way back, got %q", got)
+	if got := libraryMissingItem("/lib", 3).Text; !strings.Contains(got, "3 episodes from before the app wrote straight to the library will be downloaded again") {
+		t.Errorf("hardlink-era episodes are fetched again, and the alert says how many, got %q", got)
 	}
 }
 

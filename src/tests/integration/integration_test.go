@@ -21,6 +21,13 @@ var (
 	// by the *daemon*, not by the test process, so Docker overrides it to a path inside the daemon
 	// container (see docker-compose.test.yml).
 	testCompletedPath = getEnvOrDefault("TEST_COMPLETED_PATH", defaultTestPath("library"))
+
+	// testQBittorrentURL and testQBittorrentPassword are the qBittorrent the daemon is pointed at —
+	// the mock one in docker-compose.test.yml. Like the library path, they are read by the daemon.
+	// No default: a daemon opted in through DAEMON_URL must never be pointed at the developer's own
+	// qBittorrent, whose failed logins can get the address banned. Unset, the suite skips.
+	testQBittorrentURL      = os.Getenv("TEST_QBITTORRENT_URL")
+	testQBittorrentPassword = os.Getenv("TEST_QBITTORRENT_PASSWORD")
 )
 
 func getEnvOrDefault(key, defaultValue string) string {
@@ -52,6 +59,9 @@ func requireDaemon(t *testing.T) {
 	t.Helper()
 	if os.Getenv("DAEMON_URL") == "" {
 		t.Skip("DAEMON_URL not set — skipping integration tests (they overwrite the config of the daemon they connect to). Run them via `make test-backend-integration`.")
+	}
+	if testQBittorrentURL == "" {
+		t.Skip("TEST_QBITTORRENT_URL not set — the suite points the daemon at a qBittorrent, the mock one in docker-compose.test.yml")
 	}
 	// probeDaemon before waitForDaemon is deliberate, not redundant: it separates "nothing
 	// is listening" (skip immediately) from "listening but not ready" (worth waiting 30s
@@ -122,6 +132,9 @@ func TestAPIEndpoints(t *testing.T) {
 		config := map[string]interface{}{
 			"anilist_username":        "testuser",
 			"completed_anime_path":    testCompletedPath,
+			"qbittorrent_url":         testQBittorrentURL,
+			"qbittorrent_username":    "admin",
+			"qbittorrent_password":    testQBittorrentPassword,
 			"check_interval":          10,
 			"max_episodes_per_anime":  12,
 			"episode_retry_limit":     5,
@@ -321,6 +334,9 @@ func TestFullDownloadFlow(t *testing.T) {
 	config := map[string]interface{}{
 		"anilist_username":        "testuser",
 		"completed_anime_path":    testCompletedPath,
+		"qbittorrent_url":         testQBittorrentURL,
+		"qbittorrent_username":    "admin",
+		"qbittorrent_password":    testQBittorrentPassword,
 		"check_interval":          10,
 		"max_episodes_per_anime":  12,
 		"episode_retry_limit":     5,

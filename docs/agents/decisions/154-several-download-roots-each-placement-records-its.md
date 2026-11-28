@@ -2,12 +2,12 @@
 
 **Location:**
 - `internal/files/filemanager.go`: `Config.DownloadRoots` (`download_roots`), `DownloadRoot`,
-  `Config.Roots` (download_roots in direct mode, else the library alone, `LibraryRootName`),
+  `Config.Roots` (download_roots, else the library alone, `LibraryRootName`),
   `Config.RootNamed`, `Config.RootMinFreeGB` (`DownloadRoot.MinFreeGB`), and `AnimeSettings.Root`.
 - `internal/torrents/placement.go`: `PlacementRequest.RootPath`/`RootName`, `Placement.RootOr`;
   `Resolve` resolves against the placement's own root; `ownerOf(root, library, path)` claims a path
-  per root. rain's `placedStorage` (`Prepare`, `RootDir`) and qBittorrent's `Add` (save path),
-  `applyPlacement` and finish waits use the placement's root.
+  per root. qBittorrent's `Add` (save path), `applyPlacement` and finish waits use the placement's
+  root; `MovePlacementRoot` only re-points the placement.
 - `internal/daemon/placement.go`: `rootOrder` (override → the root holding the series → the list's
   order), `availableRoots`, `placedOrder`, `followMovedRoots` and `registerPlacement(…, root)`.
 - `internal/daemon/diskbudget.go`: `withRoots`, `reserve(configs, tr, order)` (returns the root),
@@ -25,10 +25,9 @@ Pinned by:
 - `TestRootOrder`, `TestDiskBudgetFillsRootsInOrder`,
   `TestDiskBudgetRootsOnOneDriveShareTheSpace`, `TestRegisterPlacementRecordsItsRoot`,
   `TestFollowMovedRoots`, `TestPlacedOrderKeepsTheTorrentsRoot`,
-  `TestReorderingRootsMovesNothing`, `TestRootsFillUpToTheirOwnLimit` and
-  `TestCheckRootBudgetSpace_TwoVolumes`.
-- `TestPlacedStorage_OpenRefusesAMissingDownloadRoot` and
-  `TestQBit_TorrentWaitsForItsDownloadRootAndRestarts` (torrents).
+  `TestReorderingRootsMovesNothing`, `TestRootsFillUpToTheirOwnLimit`,
+  `TestFollowMovedRoots_OnlyWithTheFilesThere` and `TestCheckRootBudgetSpace_TwoVolumes`.
+- `TestQBit_TorrentWaitsForItsDownloadRootAndRestarts` (torrents).
 - `TestUpdateConfig_ValidatesDownloadRoots`, `TestUpdateConfig_DownloadRootsUnderThePathMap`,
   `TestPutAnimeSettings_Root`,
   `TestHandleStatus_DisksPerRoot` and `TestAnimesSettingsRoot` (CLI).
@@ -79,8 +78,6 @@ Pinned by:
 - **The incomplete folder on a root's drive** takes every root's staging downloads, so that root
   also counts the ones bound for other roots (`stagedOtherBytes`); the old shortcut, nothing more
   on the same drive, held only while the library's reservations covered every torrent.
-- **A moved root is re-added in rain**, as a moved incomplete folder is: the torrent verifies the
-  files where they are now (`Session.MovePlacementRoot`, #140).
 - **One drive, one free space.** Two roots on the same filesystem would otherwise each count the
   drive's free space as their own, and fit two torrents where one fits. `onRootLocked` adds up what
   every root on that filesystem reserved.
@@ -94,13 +91,13 @@ Pinned by:
   unplugged, used to re-add every torrent there and download it all again. Without the files it
   waits for its folder, as `adoptMovedStaging` does, and says so once per run (`rootsWaiting`;
   `adoptMovedStaging` says it every pass) (2026-11-27, `TestFollowMovedRoots_OnlyWithTheFilesThere`).
-  qBittorrent keeps the save path it was given, so a root moved under qBittorrent is moved there
-  too.
+  The backend only re-points the placement (`MovePlacementRoot`): qBittorrent keeps the save path
+  it was given, so the user moves the torrents in qBittorrent too (its "Set location").
 - **A root must exist, always.** Validation requires it, `availableRoots` leaves out one that is
   gone (so `rootOrder`, `check` and `reserve` never pick it, and `placedOrder` refuses a re-add into
-  it), rain's `Open` refuses to write into it (`ErrDownloadRootUnavailable`), and qBittorrent's poll
-  stops a torrent there and never starts one (`Placement.missingFolder`, `guardStaging`,
-  `stopError`): a torrent there waits, and is started again once the folder is back, as for the
+  it), and qBittorrent's poll stops a torrent there and never starts one (`Placement.missingFolder`,
+  `guardStaging`, `stopError`'s `ErrDownloadRootUnavailable`, which the failure handler waits on):
+  a torrent there waits, and is started again once the folder is back, as for the
   incomplete folder ([#141](141-staged-downloads-are-copied-into-the-library-while.md)).
   An unmounted drive would otherwise fill the disk its mount point sits on.
 - **Reordering moves nothing.** The list's order is read only where a new torrent is placed
@@ -147,4 +144,4 @@ needs the pass to say which root refused, which it doesn't today.
 - Re-pointing a root's placements while its old folder is still there.
 - Budgeting a re-added torrent on another root than its placement's.
 - Moving placed torrents when the order changes, to "rebalance": the order is for new torrents,
-  and re-pointing a torrent at another root makes rain download it again there.
+  and re-pointing a torrent at another root makes it download again there.

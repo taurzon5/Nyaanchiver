@@ -5,7 +5,6 @@ import (
 	"AutoAnimeDownloader/src/internal/files"
 	"AutoAnimeDownloader/src/internal/logger"
 	"AutoAnimeDownloader/src/internal/notifications"
-	"AutoAnimeDownloader/src/internal/nyaa"
 	"AutoAnimeDownloader/src/internal/torrents"
 	"context"
 	"errors"
@@ -90,42 +89,37 @@ func AnimeVerification(ctx context.Context, fileManager FileManagerInterface, st
 		return
 	}
 
-	// The library is built with hardlinks. The config save endpoint probes this, but configs written
-	// before this upgrade (or straight into config.json by docker/entrypoint.sh) never went through
-	// it. Without this gate a filesystem without hardlink support happily downloads while every
-	// JobOrganize dies, and the UI shows a healthy daemon. Probing here returns the same actionable
-	// message as the endpoint, and aborts the pass: downloading what can't be organized only fills the
-	// disk.
-	// Direct library mode links nothing, so it only needs a library it can write to.
-	if configs.IsDirectMode() {
-		if err := files.ProbeWritable(configs.CompletedAnimePath); err != nil {
+	// qBittorrent writes into the library, so it must be writable. The config save endpoint probes
+	// this, but configs written straight into config.json (docker/entrypoint.sh) never went through
+	// it; probing here aborts the pass with the same message instead of downloading what can't land.
+	if err := files.ProbeWritable(configs.CompletedAnimePath); err != nil {
+		logger.Logger.Error().Err(err).
+			Str("completed_anime_path", configs.CompletedAnimePath).
+			Msg("Completed anime path is not writable; skipping verification")
+		state.SetLastCheckError(fmt.Errorf("%w: %w", errCauseLibraryUnwritable, err))
+		return
+	}
+	// The incomplete folder's drive unmounted: every new download would stop at its first file, and
+	// creating the folder would fill the system disk under the mount point. The pass stops here, and
+	// once the folder is back the torrents waiting for it start again (decisions/141).
+	if staging := configs.StagingPath(); staging != "" {
+		if err := files.ProbeIncompleteFolder(staging, configs.CompletedAnimePath); err != nil {
 			logger.Logger.Error().Err(err).
-				Str("completed_anime_path", configs.CompletedAnimePath).
-				Msg("Completed anime path is not writable; skipping verification")
-			state.SetLastCheckError(fmt.Errorf("%w: %w", errCauseLibraryUnwritable, err))
+				Str("incomplete_path", staging).
+				Msg("Incomplete downloads folder is unavailable; skipping verification")
+			state.SetLastCheckError(fmt.Errorf("%w: %w", errCauseIncomplete, err))
 			return
 		}
-		// The incomplete folder's drive unmounted: every new download would stop at its first
-		// file, and creating the folder would fill the system disk under the mount point. The
-		// pass stops here, and once the folder is back the torrents waiting for it start again
-		// (decisions/141).
-		if staging := configs.StagingPath(); staging != "" {
-			if err := files.ProbeIncompleteFolder(staging, configs.CompletedAnimePath); err != nil {
-				logger.Logger.Error().Err(err).
-					Str("incomplete_path", staging).
-					Msg("Incomplete downloads folder is unavailable; skipping verification")
-				state.SetLastCheckError(fmt.Errorf("%w: %w", errCauseIncomplete, err))
-				return
-			}
-		}
-	} else if librarian != nil {
-		if err := librarian.ProbePath(configs.CompletedAnimePath); err != nil {
-			logger.Logger.Error().Err(err).
-				Str("completed_anime_path", configs.CompletedAnimePath).
-				Msg("Completed anime path failed the hardlink probe; skipping verification")
-			state.SetLastCheckError(fmt.Errorf("%w: %w", errCauseLibrary, err))
-			return
-		}
+	}
+
+	// The built-in client's records not retired yet (RetireRain failed at boot): a pass now would read
+	// every one of them as a lost download and fetch the whole library again. Before Ensure, whose
+	// folder-swap handling would clear their library paths and make the retry drop them instead of
+	// releasing them.
+	if err := retryRainRetirement(); err != nil {
+		logger.Logger.Error().Err(err).Msg("Failed to retire the built-in torrent client's records; skipping verification")
+		state.SetLastCheckError(fmt.Errorf("%w: %w", errCauseStorage, err))
+		return
 	}
 
 	if backend == nil {
@@ -134,44 +128,37 @@ func AnimeVerification(ctx context.Context, fileManager FileManagerInterface, st
 		return
 	}
 
-	// Safety net: main.go and PUT /config already apply the limit, but a hand-edited config.json never
-	// goes through either. It's also what makes the queue a real reconciliation: every
-	// SetMaxActiveDownloads runs an enforce, so a pause rain refused or a `stopping` left halfway
-	// resolves itself on the next cycle. Runs BEFORE Ensure, when there may be no session yet — step 0
-	// of enforce is what handles that (see decisions/041).
+	// Safety net: main.go and PUT /config already apply these, but a hand-edited config.json never
+	// goes through either. Before Ensure, which applies them to qBittorrent.
 	backend.SetMaxActiveDownloads(configs.MaxConcurrentDownloads)
-	// Same safety net for disable_seeding; Ensure below rebuilds the session when it changed.
 	backend.SetUploadDisabled(configs.DisableSeeding)
-	backend.SetDirectMode(configs.IsDirectMode())
 
-	// Ensure the embedded torrent session exists for the current save path (created lazily,
-	// recreated if the save path changed, if the download folder was swapped underneath, or if
-	// disable_seeding changed).
-	if _, err := backend.Ensure(configs.DownloadPath()); err != nil {
-		logger.Logger.Error().Err(err).Msg("Failed to initialize embedded torrent session")
+	// Connect to qBittorrent (again, when the settings or the library changed; a ping otherwise, so
+	// a qBittorrent that went away fails the pass instead of the pass reading a stale snapshot).
+	if _, err := backend.Ensure(configs.CompletedAnimePath); err != nil {
+		logger.Logger.Error().Err(err).Msg("Failed to connect to qBittorrent")
 		state.SetLastCheckError(fmt.Errorf("%w: %w", errCauseTorrent, err))
 		return
 	}
-	// Latched by Ensure, here or in an earlier manual-download call: the folder the session
+	// Latched by Ensure, here or in an earlier manual-download call: the folder the backend
 	// was bound to is gone, so the records pointing into it must go too.
 	if backend.ConsumeRootSwap() {
-		cleared := clearLibraryPathsAfterRootSwap(fileManager, configs.CompletedAnimePath)
-		// Even with 0 cleared: an empty library that vanished is still a folder that vanished, and an
-		// unmounted drive is worth knowing about before the redownloads fill the disk underneath it.
-		notifications.Notify(configs, notifications.LibraryMissing, libraryMissingItem(configs.CompletedAnimePath, cleared, configs.IsDirectMode()))
+		refetched := clearLibraryPathsAfterRootSwap(fileManager, configs.CompletedAnimePath)
+		// Even with nothing cleared: an empty library that vanished is still a folder that vanished,
+		// and an unmounted drive is worth knowing about before the redownloads fill the disk under it.
+		notifications.Notify(configs, notifications.LibraryMissing, libraryMissingItem(configs.CompletedAnimePath, refetched))
 	}
-	// Outside the direct-mode branch: placements made in direct mode keep staging after a switch
-	// back. After Ensure: following a moved folder adds the torrent back to the session.
+	// After Ensure: following a moved folder re-points the torrent in qBittorrent.
 	adoptMovedStaging(backend, configs.StagingPath())
 	followMovedRoots(configs, backend)
 	resumeTorrentsWaitingForStaging(backend)
 
-	// downloadedTorrents is an in-memory snapshot of the embedded client (cheap, no I/O).
+	// downloadedTorrents is the backend's in-memory snapshot of qBittorrent (cheap, no I/O).
 	//
 	// Taken BEFORE episodes.json is loaded, and that order matters: releaseTorrent (disable_seeding)
 	// flags the record and then removes the torrent. A torrent already gone from this snapshot has
 	// its flag on disk, so the later load sees it; the reverse order could read an unflagged record
-	// next to a session without its torrent, and the pass would download the episode again.
+	// next to a client without its torrent, and the pass would download the episode again.
 	downloadedTorrents := backend.List()
 
 	// A torrent at zero peers for hours doesn't come back on its own and holds a
@@ -342,7 +329,7 @@ outer:
 
 			_, queue := files.QueueOf(queues, anime.Media.Id)
 			animeWg.Add(1)
-			go func(a anilist.MediaList, ranking *nyaa.Priorities) {
+			go func(a anilist.MediaList, queue files.DownloadQueue) {
 				defer animeWg.Done()
 				sem <- struct{}{}
 				defer func() { <-sem }()
@@ -353,10 +340,9 @@ outer:
 				default:
 				}
 
-				searcher := defaultNyaaSearcherFor(animeSettings[a.Media.Id].MatchAliases(configs.TypedAliases))
-				searcher.ranking = ranking
+				searcher := queueSearcher(configs, queue, animeSettings[a.Media.Id].MatchAliases(configs.TypedAliases)...)
 				resultCh <- processAnimeEpisodes(configs, backend, a, downloadedTorrents, savedEpisodes, seriesIndex, blockedMap, searcher, disk, shokoOwned{episodes: inShoko[a.Media.Id], trackInPacks: configs.KeepsShokoPackEpisodes(animeSettings[a.Media.Id])})
-			}(anime, queue.Priorities)
+			}(anime, queue)
 		}
 		// The next queue starts searching once this one is done.
 		animeWg.Wait()
@@ -452,9 +438,10 @@ outer:
 		Msg("Verification completed")
 }
 
-// clearLibraryPathsAfterRootSwap wipes the LibraryPaths of every episode after the download
-// root was swapped, so reconcileLibrary enqueues them again and the library is rebuilt at the
-// configured path once the redownloads finish.
+// clearLibraryPathsAfterRootSwap wipes the LibraryPaths of every episode after the library was
+// swapped. A placed torrent then stops with its files missing until the user picks "Redownload
+// missing files" (decisions/139); a record from hardlink mode, before it was removed, has no
+// placement and no torrent left, so the pass downloads it again on its own.
 //
 // This is the documented exception to decisions/029 (never clear LibraryPaths because a file
 // is missing from disk). The rule exists so a per-file deletion by the user is not undone on
@@ -463,13 +450,15 @@ outer:
 // edge-triggered — Ensure reports the swap once, then rewrites the marker, so this runs a
 // single time per swap and can never become the resurrection loop #29 guards against.
 //
-// Returns how many records it cleared — the episodes that will be downloaded again.
+// Returns how many of the cleared records are from hardlink mode: the episodes that will be
+// downloaded again.
 func clearLibraryPathsAfterRootSwap(fileManager FileManagerInterface, completedPath string) int {
 	saved, err := fileManager.LoadSavedEpisodes()
 	if err != nil {
 		logger.Logger.Warn().Err(err).Msg("Root swap: failed to load saved episodes; library records left untouched")
 		return 0
 	}
+	refetched := 0
 
 	var stale []files.EpisodeStruct
 	for _, ep := range saved {
@@ -481,6 +470,9 @@ func clearLibraryPathsAfterRootSwap(fileManager FileManagerInterface, completedP
 		// pass would keep treating it as present and never fetch it again.
 		ep.TorrentReleased = false
 		ep.HandedToShoko = false
+		if !ep.DirectLibrary {
+			refetched++
+		}
 		stale = append(stale, ep)
 	}
 	if len(stale) == 0 {
@@ -493,24 +485,26 @@ func clearLibraryPathsAfterRootSwap(fileManager FileManagerInterface, completedP
 	}
 	logger.Logger.Warn().
 		Int("episodes", len(stale)).
+		Int("count", refetched).
 		Str("completed_anime_path", completedPath).
-		Msg("Root swap: the library folder is gone, cleared the stale library links; hardlink-mode episodes will be redownloaded at the configured path, direct-mode torrents stop with their files missing")
-	return len(stale)
+		Msg("Root swap: the library folder is gone, cleared the stale library paths; its torrents stop with their files missing, and the episodes from hardlink mode (count) will be downloaded again")
+	return refetched
 }
 
-// libraryMissingItem words the library_missing alert. In direct mode the files lived in the library
-// itself, and their torrents stop instead of downloading again on their own (decisions/139) until
-// the user picks "Redownload missing files" (decisions/140); torrents added in hardlink mode still
-// download again.
-func libraryMissingItem(completedPath string, cleared int, direct bool) notifications.Episode {
-	if direct {
-		return notifications.Episode{Text: fmt.Sprintf("%s is gone or was replaced. Torrents written straight to it stop and show their files missing; use \"Redownload missing files\" in Downloads to get them back.", completedPath)}
+// libraryMissingItem words the library_missing alert. The files lived in the library itself, and
+// their torrents stop instead of downloading again on their own (decisions/139) until the user
+// picks "Redownload missing files" (decisions/140). Episodes from hardlink mode, before it was
+// removed, have no torrent left and are downloaded again: refetched says how many.
+func libraryMissingItem(completedPath string, refetched int) notifications.Episode {
+	text := fmt.Sprintf("%s is gone or was replaced. Torrents written straight to it stop and show their files missing; use \"Redownload missing files\" in Downloads to get them back.", completedPath)
+	if refetched > 0 {
+		text += fmt.Sprintf(" %s from before the app wrote straight to the library will be downloaded again.", plural(refetched, "episode"))
 	}
-	return notifications.Episode{Text: fmt.Sprintf("%s is gone or was replaced. %s will be downloaded again.", completedPath, plural(cleared, "episode"))}
+	return notifications.Episode{Text: text}
 }
 
 // reconcileLibrary enqueues JobOrganize for completed torrents whose saved episodes have
-// not yet been hardlinked into the library (empty LibraryPaths). Enqueue is deduped, so
+// not yet been organized into the library (empty LibraryPaths). Enqueue is deduped, so
 // repeated passes are cheap.
 //
 // With disableSeeding, EVERY completed torrent with records goes back: organize releases the
@@ -829,11 +823,10 @@ func searchAnilist(fileManager FileManagerInterface, configs *files.Config, stan
 	// No list account is NOT an error: the pass still has work to do (the standalone animes), and
 	// aborting here would make the feature never run on an install without a list. No library is:
 	// there's nowhere to download to.
-	if configs.DownloadPath() == "" {
+	if configs.CompletedAnimePath == "" {
 		err := fmt.Errorf("missing required configuration: completed anime path")
 		logger.Logger.Error().
 			Err(err).
-			Str("download_path", configs.DownloadPath()).
 			Msg("Missing required configuration: completed anime path")
 		return nil, err
 	}

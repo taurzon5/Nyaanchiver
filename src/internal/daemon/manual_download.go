@@ -11,13 +11,12 @@ import (
 	"time"
 )
 
-// addAndPrioritize adds the magnet and puts it at the front of the download queue.
+// addAndPrioritize adds the magnet and puts it at the front of qBittorrent's download queue.
 //
 // A download asked for by hand has to start now, not when the queue gets to it — but it still
-// respects max_concurrent_downloads: instead of becoming one more active torrent, it demotes the
-// least advanced automatic one. A limit the UI shows being broken is a limit nobody trusts.
+// respects the queue's limit: qBittorrent's queue decides what waits (decisions/041).
 //
-// A Prioritize failure is only logged: the torrent is already in the session and will download
+// A Prioritize failure is only logged: the torrent is already in qBittorrent and will download
 // anyway, just in its turn — aborting the whole download because of that would be worse. sizeBytes
 // is the size Nyaa announced; 0 when the magnet was pasted by the user and there's no way to know
 // the size before the metadata.
@@ -33,7 +32,7 @@ func animeRoot(fm FileManagerInterface, mediaID int) string {
 }
 
 func addAndPrioritize(backend torrents.TorrentBackend, magnet string, sizeBytes int64, configs *files.Config, target torrentTarget) (string, error) {
-	// The disk space guard lives here (and not in torrents.Session.Add) because the torrents package
+	// The disk space guard lives here (and not in the backend's Add) because the torrents package
 	// doesn't know files.Config — passing the config there just to read a percentage would invert the
 	// dependency. This is the only Add of the manual paths.
 	root, _, err := (*diskBudget)(nil).reserve(configs, nyaa.TorrentResult{MagnetLink: magnet, Size: sizeBytes}, placedOrder(configs, backend, magnet, rootOrder(configs, backend, target, target.root)))
@@ -131,7 +130,7 @@ func findEpisodeNode(ml anilist.MediaList, episodeNumber int) *anilist.AiringNod
 // Skips Nyaa search entirely. Returns the saved EpisodeStruct with ManuallyManaged=true on success.
 // picked is the Nyaa row the episode picker chose it from; empty for a pasted magnet.
 func ManualDownloadEpisodeWithMagnet(fm FileManagerInterface, backend torrents.TorrentBackend, animeId int, episodeNumber int, magnet string, configs *files.Config, picked PickedRelease) (files.EpisodeStruct, error) {
-	if _, err := backend.Ensure(configs.DownloadPath()); err != nil {
+	if _, err := backend.Ensure(configs.CompletedAnimePath); err != nil {
 		return files.EpisodeStruct{}, err
 	}
 
@@ -153,7 +152,7 @@ func ManualDownloadEpisodeWithMagnet(fm FileManagerInterface, backend torrents.T
 	}
 	hash, err := addAndPrioritize(backend, magnet, 0, configs, target)
 	if err != nil || hash == "" {
-		return files.EpisodeStruct{}, fmt.Errorf("failed to add torrent to embedded client: %w", err)
+		return files.EpisodeStruct{}, fmt.Errorf("failed to add the torrent to qBittorrent: %w", err)
 	}
 	picked.record(hash, magnet, animeId, targetNode.Episode)
 
@@ -172,10 +171,7 @@ func ManualDownloadEpisodeWithMagnet(fm FileManagerInterface, backend torrents.T
 // Marks all aired episodes as downloaded sharing the same torrent hash. picked is the Nyaa row the
 // torrent picker chose it from; empty for a pasted magnet.
 func ManualDownloadAnimeWithMagnet(fm FileManagerInterface, backend torrents.TorrentBackend, animeId int, magnet string, configs *files.Config, picked PickedRelease) ([]files.EpisodeStruct, error) {
-	if err := CheckFileSelection(configs, backend, picked.Skip); err != nil {
-		return nil, err
-	}
-	if _, err := backend.Ensure(configs.DownloadPath()); err != nil {
+	if _, err := backend.Ensure(configs.CompletedAnimePath); err != nil {
 		return nil, err
 	}
 
@@ -191,7 +187,7 @@ func ManualDownloadAnimeWithMagnet(fm FileManagerInterface, backend torrents.Tor
 	// The disk guard counts what downloads: the unticked files are left out (decisions/165).
 	hash, err := addAndPrioritize(backend, magnet, picked.selectedBytes(), configs, target)
 	if err != nil || hash == "" {
-		return nil, fmt.Errorf("failed to add torrent to embedded client: %w", err)
+		return nil, fmt.Errorf("failed to add the torrent to qBittorrent: %w", err)
 	}
 
 	now := time.Now()
@@ -232,7 +228,7 @@ func ManualDownloadAnimeWithMagnet(fm FileManagerInterface, backend torrents.Tor
 // ManualDownloadEpisode downloads a specific episode manually (called from API).
 // Returns the saved EpisodeStruct with ManuallyManaged=true on success.
 func ManualDownloadEpisode(fm FileManagerInterface, backend torrents.TorrentBackend, animeId int, episodeNumber int, configs *files.Config) (files.EpisodeStruct, error) {
-	if _, err := backend.Ensure(configs.DownloadPath()); err != nil {
+	if _, err := backend.Ensure(configs.CompletedAnimePath); err != nil {
 		return files.EpisodeStruct{}, err
 	}
 
@@ -261,7 +257,7 @@ func ManualDownloadEpisode(fm FileManagerInterface, backend torrents.TorrentBack
 	media := details.mediaList.Media
 	// An unsure match is never downloaded on its own, a click included: it waits for review
 	// (decisions/172).
-	found, _ := splitUnsure(searchNyaaForSingleEpisode(*targetNode, media, AnimeAliases(fm, configs, media.Id), anilist.LastAiredEpisode(details.mediaList)))
+	found, _ := splitUnsure(searchNyaaForSingleEpisode(animeFallback(configs, media.Id).anyRow(), *targetNode, media, AnimeAliases(fm, configs, media.Id), anilist.LastAiredEpisode(details.mediaList)))
 	results := rankSeriesResults(found, details.isFinished, queueRanking(media.Id))
 	if len(results) == 0 {
 		return files.EpisodeStruct{}, fmt.Errorf("no torrents found for episode %d", targetNode.Episode)

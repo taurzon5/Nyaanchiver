@@ -167,7 +167,7 @@ func packCovers(axis packAxis, pack nyaa.TorrentResult, detail func(nyaa.Torrent
 // that it covers, mapped like the pass maps a pack: an episode already downloaded keeps its own
 // torrent.
 func acceptPack(fm FileManagerInterface, backend torrents.TorrentBackend, configs *files.Config, h files.HeldRelease, picked PickedRelease) ([]files.EpisodeStruct, error) {
-	if _, err := backend.Ensure(configs.DownloadPath()); err != nil {
+	if _, err := backend.Ensure(configs.CompletedAnimePath); err != nil {
 		return nil, err
 	}
 	details, err := resolveAnimeDetails(fm, h.AnimeID, configs)

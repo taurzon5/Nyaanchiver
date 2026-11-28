@@ -41,8 +41,8 @@ func (c *countingImporter) RequestImport(*files.Config) {
 	c.mu.Unlock()
 }
 
-// placedCompleted registers a direct-mode torrent for episode 5 of anime 3 whose .part file rain
-// finished writing, and returns the file's final path.
+// placedCompleted registers a direct-mode torrent for episode 5 of anime 3 whose .part file
+// qBittorrent finished writing, and returns the file's final path.
 func placedCompleted(t *testing.T, configs *files.Config, backend *torrents.FakeBackend) string {
 	t.Helper()
 	if err := registerPlacement(configs, backend, directMagnet, torrentTarget{anime: titledAnime(3, "Show", anilist.MediaFormatTV), episode: 5}, files.DownloadRoot{}); err != nil {
@@ -199,7 +199,7 @@ func (f *fakeShokoImports) counts() (int, int) {
 }
 
 // Downloads that finish close together share one import request; a refused one is shown and sent
-// again by the next pass; nothing is asked with Shoko off or in hardlink mode (decisions/152).
+// again by the next pass; nothing is asked with Shoko off (decisions/152).
 func TestRequestImport(t *testing.T) {
 	shk := &fakeShokoImports{}
 	srv := httptest.NewServer(shk.handler())
@@ -243,12 +243,9 @@ func TestRequestImport(t *testing.T) {
 	off := shokoOnConfig(t.TempDir(), srv.URL)
 	off.ShokoEnabled = false
 	svc.RequestImport(off)
-	hardlink := shokoOnConfig(t.TempDir(), srv.URL)
-	hardlink.LibraryMode = files.LibraryModeHardlink
-	svc.RequestImport(hardlink)
 	time.Sleep(80 * time.Millisecond)
 	if n, _ := shk.counts(); n != 3 {
-		t.Fatalf("Shoko was asked while off or in hardlink mode: %d requests, want 3", n)
+		t.Fatalf("Shoko was asked while off: %d requests, want 3", n)
 	}
 	var nilService *ShokoService
 	nilService.RequestImport(cfg) // the debug run and tests have none
@@ -489,10 +486,8 @@ func TestShokoFolder(t *testing.T) {
 	}
 	off := *cfg
 	off.ShokoEnabled = false
-	hardlink := *cfg
-	hardlink.LibraryMode = files.LibraryModeHardlink
 	var nilService *ShokoService
-	if svc.InShoko(&off, "/mnt/shoko-drop") || svc.InShoko(&hardlink, "/mnt/shoko-drop") || nilService.InShoko(cfg, "/mnt/shoko-drop") {
-		t.Error("Shoko off, hardlink mode or no service: no folder is Shoko's")
+	if svc.InShoko(&off, "/mnt/shoko-drop") || nilService.InShoko(cfg, "/mnt/shoko-drop") {
+		t.Error("Shoko off or no service: no folder is Shoko's")
 	}
 }

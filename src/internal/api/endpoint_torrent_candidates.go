@@ -24,6 +24,9 @@ type TorrentCandidate struct {
 	RangeStart int    `json:"range_start"`
 	RangeEnd   int    `json:"range_end"`
 	NyaaID     int    `json:"nyaa_id"`
+	// Category is the Nyaa category the release came from (english, non-english, raw), sent back
+	// with the add so the release is parsed with its category's defaults (decisions/181).
+	Category string `json:"category,omitempty"`
 	// MegapackSignals is what the name says about holding several AniList entries (season range,
 	// "Complete Series", "+ Movies"); the detail's mapping confirms it. Empty for most packs.
 	MegapackSignals []string `json:"megapack_signals,omitempty"`
@@ -279,6 +282,7 @@ func mapTorrentCandidates(in []daemon.TorrentCandidate) []TorrentCandidate {
 			RangeStart: c.RangeStart,
 			RangeEnd:   c.RangeEnd,
 			NyaaID:     c.NyaaID,
+			Category:   c.Category,
 
 			MegapackSignals: nyaa.MegapackSignals(c.Name),
 		})

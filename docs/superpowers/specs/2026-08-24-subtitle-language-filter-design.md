@@ -270,6 +270,12 @@ would only apply to movies, which is the rare case.
 
 ### 5. Search in `c=1_3`
 
+> **Superseded (2026-11-27, [decisions/180](../../agents/decisions/180-nyaas-categories-are-a-fallback-in-a-fixed-order.md)):**
+> the categories became a setting of their own (`nyaa_sections`), searched one per request as below
+> but as a **fallback** (`1_3` only when `1_2` found nothing), not concatenated. A language filter
+> built from this spec would decide which releases of the categories searched pass; it no longer
+> decides which categories run.
+
 At the three call sites `c` stops being a literal:
 
 ```go

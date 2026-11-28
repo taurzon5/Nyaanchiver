@@ -68,3 +68,26 @@ func TestPickedReleaseRecordsAPickOrAPaste(t *testing.T) {
 		t.Errorf("paste %+v", p)
 	}
 }
+
+// A release is parsed with its Nyaa category's defaults and records the category (decisions/181):
+// a raw from the pass or the picker assumes no English subtitles; an unknown category from a client
+// reads as English-translated.
+func TestRecordedReleaseFollowsItsCategory(t *testing.T) {
+	store := useReleaseStore(t)
+	recordRelease("pass", nyaa.TorrentResult{Name: "[Koi-Raws] Show - 02 (MBS 1920x1080 x264 AAC).mkv", Category: nyaa.CategoryRaw}, files.ReleaseOriginSearch, 7, 2)
+	PickedRelease{Name: "[Koi-Raws] Show - 03 (MBS 1920x1080 x264 AAC).mkv", NyaaID: 5, Category: nyaa.CategoryRaw}.record("pick", "magnet:?xt=urn:btih:def", 7, 3)
+	PickedRelease{Name: "[SubsPlease] Show - 04 (1080p)", NyaaID: 6, Category: "amv"}.record("odd", "magnet:?xt=urn:btih:ghi", 7, 4)
+
+	all, err := store.All()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, hash := range []string{"pass", "pick"} {
+		if r := all[hash]; r.Category != nyaa.CategoryRaw || len(r.Release.SubtitleLanguages) != 0 {
+			t.Errorf("%s: %+v, want a raw with no subtitles assumed", hash, r)
+		}
+	}
+	if r := all["odd"]; r.Category != "" || len(r.Release.SubtitleLanguages) != 1 || r.Release.SubtitleLanguages[0] != "en" {
+		t.Errorf("odd: %+v, want English-translated defaults and no category", r)
+	}
+}

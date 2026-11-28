@@ -19,9 +19,11 @@ type StandaloneAnimeRequest struct {
 	Name      string `json:"name,omitempty"`
 	NyaaID    int    `json:"nyaa_id,omitempty"`
 	SizeBytes int64  `json:"size_bytes,omitempty"`
+	// Category is the picker row's Nyaa category, so the release is parsed with its defaults
+	// (decisions/181).
+	Category string `json:"category,omitempty"`
 	// SkipFiles are the torrent files the user unticked in the picker (paths from Nyaa's file
-	// list), which qBittorrent never downloads. Only with a magnet, and only with qBittorrent:
-	// 409 FILE_SELECTION_UNSUPPORTED otherwise (decisions/165).
+	// list), which qBittorrent never downloads. Only with a magnet (decisions/165).
 	SkipFiles []string `json:"skip_files,omitempty"`
 	// Unblacklist takes the anime off the app's blacklist and adds it. Without it a blacklisted
 	// anime is refused with 409 BLACKLISTED, so the screen can ask first (decisions/155).
@@ -68,7 +70,7 @@ func handleStandaloneAnimeAdd(server *Server) http.HandlerFunc {
 
 		// First because it does not depend on the network, and because without a library
 		// the Ensure below would fail and the user would get an opaque 500 instead of the cause.
-		if config.DownloadPath() == "" {
+		if config.CompletedAnimePath == "" {
 			JSONError(w, http.StatusConflict, "LIBRARY_NOT_CONFIGURED",
 				"Configure the completed anime path before adding animes")
 			return
@@ -168,7 +170,7 @@ func handleStandaloneAnimeAdd(server *Server) http.HandlerFunc {
 			added, err := daemon.DownloadStandaloneAnimeWithMagnet(
 				server.FileManager, server.Torrents, config,
 				body.MediaID, body.Magnet,
-				daemon.PickedRelease{Name: body.Name, NyaaID: body.NyaaID, SizeBytes: body.SizeBytes, Skip: body.SkipFiles},
+				daemon.PickedRelease{Name: body.Name, NyaaID: body.NyaaID, SizeBytes: body.SizeBytes, Category: body.Category, Skip: body.SkipFiles},
 			)
 			if err != nil {
 				logger.Logger.Error().Err(err).Int("media_id", body.MediaID).Msg("Failed to download the standalone anime")

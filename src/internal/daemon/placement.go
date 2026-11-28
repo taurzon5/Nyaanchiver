@@ -17,7 +17,7 @@ import (
 )
 
 // torrentTarget is what the daemon knows about a torrent it is about to add: enough for direct
-// library mode to decide where the files go before rain asks for them.
+// library mode to decide where the files go before the torrent is added.
 type torrentTarget struct {
 	anime anilist.MediaList
 	// series is the anime's PREQUEL chain; nil when the index didn't resolve it (AniList down
@@ -114,22 +114,15 @@ func rootOrder(configs *files.Config, backend torrents.TorrentBackend, target to
 	return out
 }
 
-// manualTarget is the target of a manual download. Only direct mode needs the series chain, so
-// hardlink mode never makes the extra (cached, one-unit) AniList call.
+// manualTarget is the target of a manual download: the placement names the series folder after
+// the series chain (one cached AniList call).
 func manualTarget(configs *files.Config, ml anilist.MediaList, episode int, batch bool) torrentTarget {
-	target := torrentTarget{anime: ml, episode: episode, batch: batch}
-	if configs.IsDirectMode() {
-		target.series = lookupSeries(ml.Media.Id)
-	}
-	return target
+	return torrentTarget{anime: ml, episode: episode, batch: batch, series: lookupSeries(ml.Media.Id)}
 }
 
 // standaloneTarget is the target of a whole-title magnet for a standalone anime, which reaches
-// the add before anything fetched the media. Hardlink mode needs none of it.
+// the add before anything fetched the media.
 func standaloneTarget(configs *files.Config, mediaID int) (torrentTarget, error) {
-	if !configs.IsDirectMode() {
-		return torrentTarget{batch: true}, nil
-	}
 	ml, err := anilist.GetMediaByID(mediaID, anilist.PriorityCritical)
 	if ml == nil {
 		if err == nil {
@@ -153,13 +146,10 @@ func lookupSeries(mediaID int) *anilist.Series {
 	return nil
 }
 
-// registerPlacement tells the backend where a torrent's files go, BEFORE the add: rain asks for
-// the storage synchronously inside the add. A no-op in hardlink mode. A magnet whose hash can't
-// be read is left to Add, which reports the same error.
+// registerPlacement tells the backend where a torrent's files go, BEFORE the add: the backend
+// applies the placement as soon as the torrent's file list arrives (decisions/136, decisions/142).
+// A magnet whose hash can't be read is left to Add, which reports the same error.
 func registerPlacement(configs *files.Config, backend torrents.TorrentBackend, magnet string, target torrentTarget, root files.DownloadRoot) error {
-	if !configs.IsDirectMode() {
-		return nil
-	}
 	hash, err := torrents.InfoHash(magnet)
 	if err != nil {
 		return nil
@@ -232,7 +222,7 @@ func placementRequest(configs *files.Config, hash string, target torrentTarget) 
 
 // seriesTitle names the series folder: the title of the PREQUEL chain's root, so every season
 // lands in one folder. Unknown chain (or a link cached before titles were fetched) → the anime's
-// own title, which is what hardlink mode names its folder.
+// own title, which is what hardlink mode named its folder.
 func seriesTitle(target torrentTarget) string {
 	if target.series != nil {
 		if title := target.series.RootTitle(); title != "" {
@@ -350,8 +340,7 @@ const orphanPlacementGrace = time.Hour
 // pruneOrphanPlacements deletes the files of placements nothing uses any more: no torrent in the
 // session and no episode record pointing at the hash. That is a failed torrent that kept its
 // partial data for a resume (HandleTorrentFailure, decisions/024) and whose episode was then
-// downloaded from ANOTHER release — in hardlink mode that leftover sat in .torrents; here it would
-// sit in the library. A torrent removed on purpose with keep_data was marked Kept first, and a Kept
+// downloaded from ANOTHER release: that leftover sits in the library. A torrent removed on purpose with keep_data was marked Kept first, and a Kept
 // placement is only forgotten here, its files never touched.
 //
 // saved must be episodes.json AFTER the pass: the start-of-pass snapshot misses this pass's own
@@ -389,7 +378,7 @@ func pruneOrphanPlacements(backend torrents.TorrentBackend, saved []files.Episod
 
 // resumeTorrentsWaitingForStaging starts again the FINISHED torrents that stopped because their
 // incomplete folder was gone (decisions/141), once it is back. Unfinished ones need nothing: the
-// download queue starts every stopped incomplete torrent on its own.
+// backend restarts those itself once the folder is back (QBitBackend.guardStaging, decisions/145).
 func resumeTorrentsWaitingForStaging(backend torrents.TorrentBackend) {
 	for _, t := range backend.List() {
 		if !t.Completed || t.Status != torrents.StatusStopped {
@@ -413,9 +402,9 @@ func resumeTorrentsWaitingForStaging(backend torrents.TorrentBackend) {
 }
 
 // followMovedRoots re-points the placements of a download root the user moved: its folder is gone,
-// and download_roots now names that root at another path (decisions/154). rain adds the torrent
-// back so it re-checks the moved files, as for a moved incomplete folder (decisions/141). A root
-// that is gone and not re-pointed is left alone: its drive may just be unmounted.
+// and download_roots now names that root at another path (decisions/154). qBittorrent keeps the
+// save path it was given, which the user changes there. A root that is gone and not re-pointed is
+// left alone: its drive may just be unmounted.
 func followMovedRoots(configs *files.Config, backend torrents.TorrentBackend) {
 	for _, p := range backend.Placements() {
 		if p.RootPath == "" || p.RootName == "" || dirExists(p.RootPath) {
@@ -485,9 +474,9 @@ func fileExists(path string) bool {
 // adoptMovedStaging follows a moved incomplete folder (decisions/141): an unfinished staging
 // torrent whose frozen root is gone, while its <hash> folder sits in the configured incomplete_path,
 // is re-pointed there — the user moved the folder and changed the setting, as with a moved library
-// (decisions/034). The torrent is added back, so rain re-checks the moved files before trusting
-// them. One whose files are nowhere to be found waits for its root to come back, and the pass says
-// so in the log.
+// (decisions/034). qBittorrent's download path is set to the moved folder, which keeps the files
+// already there (decisions/145). One whose files are nowhere to be found waits for its root to come
+// back, and the pass says so in the log.
 func adoptMovedStaging(backend torrents.TorrentBackend, staging string) {
 	for _, p := range backend.Placements() {
 		if p.Completed || p.IncompleteRoot == "" || p.IncompleteRoot == staging || dirExists(p.IncompleteRoot) {
@@ -573,7 +562,7 @@ func isInfoHash(name string) bool {
 var statFile = os.Stat
 
 // PlacedFilesMissing reports whether a finished placement is missing any of its files — video,
-// subtitle, anything: exactly the files placedStorage.Open refuses to recreate (decisions/139).
+// subtitle, anything: the files qBittorrent reports missing (decisions/139).
 // The torrents list flags its torrent with it, and the failure handler and organize leave such a
 // torrent alone.
 func PlacedFilesMissing(p torrents.Placement) bool {
@@ -632,7 +621,7 @@ func RedownloadMissingFiles(configs *files.Config, backend torrents.TorrentBacke
 			result.SkippedNoSpace++
 			continue
 		}
-		if err := backend.RedownloadPlacement(p.Hash, configs.StagingPath()); err != nil {
+		if err := backend.RedownloadPlacement(p.Hash); err != nil {
 			errs = append(errs, fmt.Errorf("torrent %s: %w", p.Hash, err))
 			continue
 		}

@@ -491,8 +491,8 @@ func (c *Client) PrioritizeTorrent(hash string) error {
 }
 
 // RedownloadMissingFiles fetches again the missing files of finished direct-mode torrents: the
-// given hashes, or all of them when none are given. Slow: each torrent is removed from rain and
-// added back in turn, and a library folder that was replaced may hold hundreds.
+// given hashes, or all of them when none are given. Slow: qBittorrent rechecks each torrent's files
+// in turn, and a library folder that was replaced may hold hundreds.
 func (c *Client) RedownloadMissingFiles(hashes []string) (*daemon.RedownloadResult, error) {
 	var result daemon.RedownloadResult
 	var body interface{}
@@ -602,6 +602,16 @@ func (c *Client) DeleteQueue(id string) (int, error) {
 // UpdateQueuePriorities writes a queue's ranking, merged over its saved one.
 func (c *Client) UpdateQueuePriorities(id string, priorities json.RawMessage) error {
 	return c.send(http.MethodPut, "/api/v1/queues/"+url.PathEscape(id)+"/priorities", priorities, nil)
+}
+
+// SetQueueNyaaSections gives a queue its own Nyaa categories (decisions/180).
+func (c *Client) SetQueueNyaaSections(id string, sections nyaa.Sections) error {
+	return c.send(http.MethodPut, "/api/v1/queues/"+url.PathEscape(id)+"/nyaa-sections", sections, nil)
+}
+
+// ClearQueueNyaaSections makes a queue follow the global Nyaa categories again.
+func (c *Client) ClearQueueNyaaSections(id string) error {
+	return c.send(http.MethodDelete, "/api/v1/queues/"+url.PathEscape(id)+"/nyaa-sections", nil, nil)
 }
 
 // MoveAnimeToQueue puts an anime in a queue ("default" for the default queue).

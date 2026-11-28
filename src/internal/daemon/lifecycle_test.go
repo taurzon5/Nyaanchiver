@@ -13,7 +13,6 @@ import (
 	"os"
 	"strings"
 	"sync"
-	"syscall"
 	"testing"
 	"time"
 )
@@ -174,9 +173,8 @@ func TestHandleTorrentFailure_NoSavedEpisode(t *testing.T) {
 	}
 }
 
-// A failure with pieces already verified keeps the bytes: the next pass's re-add uses the same
-// id and rain resumes where it left off, instead of re-downloading a whole pack for a transient
-// error.
+// A failure with progress already made keeps the bytes: the next pass's re-add of the same hash
+// resumes where it left off, instead of re-downloading a whole pack for a transient error.
 func TestHandleTorrentFailure_KeepsPartialData(t *testing.T) {
 	const withProgress = "cccccccccccccccccccccccccccccccccccccccc"
 	const untouched = "dddddddddddddddddddddddddddddddddddddddd"
@@ -221,16 +219,6 @@ func TestHandleTorrentFailure_NoWebhookStillRemoves(t *testing.T) {
 	}
 }
 
-// exdevFS is an OSFileSystem whose Link always fails with EXDEV, simulating a filesystem
-// that does not support hardlinks (exFAT, FAT32, some SMB/NFS mounts).
-type exdevFS struct {
-	*files.OSFileSystem
-}
-
-func (exdevFS) Link(oldname, newname string) error {
-	return &os.LinkError{Op: "link", Old: oldname, New: newname, Err: syscall.EXDEV}
-}
-
 // mockEmptyAniList makes searchAnilist succeed with an empty media list, so a pass that gets
 // past the gate completes without touching the network.
 func mockEmptyAniList(t *testing.T) {
@@ -243,34 +231,6 @@ func mockEmptyAniList(t *testing.T) {
 		}, nil
 	})
 	t.Cleanup(restore)
-}
-
-// P3.3 — a completed path whose filesystem does not support hardlinks must abort the pass
-// with an actionable LastCheckError instead of downloading episodes that can never be
-// hardlinked.
-func TestAnimeVerification_NoHardlinkSupportAbortsPass(t *testing.T) {
-	mockEmptyAniList(t)
-
-	fm := &lifecycleFM{configs: &files.Config{
-		AnilistUsernames:   []string{"tester"},
-		CompletedAnimePath: t.TempDir(),
-		CheckInterval:      10,
-	}}
-	state := NewState()
-	librarian := files.NewLibrarian(exdevFS{files.NewOSFileSystem()})
-
-	AnimeVerification(context.Background(), fm, state, nil, torrents.NewFakeBackend(), librarian)
-
-	err := state.GetLastCheckError()
-	if err == nil {
-		t.Fatal("expected LastCheckError to be set when the filesystem does not support hardlinks")
-	}
-	if !strings.Contains(err.Error(), "does not support hardlinks") {
-		t.Errorf("LastCheckError should carry the same message the config endpoint returns, got %q", err)
-	}
-	if fm.passRan() {
-		t.Error("verification must abort before running the pass when the hardlink probe fails")
-	}
 }
 
 // P3.3 — valid (same-volume) paths keep the pass running.

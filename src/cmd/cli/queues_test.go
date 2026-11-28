@@ -69,6 +69,16 @@ func TestQueuesCommandsHitTheirEndpoints(t *testing.T) {
 	if _, _, err := runCLI(t, "--endpoint", srv.URL, "queues", "priorities", "set", "favorites", "nope", file); err == nil || !strings.Contains(err.Error(), `"nope"`) {
 		t.Errorf("a mistyped id must refuse before any write, got %v", err)
 	}
+	// Nyaa categories (decisions/180): set, --all skips the default queue, and back to global.
+	run("queues", "categories", "set", "favorites", "raw,english", "--trusted-only")
+	run("queues", "categories", "set", "--all", "non-english")
+	run("queues", "categories", "global", "favorites")
+	if _, _, err := runCLI(t, "--endpoint", srv.URL, "queues", "categories", "set", "favorites", "amv"); err == nil {
+		t.Error("an unknown category must be refused before any write")
+	}
+	if _, _, err := runCLI(t, "--endpoint", srv.URL, "queues", "categories", "set", "favorites", "default", "raw"); err == nil || !strings.Contains(err.Error(), "default queue") {
+		t.Errorf("the default queue must be refused before any write, got %v", err)
+	}
 
 	want := []string{
 		`GET /api/v1/queues `,
@@ -83,6 +93,10 @@ func TestQueuesCommandsHitTheirEndpoints(t *testing.T) {
 		`PUT /api/v1/queues/default/priorities {"fansubs":["judas"]}`,
 		`PUT /api/v1/queues/default/priorities {"fansubs":["judas"],"ignore_list":["[dub]"]}`,
 		`GET /api/v1/queues `,
+		`PUT /api/v1/queues/favorites/nyaa-sections {"categories":["raw","english"],"trusted_only":true}`,
+		`GET /api/v1/queues `,
+		`PUT /api/v1/queues/favorites/nyaa-sections {"categories":["non-english"],"trusted_only":false}`,
+		`DELETE /api/v1/queues/favorites/nyaa-sections `,
 	}
 	if len(calls) != len(want) {
 		t.Fatalf("calls = %q", calls)

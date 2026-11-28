@@ -297,7 +297,7 @@ install that never makes a list.
 | `bit_depths` | `8`, `10` |
 | `audio_codecs`, `audio_channels` | `aac`, `opus`, `flac`, `ac3`, `eac3`, `dts`, `truehd`, `mp3`; `2.0`, `5.1`, `7.1` |
 | `audio_languages` | ISO 639-1 codes plus `multi` |
-| `subtitle_languages` | the subtitle spec's closed vocabulary (`en`, `pt-br`, `es-la`, `fr`…) |
+| `subtitle_languages` | ISO 639-1 codes plus the subtitle spec's `pt-br` and `es-la`, as the parser reads them ([decisions/181](../../agents/decisions/181-a-releases-subtitle-defaults-follow-its-nyaa.md)) |
 | `subtitles` | `hardsub`, `softsub` |
 | `containers` | `mkv`, `mp4` |
 | `release_groups` | wildcards |

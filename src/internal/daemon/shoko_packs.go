@@ -16,16 +16,14 @@ import (
 // dropShokoPackFiles is "remove the unneeded episodes" (decisions/153). A pack chosen for the
 // missing episodes also brings the ones the user has in Shoko. For an anime that doesn't keep them
 // (Config.KeepsShokoPackEpisodes), their files are skipped, and deleted once the torrent finished:
-//
-//   - qBittorrent never downloads a skipped file (priority 0) and keeps seeding the rest after one is
-//     deleted (measured on 5.x).
-//   - rain downloads every file and can't seed a torrent with one missing, so a finished rain torrent
-//     with files to delete is released first: it leaves the client, the rest of its files kept.
+// qBittorrent never downloads a skipped file (priority 0) and keeps seeding the rest after one is
+// deleted (measured on 5.x).
 //
 // Only episodes the app has no record of count: a record is the app's own copy (decisions/147).
 // Only files a pack of this anime maps to one of its episodes are touched (nyaa.FilesInPackWindow,
 // which needs the anime's episode total): an extra, another cour's file or an unmapped name stays.
-// Direct mode only: a hardlink-mode pack has no placement to say which file is which. A pack
+// A pack with no placement (from hardlink mode, before it was removed) has nothing to say which
+// file is which and is left alone. A pack
 // handed to Shoko, or in one of Shoko's import folders (folders), is only skipped, never deleted:
 // what was written there is Shoko's (decisions/152).
 func dropShokoPackFiles(configs *files.Config, backend torrents.TorrentBackend, fm FileManagerInterface, folders ShokoImporter, saved []files.EpisodeStruct, inShoko map[int]map[int]shoko.File, settings map[int]files.AnimeSettings) {
@@ -89,8 +87,8 @@ func unneededPackFiles(configs *files.Config, p torrents.Placement, records []fi
 	return out
 }
 
-// dropPackFiles skips the files and, once the torrent finished, deletes them: a rain torrent still
-// in the client is released first. The records' library paths then drop the deleted files.
+// dropPackFiles skips the files and, once the torrent finished, deletes the ones already written.
+// The records' library paths then drop the deleted files.
 func dropPackFiles(configs *files.Config, backend torrents.TorrentBackend, fm FileManagerInterface, folders ShokoImporter, hash string, p torrents.Placement, records []files.EpisodeStruct, unneeded []string) error {
 	fresh := false
 	for _, f := range p.Files {
@@ -107,7 +105,7 @@ func dropPackFiles(configs *files.Config, backend torrents.TorrentBackend, fm Fi
 	}
 	p, _ = backend.Placement(hash)
 	if !p.Completed {
-		return nil // qBittorrent won't write them; rain's are deleted once it finished
+		return nil // qBittorrent won't write them
 	}
 	// Downloaded into one of Shoko's import folders: a file written there is Shoko's, which the app
 	// never deletes (decisions/152). The folder counts too, not only the records organize marked.
@@ -131,12 +129,6 @@ func dropPackFiles(configs *files.Config, backend torrents.TorrentBackend, fm Fi
 	}
 	if len(toDelete) == 0 {
 		return nil
-	}
-	if _, inClient := backend.Get(hash); inClient && !configs.UsesQBittorrent() {
-		// rain can't seed a torrent with files missing: it leaves first, the rest kept.
-		if !releaseTorrent(hash, backend, fm, records, true, false) {
-			return errors.New("could not take the torrent out of the client before deleting its files")
-		}
 	}
 	for _, disk := range toDelete {
 		if err := os.Remove(disk); err != nil && !errors.Is(err, fs.ErrNotExist) {

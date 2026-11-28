@@ -8,13 +8,13 @@ import (
 	"strings"
 )
 
-// RootMarkerName identifies the download root a session is bound to. It lives INSIDE the
-// download folder, so it travels with the folder when the user moves it and disappears
-// from the configured path when the folder is moved away or trashed.
+// RootMarkerName identifies the library a backend is bound to. It lives INSIDE the
+// library, so it travels with the folder when the user moves it and disappears from the
+// configured path when the folder is moved away or trashed.
 const RootMarkerName = ".aad_root"
 
-// rootIDFileName holds the same id OUTSIDE the download folder (next to the resume
-// database, in the config folder). The pair is what makes a swap detectable: the expected
+// rootIDFileName holds the same id OUTSIDE the library (in the data dir, next to
+// placements.json). The pair is what makes a swap detectable: the expected
 // id survives where the user cannot move it, the actual id vanishes with the folder.
 const rootIDFileName = "download_root.id"
 

@@ -46,7 +46,7 @@ func TestBuildRedactsTheQBittorrentCredentials(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, configFileName), `{
   "completed_anime_path": "/home/alice/Animes",
-  "torrent_client": "qbittorrent",
+  "qbittorrent_category": "autoanimedownloader",
   "qbittorrent_url": "http://192.168.1.20:8080",
   "qbittorrent_username": "qbadmin",
   "qbittorrent_password": "s3cretpass",
@@ -62,7 +62,7 @@ func TestBuildRedactsTheQBittorrentCredentials(t *testing.T) {
 			t.Errorf("bundle leaks %q:\n%s", leaked, bundle)
 		}
 	}
-	for _, want := range []string{`"qbittorrent_password": "<redacted>"`, `"torrent_client": "qbittorrent"`, `"shoko_api_key": "<redacted>"`} {
+	for _, want := range []string{`"qbittorrent_password": "<redacted>"`, `"qbittorrent_category": "autoanimedownloader"`, `"shoko_api_key": "<redacted>"`} {
 		if !strings.Contains(bundle, want) {
 			t.Errorf("bundle misses %q:\n%s", want, bundle)
 		}

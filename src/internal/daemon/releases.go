@@ -40,9 +40,12 @@ func recordRelease(hash string, tr nyaa.TorrentResult, origin string, animeID in
 		UploadedAt: tr.Date,
 		Trusted:    tr.Trusted,
 		Remake:     tr.Remake,
+		Category:   tr.Category,
 		AddedAt:    time.Now().UTC(),
 		Origin:     origin,
-		Release:    nyaa.ParseRelease(tr.Name),
+		// The smart defaults follow the category: English subtitles only in English-translated
+		// (decisions/181).
+		Release: nyaa.ParseRelease(tr.Name, tr.Category),
 	}
 	if err := s.Record(hash, rec, animeID, episodes...); err != nil {
 		logger.Logger.Warn().Err(err).Str("hash", hash).Msg("Could not record the release details of an added torrent")
@@ -50,13 +53,15 @@ func recordRelease(hash string, tr nyaa.TorrentResult, origin string, animeID in
 }
 
 // PickedRelease is what the torrent picker knows of the release it sends with a magnet: its name,
-// Nyaa id and size, and the files the user unticked (torrent paths from Nyaa's file list,
+// Nyaa id, size and category, and the files the user unticked (torrent paths from Nyaa's file list,
 // decisions/165). A zero NyaaID is a pasted magnet.
 type PickedRelease struct {
 	Name      string
 	NyaaID    int
 	SizeBytes int64
-	Skip      []string
+	// Category is the picker row's Nyaa category; "" (an older client) reads as English-translated.
+	Category string
+	Skip     []string
 	// Origin overrides the "picker" origin of a pick with a Nyaa id: an accepted review records
 	// files.ReleaseOriginReview.
 	Origin string
@@ -77,7 +82,7 @@ func (p PickedRelease) record(hash, magnet string, animeID int, episodes ...int)
 	if p.Origin != "" {
 		origin = p.Origin
 	}
-	recordRelease(hash, nyaa.TorrentResult{Name: name, Size: p.SizeBytes, DetailURL: nyaa.ViewURL(p.NyaaID)}, origin, animeID, episodes...)
+	recordRelease(hash, nyaa.TorrentResult{Name: name, Size: p.SizeBytes, DetailURL: nyaa.ViewURL(p.NyaaID), Category: nyaa.KnownCategory(p.Category)}, origin, animeID, episodes...)
 }
 
 // recordMagnet is recordRelease for a magnet the user pasted: its name is the magnet's dn, and

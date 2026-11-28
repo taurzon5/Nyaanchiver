@@ -61,10 +61,10 @@ type TorrentResponse struct {
 	MoveProgress *float64 `json:"move_progress,omitempty" example:"0.42"`
 }
 
-// handleTorrents returns a live snapshot of every torrent in the embedded client — progress,
-// speed, ETA, peers and status — joined with the anime/episode it belongs to. Batch torrents
-// appear once, with a null episode_number. Responds with an empty list (not an error) when no
-// session exists yet, i.e. before completed_anime_path is configured.
+// handleTorrents returns a live snapshot of every torrent of the app's category in qBittorrent —
+// progress, speed, ETA, peers and status — joined with the anime/episode it belongs to. Batch
+// torrents appear once, with a null episode_number. Responds with an empty list (not an error)
+// before the first connection, i.e. before completed_anime_path is configured.
 func handleTorrents(server *Server) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
@@ -137,11 +137,8 @@ func buildTorrentResponse(t torrents.TorrentInfo, eps []files.EpisodeStruct) Tor
 		resp.MoveProgress = &progress
 	}
 
-	// Pausing a torrent frees rain's piece data (torrent_stop.go's closeData nils t.pieces),
-	// which zeroes Bytes.Completed while Bytes.Total survives — so a torrent paused at 60%
-	// would otherwise render an empty bar at 0%. The piece bitfield survives Stop(), so
-	// PiecesHave/PiecesTotal are the reliable source in exactly that state; fall back to it
-	// whenever the byte-based figure looks like it collapsed to zero.
+	// Bytes first; PiecesHave/PiecesTotal (qBittorrent's progress, qbitProgressScale) whenever the
+	// byte figure is missing, so a torrent never renders an empty bar it doesn't have.
 	switch {
 	case t.BytesTotal > 0 && t.BytesCompleted > 0:
 		resp.Progress = float64(t.BytesCompleted) / float64(t.BytesTotal)
@@ -170,8 +167,7 @@ func buildTorrentResponse(t torrents.TorrentInfo, eps []files.EpisodeStruct) Tor
 type TorrentFileResponse struct {
 	Path string `json:"path" example:"[Judas] Frieren - S01E03.mkv"`
 	Size int64  `json:"size" example:"1490000000"`
-	// BytesCompleted is null when per-file progress is unknown (paused torrent: rain frees the
-	// pieces, so FileStats() fails while Files() still answers). null is "unknown", rendered as
+	// BytesCompleted is null when per-file progress is unknown. null is "unknown", rendered as
 	// "—"; 0 would be the lie "nothing downloaded".
 	BytesCompleted *int64 `json:"bytes_completed" example:"780000000"`
 	// Codec is the video codec read from the FILE'S OWN HEADER (Matroska/EBML), not from its
@@ -188,8 +184,8 @@ type TorrentFileResponse struct {
 
 // handleTorrentFiles returns the files inside a torrent, in the order the release was built (not
 // re-sorted), with the raw path, size, per-file progress and the episode number extracted from the
-// file name. bytes_completed is null for a paused torrent (rain frees the piece data, so per-file
-// progress is unavailable) and the list is empty while the metadata has not arrived yet.
+// file name. bytes_completed is null when per-file progress is unknown, and the list is empty while
+// the metadata has not arrived yet.
 func handleTorrentFiles(server *Server) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodPut {
@@ -248,7 +244,7 @@ func handleTorrentFiles(server *Server) http.HandlerFunc {
 }
 
 // videoCodecOf reads the codec out of the file's own header, and only when that is both
-// possible and cheap: the file has to be COMPLETE, because rain does not download
+// possible and cheap: the file has to be COMPLETE, because a torrent does not download
 // sequentially — a file at 90% may well be missing exactly the first pieces, where the
 // Matroska header lives. Everything else answers "" and the UI shows nothing.
 //
@@ -325,10 +321,9 @@ func handleTorrentResume(server *Server) http.HandlerFunc {
 	return torrentAction(server, func(s *Server, hash string) error { return s.Torrents.Resume(hash) })
 }
 
-// handleTorrentPrioritize moves a torrent to the FRONT of the download queue and starts it
-// immediately, pausing the least- progressed active torrent when that would exceed
-// max_concurrent_downloads. Nothing is lost by the demotion — rain keeps the piece bitfield across
-// a stop. A torrent that is already downloading is a no-op; an already-completed one is a 500.
+// handleTorrentPrioritize moves a torrent to the FRONT of qBittorrent's download queue (its
+// "top priority"); qBittorrent's queue decides what that pushes back. A torrent that is already
+// downloading is a no-op; an already-completed one is a 500.
 func handleTorrentPrioritize(server *Server) http.HandlerFunc {
 	return torrentAction(server, func(s *Server, hash string) error { return s.Torrents.Prioritize(hash) })
 }
@@ -499,9 +494,8 @@ type TorrentFileChoiceRequest struct {
 	Block bool `json:"block,omitempty"`
 }
 
-// chooseTorrentFiles changes which files of a torrent download (decisions/165): qBittorrent only
-// (409 FILE_SELECTION_UNSUPPORTED), a torrent whose file map exists (409 FILES_NOT_PLACED), and
-// paths the torrent has (400 UNKNOWN_FILE). A skipped file already on disk is deleted.
+// chooseTorrentFiles changes which files of a torrent download (decisions/165): a torrent whose file
+// map exists (409 FILES_NOT_PLACED), and paths the torrent has (400 UNKNOWN_FILE). A skipped file already on disk is deleted.
 func chooseTorrentFiles(server *Server, w http.ResponseWriter, r *http.Request) {
 	hash := r.PathValue("hash")
 	if hash == "" {
@@ -528,8 +522,6 @@ func chooseTorrentFiles(server *Server, w http.ResponseWriter, r *http.Request) 
 	}
 	result, err := daemon.ChooseTorrentFiles(server.FileManager, server.Torrents, configs, server.State.Shoko(), hash, body.Skip, body.Want, body.Block)
 	switch {
-	case errors.Is(err, daemon.ErrFileSelectionNeedsQBittorrent):
-		JSONError(w, http.StatusConflict, "FILE_SELECTION_UNSUPPORTED", err.Error())
 	case errors.Is(err, torrents.ErrFilesNotPlanned):
 		JSONError(w, http.StatusConflict, "FILES_NOT_PLACED", err.Error())
 	case errors.Is(err, daemon.ErrUnknownTorrentFile):

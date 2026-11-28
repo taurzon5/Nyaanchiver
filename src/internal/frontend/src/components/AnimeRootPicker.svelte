@@ -1,6 +1,6 @@
 <script lang="ts">
-  // The anime page's download folder override (decisions/154): shown only in direct mode with
-  // several download folders. New torrents of the anime go to the chosen folder first; a full one
+  // The anime page's download folder override (decisions/154): shown only with several
+  // download folders. New torrents of the anime go to the chosen folder first; a full one
   // passes them to the next in the fill order.
   import { getAnimeSettings, getConfig, updateAnimeRoot, type DownloadRoot } from "../lib/api/client.js";
   import * as m from "../lib/i18n/messages.js";
@@ -16,7 +16,7 @@
   async function load(id: number) {
     try {
       const [config, settings] = await Promise.all([getConfig(), getAnimeSettings(id)]);
-      roots = config.library_mode === "direct" ? (config.download_roots ?? []) : [];
+      roots = config.download_roots ?? [];
       chosen = settings?.root ?? "";
     } catch {
       roots = [];

@@ -47,22 +47,24 @@ type nyaaSearcher struct {
 	ranking *nyaa.Priorities
 }
 
-func defaultNyaaSearcher() nyaaSearcher {
-	return defaultNyaaSearcherFor(nil)
+// defaultNyaaSearcher searches Nyaa in the categories of fallback, the anime's queue's
+// (queueSearcher).
+func defaultNyaaSearcher(fallback categoryFallback) nyaaSearcher {
+	return defaultNyaaSearcherFor(fallback, nil)
 }
 
 // defaultNyaaSearcherFor is defaultNyaaSearcher for an anime with aliases: they are searched after
 // every other title and matched like its titles (decisions/173).
-func defaultNyaaSearcherFor(aliases []string) nyaaSearcher {
+func defaultNyaaSearcherFor(fallback categoryFallback, aliases []string) nyaaSearcher {
 	return nyaaSearcher{
 		searchAnime: func(titles anilist.Title, synonyms []string, episodes []int) []nyaa.TorrentResult {
-			return searchNyaaForAnime(titles, matchNames{aliases: aliases, synonyms: synonyms}, episodes)
+			return searchNyaaForAnime(fallback, titles, matchNames{aliases: aliases, synonyms: synonyms}, episodes)
 		},
 		searchSingleEpisode: func(ep anilist.AiringNode, media anilist.Media, totalEpisodes int) []nyaa.TorrentResult {
-			return searchNyaaForSingleEpisode(ep, media, aliases, totalEpisodes)
+			return searchNyaaForSingleEpisode(fallback, ep, media, aliases, totalEpisodes)
 		},
 		searchMovie: func(titles anilist.Title, isFormatMovie bool) []nyaa.TorrentResult {
-			return searchNyaaForMovie(titles, matchNames{aliases: aliases}, isFormatMovie)
+			return searchNyaaForMovie(fallback, titles, matchNames{aliases: aliases}, isFormatMovie)
 		},
 		packRange: func(tr nyaa.TorrentResult, total int) (nyaa.BatchInfo, bool) {
 			return nyaa.PackFileRange(tr.DetailURL, total)
@@ -265,15 +267,16 @@ func hasSure(results []nyaa.TorrentResult) bool {
 }
 
 // searchNyaaWithVariants searches EVERY title variant, the anime's aliases last (decisions/173),
-// and returns the union ranked together by rank (decisions/076). It used to stop at the first
-// variant with a result; once more names matched, a variant whose only match was a dead release
-// (0 seeders) stopped it before the variant that held the live one. Each variant's
-// rows are judged again against every name of the anime (decisions/172); unsure ones come along,
-// flagged, for review.
-func searchNyaaWithVariants(titles anilist.Title, names matchNames, searchFn nyaaSearchFunc, rank func([]nyaa.TorrentResult) []nyaa.TorrentResult, logLabel string) []nyaa.TorrentResult {
-	variants := buildTitleVariants(titles)
-	variants = withAliasVariants(variants, names.aliases)
+// and returns the union ranked together by rank (decisions/076), and whether Nyaa answered any of
+// them: false when every variant errored, which categoryFallback must not read as "no release in
+// this category". It used to stop at the first variant with a result; once more names matched, a
+// variant whose only match was a dead release (0 seeders) stopped it before the variant that held
+// the live one. Each variant's rows are judged again against every name of the anime
+// (decisions/172); unsure ones come along, flagged, for review.
+func searchNyaaWithVariants(titles anilist.Title, names matchNames, searchFn nyaaSearchFunc, rank func([]nyaa.TorrentResult) []nyaa.TorrentResult, logLabel string) ([]nyaa.TorrentResult, bool) {
+	variants := withAliasVariants(buildTitleVariants(titles), names.aliases)
 	set := names.titleSet(titles)
+	answered := false
 	var all []nyaa.TorrentResult
 
 	for i, variant := range variants {
@@ -292,6 +295,7 @@ func searchNyaaWithVariants(titles anilist.Title, names matchNames, searchFn nya
 				Msgf("Error searching Nyaa for %s", logLabel)
 			continue
 		}
+		answered = true
 		if len(result) > 0 {
 			logger.Logger.Debug().
 				Str("title", variant).
@@ -304,7 +308,7 @@ func searchNyaaWithVariants(titles anilist.Title, names matchNames, searchFn nya
 
 	all = withoutSeenMagnets(all)
 	if len(all) == 0 {
-		return nil
+		return nil, answered
 	}
 	if rank != nil {
 		all = rank(all)
@@ -313,7 +317,7 @@ func searchNyaaWithVariants(titles anilist.Title, names matchNames, searchFn nya
 		Int("torrents_found", len(all)).
 		Int("variants", len(variants)).
 		Msgf("Found %s torrents on Nyaa across every title variant", logLabel)
-	return all
+	return all, answered
 }
 
 // withAliasVariants appends the aliases a variant doesn't already ask for, case aside (Nyaa's search
@@ -328,6 +332,7 @@ func withAliasVariants(variants, aliases []string) []string {
 }
 
 // withoutSeenMagnets keeps the first row of each magnet: two variants can bring the same release.
+// A row with no magnet (none from Nyaa; a hand-built one) is no duplicate of anything and stays.
 func withoutSeenMagnets(results []nyaa.TorrentResult) []nyaa.TorrentResult {
 	if len(results) == 0 {
 		return nil
@@ -335,6 +340,10 @@ func withoutSeenMagnets(results []nyaa.TorrentResult) []nyaa.TorrentResult {
 	seen := make(map[string]bool, len(results))
 	out := results[:0:0]
 	for _, r := range results {
+		if r.MagnetLink == "" {
+			out = append(out, r)
+			continue
+		}
 		if !seen[r.MagnetLink] {
 			seen[r.MagnetLink] = true
 			out = append(out, r)
@@ -343,54 +352,158 @@ func withoutSeenMagnets(results []nyaa.TorrentResult) []nyaa.TorrentResult {
 	return out
 }
 
-// totalEpisodes goes to nyaa only to decide the query's zero-padding (0 = unknown). It comes from
-// the list entry (anilist.LastAiredEpisode), not from Media, so it stays its own argument.
-func searchNyaaForSingleEpisode(ep anilist.AiringNode, media anilist.Media, aliases []string, totalEpisodes int) []nyaa.TorrentResult {
+// categoryFallback is how one search walks Nyaa's categories (decisions/180): sections' categories
+// in their fallback order (English-translated, non-English-translated, raw), a later one searched
+// only when the earlier ones found nothing. "Nothing" is no row that keeps passes: a category of
+// dead or oversized releases hasn't found anything the pass can take, and the old or niche anime
+// the other categories are for are the ones whose English releases have died. keeps nil counts any
+// row (the tests).
+type categoryFallback struct {
+	sections nyaa.Sections
+	keeps    func([]nyaa.TorrentResult) bool
+}
+
+// englishOnly is the search the app made before the categories: English-translated, any row.
+var englishOnly = categoryFallback{sections: nyaa.DefaultSections()}
+
+// fallbackFor walks sections with the pass's own filters as "found something": the seeders floor
+// and the size ceiling of the row's kind (a pack's or an episode's). A nil config counts any row.
+func fallbackFor(configs *files.Config, sections nyaa.Sections) categoryFallback {
+	f := categoryFallback{sections: sections}
+	if configs == nil {
+		return f
+	}
+	minSeeders, maxEpisodeGB, maxBatchGB := configs.MinSeeders, configs.MaxEpisodeTorrentSizeGB, configs.MaxBatchTorrentSizeGB
+	f.keeps = func(results []nyaa.TorrentResult) bool {
+		for _, tr := range results {
+			maxGB := maxEpisodeGB
+			if tr.IsBatch {
+				maxGB = maxBatchGB
+			}
+			if minSeeders > 0 && nyaa.ParseSeeders(tr.Seeders) < minSeeders {
+				continue
+			}
+			if maxGB > 0 && tr.Size > int64(maxGB*(1<<30)) {
+				continue
+			}
+			return true
+		}
+		return false
+	}
+	return f
+}
+
+// anyRow is the walk for a hand pick: any row counts as found, since a click ignores the size and
+// seeder limits (decisions/160) and must be offered the category's releases those limits cut.
+func (f categoryFallback) anyRow() categoryFallback {
+	f.keeps = nil
+	return f
+}
+
+// found reports whether results hold something for the walk to stop at. Only sure rows count: an
+// unsure one is held for review, never taken (decisions/172).
+func (f categoryFallback) found(results []nyaa.TorrentResult) bool {
+	sure, _ := splitUnsure(results)
+	return len(sure) > 0 && (f.keeps == nil || f.keeps(sure))
+}
+
+// run searches each category in order and returns the first one's results that found something.
+// When none did, it returns the first non-empty results anyway, so the pass's filters still report
+// what they cut. A category Nyaa didn't fully answer for ends the walk: its releases are unknown,
+// and the next category's would be taken in place of a release that may exist.
+//
+// The unsure rows of every category walked come along with what it returns, for review
+// (decisions/172).
+func (f categoryFallback) run(search func(nyaa.Scope) ([]nyaa.TorrentResult, bool)) []nyaa.TorrentResult {
+	var first, held []nyaa.TorrentResult
+	withHeld := func(results []nyaa.TorrentResult) []nyaa.TorrentResult {
+		return withoutSeenMagnets(append(results, held...))
+	}
+	for _, scope := range f.sections.Scopes() {
+		results, answered := search(scope)
+		if f.found(results) {
+			return withHeld(results)
+		}
+		sure, unsure := splitUnsure(results)
+		held = append(held, unsure...)
+		if first == nil && len(sure) > 0 {
+			first = sure
+		}
+		if !answered {
+			logger.Logger.Debug().Str("category", scope.Category).Msg("Nyaa didn't answer for this category; the later categories wait for the next search")
+			return withHeld(first)
+		}
+	}
+	return withHeld(first)
+}
+
+// scopeLabel names the search in the logs, with its category when it isn't English-translated.
+func scopeLabel(label string, scope nyaa.Scope) string {
+	if scope.Category == "" || scope.Category == nyaa.CategoryEnglish {
+		return label
+	}
+	return label + " (" + scope.Category + ")"
+}
+
+// searchNyaaForSingleEpisode is the episode's search in each category, in the fallback order
+// (categoryFallback). totalEpisodes goes to nyaa only to decide the query's zero-padding (0 =
+// unknown). It comes from the list entry (anilist.LastAiredEpisode), not from Media, so it stays its
+// own argument.
+func searchNyaaForSingleEpisode(fallback categoryFallback, ep anilist.AiringNode, media anilist.Media, aliases []string, totalEpisodes int) []nyaa.TorrentResult {
+	return fallback.run(func(scope nyaa.Scope) ([]nyaa.TorrentResult, bool) {
+		return searchSingleEpisodeIn(scope, ep, media, aliases, totalEpisodes)
+	})
+}
+
+// searchSingleEpisodeIn is the episode's search in one category, with the offset and split-entry
+// fallbacks. It reports Nyaa as having answered only when every query that ran got an answer: an
+// empty offset query says nothing about the episode's own number if that one errored.
+func searchSingleEpisodeIn(scope nyaa.Scope, ep anilist.AiringNode, media anilist.Media, aliases []string, totalEpisodes int) ([]nyaa.TorrentResult, bool) {
 	titles, relations, format := media.Title, media.Relations, media.Format
 	season, part := seasonPartOf(media)
 	names := matchNames{aliases: aliases, synonyms: media.OwnSynonyms()}
 
-	results := searchNyaaWithVariants(titles, names, func(title string) ([]nyaa.TorrentResult, error) {
-		return nyaa.ScrapNyaa(title, ep.Episode, season, part, totalEpisodes)
-	}, nyaa.SortTorrentResults, "single episode")
+	results, answered := searchNyaaWithVariants(titles, names, func(title string) ([]nyaa.TorrentResult, error) {
+		return nyaa.ScrapNyaa(scope, title, ep.Episode, season, part, totalEpisodes)
+	}, nyaa.SortTorrentResults, scopeLabel("single episode", scope))
 
 	if hasSure(results) {
-		return results
+		return results, true
 	}
 	// Each fallback runs only while nothing sure was found; the unsure rows of every stage are kept
 	// for review (decisions/172).
 	held := results
-	found := func(next []nyaa.TorrentResult) bool {
-		if hasSure(next) {
-			results = withoutSeenMagnets(append(next, held...))
-			return true
-		}
-		held = append(held, next...)
-		return false
-	}
 
 	// Offset fallback: converts relative progress into the absolute number for fansubs with
 	// continuous numbering. Only applies when part >= 2 (mandatory gate).
 	if offset := ComputeEpisodeOffset(format, relations, part); offset > 0 {
-		if found(searchNyaaWithVariants(titles, names, func(title string) ([]nyaa.TorrentResult, error) {
-			return nyaa.ScrapNyaa(title, ep.Episode+offset, season, nil, totalEpisodes)
-		}, nyaa.SortTorrentResults, "single episode (offset fallback)")) {
-			return results
+		var ok bool
+		results, ok = searchNyaaWithVariants(titles, names, func(title string) ([]nyaa.TorrentResult, error) {
+			return nyaa.ScrapNyaa(scope, title, ep.Episode+offset, season, nil, totalEpisodes)
+		}, nyaa.SortTorrentResults, scopeLabel("single episode (offset fallback)", scope))
+		answered = answered && ok
+		if hasSure(results) {
+			return withoutSeenMagnets(append(results, held...)), true
 		}
+		held = append(held, results...)
 	}
 
 	// Split-entry fallback: AniList cut one show into "<Base> - 1st STAGE" and "<Base> - 2nd & 3rd
 	// STAGE", groups release it as "<Base> - NN" counting on from the first entry
 	// (decisions/131). No season or part: the base title has neither.
 	if base, offset, ok := splitEntryContinuation(titles, relations); ok {
-		if found(searchNyaaWithVariants(anilist.Title{Romaji: &base}, names, func(title string) ([]nyaa.TorrentResult, error) {
-			return nyaa.ScrapNyaa(title, ep.Episode+offset, nil, nil, totalEpisodes)
-		}, nyaa.SortTorrentResults, "single episode (split-entry fallback)")) {
-			return results
+		var answeredSplit bool
+		results, answeredSplit = searchNyaaWithVariants(anilist.Title{Romaji: &base}, names, func(title string) ([]nyaa.TorrentResult, error) {
+			return nyaa.ScrapNyaa(scope, title, ep.Episode+offset, nil, nil, totalEpisodes)
+		}, nyaa.SortTorrentResults, scopeLabel("single episode (split-entry fallback)", scope))
+		answered = answered && answeredSplit
+		if hasSure(results) {
+			return withoutSeenMagnets(append(results, held...)), true
 		}
+		held = append(held, results...)
 	}
 
-	return withoutSeenMagnets(held)
+	return withoutSeenMagnets(held), answered
 }
 
 // splitEntryContinuation finds the PREQUEL whose romaji title is this entry's with another " - "
@@ -454,19 +567,23 @@ func suffixOrdinal(suffix string) (int, bool) {
 	}
 }
 
-func searchNyaaForMovie(titles anilist.Title, names matchNames, isFormatMovie bool) []nyaa.TorrentResult {
-	return searchNyaaWithVariants(titles, names, func(title string) ([]nyaa.TorrentResult, error) {
-		return nyaa.ScrapNyaaForMovie(title, isFormatMovie)
-	}, nyaa.SortMovieResults, "movie")
+func searchNyaaForMovie(fallback categoryFallback, titles anilist.Title, names matchNames, isFormatMovie bool) []nyaa.TorrentResult {
+	return fallback.run(func(scope nyaa.Scope) ([]nyaa.TorrentResult, bool) {
+		return searchNyaaWithVariants(titles, names, func(title string) ([]nyaa.TorrentResult, error) {
+			return nyaa.ScrapNyaaForMovie(scope, title, isFormatMovie)
+		}, nyaa.SortMovieResults, scopeLabel("movie", scope))
+	})
 }
 
-// searchNyaaForAnime is the single search per anime: it returns packs and episodes in the same list
-// (see nyaa.ScrapNyaaForAnime).
-func searchNyaaForAnime(titles anilist.Title, names matchNames, episodes []int) []nyaa.TorrentResult {
+// searchNyaaForAnime is the single search per anime, per category: it returns packs and episodes in
+// the same list (see nyaa.ScrapNyaaForAnime).
+func searchNyaaForAnime(fallback categoryFallback, titles anilist.Title, names matchNames, episodes []int) []nyaa.TorrentResult {
 	season, part := ExtractAnimeSeasonPart(titles, names.synonyms)
-	return searchNyaaWithVariants(titles, names, func(title string) ([]nyaa.TorrentResult, error) {
-		return nyaa.ScrapNyaaForAnime(title, episodes, season, part)
-	}, nyaa.SortTorrentResults, "anime")
+	return fallback.run(func(scope nyaa.Scope) ([]nyaa.TorrentResult, bool) {
+		return searchNyaaWithVariants(titles, names, func(title string) ([]nyaa.TorrentResult, error) {
+			return nyaa.ScrapNyaaForAnime(scope, title, episodes, season, part)
+		}, nyaa.SortTorrentResults, scopeLabel("anime", scope))
+	})
 }
 
 // rankSeriesResults ranks a series' results: the scrape already sorted them by the active

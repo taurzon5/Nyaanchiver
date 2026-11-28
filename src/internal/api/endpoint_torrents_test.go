@@ -52,7 +52,7 @@ func TestHandleTorrentsRejectsNonGet(t *testing.T) {
 	}
 }
 
-// Without save_path SessionManager returns nil from List(). The response has to be an empty
+// Before the first connection the backend returns nil from List(). The response has to be an empty
 // list with HTTP 200 — never 500 and never "data": null.
 func TestHandleTorrentsEmptyBackendReturnsEmptyArray(t *testing.T) {
 	server := &Server{Torrents: torrents.NewFakeBackend(), FileManager: &mockFileManager{}}
@@ -414,13 +414,11 @@ type trackingLibrarian struct {
 	removedPaths []string
 }
 
-func (l *trackingLibrarian) Organize(files.OrganizeRequest) ([]string, error) { return nil, nil }
 func (l *trackingLibrarian) RemoveFromLibrary(path string) error {
 	l.removedPaths = append(l.removedPaths, path)
 	return nil
 }
 func (l *trackingLibrarian) RemoveFolderIfNoVideo(string) error { return nil }
-func (l *trackingLibrarian) ProbePath(string) error             { return nil }
 func (l *trackingLibrarian) WriteShowNFO(string, string, int)   {}
 
 func deleteTorrentRequest(hash, query string) *http.Request {
@@ -631,8 +629,8 @@ func TestHandleTorrentFilesListsPathsWithEpisodeNumbers(t *testing.T) {
 	}
 }
 
-// Paused torrent: rain frees the pieces, FileStats() fails and only Files() remains — no
-// per-file progress. The JSON has to say "I don't know" (null), not "nothing downloaded" (0).
+// No per-file progress known: the JSON has to say "I don't know" (null), not "nothing downloaded"
+// (0).
 func TestHandleTorrentFilesPausedTorrentHasNullBytesCompleted(t *testing.T) {
 	backend := torrents.NewFakeBackend()
 	if _, err := backend.Add(magnetA); err != nil {
@@ -787,7 +785,7 @@ func TestHandleTorrentFilesReadsTheCodecFromTheFileHeader(t *testing.T) {
 	}
 }
 
-// rain does not download sequentially: a file at 90% may be missing exactly the first pieces,
+// A torrent does not download sequentially: a file at 90% may be missing exactly the first pieces,
 // which is where the header lives. Reading before the end would return garbage or nothing —
 // it is not even attempted.
 func TestHandleTorrentFilesSkipsTheCodecWhileTheFileIsIncomplete(t *testing.T) {
@@ -910,7 +908,6 @@ func TestHandleTorrentsRedownloadMissing(t *testing.T) {
 		}
 		configs := files.DefaultConfig()
 		configs.CompletedAnimePath = lib
-		configs.LibraryMode = files.LibraryModeDirect
 		configs.MinFreeDiskGB = 0
 		return &Server{Torrents: backend, FileManager: &mockFileManager{configs: configs}}, backend
 	}

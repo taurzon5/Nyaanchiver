@@ -11,9 +11,9 @@ on stdin, and changing API defaults to match the web dialog would change the UI'
 false" contract too.
 
 **Not destructive, so no `--yes`:** `torrents redownload-missing`
-([#140](140-redownloading-missing-files-adds-the-same-torrent.md)) deletes nothing — it removes
-torrents from rain keeping their data and adds them back to fetch files that are already gone. The
-web UI's dialog there is for unticking torrents, not a confirmation.
+([#140](140-redownloading-missing-files-adds-the-same-torrent.md)) deletes nothing — it makes
+qBittorrent recheck each torrent in place and fetch only the files that are already gone. The web
+UI's dialog there is for unticking torrents, not a confirmation.
 
 **Amendment (see [#155](155-the-apps-blacklist-stops-checking-and-downloading.md)):** `animes remove`
 now calls `DELETE /animes/{id}`, so its flags map by meaning, not name: `--delete-episodes` →

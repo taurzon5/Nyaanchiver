@@ -13,7 +13,6 @@
     getTorrentCandidateDetail,
     getTorrentCandidates,
     getEpisodeTorrentCandidates,
-    getStatus,
     replaceEpisodeWithMagnet,
     replaceAnimeWithMagnet,
     type TorrentCandidate,
@@ -118,12 +117,10 @@
   let candidatesAbort: AbortController | undefined;
   let detailAbort: AbortController | undefined;
 
-  // The files unticked on the shown pick (megapack spec §4, decisions/165). Only qBittorrent can
-  // skip a file (rain downloads them all), so the boxes show only while it is the running client;
-  // a single episode's torrent has nothing to choose.
-  let clientSelectsFiles = false;
+  // The files unticked on the shown pick (megapack spec §4, decisions/165); a single episode's
+  // torrent has nothing to choose.
   let skip = new Set<string>();
-  $: canChoose = clientSelectsFiles && mode !== "episode" && (detail?.files?.length ?? 0) > 1;
+  $: canChoose = mode !== "episode" && (detail?.files?.length ?? 0) > 1;
   $: choice = canChoose && detail ? selectionSize(detail.files, skip) : null;
   $: skipFiles = canChoose ? [...skip] : [];
 
@@ -148,9 +145,6 @@
         .join(" · ");
 
   onMount(() => {
-    getStatus({ silent: true })
-      .then((s) => (clientSelectsFiles = s.torrent_client === "qbittorrent"))
-      .catch(() => {});
     const cached = get(pickerCache);
     // The cache is the whole-title search Add anime already ran; an episode's list is its own.
     if (cached && cached.mediaId === mediaId && mode !== "episode") {
@@ -297,6 +291,7 @@
           name: selected.name,
           nyaa_id: selected.nyaa_id,
           size_bytes: selected.size_bytes,
+          ...(selected.category ? { category: selected.category } : {}),
         });
         await afterSuccess();
         return;
@@ -306,6 +301,7 @@
           name: selected.name,
           nyaa_id: selected.nyaa_id,
           size_bytes: selected.size_bytes,
+          ...(selected.category ? { category: selected.category } : {}),
           ...(skipFiles.length ? { skip_files: skipFiles } : {}),
         });
         await afterSuccess();
@@ -316,6 +312,7 @@
         name: selected.name,
         nyaa_id: selected.nyaa_id,
         size_bytes: selected.size_bytes,
+        ...(selected.category ? { category: selected.category } : {}),
         ...(unblacklist ? { unblacklist } : {}),
         ...(queue ? { queue } : {}),
         ...(skipFiles.length ? { skip_files: skipFiles } : {}),
@@ -422,6 +419,9 @@
     if (item.fansub) parts.push(item.fansub);
     if (item.resolution) parts.push(item.resolution);
     if (item.is_batch && item.range_end) parts.push(`${item.range_start}–${item.range_end}`);
+    // Only the fallback categories say so: English-translated is every release's (decisions/180).
+    if (item.category === "raw") parts.push(m.nyaa_category_raw());
+    else if (item.category === "non-english") parts.push(m.nyaa_category_non_english());
     return parts.join(" · ");
   }
 </script>

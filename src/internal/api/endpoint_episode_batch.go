@@ -50,7 +50,7 @@ func batchEpisodeKeys(w http.ResponseWriter, r *http.Request) (int, []files.Epis
 }
 
 // handleBatchDeleteEpisodes is the manual delete for N episodes of one anime: same result as N
-// DELETE /episodes/{n} (record gone, library hardlink and torrent freed, episode blocked), in ONE
+// DELETE /episodes/{n} (record gone, library file and torrent freed, episode blocked), in ONE
 // removal. The selection used to fire the N calls in parallel, and each one could load the file
 // before the others had written: every call still saw the other episodes of a shared pack, the
 // pack guard kept the torrent every time, and a pack deleted from the selection stayed on disk.

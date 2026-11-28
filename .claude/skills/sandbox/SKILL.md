@@ -6,8 +6,8 @@ description: Run AutoAnimeDownloader's real web UI on top of the real daemon, is
 # Sandbox: the real app, without the user's data
 
 `make sandbox` (`scripts/sandbox.sh`) starts a throwaway daemon on `http://localhost:8092` with a
-scratch data dir (`.sandbox/home`, wiped on every start), mock AniList/Nyaa and no tray or desktop
-browser. What it isolates and why: [commands.md](../../../docs/agents/commands.md#running-the-daemon).
+scratch data dir (`.sandbox/home`, wiped on every start), mock AniList/Nyaa/qBittorrent and no tray
+or desktop browser. What it isolates and why: [commands.md](../../../docs/agents/commands.md#running-the-daemon).
 
 **Never** run `go run ./src/cmd/daemon`, the built daemon, `make dev` or `autoanimedownloader start`
 to look at the app: they use the user's real `~/.autoAnimeDownloader` (config, state, torrents) and
@@ -81,18 +81,21 @@ The API and CLI hit the same daemon: `curl -s localhost:8092/api/v1/status`,
 
 The AniList mock answers every query with one anime ("Test Anime", no media id, no released
 episodes) and the Nyaa mock is never searched. Good for layout, navigation, config, priorities,
-the add-anime flow, logs and the WebSocket. **Not** good for anything that needs a download, a
-torrent, episode rows or a real anime detail page — say so in the report instead of claiming the
-flow was checked. Daemon logs: `.sandbox/daemon.out`.
+the add-anime flow, the qBittorrent settings and connection test, logs and the WebSocket. **Not**
+good for anything that needs the pass to download, episode rows or a real anime detail page — say
+so in the report instead of claiming the flow was checked. The torrent client is the mock
+qBittorrent (`127.0.0.1:18083`, user and password `sandbox`): a magnet it gets does download, in
+`MOCK_DOWNLOAD_SECONDS` (30 by default), as sparse files under `.sandbox/library`. Daemon logs:
+`.sandbox/daemon.out`; the mock's calls: `.sandbox/mock-qbittorrent.log`.
 
 ## 4. Stop it — always, also after a failure
 
 ```bash
 kill "$(cat .sandbox/sandbox.pid)"
-sleep 2; for p in 8092 18080 18081; do (exec 3<>/dev/tcp/127.0.0.1/$p) 2>/dev/null && echo "$p still open"; done
+sleep 2; for p in 8092 18080 18081 18082 18083; do (exec 3<>/dev/tcp/127.0.0.1/$p) 2>/dev/null && echo "$p still open"; done
 ```
 
-SIGTERM runs the script's trap, which stops the daemon and both mocks and removes the pid file.
+SIGTERM runs the script's trap, which stops the daemon and the mocks and removes the pid file.
 Not `kill -INT`: a script started in the background inherits SIGINT as ignored, so nothing happens.
 Not `pkill -f scripts/sandbox.sh`: the pattern also matches the shell running the `pkill` and kills it. Anything still open → find it
 with `pgrep -af '\.sandbox/bin'` and kill it. The look script closes its own browser; a run that

@@ -28,7 +28,6 @@ func TestUpdateConfig_ValidatesDownloadRoots(t *testing.T) {
 	} {
 		c := files.DefaultConfig()
 		c.CompletedAnimePath = t.TempDir()
-		c.LibraryMode = files.LibraryModeDirect
 		c.DownloadRoots = roots
 		server := &Server{State: daemon.NewState(), FileManager: &mockFileManager{configs: files.DefaultConfig()}}
 		if w := putConfig(t, server, c); w.Code != http.StatusBadRequest {
@@ -37,18 +36,10 @@ func TestUpdateConfig_ValidatesDownloadRoots(t *testing.T) {
 	}
 	c := files.DefaultConfig()
 	c.CompletedAnimePath = t.TempDir()
-	c.LibraryMode = files.LibraryModeDirect
 	c.DownloadRoots = []files.DownloadRoot{{Name: "ssd", Path: a}, {Name: "hdd", Path: b}}
 	server := &Server{State: daemon.NewState(), FileManager: &mockFileManager{configs: files.DefaultConfig()}}
 	if w := putConfig(t, server, c); w.Code != http.StatusOK {
 		t.Fatalf("two good roots = %d %s", w.Code, w.Body.String())
-	}
-	// Hardlink mode ignores them, as it ignores every direct-mode field.
-	c.LibraryMode = files.LibraryModeHardlink
-	c.DownloadRoots = []files.DownloadRoot{{Name: "", Path: "relative"}}
-	server.Librarian = nil
-	if w := putConfig(t, server, c); w.Code != http.StatusOK {
-		t.Fatalf("hardlink mode with stale roots = %d %s", w.Code, w.Body.String())
 	}
 }
 
@@ -56,7 +47,6 @@ func TestUpdateConfig_ValidatesDownloadRoots(t *testing.T) {
 func TestPutAnimeSettings_Root(t *testing.T) {
 	server, fm := newSettingsTestServer(t)
 	cfg := files.DefaultConfig()
-	cfg.LibraryMode = files.LibraryModeDirect
 	cfg.DownloadRoots = []files.DownloadRoot{{Name: "ssd", Path: "/mnt/ssd"}, {Name: "hdd", Path: "/mnt/hdd"}}
 	fm.configs = cfg
 
@@ -86,7 +76,6 @@ func TestHandleStatus_DisksPerRoot(t *testing.T) {
 		{nil, []string{files.LibraryRootName}},
 		{[]files.DownloadRoot{{Name: "ssd", Path: a}, {Name: "hdd", Path: b}}, []string{"ssd", "hdd"}},
 	} {
-		cfg.LibraryMode = files.LibraryModeDirect
 		cfg.DownloadRoots = tc.roots
 		server := &Server{State: daemon.NewState(), FileManager: &mockFileManager{configs: cfg}}
 		w := httptest.NewRecorder()
@@ -126,8 +115,7 @@ func TestUpdateConfig_DownloadRootsUnderThePathMap(t *testing.T) {
 	}{{mapped, http.StatusOK}, {outside, http.StatusBadRequest}} {
 		c := files.DefaultConfig()
 		c.CompletedAnimePath = lib
-		c.LibraryMode = files.LibraryModeDirect
-		c.TorrentClient, c.QBittorrentURL = files.TorrentClientQBittorrent, "http://qbit:8080"
+		c.QBittorrentURL = "http://qbit:8080"
 		c.QBittorrentPathMap = []files.PathMapping{{App: base, QBittorrent: "/downloads"}}
 		c.DownloadRoots = []files.DownloadRoot{{Name: "lib", Path: lib}, {Name: "other", Path: tc.root}}
 		server := &Server{State: daemon.NewState(), FileManager: &mockFileManager{configs: files.DefaultConfig()}}

@@ -846,17 +846,6 @@
       </div>
     {/if}
 
-    <!-- A saved torrent-client switch takes a restart; until then the daemon runs the old one. -->
-    {#if status.torrent_client_restart}
-      <div
-        role="status"
-        data-testid="client-restart-banner"
-        class="rounded-field border border-warn-tint/32 bg-warn-tint/12 px-3.5 py-2.5 text-copy text-warn"
-      >
-        {$locale && m.client_restart_needed({ client: status.torrent_client === "qbittorrent" ? m.client_name_qbittorrent() : m.client_name_builtin() })}
-      </div>
-    {/if}
-
     {#if status.has_error && status.status !== "checking"}
       <div
         role="alert"

@@ -166,24 +166,25 @@ func checkVolumeSpace(path string, minFreeGB int, torrentSizeBytes, reservedByte
 	return nil
 }
 
-// HandleTorrentFailure reacts to a torrent the embedded client stopped with an error.
+// HandleTorrentFailure reacts to a torrent qBittorrent stopped with an error.
 //
-// rain leaves a failed torrent Stopped *inside* the session and never restarts it, and the
-// per-torrent listener goroutine exits after NotifyStop. Left alone, episodeInTorrents would
-// keep seeing the hash and the daemon would believe the episode was downloaded forever. So:
-// fire the download_failed webhook (the anime name/episode come from the saved record joined
-// by infohash) and drop the torrent from the session, which makes episodeInTorrents false on
-// the next pass so the verification loop re-adds the magnet — retry with the machinery that
-// already exists. The re-add-loop risk on a genuinely dead torrent is accepted (decisions/024).
+// qBittorrent leaves a failed torrent in its list, stopped, and never restarts it. Left alone,
+// episodeInTorrents would keep seeing the hash and the daemon would believe the episode was
+// downloaded forever. So: fire the download_failed webhook (the anime name/episode come from the
+// saved record joined by infohash) and drop the torrent from the client, which makes
+// episodeInTorrents false on the next pass so the verification loop re-adds the magnet — retry with
+// the machinery that already exists. The re-add-loop risk on a genuinely dead torrent is accepted
+// (decisions/024).
 func HandleTorrentFailure(hash string, cause error, backend torrents.TorrentBackend, fileManager FileManagerInterface) {
 	logger.Logger.Warn().Err(cause).Str("hash", hash).Msg("Torrent stopped with error")
 
-	// A finished direct-mode torrent whose library file was deleted outside the app stops with an
-	// error, because the placement storage refuses to recreate the file. That is the warning and
-	// nothing else (decisions/139): no drop, no re-add, no download_failed.
+	// A finished torrent whose library file was deleted outside the app stops with missing files
+	// (ErrPlacedFileMissing). That is the warning and nothing else (decisions/139): no drop, no
+	// re-add, no download_failed.
 	// The incomplete folder is gone (its drive unmounted): dropping and re-adding would only fail
-	// the same way. The download queue starts the torrent again on every pass, which works as soon
-	// as the folder is back; until then the pass reports the folder (decisions/141).
+	// the same way. Once the folder is back the backend restarts the unfinished torrents it stopped
+	// (QBitBackend.guardStaging) and the pass the finished ones (resumeTorrentsWaitingForStaging);
+	// until then the pass reports the folder (decisions/141).
 	if errors.Is(cause, torrents.ErrIncompleteFolderUnavailable) {
 		logger.Logger.Warn().Str("hash", hash).Msg("The incomplete downloads folder is unavailable; the torrent waits for it")
 		return
@@ -240,18 +241,14 @@ func HandleTorrentFailure(hash string, cause error, backend torrents.TorrentBack
 	if backend == nil {
 		return
 	}
-	// The bytes already downloaded STAY when there are any: the next pass's re-add uses the same id
-	// (Session.Add passes AddTorrentOptions{ID: hash}) and rain lands in the same <DataDir>/<id>,
-	// sees the existing files (allocator.HasExisting) and runs the verifier, which rebuilds the
-	// bitfield. The download resumes where it stopped. Without this, a transient error on a 90 GiB
-	// pack at 90% cost the whole download again.
+	// The bytes already downloaded STAY when there are any: a placed torrent removed with keepData
+	// keeps its placement, so the next pass's re-add of the same hash gets the same file map and
+	// qBittorrent checks the files already there. The download resumes where it stopped. Without
+	// this, a transient error on a 90 GiB pack at 90% cost the whole download again.
 	//
-	// PiecesHave is the progress source that survives the Stop — BytesCompleted zeroes when rain
-	// frees the pieces, and the failed torrent is already stopped here.
-	//
-	// Zero verified pieces -> keepData=false: there's nothing to recover, and keeping the folder
-	// would only leave permanent garbage on disk when the retry lands on another infohash (the
-	// directory is per torrent id, and nothing sweeps the download path).
+	// Zero progress -> keepData=false: there's nothing to recover, and keeping the files would only
+	// leave garbage on disk when the retry lands on another infohash. (A partial download kept and
+	// then never re-added is what the orphan sweep deletes, pruneOrphanPlacements.)
 	keepData := false
 	if info, ok := backend.Get(hash); ok && info.PiecesHave > 0 {
 		keepData = true
@@ -271,9 +268,7 @@ func getWebUiURL() string {
 // standalone animes (decisions/049) the app works entirely without any list, and requiring an
 // account just for the pass to run would leave that installation stuck on the config screen.
 func isConfigComplete(config *files.Config) bool {
-	// The download directory is derived from the library (Config.DownloadPath), so checking the
-	// derived one covers the only field the user configures.
-	return config.DownloadPath() != ""
+	return config.CompletedAnimePath != ""
 }
 
 // errNoDisplay is OpenBrowser's answer on a machine with no desktop.
@@ -338,8 +333,7 @@ func buildTorrentsHashSet(t []torrents.TorrentInfo) map[string]bool {
 	return m
 }
 
-// episodeInTorrents reports whether a saved episode's torrent is still present in the
-// embedded torrent client. The join is always by infohash (never by name), which is
+// episodeInTorrents reports whether a saved episode's torrent is still present in qBittorrent. The join is always by infohash (never by name), which is
 // definitive even for batch torrents whose display name doesn't match the anime title.
 func episodeInTorrents(savedHash string, torrentsHashSet map[string]bool) bool {
 	return savedHash != "" && torrentsHashSet[savedHash]

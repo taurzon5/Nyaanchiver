@@ -7,7 +7,7 @@ For contributors working on AutoAnimeDownloader itself (as opposed to just runni
 - **Go** 1.27+
 - **Bun** (frontend package manager/build tool — not npm)
 - **Docker** (for integration tests and cross-platform builds)
-- An **Anilist account** (for manual testing). No external torrent client is needed — the BitTorrent client is embedded.
+- An **Anilist account** (for manual testing), and a **qBittorrent 5.0+** with its WebUI on to download through: the app ships no torrent client. `make sandbox` needs neither — it runs on mock AniList, Nyaa and qBittorrent.
 
 ## Project Structure
 
@@ -24,7 +24,7 @@ AutoAnimeDownloader/
 │   │   ├── logger/           # Logging system
 │   │   ├── anilist/          # Anilist API client (MAL lists live here too)
 │   │   ├── nyaa/             # Nyaa scraper and torrent priority/matching
-│   │   ├── torrents/         # Embedded BitTorrent client (rain/v2) behind TorrentBackend
+│   │   ├── torrents/         # qBittorrent Web API backend behind TorrentBackend
 │   │   ├── notifications/    # Webhook notifications
 │   │   ├── diagnostics/      # Bug-report bundle and crash files
 │   │   ├── datadir/          # Data-dir path (leaf package)

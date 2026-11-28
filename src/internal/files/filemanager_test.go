@@ -191,8 +191,8 @@ func TestDeleteEmptyFolders(t *testing.T) {
 		assertKept(t, filepath.Join(dir, "poster.jpg"), "poster")
 	})
 
-	// rain allocates <download>/<id> and only then writes into it. Without this guard the
-	// library scan would delete freshly created torrent directories.
+	// The download directory holds the root marker and hardlink mode's seeding copies: the library
+	// scan never goes in.
 	t.Run("never enters the download directory", func(t *testing.T) {
 		completed := t.TempDir()
 		torrentDir := filepath.Join(completed, ".torrents", "abc123")

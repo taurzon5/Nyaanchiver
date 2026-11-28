@@ -42,8 +42,11 @@ type ReleaseRecord struct {
 	UploadedAt time.Time `json:"uploaded_at,omitzero"`
 	Trusted    bool      `json:"trusted,omitempty"`
 	Remake     bool      `json:"remake,omitempty"`
-	AddedAt    time.Time `json:"added_at"`
-	Origin     string    `json:"origin"`
+	// Category is the Nyaa category the release came from (nyaa.CategoryEnglish…); empty for a
+	// pasted magnet and for a record from before the categories, all English-translated then.
+	Category string    `json:"category,omitempty"`
+	AddedAt  time.Time `json:"added_at"`
+	Origin   string    `json:"origin"`
 	// Release is the name parsed once, at add time (nyaa.ParseRelease).
 	Release nyaa.Release `json:"release"`
 	// Episodes are the episodes the torrent was added for, by anime id. episodes.json says the same

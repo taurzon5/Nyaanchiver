@@ -16,7 +16,6 @@
     testTorrentClient,
     shokoLogin,
     getShokoStatus,
-    getStatus,
     shokoSync,
     SECRET_PLACEHOLDER,
     type Config,
@@ -31,11 +30,12 @@
   import Button from "../components/ui/Button.svelte";
   import ChipsInput from "../components/ui/ChipsInput.svelte";
   import Toggle from "../components/ui/Toggle.svelte";
+  import NyaaSectionsEditor from "../components/NyaaSectionsEditor.svelte";
+  import { DEFAULT_NYAA_SECTIONS, normalizeSections, summarizeSections, type NyaaCategory } from "../lib/domain/nyaaSections.js";
   import { toast } from "../lib/stores/toast.js";
   import * as m from "../lib/i18n/messages.js";
   import { locale } from "../lib/stores/locale.js";
   import { setUnsaved, snapshot } from "../lib/stores/unsavedChanges.js";
-  import { wsConnectionState } from "../lib/stores/wsState.js";
   import {
     ONBOARDING_STEP_IDS,
     onboardingDismissed,
@@ -60,7 +60,6 @@
     labelMalUsernames: m.config_label_mal_usernames(),
     hintMalUsernames: m.config_hint_mal_usernames(),
     labelCompletedPath: m.config_label_completed_path(),
-    hintCompletedPath: m.config_hint_completed_path(),
     hintCompletedPathDirect: m.config_hint_completed_path_direct(),
     labelDeleteWatched: m.config_label_delete_watched(),
     labelWatchedKeep: m.config_label_watched_keep(),
@@ -88,16 +87,12 @@
     labelCheckForUpdates: m.config_label_check_for_updates(),
     hintCheckForUpdates: m.config_hint_check_for_updates(),
     labelRenameJellyfin: m.config_label_rename_jellyfin(),
-    hintRenameJellyfin: m.config_hint_rename_jellyfin(),
-    labelDirectMode: m.config_label_direct_mode(),
-    hintDirectMode: m.config_hint_direct_mode(),
     labelAutoDeleteDownloads: m.config_label_auto_delete_downloads(),
     hintAutoDeleteDownloads: m.config_hint_auto_delete_downloads(),
     labelPartFiles: m.config_label_part_files(),
     hintPartFiles: m.config_hint_part_files(),
     labelIncompletePath: m.config_label_incomplete_path(),
-    labelUseQBittorrent: m.config_label_use_qbittorrent(),
-    hintUseQBittorrent: m.config_hint_use_qbittorrent(),
+    hintClientIntro: m.config_hint_client_intro(),
     labelQBittorrentURL: m.config_label_qbittorrent_url(),
     hintQBittorrentURL: m.config_hint_qbittorrent_url(),
     labelQBittorrentUsername: m.config_label_qbittorrent_username(),
@@ -111,7 +106,6 @@
     hintQBittorrentManage: m.config_hint_qbittorrent_manage_settings(),
     hintMaxConcurrentQBitManaged: m.config_hint_max_concurrent_qbittorrent_managed(),
     hintMaxConcurrentQBitOwn: m.config_hint_max_concurrent_qbittorrent_own(),
-    hintDisableSeedingQBit: m.config_hint_disable_seeding_qbittorrent(),
     labelQBitUploadFloor: m.config_label_qbittorrent_disable_seeding_upload(),
     hintQBitUploadFloor: m.config_hint_qbittorrent_disable_seeding_upload(),
     labelQBittorrentPathMap: m.config_label_qbittorrent_path_map(),
@@ -122,7 +116,6 @@
     pathMapRemove: m.config_path_map_remove(),
     btnTestQBittorrent: m.config_btn_test_qbittorrent(),
     qbittorrentTesting: m.config_qbittorrent_testing(),
-    qbittorrentNeedsDirect: m.config_qbittorrent_needs_direct(),
     hintIncompletePath: m.config_hint_incomplete_path(),
     labelIncompleteMinFree: m.config_label_incomplete_min_free_disk(),
     hintIncompleteMinFree: m.config_hint_incomplete_min_free_disk(),
@@ -175,6 +168,9 @@
 
   let activeGroup: GroupId = "library";
 
+  const categoryLabel = (c: NyaaCategory) =>
+    ({ english: m.nyaa_category_english(), "non-english": m.nyaa_category_non_english(), raw: m.nyaa_category_raw() })[c];
+
   // Download folders (decisions/154): the first add also lists the library, which stops being a
   // folder of its own once the list has one.
   function addDownloadRoot() {
@@ -212,20 +208,11 @@
   let libraryRow = -1;
   function findLibraryRow(): void {
     const lib = (config.completed_anime_path ?? "").trim().replace(/[\\/]+$/, "");
-    libraryRow =
-      config.library_mode === "direct" && lib
-        ? (config.download_roots ?? []).findIndex((r) => r.path.trim().replace(/[\\/]+$/, "") === lib)
-        : -1;
+    libraryRow = lib ? (config.download_roots ?? []).findIndex((r) => r.path.trim().replace(/[\\/]+$/, "") === lib) : -1;
   }
   $: if (libraryRow >= 0) {
     const p = config.download_roots?.[libraryRow]?.path;
     if (p !== undefined && p !== config.completed_anime_path) config.completed_anime_path = p;
-  }
-  // Switching the library mode decides it again (download folders are direct mode only).
-  let libraryRowMode: string | undefined;
-  $: if (config.library_mode !== libraryRowMode) {
-    libraryRowMode = config.library_mode;
-    findLibraryRow();
   }
   $: rootNames = (config.download_roots ?? []).map((r) => r.name.trim());
 
@@ -251,12 +238,11 @@
       config.max_episodes_per_anime = 0;
     }
   }
-  // The daemon ignores the limit in direct mode with keep forever. This repeats
-  // Config.LiftsEpisodeLimit on the unsaved form values; the two change together (decisions/137).
-  $: episodeLimitLifted = config.library_mode === "direct" && !config.auto_delete_downloads;
-  // The same condition dims the Cleanup block, meaning "deletes nothing you download now": direct mode
-  // with keep forever. On purpose not withoutKeptForever's gate (auto_delete_downloads alone), which
-  // would dim it in hardlink mode, where it still deletes (decisions/137).
+  // The daemon ignores the limit with keep forever. This repeats Config.LiftsEpisodeLimit on the
+  // unsaved form values; the two change together (decisions/137).
+  $: episodeLimitLifted = !config.auto_delete_downloads;
+  // The same condition dims the Cleanup block, meaning "deletes nothing you download now"; it still
+  // applies to the episodes hardlink mode downloaded before it was removed (decisions/137).
   $: cleanupInactive = episodeLimitLifted;
 
   const ALL_STATUSES = ["CURRENT", "REPEATING", "PLANNING", "PAUSED", "DROPPED", "COMPLETED"];
@@ -274,6 +260,7 @@
     min_seeders: 3,
     max_search_pages: 5,
     nyaa_request_delay_seconds: 0,
+    nyaa_sections: { ...DEFAULT_NYAA_SECTIONS },
     min_free_disk_gb: 10,
     episode_retry_limit: 5,
     max_concurrent_downloads: 3,
@@ -282,7 +269,6 @@
     excluded_lists: [],
     download_custom_lists: [],
     rename_files_for_jellyfin: false,
-    library_mode: "direct",
     auto_delete_downloads: false,
     keep_removed_release_cards: true,
     incomplete_files: "part",
@@ -306,9 +292,8 @@
       audio: [],
       ignore_list: [],
     },
-    torrent_client: "builtin",
-    qbittorrent_url: "",
-    qbittorrent_username: "",
+    qbittorrent_url: "http://127.0.0.1:8080",
+    qbittorrent_username: "admin",
     qbittorrent_password: "",
     qbittorrent_api_key: "",
     qbittorrent_category: "autoanimedownloader",
@@ -360,14 +345,14 @@
     ? (config.download_roots ?? []).map((r) => trimSlash(r.path.trim()))
     : [trimSlash(config.completed_anime_path?.trim() ?? "")]).filter(Boolean);
   const inside = (a: string, b: string) => a === b || a.startsWith(b + "/") || a.startsWith(b + "\\");
-  $: shokoAddable = shokoOn && config.library_mode === "direct"
+  $: shokoAddable = shokoOn
     ? (shokoStatus?.import_folders ?? []).filter((f) => {
         const p = trimSlash(f.app_path);
         return !!p && !rootPaths.some((r) => inside(p, r) || inside(r, p));
       })
     : [];
   // With no download folders listed, the library is the one, and the server answers for it too.
-  $: libraryShokoShown = shokoOn && config.library_mode === "direct" && !(config.download_roots ?? []).length;
+  $: libraryShokoShown = shokoOn && !(config.download_roots ?? []).length;
   $: libraryInShoko = libraryShokoShown ? rootInShoko(shokoRoots, { name: "library", path: config.completed_anime_path ?? "" }) : undefined;
   function addShokoFolder(folder: ShokoImportFolder) {
     const roots = [...(config.download_roots ?? [])];
@@ -642,10 +627,8 @@
     },
     {
       group: "library" as GroupId,
-      // Direct mode only, as on the server; the server also checks the folders exist.
-      ok:
-        config.library_mode !== "direct" ||
-        ((config.download_roots ?? []).every((r) => r.name.trim() && r.path.trim()) && new Set(rootNames).size === rootNames.length),
+      // As on the server; the server also checks the folders exist.
+      ok: (config.download_roots ?? []).every((r) => r.name.trim() && r.path.trim()) && new Set(rootNames).size === rootNames.length,
       message: m.config_val_download_roots,
     },
     {
@@ -712,17 +695,6 @@
       ok: optNum(config.incomplete_min_free_disk_gb, (n) => n >= 0),
       message: m.config_val_incomplete_min_free_disk,
     },
-    {
-      // The server refuses it too, naming the config key; this says it with the switch's label.
-      group: "library" as GroupId,
-      ok: config.torrent_client !== "qbittorrent" || config.library_mode === "direct",
-      message: m.config_qbittorrent_needs_direct,
-    },
-    {
-      group: "client" as GroupId,
-      ok: config.torrent_client !== "qbittorrent" || !!config.qbittorrent_url?.trim(),
-      message: m.config_val_qbittorrent_url,
-    },
     // A download custom list needs one of the AniList accounts above and a list name; the server
     // refuses a bare name.
     {
@@ -751,19 +723,19 @@
     {
       // Library: the fields they name (Hide Unfinished Files, the incomplete folder) live there.
       group: "library" as GroupId,
-      ok: !config.shoko_enabled || !anyRootInShoko || config.incomplete_files !== "in_place" || !!config.incomplete_path?.trim(),
+      ok: !config.shoko_enabled || !anyRootInShoko || config.incomplete_files !== "in_place",
       message: m.config_val_shoko_folder_in_place,
     },
     {
       group: "library" as GroupId,
       // qBittorrent moves a staged torrent in under its final names (decisions/145).
-      ok: !config.shoko_enabled || !anyRootInShoko || config.torrent_client !== "qbittorrent" || !config.incomplete_path?.trim(),
+      ok: !config.shoko_enabled || !anyRootInShoko || !config.incomplete_path?.trim(),
       message: m.config_val_shoko_folder_qbit_staging,
     },
     {
       group: "downloads" as GroupId,
       // Only while disable seeding is on, the one time the field shows; missing reads as 0, as on the server.
-      ok: config.torrent_client !== "qbittorrent" || !config.disable_seeding || (config.qbittorrent_disable_seeding_upload_kib ?? 0) >= 1,
+      ok: !config.disable_seeding || (config.qbittorrent_disable_seeding_upload_kib ?? 0) >= 1,
       message: m.config_val_qbittorrent_disable_seeding_upload,
     },
   ];
@@ -787,14 +759,13 @@
       }
 
       config.download_roots = savedRoots(config.download_roots);
-      const result = await updateConfig(config);
+      await updateConfig(config);
       baseline = configSnapshot(config);
       // Which download folders are Shoko's follows the saved folders and path map.
       if (shokoStatus) void loadShokoStatus();
       // Saved and valid: the "missing configurations" banner from the first run has done its job.
       showMissingConfigBanner = false;
-      toast.success(result?.restart_required ? m.config_restart_required() : m.config_saved());
-      loadRunningClient();
+      toast.success(m.config_saved());
     } catch (err) {
       toast.error(err instanceof Error ? err.message : m.config_error_save());
     } finally {
@@ -802,34 +773,9 @@
     }
   }
 
-  // The client the daemon runs: a saved switch takes a restart, and until then the line under the
-  // switch says so (GET /status torrent_client_restart).
-  let clientRestart = false;
-  let runningClient = "";
-  async function loadRunningClient() {
-    try {
-      const s = await getStatus({ silent: true });
-      clientRestart = !!s.torrent_client_restart;
-      runningClient = s.torrent_client ?? "";
-    } catch {
-      // A status that can't be read only hides the line.
-    }
-  }
-
-  // After a daemon restart the socket reconnects: read the running client again, so the line goes
-  // away without a reload (decisions/066).
-  let lastWsState = "";
-  onDestroy(
-    wsConnectionState.subscribe((state) => {
-      if (state === "connected" && lastWsState !== "" && lastWsState !== "connected") loadRunningClient();
-      lastWsState = state;
-    }),
-  );
-
   onMount(() => {
     checkQueryParams();
     loadConfig();
-    loadRunningClient();
   });
 </script>
 
@@ -1051,7 +997,7 @@
               <Input
                 id="completed_anime_path"
                 label={T && T.labelCompletedPath || ""}
-                subtitle={(T && (config.library_mode !== "direct" ? T.hintCompletedPath : (config.download_roots ?? []).length ? m.config_hint_completed_path_unlisted() : T.hintCompletedPathDirect)) || ""}
+                subtitle={(T && ((config.download_roots ?? []).length ? m.config_hint_completed_path_unlisted() : T.hintCompletedPathDirect)) || ""}
                 type="text"
                 bind:value={config.completed_anime_path}
                 placeholder="/path/to/completed"
@@ -1076,10 +1022,10 @@
                 label={(T && T.labelRenameJellyfin) || ""}
                 inline={true}
               />
-              <p id="rename_files_for_jellyfin-hint" class="text-caption text-subtle">{config.library_mode === "direct" ? ($locale && m.config_hint_rename_jellyfin_direct()) : (T && T.hintRenameJellyfin)}</p>
+              <p id="rename_files_for_jellyfin-hint" class="text-caption text-subtle">{$locale && m.config_hint_rename_jellyfin_direct()}</p>
             </div>
             <!-- Only with renaming on, the one case it changes a name (config.md). -->
-            {#if config.library_mode === "direct" && config.rename_files_for_jellyfin}
+            {#if config.rename_files_for_jellyfin}
               <div class="space-y-1.5 p-4.5">
                 <Toggle
                   id="episode_numbering"
@@ -1093,23 +1039,6 @@
               </div>
             {/if}
 
-            <!-- Direct library mode. The options are two-valued strings in config.json, drawn as
-                 toggles (no select component exists here): `checked` is one-way and on:change writes
-                 the string back. Auto delete shows in both modes: it governs the torrents added in
-                 direct mode even after a switch back to hardlink mode. The two below it only shape
-                 new direct-mode torrents, so they hide in hardlink mode. -->
-            <div class="space-y-1.5 p-4.5">
-              <Toggle
-                id="library_mode"
-                describedBy="library_mode-hint"
-                checked={config.library_mode === "direct"}
-                on:change={(e) => (config.library_mode = isOn(e) ? "direct" : "hardlink")}
-                label={(T && T.labelDirectMode) || ""}
-                inline={true}
-              />
-              <p id="library_mode-hint" class="text-caption text-subtle">{T && T.hintDirectMode}</p>
-            </div>
-
             <div class="space-y-1.5 p-4.5">
               <Toggle
                 id="auto_delete_downloads"
@@ -1122,8 +1051,8 @@
             </div>
 
             <!-- Cleanup: deleting watched episodes and by list status, together under the switch that governs direct-mode
-                 downloads (UI review of 2026-11-25). Dimmed, not disabled, while direct mode keeps
-                 downloads forever: they still apply to downloads added in hardlink mode. -->
+                 downloads (UI review of 2026-11-25). Dimmed, not disabled, while downloads are kept
+                 forever: they still apply to the episodes hardlink mode downloaded before it went. -->
             {#if cleanupInactive}
               <p class="p-4.5 text-caption text-subtle" data-testid="cleanup-inactive">{$locale && m.config_hint_cleanup_inactive()}</p>
             {/if}
@@ -1175,27 +1104,25 @@
               </fieldset>
             </div>
 
-            {#if config.library_mode === "direct"}
+            <div class="space-y-1.5 p-4.5">
+              <Toggle
+                id="incomplete_files"
+                describedBy="incomplete_files-hint"
+                checked={config.incomplete_files !== "in_place"}
+                on:change={(e) => (config.incomplete_files = isOn(e) ? "part" : "in_place")}
+                label={(T && T.labelPartFiles) || ""}
+                inline={true}
+              />
+              <p id="incomplete_files-hint" class="text-caption text-subtle">{T && T.hintPartFiles}</p>
+              {#if config.incomplete_path?.trim()}
+                <p class="text-caption text-warn" data-testid="part-files-staged">{$locale && m.config_hint_part_files_staged()}</p>
+              {/if}
+            </div>
 
-              <div class="space-y-1.5 p-4.5">
-                <Toggle
-                  id="incomplete_files"
-                  describedBy="incomplete_files-hint"
-                  checked={config.incomplete_files !== "in_place"}
-                  on:change={(e) => (config.incomplete_files = isOn(e) ? "part" : "in_place")}
-                  label={(T && T.labelPartFiles) || ""}
-                  inline={true}
-                />
-                <p id="incomplete_files-hint" class="text-caption text-subtle">{T && T.hintPartFiles}</p>
-                {#if config.incomplete_path?.trim()}
-                  <p class="text-caption text-warn" data-testid="part-files-staged">{$locale && m.config_hint_part_files_staged()}</p>
-                {/if}
-              </div>
-
-              <!-- Staging (decisions/141): downloads on a fast drive, moved into the library
-                   when finished. The daemon validates the folder on save (it must exist; the app
-                   never creates it). -->
-              <div class="p-4.5">
+            <!-- Staging (decisions/141): downloads on a fast drive, moved into the library
+                 when finished. The daemon validates the folder on save (it must exist; the app
+                 never creates it). -->
+            <div class="p-4.5">
                 <Input
                   id="incomplete_path"
                   label={(T && T.labelIncompletePath) || ""}
@@ -1280,9 +1207,6 @@
                 {/if}
               </div>
 
-
-            {/if}
-
             <div class="p-4.5">
               <Input
                 id="min_free_disk_gb"
@@ -1323,11 +1247,9 @@
                 inline={true}
               />
               <p class="text-caption text-subtle">{T && T.hintMaxConcurrent}</p>
-              {#if config.torrent_client === "qbittorrent"}
-                <p class="text-caption text-subtle" data-testid="max-concurrent-qbittorrent">
-                  {config.qbittorrent_manage_settings ? (T && T.hintMaxConcurrentQBitManaged) : (T && T.hintMaxConcurrentQBitOwn)}
-                </p>
-              {/if}
+              <p class="text-caption text-subtle" data-testid="max-concurrent-qbittorrent">
+                {config.qbittorrent_manage_settings ? (T && T.hintMaxConcurrentQBitManaged) : (T && T.hintMaxConcurrentQBitOwn)}
+              </p>
             </div>
             <div class="space-y-1.5 p-4.5">
               <Toggle
@@ -1338,20 +1260,17 @@
                 inline={true}
               />
               <p id="disable_seeding-hint" class="text-caption text-subtle">{T && T.hintDisableSeeding}</p>
-              {#if config.torrent_client === "qbittorrent"}
-                <p class="text-caption text-subtle" data-testid="disable-seeding-qbittorrent">{T && T.hintDisableSeedingQBit}</p>
-                {#if config.disable_seeding}
-                  <Input
-                    id="qbittorrent_disable_seeding_upload_kib"
-                    label={(T && T.labelQBitUploadFloor) || ""}
-                    subtitle={(T && T.hintQBitUploadFloor) || ""}
-                    type="number"
-                    bind:value={config.qbittorrent_disable_seeding_upload_kib}
-                    min="1"
-                    inline={true}
-                    suffix="KiB/s"
-                  />
-                {/if}
+              {#if config.disable_seeding}
+                <Input
+                  id="qbittorrent_disable_seeding_upload_kib"
+                  label={(T && T.labelQBitUploadFloor) || ""}
+                  subtitle={(T && T.hintQBitUploadFloor) || ""}
+                  type="number"
+                  bind:value={config.qbittorrent_disable_seeding_upload_kib}
+                  min="1"
+                  inline={true}
+                  suffix="KiB/s"
+                />
               {/if}
             </div>
             <!-- Same shape as Delete watched episodes below: the switch, then its amount. -->
@@ -1540,6 +1459,25 @@
                 suffix="GiB"
               />
             </div>
+
+            <!-- Nyaa's categories and trusted-only (decisions/180): closed by default, with the
+                 current choice in the summary, so the default stays out of the way. -->
+            <details class="group p-4.5" data-testid="nyaa-sections">
+              <summary class="flex cursor-pointer list-none items-center justify-between gap-3">
+                <span class="text-[14.5px] font-bold text-heading">{$locale && m.config_label_nyaa_sections()}</span>
+                <span class="flex min-w-0 items-center gap-2 text-caption text-subtle">
+                  <span class="truncate">{$locale && summarizeSections(normalizeSections(config.nyaa_sections), categoryLabel, m.nyaa_trusted_only())}</span>
+                  <span aria-hidden="true" class="group-open:rotate-90 transition-transform">▸</span>
+                </span>
+              </summary>
+              <div class="pt-3">
+                <NyaaSectionsEditor
+                  idPrefix="nyaa-sections"
+                  sections={normalizeSections(config.nyaa_sections)}
+                  on:change={(e) => (config.nyaa_sections = e.detail)}
+                />
+              </div>
+            </details>
           {/if}
 
           {#if activeGroup === "shoko"}
@@ -1721,148 +1659,131 @@
 
           {#if activeGroup === "client"}
             <div class="space-y-1.5 p-4.5">
+              <p class="text-caption text-subtle" data-testid="client-intro">{T && T.hintClientIntro}</p>
+            </div>
+
+            <div class="p-4.5">
+              <Input
+                id="qbittorrent_url"
+                label={(T && T.labelQBittorrentURL) || ""}
+                subtitle={(T && T.hintQBittorrentURL) || ""}
+                bind:value={config.qbittorrent_url}
+                placeholder="http://127.0.0.1:8080"
+              />
+            </div>
+            <div class="p-4.5">
+              <Input
+                id="qbittorrent_username"
+                label={(T && T.labelQBittorrentUsername) || ""}
+                bind:value={config.qbittorrent_username}
+              />
+            </div>
+            <div class="p-4.5">
+              <Input
+                id="qbittorrent_password"
+                type="password"
+                label={(T && T.labelQBittorrentPassword) || ""}
+                subtitle={(T && T.hintQBittorrentPassword) || ""}
+                bind:value={config.qbittorrent_password}
+              />
+            </div>
+            <div class="p-4.5">
+              <Input
+                id="qbittorrent_api_key"
+                type="password"
+                label={(T && T.labelQBittorrentAPIKey) || ""}
+                subtitle={(T && T.hintQBittorrentAPIKey) || ""}
+                bind:value={config.qbittorrent_api_key}
+              />
+            </div>
+            <div class="p-4.5">
+              <Input
+                id="qbittorrent_category"
+                label={(T && T.labelQBittorrentCategory) || ""}
+                subtitle={(T && T.hintQBittorrentCategory) || ""}
+                bind:value={config.qbittorrent_category}
+              />
+            </div>
+            <div class="space-y-1.5 p-4.5">
               <Toggle
-                id="use_qbittorrent"
-                describedBy="use_qbittorrent-hint"
-                checked={config.torrent_client === "qbittorrent"}
-                on:change={(e) => (config.torrent_client = isOn(e) ? "qbittorrent" : "builtin")}
-                label={(T && T.labelUseQBittorrent) || ""}
+                id="qbittorrent_manage_settings"
+                describedBy="qbittorrent_manage_settings-hint"
+                bind:checked={config.qbittorrent_manage_settings}
+                label={(T && T.labelQBittorrentManage) || ""}
                 inline={true}
               />
-              <p id="use_qbittorrent-hint" class="text-caption text-subtle">{T && T.hintUseQBittorrent}</p>
-              {#if config.torrent_client === "qbittorrent" && config.library_mode !== "direct"}
-                <p class="text-caption text-danger">{T && T.qbittorrentNeedsDirect}</p>
-              {/if}
-              {#if clientRestart}
-                <p class="text-caption text-warn" data-testid="client-restart-line">{$locale && m.client_restart_needed({ client: runningClient === "qbittorrent" ? m.client_name_qbittorrent() : m.client_name_builtin() })}</p>
+              <p id="qbittorrent_manage_settings-hint" class="text-caption text-subtle">{T && T.hintQBittorrentManage}</p>
+              <!-- What it applies, read-only (decisions/144): the queue from Max Concurrent Downloads (0 =
+                   no limit), no ".!qB" extension, and simple disk I/O. Max Concurrent Downloads lives in
+                   Downloads, next to the other download settings (UI review of 2026-11-25). The
+                   disable-seeding upload limit doesn't depend on this switch, so it isn't named here. -->
+              {#if config.qbittorrent_manage_settings}
+                <p class="text-caption text-body" data-testid="qbittorrent-manage-summary">
+                  {$locale && m.config_qbittorrent_manage_summary({ queue: (config.max_concurrent_downloads ?? 0) > 0 ? m.config_qbittorrent_queue_n({ count: config.max_concurrent_downloads ?? 0 }) : m.config_qbittorrent_queue_unlimited() })}
+                  <button type="button" class="font-semibold text-accent hover:underline" on:click={() => (activeGroup = "downloads")}>{$locale && m.config_qbittorrent_manage_open_downloads()}</button>
+                </p>
               {/if}
             </div>
 
-            {#if config.torrent_client === "qbittorrent"}
-              <div class="p-4.5">
-                <Input
-                  id="qbittorrent_url"
-                  label={(T && T.labelQBittorrentURL) || ""}
-                  subtitle={(T && T.hintQBittorrentURL) || ""}
-                  bind:value={config.qbittorrent_url}
-                  placeholder="http://127.0.0.1:8080"
-                  required={true}
-                />
+            <div class="space-y-3 p-4.5">
+              <div class="space-y-1">
+                <p class="text-copy text-body">{T && T.labelQBittorrentPathMap}</p>
+                <p class="text-caption text-subtle">{T && T.hintQBittorrentPathMap}</p>
               </div>
-              <div class="p-4.5">
-                <Input
-                  id="qbittorrent_username"
-                  label={(T && T.labelQBittorrentUsername) || ""}
-                  bind:value={config.qbittorrent_username}
-                />
-              </div>
-              <div class="p-4.5">
-                <Input
-                  id="qbittorrent_password"
-                  type="password"
-                  label={(T && T.labelQBittorrentPassword) || ""}
-                  subtitle={(T && T.hintQBittorrentPassword) || ""}
-                  bind:value={config.qbittorrent_password}
-                />
-              </div>
-              <div class="p-4.5">
-                <Input
-                  id="qbittorrent_api_key"
-                  type="password"
-                  label={(T && T.labelQBittorrentAPIKey) || ""}
-                  subtitle={(T && T.hintQBittorrentAPIKey) || ""}
-                  bind:value={config.qbittorrent_api_key}
-                />
-              </div>
-              <div class="p-4.5">
-                <Input
-                  id="qbittorrent_category"
-                  label={(T && T.labelQBittorrentCategory) || ""}
-                  subtitle={(T && T.hintQBittorrentCategory) || ""}
-                  bind:value={config.qbittorrent_category}
-                />
-              </div>
-              <div class="space-y-1.5 p-4.5">
-                <Toggle
-                  id="qbittorrent_manage_settings"
-                  describedBy="qbittorrent_manage_settings-hint"
-                  bind:checked={config.qbittorrent_manage_settings}
-                  label={(T && T.labelQBittorrentManage) || ""}
-                  inline={true}
-                />
-                <p id="qbittorrent_manage_settings-hint" class="text-caption text-subtle">{T && T.hintQBittorrentManage}</p>
-                <!-- What it applies, read-only (decisions/144): the queue from Max Concurrent Downloads (0 =
-                     no limit), no ".!qB" extension, and simple disk I/O. Max Concurrent Downloads lives in
-                     Downloads because the built-in client uses it too (UI review of 2026-11-25). The
-                     disable-seeding upload limit doesn't depend on this switch, so it isn't named here. -->
-                {#if config.qbittorrent_manage_settings}
-                  <p class="text-caption text-body" data-testid="qbittorrent-manage-summary">
-                    {$locale && m.config_qbittorrent_manage_summary({ queue: (config.max_concurrent_downloads ?? 0) > 0 ? m.config_qbittorrent_queue_n({ count: config.max_concurrent_downloads ?? 0 }) : m.config_qbittorrent_queue_unlimited() })}
-                    <button type="button" class="font-semibold text-accent hover:underline" on:click={() => (activeGroup = "downloads")}>{$locale && m.config_qbittorrent_manage_open_downloads()}</button>
-                  </p>
-                {/if}
-              </div>
-
-              <div class="space-y-3 p-4.5">
-                <div class="space-y-1">
-                  <p class="text-copy text-body">{T && T.labelQBittorrentPathMap}</p>
-                  <p class="text-caption text-subtle">{T && T.hintQBittorrentPathMap}</p>
-                </div>
-                {#each config.qbittorrent_path_map ?? [] as mapping, i (i)}
-                  <div class="flex flex-col gap-2 md:flex-row md:items-end">
-                    <div class="flex-1">
-                      <Input id={`path_map_app_${i}`} label={(T && T.pathMapApp) || ""} bind:value={mapping.app} placeholder="/mnt/anime" />
-                    </div>
-                    <div class="flex-1">
-                      <Input id={`path_map_qbit_${i}`} label={(T && T.pathMapQBittorrent) || ""} bind:value={mapping.qbittorrent} placeholder="/downloads" />
-                    </div>
-                    <Button variant="ghost" ariaLabel={(T && T.pathMapRemove) || ""} on:click={() => removePathMapping(i)}>✕</Button>
+              {#each config.qbittorrent_path_map ?? [] as mapping, i (i)}
+                <div class="flex flex-col gap-2 md:flex-row md:items-end">
+                  <div class="flex-1">
+                    <Input id={`path_map_app_${i}`} label={(T && T.pathMapApp) || ""} bind:value={mapping.app} placeholder="/mnt/anime" />
                   </div>
-                {/each}
-                <Button variant="ghost" on:click={addPathMapping}>{T && T.pathMapAdd}</Button>
-              </div>
+                  <div class="flex-1">
+                    <Input id={`path_map_qbit_${i}`} label={(T && T.pathMapQBittorrent) || ""} bind:value={mapping.qbittorrent} placeholder="/downloads" />
+                  </div>
+                  <Button variant="ghost" ariaLabel={(T && T.pathMapRemove) || ""} on:click={() => removePathMapping(i)}>✕</Button>
+                </div>
+              {/each}
+              <Button variant="ghost" on:click={addPathMapping}>{T && T.pathMapAdd}</Button>
+            </div>
 
-              <div class="space-y-2 p-4.5">
-                <Button variant="ghost" disabled={qbitTesting || !config.qbittorrent_url?.trim()} on:click={runQBitTest}>
-                  {qbitTesting ? (T && T.qbittorrentTesting) : (T && T.btnTestQBittorrent)}
-                </Button>
-                {#if qbitTestResult}
-                  <p class="text-caption text-body" data-testid="qbittorrent-test-result">
-                    {$locale && m.config_qbittorrent_test_ok({ app: qbitTestResult.app_version, webapi: qbitTestResult.webapi_version })}
-                    {#if qbitTestResult.sign_in === "api_key"}
-                      {$locale && m.config_qbittorrent_test_signin_key()}
-                    {:else if qbitTestResult.sign_in === "password"}
-                      {$locale && m.config_qbittorrent_test_signin_password()}
-                    {/if}
-                    {#if qbitTestResult.library_visible && qbitTestResult.library_path}
-                      {$locale && m.config_qbittorrent_test_library({ path: qbitTestResult.library_path })}
-                    {/if}
-                    {#if qbitTestResult.incomplete_visible && qbitTestResult.incomplete_path}
-                      {$locale && m.config_qbittorrent_test_incomplete({ path: qbitTestResult.incomplete_path })}
-                    {/if}
-                    {#each (qbitTestResult.folders ?? []).filter((f) => f.visible) as folder (folder.name)}
-                      {$locale && m.config_qbittorrent_test_folder({ name: folder.name, path: folder.path })}
-                    {/each}
-                    {#if qbitTestResult.queueing_enabled === false}
-                      {$locale && m.config_qbittorrent_test_queue_off()}
-                    {:else if qbitTestResult.queueing_enabled && (qbitTestResult.max_active_downloads ?? -1) < 0}
-                      {$locale && m.config_qbittorrent_test_queue_unlimited()}
-                    {:else if qbitTestResult.queueing_enabled}
-                      {$locale && m.config_qbittorrent_test_queue({ count: String(qbitTestResult.max_active_downloads) })}
-                    {/if}
-                  </p>
-                  {#if !config.qbittorrent_manage_settings && (qbitTestResult.disk_io_type === 0 || qbitTestResult.disk_io_type === 1)}
-                    <p class="text-caption text-subtle" data-testid="qbittorrent-test-diskio">{$locale && m.config_qbittorrent_test_disk_io()}</p>
+            <div class="space-y-2 p-4.5">
+              <Button variant="ghost" disabled={qbitTesting} on:click={runQBitTest}>
+                {qbitTesting ? (T && T.qbittorrentTesting) : (T && T.btnTestQBittorrent)}
+              </Button>
+              {#if qbitTestResult}
+                <p class="text-caption text-body" data-testid="qbittorrent-test-result">
+                  {$locale && m.config_qbittorrent_test_ok({ app: qbitTestResult.app_version, webapi: qbitTestResult.webapi_version })}
+                  {#if qbitTestResult.sign_in === "api_key"}
+                    {$locale && m.config_qbittorrent_test_signin_key()}
+                  {:else if qbitTestResult.sign_in === "password"}
+                    {$locale && m.config_qbittorrent_test_signin_password()}
                   {/if}
-                  {#if qbitTestResult.problem}
-                    <p class="text-caption text-danger">{$locale && m.config_qbittorrent_test_problem({ problem: qbitTestResult.problem })}</p>
+                  {#if qbitTestResult.library_visible && qbitTestResult.library_path}
+                    {$locale && m.config_qbittorrent_test_library({ path: qbitTestResult.library_path })}
                   {/if}
+                  {#if qbitTestResult.incomplete_visible && qbitTestResult.incomplete_path}
+                    {$locale && m.config_qbittorrent_test_incomplete({ path: qbitTestResult.incomplete_path })}
+                  {/if}
+                  {#each (qbitTestResult.folders ?? []).filter((f) => f.visible) as folder (folder.name)}
+                    {$locale && m.config_qbittorrent_test_folder({ name: folder.name, path: folder.path })}
+                  {/each}
+                  {#if qbitTestResult.queueing_enabled === false}
+                    {$locale && m.config_qbittorrent_test_queue_off()}
+                  {:else if qbitTestResult.queueing_enabled && (qbitTestResult.max_active_downloads ?? -1) < 0}
+                    {$locale && m.config_qbittorrent_test_queue_unlimited()}
+                  {:else if qbitTestResult.queueing_enabled}
+                    {$locale && m.config_qbittorrent_test_queue({ count: String(qbitTestResult.max_active_downloads) })}
+                  {/if}
+                </p>
+                {#if !config.qbittorrent_manage_settings && (qbitTestResult.disk_io_type === 0 || qbitTestResult.disk_io_type === 1)}
+                  <p class="text-caption text-subtle" data-testid="qbittorrent-test-diskio">{$locale && m.config_qbittorrent_test_disk_io()}</p>
                 {/if}
-                {#if qbitTestError}
-                  <p class="text-caption text-danger" data-testid="qbittorrent-test-error">{qbitTestError}</p>
+                {#if qbitTestResult.problem}
+                  <p class="text-caption text-danger">{$locale && m.config_qbittorrent_test_problem({ problem: qbitTestResult.problem })}</p>
                 {/if}
+              {/if}
+              {#if qbitTestError}
+                <p class="text-caption text-danger" data-testid="qbittorrent-test-error">{qbitTestError}</p>
+              {/if}
               </div>
-            {/if}
           {/if}
         </div>
       </div>

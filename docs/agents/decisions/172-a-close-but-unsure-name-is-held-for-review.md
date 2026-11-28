@@ -3,7 +3,8 @@
 **Location:** `internal/nyaa/nyaa_unsure.go` — `MatchVerdict`, `unsureBand`, `activeUnsureBand`,
 `titleVerdict`, `TitleSet`, `ReleaseTitle`; the three scrapers keep such rows with
 `TorrentResult.Unsure` and count only sure ones toward the pagination floor (`sureCount`);
-`internal/daemon/search.go` — `searchNyaaWithVariants`, `rejudgeUnsure`, `splitUnsure`;
+`internal/daemon/search.go` — `searchNyaaWithVariants`, `rejudgeUnsure`, `splitUnsure`,
+`categoryFallback.found`/`run` (Nyaa's categories, #180);
 `internal/daemon/review.go` (`heldFor`, `heldFromAnimeSearch`, `packCovers`, `stillMissing`,
 `AcceptHeld`) and `episodes.go` (`heldRows`); `internal/files/reviews.go`
 (`reviews.json`); `api/endpoint_reviews.go`; CLI `reviews`; the web UI's `routes/Review.svelte` (To review, next to
@@ -38,6 +39,9 @@ named without a season marker ("[HorribleSubs] Tokyo Ghoul re - 05" for Tokyo Gh
 - **Held only while needed:** a row is held for an episode the pass wanted and ended without; a held
   release whose episodes all came from elsewhere is dropped at the next pass (`ReviewStore.Sync`).
   An anime with everything downloaded holds nothing.
+- **Categories (#180) stop only on sure rows:** an unsure row is "nothing" for the category walk,
+  and the unsure rows of every category walked are held. A sure release in a later category wins
+  over an unsure one in an earlier category, as before #172 (it was no match then).
 - **Every variant's unsure rows come along** (#76 searches every variant): they are re-judged and
   held for review, never ranked as candidates.
 - **Re-judged against every name of the anime** (`rejudgeUnsure`): the scraper judges a row against

@@ -14,7 +14,7 @@ repo (taurzon5/Nyaanchiver). -->
 
 **Automatically downloads your anime from your Anilist or MyAnimeList watching list.**
 
-Syncs with [Anilist](https://anilist.co) and [MyAnimeList](https://myanimelist.net) (one or more accounts — or none at all), scrapes [Nyaa](https://nyaa.si) for matching torrents, and downloads them with a built-in BitTorrent client — all unattended, from a single self-contained binary (no external torrent client to install or configure). Includes an embedded Svelte web UI for monitoring, torrent management and configuration.
+Syncs with [Anilist](https://anilist.co) and [MyAnimeList](https://myanimelist.net) (one or more accounts — or none at all), scrapes [Nyaa](https://nyaa.si) for matching torrents, and downloads them through your own [qBittorrent](https://www.qbittorrent.org) — all unattended, from a single self-contained binary. Includes an embedded Svelte web UI for monitoring, torrent management and configuration.
 
 [![CI](https://github.com/taurzon5/Nyaanchiver/actions/workflows/build.yml/badge.svg)](https://github.com/taurzon5/Nyaanchiver/actions/workflows/build.yml)
 
@@ -46,17 +46,17 @@ Syncs with [Anilist](https://anilist.co) and [MyAnimeList](https://myanimelist.n
 - **MyAnimeList lists** — sync public MyAnimeList lists alongside (or instead of) Anilist; titles and episodes are still resolved through Anilist, so both count as accounts for the download and delete rules
 - **Standalone animes** — track anime that is in no Anilist list (search + add from the UI), with manual watch progress. An Anilist account is optional; the app runs fine with none
 - **Batch / season packs** — when the Nyaa search returns a pack that covers what's missing, it downloads the pack instead of episode by episode (capped by a configurable torrent size ceiling)
-- **Embedded BitTorrent client** — downloads and seeds internally (via [rain](https://github.com/cenkalti/rain)); no qBittorrent or other external client required
-- **Download queue** — concurrent-download limit with a queue, manual prioritization, pause/resume/announce/delete per torrent or in bulk
+- **Drives your qBittorrent** — the app adds, places and tracks its torrents in your own qBittorrent 5.0+ through its WebUI, in a category of its own, so the rest of your qBittorrent is left alone
+- **Download control** — concurrent-download limit (qBittorrent's queue), manual prioritization, pause/resume/announce/delete per torrent or in bulk, and choosing which files of a torrent download
 - **Disk-space guard** — stops adding torrents below a configurable free-space percentage; free/total space shown on the dashboard
 - **Smart torrent picking** — configurable ranking (fansub, resolution, source, codec, audio, health), ignore list, minimum seeders, size ceilings and adaptive Nyaa pagination
-- **Jellyfin-ready library** — completed episodes are hardlinked into your library folder (optionally with Jellyfin naming) while the original keeps seeding
+- **Jellyfin-ready library** — every torrent is written straight into your library, one folder per series with season folders (optionally with Jellyfin naming), and seeds from there: no second copy
 - **Webhook notifications** — fire templated webhooks on new episode / download completed / download failed, optionally batched into one message per time window
 - **Manual magnet paste** — bypass the search and hand a magnet link straight to the client, per episode or per anime
 - **Web UI** — monitoring, live torrent management, configuration and logs in the browser
 - **CLI** — command-line interface for scripting and advanced users
 - **Real-time Updates** — WebSocket support for live status in the UI
-- **Self-contained** — frontend and torrent client embedded in the binary, no separate server needed
+- **Self-contained** — the frontend is embedded in the binary, no separate web server needed
 - **Cross-platform** — Linux (amd64/arm64) and Windows
 
 ## Screenshots
@@ -73,7 +73,7 @@ The UI has a light and a dark theme (or follows the system); the screenshots bel
 <table>
   <tr>
     <td width="50%"><img src="docs/images/readme/detail-light.png" alt="Anime detail"><br><b>Anime detail</b> — every episode's state, with download, redownload and replace-torrent actions</td>
-    <td width="50%"><img src="docs/images/readme/downloads-dark.png" alt="Downloads"><br><b>Downloads</b> — the built-in torrent client: progress, queue, pause, prioritize</td>
+    <td width="50%"><img src="docs/images/readme/downloads-dark.png" alt="Downloads"><br><b>Downloads</b> — the app's torrents in qBittorrent: progress, queue, pause, prioritize</td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/images/readme/picker-dark.png" alt="Torrent picker"><br><b>Torrent picker</b> — the ranked Nyaa results; the first is what the daemon picks</td>
@@ -90,18 +90,40 @@ The UI has a light and a dark theme (or follows the system); the screenshots bel
 
 ## Requirements
 
-- A **completed anime path** — the library folder. It's the only required setting; the download/seeding directory (`<completed_anime_path>/.torrents`) is derived from it, so the two always share a filesystem
+- **qBittorrent 5.0 or later, with its WebUI on** — see below. The app ships no torrent client
+- A **completed anime path** — the library folder, the only required setting. qBittorrent writes
+  every torrent straight into it, so it must see that folder too (at the same path, or through
+  Folder Mapping)
 - **Anilist and/or MyAnimeList account(s)** (usernames only, no password needed; a MyAnimeList list must be public) — *optional*: without one you can still add animes manually as standalone
 
-That's it — the BitTorrent client is built in, so there is no qBittorrent (or any other torrent client) to install or configure.
+### You need qBittorrent
 
-> **Upgrading from a very old (qBittorrent-based) version?** `completed_anime_path` is now
-> required, and the download directory lives nested inside it (`<completed_anime_path>/.torrents`).
-> The automatic migration off the old `save_path` has been **removed** — if you are coming from a
-> version that still had `save_path`, move that folder's contents into `<completed_anime_path>/.torrents`
-> yourself before starting, or the torrents will re-download from scratch.
+AutoAnimeDownloader downloads through your own qBittorrent: it neither ships nor starts one,
+Docker included. Run one on the same machine or anywhere the app can reach:
 
-> **Ports:** the embedded client listens on a default port range (20000–30000) and finds peers via DHT/PEX. There is no automatic port forwarding (UPnP/NAT-PMP); forwarding a port is optional and only improves inbound connectivity.
+- **Linux:** the `qbittorrent-nox` package (headless, WebUI on by default on port 8080), e.g.
+  `sudo apt install qbittorrent-nox`, then `qbittorrent-nox` (it prints a temporary WebUI password
+  on its first start) or its systemd unit `qbittorrent-nox@<user>`
+- **Windows:** the qBittorrent desktop app, with Tools → Options → WebUI → "Web User Interface
+  (Remote control)" on
+- **Docker:** the official image `qbittorrentofficial/qbittorrent-nox`, with the library mounted
+  at the same path as in the app's container — see [Docker](docs/guides/options.md#docker)
+
+Then, in the app, **Settings → Torrent Client**: the WebUI address (default
+`http://127.0.0.1:8080`), the user (default `admin`) and its password, or an API key, and **Test
+connection**. The app only touches torrents in its own category (`autoanimedownloader`).
+
+> **Upgrading from a version with the built-in client?** At the first start the built-in client's
+> torrents are forgotten and stop seeding; nothing is added to qBittorrent. Finished episodes stay
+> in the library and are never downloaded again; unfinished downloads are fetched again with
+> qBittorrent. An install that used hardlink mode keeps its deletion rules
+> (Delete Downloads Automatically comes on) and may still have `<library>/.torrents`: the copies
+> already in the library are removed, and the rest of that folder (other seasons of a pack,
+> extras, unfinished downloads) can be deleted by hand once you don't want those copies — it frees
+> the space of files that were never linked into the library.
+
+> **Upgrading from a very old version that had `save_path`?** Its automatic migration was
+> **removed**: those torrents download again from scratch.
 
 ## Installation
 
@@ -156,8 +178,8 @@ sudo make uninstall-system   # keeps the user and its data folder
 The data folder is `.autoAnimeDownloader` in that user's home. A library on a folder bind-mounted
 from the host must be writable by the service user's uid inside the container; with an
 unprivileged LXC container the uid is shifted (the idmap), so give the host folder to the shifted
-uid or map it. Direct library mode, the default, writes into the library in place and needs no
-hardlinks, so a network or FUSE mount works as the library.
+uid or map it, and qBittorrent must be able to write there too. Torrents are written into the
+library in place, with no hardlinks, so a network or FUSE mount works as the library.
 
 ### Windows
 
@@ -227,17 +249,18 @@ Key settings:
 
 | Setting | Description |
 |---|---|
-| Library Folder | Jellyfin library — **the only required setting**. In direct mode, the default, each torrent is written straight into it and seeds from there; in hardlink mode episodes are hardlinked into it and torrents download and seed in `<path>/.torrents` |
+| Library Folder | Jellyfin library — **the only required setting**. Each torrent is written straight into it and seeds from there |
+| Torrent Client | Your qBittorrent's WebUI address, sign-in, category and optional folder mapping |
 | Anilist Usernames | One or more Anilist usernames to sync (optional) |
 | MyAnimeList Usernames | One or more MyAnimeList usernames to sync (optional; the list must be public) |
 | Check Interval | How often to check for new episodes (minutes) |
 | List Statuses to Download / to Delete | Which list statuses (`CURRENT`, `COMPLETED`, …) and media statuses (`RELEASING`, `FINISHED`, …) are eligible for download or auto-deletion |
 | Max Episodes per Anime | Ceiling of kept episodes per anime, and the width of the pack-selection window |
-| Max Concurrent Downloads | How many torrents download at once; the rest wait in the queue |
-| Min Free Disk % | Below this, no new torrent is added |
+| Max Concurrent Downloads | How many torrents download at once; the rest wait in qBittorrent's queue (when the app manages qBittorrent's settings) |
+| Min Free Disk Space | Below this (GiB), no new torrent is added |
 | Max Batch / Episode Torrent Size | Size ceilings (GiB) dropping oversized results from the search |
 | Min Seeders / Max Search Pages | Nyaa result floor and how deep the paginated search may go |
-| Rename Files to a Standard Format | Name the library hardlink `Anime Name - E05.mkv`, batch packs included (useful for Plex/Jellyfin) |
+| Rename Files to a Standard Format | Name each downloaded episode `Series - S02E05.mkv` (useful for Plex/Jellyfin) |
 | Notifications | Webhook presets and the batching window |
 
 Full field-by-field reference: [Config Reference](docs/agents/config.md).
@@ -249,8 +272,12 @@ Full field-by-field reference: [Config Reference](docs/agents/config.md).
 - Make sure the completed anime path is set
 - Check service logs: `systemctl --user status autoanimedownloader`
 
+**Nothing downloads / "could not connect to qBittorrent"**
+- qBittorrent must be running with its WebUI on; check the address and sign-in in Settings → Torrent Client with **Test connection**
+- It must see the library folder: the test writes a probe file there. If qBittorrent runs in Docker or on another machine, set the Folder Mapping
+
 **Downloaded but nothing shows up in the library**
-- The library filesystem must support hardlinks (exFAT/FAT32 and some SMB shares don't) — the daemon rejects such a path on save
+- The library folder must be writable by the app and by qBittorrent
 - Check the logs for `Organize:` messages: `autoanimedownloader logs --search Organize`
 
 **Anime not found on Nyaa**
@@ -262,7 +289,7 @@ Full field-by-field reference: [Config Reference](docs/agents/config.md).
 - Lower `min_seeders` or raise the size ceilings — results below/above them are dropped before ranking
 
 **Downloads stuck as "queued"**
-- That's the concurrency limit (`max_concurrent_downloads`); raise it, or prioritize a torrent from the Downloads screen
+- That's qBittorrent's download queue (`max_concurrent_downloads` when the app manages qBittorrent's settings, qBittorrent's own otherwise); raise it, or prioritize a torrent from the Downloads screen
 
 **Nothing is being added anymore**
 - Free space minus the queue's remaining write may be below `min_free_disk_gb` — the dashboard shows a low-disk warning while that's the case
@@ -284,6 +311,5 @@ Licensed under the [GNU General Public License v3.0](https://www.gnu.org/license
 
 - Backend: [Go](https://golang.org/)
 - Frontend: [Svelte](https://svelte.dev/)
-- BitTorrent client: [rain](https://github.com/cenkalti/rain)
 - Watch list: [Anilist](https://anilist.co/), [MyAnimeList](https://myanimelist.net/)
 - Torrents: [Nyaa](https://nyaa.si/)

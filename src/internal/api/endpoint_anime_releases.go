@@ -36,22 +36,25 @@ const (
 // came, its tags, and its state now (the release-filters spec §9). Recorded false: the torrent was
 // added before release details were kept, and the card has only what the client knows.
 type AnimeReleaseCard struct {
-	Hash       string       `json:"hash"`
-	Name       string       `json:"name"`
-	DetailURL  string       `json:"detail_url,omitempty"`
-	Episodes   []int        `json:"episodes"`
-	Origin     string       `json:"origin,omitempty"`
-	AddedAt    *time.Time   `json:"added_at,omitempty"`
-	UploadedAt *time.Time   `json:"uploaded_at,omitempty"`
-	Size       int64        `json:"size,omitempty"`
-	Seeders    int          `json:"seeders,omitempty"`
-	Leechers   int          `json:"leechers,omitempty"`
-	Trusted    bool         `json:"trusted,omitempty"`
-	Remake     bool         `json:"remake,omitempty"`
-	Release    nyaa.Release `json:"release"`
-	State      string       `json:"state"`
-	Progress   float64      `json:"progress"`
-	Recorded   bool         `json:"recorded"`
+	Hash       string     `json:"hash"`
+	Name       string     `json:"name"`
+	DetailURL  string     `json:"detail_url,omitempty"`
+	Episodes   []int      `json:"episodes"`
+	Origin     string     `json:"origin,omitempty"`
+	AddedAt    *time.Time `json:"added_at,omitempty"`
+	UploadedAt *time.Time `json:"uploaded_at,omitempty"`
+	Size       int64      `json:"size,omitempty"`
+	Seeders    int        `json:"seeders,omitempty"`
+	Leechers   int        `json:"leechers,omitempty"`
+	Trusted    bool       `json:"trusted,omitempty"`
+	Remake     bool       `json:"remake,omitempty"`
+	// Category is the Nyaa category the release came from (the record's): empty for a pasted magnet
+	// and for a record from before the categories.
+	Category string       `json:"category,omitempty"`
+	Release  nyaa.Release `json:"release"`
+	State    string       `json:"state"`
+	Progress float64      `json:"progress"`
+	Recorded bool         `json:"recorded"`
 }
 
 func handleAnimeReleases(server *Server) http.HandlerFunc {
@@ -170,17 +173,17 @@ func releaseCard(hash string, rec files.ReleaseRecord, t torrents.TorrentInfo, e
 		if t.Name == "" {
 			return AnimeReleaseCard{Hash: hash, Name: episodeName}
 		}
-		return AnimeReleaseCard{Hash: hash, Name: t.Name, Size: t.BytesTotal, Release: nyaa.ParseRelease(t.Name)}
+		return AnimeReleaseCard{Hash: hash, Name: t.Name, Size: t.BytesTotal, Release: nyaa.ParseRelease(t.Name, "")}
 	}
 	card := AnimeReleaseCard{
 		Hash: hash, Name: rec.Name, DetailURL: rec.DetailURL, Origin: rec.Origin, Size: rec.Size,
 		Seeders: rec.Seeders, Leechers: rec.Leechers, Trusted: rec.Trusted, Remake: rec.Remake,
-		Release: rec.Release, Recorded: true,
+		Category: rec.Category, Release: rec.Release, Recorded: true,
 	}
 	if card.Name == "" {
 		// A magnet without dn: the client knows the name once the metadata came.
 		card.Name = t.Name
-		card.Release = nyaa.ParseRelease(t.Name)
+		card.Release = nyaa.ParseRelease(t.Name, rec.Category)
 	}
 	if card.Size == 0 {
 		card.Size = t.BytesTotal

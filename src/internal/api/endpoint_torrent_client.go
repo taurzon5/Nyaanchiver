@@ -23,9 +23,8 @@ type torrentClientTestRequest struct {
 	QBittorrentPassword string              `json:"qbittorrent_password"`
 	QBittorrentAPIKey   string              `json:"qbittorrent_api_key"`
 	QBittorrentPathMap  []files.PathMapping `json:"qbittorrent_path_map"`
-	// DownloadRoots and LibraryMode, as edited: the test also checks each download folder.
+	// DownloadRoots, as edited: the test also checks each download folder.
 	DownloadRoots []files.DownloadRoot `json:"download_roots"`
-	LibraryMode   string               `json:"library_mode"`
 }
 
 // handleTorrentClientTest is POST /api/v1/torrent-client/test: signs in to qBittorrent, reads its
@@ -48,7 +47,12 @@ func handleTorrentClientTest(server *Server) http.HandlerFunc {
 			JSONError(w, http.StatusBadRequest, "INVALID_JSON", "Invalid JSON format")
 			return
 		}
-		if req.QBittorrentURL != "" {
+		// The form being edited, when one came: its library is always set. An empty address in it is
+		// qBittorrent's default, as on save.
+		if req.QBittorrentURL != "" || req.CompletedAnimePath != "" {
+			if strings.TrimSpace(req.QBittorrentURL) == "" {
+				req.QBittorrentURL = files.DefaultQBittorrentURL
+			}
 			config.CompletedAnimePath = req.CompletedAnimePath
 			config.IncompletePath = req.IncompletePath
 			config.QBittorrentURL = req.QBittorrentURL
@@ -56,10 +60,7 @@ func handleTorrentClientTest(server *Server) http.HandlerFunc {
 			config.QBittorrentPassword = req.QBittorrentPassword
 			config.QBittorrentAPIKey = req.QBittorrentAPIKey
 			config.QBittorrentPathMap = req.QBittorrentPathMap
-			if req.LibraryMode != "" {
-				config.LibraryMode = req.LibraryMode
-				config.DownloadRoots = req.DownloadRoots
-			}
+			config.DownloadRoots = req.DownloadRoots
 			if err := config.KeepSecrets(saved); err != nil {
 				JSONError(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
 				return
@@ -85,11 +86,8 @@ func handleTorrentClientTest(server *Server) http.HandlerFunc {
 }
 
 // qbitTestFolders is every download folder the connection test checks besides the library: the
-// roots of direct mode, where qBittorrent saves torrents too (decisions/154).
+// download roots, where qBittorrent saves torrents too (decisions/154).
 func qbitTestFolders(c *files.Config) []torrents.QBitFolder {
-	if !c.IsDirectMode() {
-		return nil
-	}
 	var out []torrents.QBitFolder
 	for _, r := range c.Roots() {
 		out = append(out, torrents.QBitFolder{Name: r.Name, Path: r.Path})

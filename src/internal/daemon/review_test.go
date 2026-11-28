@@ -48,7 +48,7 @@ func TestProcessAnimeEpisodes_HoldsUnsureRowsInsteadOfDownloading(t *testing.T) 
 func TestSearchNyaaWithVariants_SearchesEveryVariant(t *testing.T) {
 	romaji, english := "Kousetsu Hyaku Monogatari", "Requiem from the Darkness"
 	var asked []string
-	results := searchNyaaWithVariants(anilist.Title{Romaji: &romaji, English: &english}, matchNames{}, func(title string) ([]nyaa.TorrentResult, error) {
+	results, _ := searchNyaaWithVariants(anilist.Title{Romaji: &romaji, English: &english}, matchNames{}, func(title string) ([]nyaa.TorrentResult, error) {
 		asked = append(asked, title)
 		if title == "kousetsu hyaku monogatari" {
 			return []nyaa.TorrentResult{
@@ -79,7 +79,7 @@ func TestSearchNyaaWithVariants_SearchesEveryVariant(t *testing.T) {
 func TestSearchNyaaWithVariants_AliasMatchesOutright(t *testing.T) {
 	romaji := "Dungeon Meshi"
 	var asked []string
-	results := searchNyaaWithVariants(anilist.Title{Romaji: &romaji}, matchNames{aliases: []string{"Dungeon Meshi Food"}}, func(title string) ([]nyaa.TorrentResult, error) {
+	results, _ := searchNyaaWithVariants(anilist.Title{Romaji: &romaji}, matchNames{aliases: []string{"Dungeon Meshi Food"}}, func(title string) ([]nyaa.TorrentResult, error) {
 		asked = append(asked, title)
 		return []nyaa.TorrentResult{{Name: "[X] Dungeon Meshi Food - 01", MagnetLink: "m1", Unsure: true}}, nil
 	}, nil, "test")

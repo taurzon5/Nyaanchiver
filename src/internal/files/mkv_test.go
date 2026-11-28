@@ -117,7 +117,7 @@ func TestVideoCodecUnknownCasesReturnEmpty(t *testing.T) {
 		{"missing file", filepath.Join(t.TempDir(), "missing.mkv")},
 		{"empty file", writeTemp(t, "empty.mkv", nil)},
 		{"not EBML", writeTemp(t, "junk.mkv", bytes.Repeat([]byte{0x00}, 512))},
-		// Header not downloaded yet: rain does not download sequentially, so an in-flight
+		// Header not downloaded yet: a torrent does not download sequentially, so an in-flight
 		// file can be a hole of zeros with the signature missing.
 		{"truncated before Tracks", writeTemp(t, "partial.mkv", mkv[:64])},
 		{"audio only", writeTemp(t, "audio.mkv", buildMKV(track(2, "A_FLAC")))},

@@ -1,21 +1,46 @@
-# 68. Pack numbering: the offset is guessed from the files themselves, and a basename collision uses the relative path
+# 68. A torrent's library names are fixed when it is added, never renumbered at organize, and a name collision inside one torrent uses its own path
 
-**Location:** `internal/files/librarian.go` — `packEpisodeOffset` and the `if used[destName]` guard in `Organize`; `internal/daemon/jobs.go` — `OrganizeRequest.TotalEpisodes`. Tests in `librarian_test.go` (`TestOrganizeBatch*`, `TestPackEpisodeOffset`) and `orchestration_test.go` (`TestOrganizeTorrent_BatchContinuousNumbering`).
+**Location:** `internal/daemon/placement.go` — `placementRequest`, `seasonNumber`,
+`episodeFileName`, `pinSeriesDir` (the names, from data the pass already has);
+`internal/torrents/placement.go` — `planFiles` (the `used[dest]` tie-break, the short-hash suffix,
+a pack's own layout), `Placement.SeriesName` / `SeriesID` (kept for `tvshow.nfo`);
+`internal/daemon/jobs.go` — `organizeTorrent` (reads the placement, calls no AniList). Pinned by
+`TestPlanFiles_PackKeepsItsOwnLayout`, `TestPlanFiles_SameFlatNameInOneTorrentStaysUnique` and
+`TestPlanFiles_ExistingOrClaimedDestinationGetsTheHash` (`torrents/placement_test.go`).
 
-**(a) The offset comes from the files, not from AniList.** A season >= 2 pack passes the season filter (`nyaa.go`, `IsBatch` branch) carrying the marker in the torrent name, but the files inside may be numbered continuously (13-24 for a 12-episode entry). Because each season is its own entry with numbering starting at 1 (decision #45), those files entered the library as `E13`..`E24` in a folder Jellyfin knows with 12 episodes.
+**What it looks like:** organize, the step that runs when a torrent finishes, does not decide where
+its files go nor what they are called, and a season ≥ 2 pack numbered continuously (13–24 for a
+12-episode entry) lands with those numbers. The obvious fixes are to look the PREQUEL up at
+organize and renumber, or to shift the numbers by a guess.
 
-The *correct* source of the offset is the PREQUEL's episode count — what `daemon.ComputeEpisodeOffset` already computes at search time — but it does not exist at organize: the job only has the hash and the `episodes.json` records. Bringing it would ask for a new `EpisodeStruct` field (with a migration) or an AniList request inside the job. `packEpisodeOffset` avoids both: it uses `AnimeTotalEpisodes`, which is **already** stored on the record, and only shifts with unambiguous evidence — **every** numbered file above the entry's total **and** at least one file per episode. That is a complete pack that starts at the season's episode 1, so `min - 1` is the offset.
+**Why it's right:**
 
-Both guards matter: without "every file above the total", an extra numbered 13 in a 01-12 pack would shift the whole season; without "at least one file per episode", a partial pack (23-24 of a 12-episode season) would be treated as complete and become `E01`/`E02` instead of `E11`/`E12`. A partial pack with continuous numbering stays **as-is** — wrong, but not *more* wrong, and it is the rare case.
+- **The names are decided at the add.** The pass already resolved the PREQUEL chain to search; the
+  season folder (`<Series>/Season NN/`), the episode name and the series' title and id come from
+  it then ([#136](136-direct-mode-places-a-torrent-before-the-add-and.md),
+  [#138](138-direct-mode-numbers-seasons-along-the-tv-prequel.md)), and are frozen on the
+  placement before qBittorrent writes a byte; the file map is frozen once made. A manual or
+  standalone download resolves the chain there, one cached call. Organize only gives the files
+  their final names (the `.part` rename) and writes `tvshow.nfo` from the placement, so it never
+  needs AniList, nor a new field on `EpisodeStruct` with a migration.
+- **A pack keeps the torrent's own layout and names.** It seeds from where it is written, so its
+  files stay under the series folder as the torrent lays them out; a continuous 13–24 stays 13–24.
+  The media server reads them by the file's own number, and which file is an entry's episode N is
+  computed when it is needed, from the persisted `SeriesOffset`
+  ([#116](116-restart-per-season-packs-flatten-onto-the.md), `nyaa.FilesInPackWindow`).
+- **A collision inside one torrent uses the path inside the torrent.** An episode torrent with a
+  folder per release flattens `A/ep.mkv` and `B/ep.mkv` onto the same `Season NN/ep.mkv`; the
+  second gets its torrent path joined with ` - `, which is unique inside the torrent. A collision
+  with a file already on disk or claimed by another placement gets the torrent's short hash. Never
+  an overwrite: the other file belongs to another episode or another torrent.
 
-**(b) A basename collision started tying by relative path.** `collectVideoFiles` flattens subfolders and the destination came from `filepath.Base(rel)`. In a multi-season pack with one subfolder per season, `Season 1/Anime - 01.mkv` and `Season 2/Anime - 01.mkv` pointed at the same destination, and the second fell into the "different bytes with the same name" branch (made for redownload/replace) **removing the first's hardlink**: an episode vanished from the library and `created` wrote the same path twice. `used` already existed, but it only protected the Jellyfin name. Now it is checked for *any* destination and the tie-break is the relative path, which is unique inside the torrent.
+This replaced hardlink mode's organize (removed on 2026-11-27), which hardlinked a finished torrent
+into the library under names it chose then: it guessed a continuous pack's offset from the files
+(`packEpisodeOffset`, every numbered file above the entry's total and one file per episode) and
+tied a basename collision by the relative path. Writing straight into the library froze the names
+at the add, so there was no organize-time renaming left to guess for.
 
-The replacement branch stays intact for what it was made for: a collision between different `Organize` runs. What changed is only the collision **inside the same run**, which is never a legitimate replacement.
-
-**Amendment (see [#136](136-direct-mode-places-a-torrent-before-the-add-and.md), [#138](138-direct-mode-numbers-seasons-along-the-tv-prequel.md)):** the `Season NN/` item below is about hardlink mode's organize, and
-still holds there. Direct mode does create `<Series>/Season NN/`, by the user's choice, but it
-decides the folder and the episode name when the torrent is ADDED, from the PREQUEL chain (the
-pass resolved it already; a manual or standalone download resolves it there, one cached call),
-and stores them on the placement. Organize still never calls AniList.
-
-**Don't "fix" by:** applying the offset without the two guards "because a continuous pack is common"; using `max - total` in place of `min - 1` (agrees on a complete pack and is wrong on a partial pack from the start of the season); calling AniList from inside `JobOrganize` to get the PREQUEL; creating a `Season NN/` subfolder in the library to "solve numbering" (decision #45); deduplicating a basename collision by overwriting "because the file is the same anime".
+**Don't "fix" by:** calling AniList from `JobOrganize` or `organizeTorrent` to get the PREQUEL;
+renaming or renumbering a placed file after the add (it is the seeding file); shifting a pack's
+numbers by a guessed offset; resolving a name collision by overwriting "because the file is the
+same anime"; dropping the short-hash suffix for a destination another placement claims.

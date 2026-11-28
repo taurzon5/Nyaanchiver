@@ -132,3 +132,50 @@ func TestStandaloneAdd_QueueOnlyStaysWhenTheAddGoesThrough(t *testing.T) {
 		t.Fatalf("unknown queue: %d %s", rec.Code, rec.Body.String())
 	}
 }
+
+// A queue gets its own Nyaa categories (saved in the fallback order) and follows the global ones
+// again on DELETE; the default queue is the global setting, and a custom set names one at least
+// (decisions/180).
+func TestQueues_NyaaSections(t *testing.T) {
+	server, _, store := queueServer(t)
+	if w := queueCall(t, handleQueues(server), http.MethodPost, "/api/v1/queues", `{"name":"Raws"}`); w.Code != http.StatusCreated {
+		t.Fatalf("create: %d", w.Code)
+	}
+	h := handleQueueNyaaSections(server)
+	for body, want := range map[string]int{
+		`{"categories":["amv"]}`: http.StatusBadRequest,
+		`{"categories":[]}`:      http.StatusBadRequest,
+		`not json`:               http.StatusBadRequest,
+	} {
+		if w := queueCall(t, h, http.MethodPut, "/api/v1/queues/raws/nyaa-sections", body, "id", "raws"); w.Code != want {
+			t.Errorf("%s = %d, want %d", body, w.Code, want)
+		}
+	}
+	if w := queueCall(t, h, http.MethodPut, "/api/v1/queues/default/nyaa-sections", `{"categories":["raw"]}`, "id", "default"); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "DEFAULT_QUEUE_IS_GLOBAL") {
+		t.Errorf("default queue: %d %s", w.Code, w.Body.String())
+	}
+	if w := queueCall(t, h, http.MethodPut, "/api/v1/queues/nope/nyaa-sections", `{"categories":["raw"]}`, "id", "nope"); w.Code != http.StatusNotFound {
+		t.Errorf("unknown queue: %d", w.Code)
+	}
+	if w := queueCall(t, h, http.MethodPut, "/api/v1/queues/raws/nyaa-sections", `{"categories":["raw","english"],"trusted_only":true}`, "id", "raws"); w.Code != http.StatusOK {
+		t.Fatalf("set: %d %s", w.Code, w.Body.String())
+	}
+	w := queueCall(t, handleQueues(server), http.MethodGet, "/api/v1/queues", "")
+	var listed struct{ Data []Queue }
+	_ = json.Unmarshal(w.Body.Bytes(), &listed)
+	for _, q := range listed.Data {
+		switch {
+		case q.Default && q.NyaaSections != nil:
+			t.Errorf("default queue lists %+v, want null", q.NyaaSections)
+		case !q.Default && (q.NyaaSections == nil || strings.Join(q.NyaaSections.Categories, ",") != "english,raw" || !q.NyaaSections.TrustedOnly):
+			t.Errorf("raws lists %+v, want english,raw trusted only", q.NyaaSections)
+		}
+	}
+	if w := queueCall(t, h, http.MethodDelete, "/api/v1/queues/raws/nyaa-sections", "", "id", "raws"); w.Code != http.StatusOK {
+		t.Fatalf("delete: %d", w.Code)
+	}
+	all, _ := store.All()
+	if q, _ := files.FindQueue(all, "raws"); q.NyaaSections != nil {
+		t.Errorf("after DELETE the queue has %+v, want it following the global setting", q.NyaaSections)
+	}
+}

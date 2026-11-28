@@ -40,7 +40,7 @@ cour 1 (which only has 11 episodes on AniList) writes 11 records but carries 23 
 cour 2's 12 have no record because they have not been downloaded yet. Watching cour 1 put the 11
 records in the delete set, the guard concluded "nobody survives" and wiped from disk content the
 user never saw. The aggravation of the same pass is the snapshot half: when cour 2 becomes
-`CURRENT` and the pass picks the same pack for the new media id, `Session.Add` reuses the infohash
+`CURRENT` and the pass picks the same pack for the new media id, `TorrentBackend.Add` reuses the infohash
 and the new records exist only in `newEpisodes` — invisible to the guard, which deleted the
 just-adopted file.
 

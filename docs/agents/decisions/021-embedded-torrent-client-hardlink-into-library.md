@@ -1,34 +1,89 @@
-# 21. Embedded torrent client + hardlink-into-library model (replaces qBittorrent)
+# 21. The app ships no torrent client: the user's own qBittorrent is the only one, every torrent is written straight into the library, and the built-in client's records are released once
 
-**Location:** `internal/torrents/` (`TorrentBackend`, `Session`/`SessionManager`, `FakeBackend`); `internal/files/librarian.go`; `internal/daemon/jobs.go` (`JobOrganize`), `episodes.go`, `verification.go`.
+**Location:** `internal/torrents/backend.go` (`TorrentBackend`), `internal/torrents/qbittorrent.go`
+(`QBitBackend`), `internal/torrents/qbit_client.go`; `cmd/daemon/main.go` — `newTorrentBackend`,
+the `LegacyTorrentClient` read and the `RetireRain` call before the job queue starts;
+`internal/daemon/retire_rain.go` — `RetireRain`, `retryRainRetirement` (called by the
+verification pass), `removeLinkedSeedingCopies`; `internal/torrents/placement.go` —
+`KeepPlacements`; `internal/files/filemanager.go` — `FileManager.LegacyTorrentClient`,
+`LegacyDownloadDirName`, `DefaultQBittorrentURL`; `docker/docker-compose.yml`,
+`docker/entrypoint.sh` (`need_qbittorrent`), `install.sh`. Pinned by
+`TestRetireRain_ReleasesOrganizedAndDropsUnfinished`,
+`TestRetireRain_AnInstallAlreadyOnQBittorrentKeepsItsRecords`, `TestRetireRain_NoSessionDoesNothing`,
+`TestRetireRain_AFailureIsRetriedByThePass`, `TestRetireRain_KeepsTheFilesOfUnfinishedDownloads`,
+`TestRemoveLinkedSeedingCopies`, `TestLegacyTorrentClient`. The daemon's tests use the in-memory
+`FakeBackend`; the sandbox and the Docker integration stack use the mock qBittorrent in
+`src/tests/mocks/qbittorrent` ([#167](167-the-qbittorrent-web-api-has-two-fakes-the-unit.md)).
 
-**What it looks like:** The app embeds a full BitTorrent client (`github.com/cenkalti/rain/v2`) and hardlinks completed files into a second directory, instead of the more familiar "talk to a running qBittorrent over its WebUI and let it manage files."
+**Reverses** what this entry said until 2026-11-27: the app embedded a BitTorrent client
+(`github.com/cenkalti/rain/v2`, behind `SessionManager`, resume data in `session.db`), downloaded
+into `<library>/.torrents` and hardlinked the finished videos into the library (hardlink mode),
+with qBittorrent as an option from 2026-11-23. The user decided on 2026-11-27 to drop rain and
+hardlink mode ([download procurement spec](../../superpowers/specs/2026-11-27-download-procurement-design.md),
+"Step 8. Downloading", "Dropping rain"): one client and one library mode to maintain, and
+qBittorrent already did everything the app needed (file choice, staging, its own queue).
 
-**Why it's right:** Embedding makes the daemon a single self-contained binary — no external qBittorrent to install, run, secure, or keep reachable, and no `qbittorrent_url`/`QBITTORRENT_URL` to configure. Torrents download to `save_path` and keep **seeding** there; on completion the video files are **hardlinked** into `completed_anime_path` (the Jellyfin library). Hardlinking (not copy/move) means:
-- No wasted space — the library name and the seeded file share the same bytes.
-- Seeding is never interrupted — the seeded file is never moved or renamed (renaming would break the torrent). The Jellyfin name (`"Anime Name - E05.mkv"`, for single episodes and for batch files whose number is readable) lives only on the library hardlink.
-- The hard constraint: `save_path` and `completed_anime_path` **must be on the same filesystem/volume** (hardlinks can't cross devices). `completed_anime_path` is therefore now **required**, and the config-save endpoint validated the pair with a real hardlink probe (`Librarian.ProbePaths`), rejecting cross-device paths with HTTP 400. A two-way probe **no longer exists** — today it is `Librarian.ProbePath`, one argument; see the amendment at the end of this entry.
+**What it looks like:** a daemon that downloads torrents but can't download a single one on its
+own: it needs a qBittorrent 5.0+ with its WebUI on, which the user installs and runs, Docker
+included. And a one-off pass at the first start (`RetireRain`) that marks records released and
+drops others, which looks like data loss.
 
-Torrent logic sits behind the `TorrentBackend` interface (`Add`/`List`/`Get`/`Remove`/`Ensure`/`SetCallbacks`/`Close`) so the daemon injects one uniform backend — rain-backed `SessionManager` in production, in-memory `FakeBackend` in tests (the qBittorrent mock server is gone). Resume data lives in a bbolt DB at `~/.autoAnimeDownloader/session.db`, deliberately **outside** `save_path` so it survives a `save_path` change. rain listens on a default port range (20000–30000) with no UPnP/NAT-PMP; inbound peers may need manual forwarding, but DHT+PEX work without it.
+**Why it's right:**
 
-**Amendment (see [#136](136-direct-mode-places-a-torrent-before-the-add-and.md), [#137](137-direct-mode-deletes-through-the-torrent-and-keep.md)):** the hardlink-into-library model is
-`library_mode: "hardlink"`, the default until 2026-11-26; direct is the default since
-([#159](159-direct-is-the-default-library-mode-and-an-empty.md)), and hardlink still applies to configs that saved it and to torrents
-added in it. With `"direct"`, rain writes each torrent through a custom storage
-straight to its library path and seeds from there: no second directory, no hardlink. Everything
-above still holds for every torrent added in hardlink mode, whatever the mode is later.
+- **One client, the user's.** Every torrent goes through `QBitBackend` (`newTorrentBackend` builds
+  nothing else). There is no `torrent_client` key and no client switch. The app ships no
+  qBittorrent and starts none: `docker/docker-compose.yml` has no qBittorrent service,
+  `docker/entrypoint.sh` refuses a first start without `QBITTORRENT_URL` (and writes it into the
+  first `config.json` with `qbittorrent_manage_settings` off, since it is the user's qBittorrent),
+  and `install.sh` says to run one. An empty `qbittorrent_url` means qBittorrent's own default,
+  `http://127.0.0.1:8080` ([#159](159-direct-is-the-default-library-mode-and-an-empty.md)). The
+  library must be visible to qBittorrent at the same path, or through `qbittorrent_path_map`.
+- **Written straight into the library.** Every torrent is placed before the add and qBittorrent
+  writes its files at their library paths and seeds from them
+  ([#136](136-direct-mode-places-a-torrent-before-the-add-and.md),
+  [#142](142-qbittorrent-stops-each-placed-torrent-at-its.md)): no second directory, no hardlink,
+  no same-filesystem constraint. The only check left on the library is that it is writable
+  ([#26](026-the-hardlink-probe-runs-on-every-verification-pass.md)). Hardlinks hardlink mode left
+  in the library are ordinary files to the app.
+- **Rain's torrents are forgotten, their files kept.** Nothing is re-added to qBittorrent or
+  imported. `RetireRain` runs once, at boot, when `<data dir>/session.db` exists, before the job
+  queue and the first pass (which would read rain's records as lost downloads and fetch the whole
+  library again):
+  - A record whose episode reached the library (`LibraryPaths` set) gets `TorrentReleased`, the
+    mark `disable_seeding`'s release sets ([#119](119-disable-seeding-means-no-upload-at-all-and-a.md)):
+    it keeps pointing at its files, and the torrent missing from qBittorrent is not a lost
+    download.
+  - A record not in the library yet (rain had not finished) is dropped, so the pass fetches the
+    episode with qBittorrent. Its placement is marked `Kept` first (`KeepPlacements`), so its
+    files are never deleted and a re-add of the same hash resumes or rechecks them
+    ([#137](137-direct-mode-deletes-through-the-torrent-and-keep.md)).
+  - Hardlink mode's seeding copies in `<library>/.torrents` that are another name of a released
+    record's library file (`os.SameFile`) are removed: lossless while the library name stays, and
+    deleting the episode later frees its space ([#32](032-delete-torrentshash-default-is-delete-block-keep.md)).
+    The rest of `.torrents` (a pack's other seasons, extras, unfinished downloads) stays for the
+    user ([#31](031-download-directory-is-derived-from-the-library.md)).
+  - Then `session.db` is renamed `session.db.retired`, which is what makes it run once.
+  - An install whose config said `torrent_client: "qbittorrent"` (read raw at boot by
+    `LegacyTorrentClient`, before anything rewrites the file) keeps every record: they are
+    qBittorrent's already. Only the resume database is retired.
+  - A failure is logged and kept: `retryRainRetirement` runs it again on every pass, before `Ensure` (whose swap handling would clear the records' library paths first),
+    and the pass refuses to run until it worked, like `MigrateAnimeIDsToMedia`.
 
-**Don't "fix" by:** re-introducing an external torrent client or `qbittorrent_url` as the only way (qBittorrent is an option now, see the amendment below); renaming the seeded file to the Jellyfin name (breaks seeding); copying/moving into the library instead of hardlinking (wastes space, stops seeding); or moving `session.db` into `save_path` (loses resume data on a path change). Note the webhook event key string is still `download_completed` — the Go constant was renamed `QBittorrentDownloadCompleted → DownloadCompleted`, but that is not user-visible; don't "fix" a webhook that isn't broken.
+**Don't "fix" by:**
+- Bringing back a built-in client, or a qBittorrent the app starts itself (Docker profile
+  included): the user decided every install connects to its own.
+- Re-adding rain's torrents to qBittorrent, or importing them: decided against; their files stay
+  and they stop seeding.
+- Dropping a released record instead of marking it `TorrentReleased`: the pass would fetch the
+  episode again over a file the user has.
+- Dropping an unfinished record without `KeepPlacements`: the orphan sweep would delete its
+  partial files.
+- Running `RetireRain` after the job queue or the first pass, or letting the pass run while it
+  failed: rain's records read as lost downloads.
+- Deleting the rest of `<library>/.torrents`, or deleting the retired `session.db.retired`
+  "because nothing reads it": the first is the user's data, the second is what stops a second run.
+- Reading `torrent_client` through `LoadConfigs`: the key is gone from `Config`, and a saved config
+  drops it. `LegacyTorrentClient` reads the raw file at boot on purpose.
 
-**Amendment (see #31):** `save_path` is no longer a user-configured field — the download directory is now derived from `completed_anime_path` (`Config.DownloadPath`). What was previously a constraint on the user's configuration ("these two fields must be on the same filesystem, and the endpoint validates it") is now an architectural invariant that holds by construction: there is only one path, so there is nothing to be on a different filesystem from. `Librarian.ProbePaths` (two arguments) is gone; the surviving probe is `Librarian.ProbePath` (one argument, #26).
-
-**Amendment (see [#142](142-qbittorrent-stops-each-placed-torrent-at-its.md), [#143](143-the-qbittorrent-password-and-api-key-come-back.md)):** qBittorrent is back as an
-option, `torrent_client: "qbittorrent"`, behind the same `TorrentBackend` (`QBitBackend`), in direct
-mode only: it writes the library in place, so the hardlink model above doesn't apply to it. The
-embedded client stays the default, and `qbittorrent_url` returned with it. So did a
-`QBITTORRENT_URL` variable, but only for `docker/entrypoint.sh`, which writes it into the first
-`config.json` (the compose file's `qbittorrent` profile). The old runtime override of the URL did
-not come back. The user has since
-decided to drop rain for qBittorrent
-([megapack spec](../../superpowers/specs/2026-11-23-megapack-downloads-design.md)); when that
-lands, this entry is reversed, not amended again.
+The webhook event key string is still `download_completed` (the Go constant is
+`DownloadCompleted`); don't "fix" a webhook that isn't broken.

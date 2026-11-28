@@ -1,9 +1,11 @@
 package main
 
 import (
+	"crypto/sha1"
 	"fmt"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 )
@@ -64,6 +66,11 @@ func getMockHTML(query string) string {
 		}
 	}
 
+	// A real magnet: a v1 info hash (made from the title, so each episode is its own torrent) and the
+	// title as its name, which the mock qBittorrent turns into the file it "downloads".
+	title := fmt.Sprintf("Test Anime - %s [1080p][SubsPlease]", episode)
+	magnet := fmt.Sprintf("magnet:?xt=urn:btih:%x&amp;dn=%s", sha1.Sum([]byte(title)), url.QueryEscape(title))
+
 	return fmt.Sprintf(`<!DOCTYPE html>
 <html>
 <head><title>Nyaa - Mock</title></head>
@@ -74,11 +81,11 @@ func getMockHTML(query string) string {
 				<td></td>
 				<td>
 					<a href="#" class="comments">Comments</a>
-					<a href="/view/12345">Test Anime - %s [1080p][SubsPlease]</a>
+					<a href="/view/12345">%s</a>
 				</td>
 				<td>
 					<a href="/download/12345.torrent">DL</a>
-					<a href="magnet:?xt=urn:btih:test123456789">Magnet</a>
+					<a href="%s">Magnet</a>
 				</td>
 				<td></td>
 				<td></td>
@@ -87,5 +94,5 @@ func getMockHTML(query string) string {
 		</tbody>
 	</table>
 </body>
-</html>`, episode)
+</html>`, title, magnet)
 }

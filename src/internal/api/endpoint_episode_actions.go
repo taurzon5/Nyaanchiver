@@ -68,7 +68,7 @@ func handleDownloadEpisode(server *Server) http.HandlerFunc {
 	}
 }
 
-// handleDeleteEpisode deletes a downloaded episode (library hardlink + torrent) and blocks it from
+// handleDeleteEpisode deletes a downloaded episode (library file + torrent) and blocks it from
 // being re-downloaded automatically
 func handleDeleteEpisode(server *Server) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -258,13 +258,14 @@ func handleReplaceEpisodeWithMagnet(server *Server) http.HandlerFunc {
 		}
 		key := files.EpisodeKey{AnimeID: animeId, Episode: episodeNumber}
 
-		// name, nyaa_id and size_bytes: the episode picker's row, recorded with the release
-		// (decisions/150). Absent for a pasted magnet.
+		// name, nyaa_id, size_bytes and category: the episode picker's row, recorded with the
+		// release (decisions/150, decisions/181). Absent for a pasted magnet.
 		var body struct {
 			Magnet    string `json:"magnet"`
 			Name      string `json:"name,omitempty"`
 			NyaaID    int    `json:"nyaa_id,omitempty"`
 			SizeBytes int64  `json:"size_bytes,omitempty"`
+			Category  string `json:"category,omitempty"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || !strings.HasPrefix(body.Magnet, "magnet:") {
 			JSONError(w, http.StatusBadRequest, "INVALID_MAGNET", "Invalid or missing magnet link")
@@ -313,7 +314,7 @@ func handleReplaceEpisodeWithMagnet(server *Server) http.HandlerFunc {
 		}
 
 		ep, err := daemon.ManualDownloadEpisodeWithMagnet(server.FileManager, server.Torrents, animeId, episodeNumber, body.Magnet, configs,
-			daemon.PickedRelease{Name: body.Name, NyaaID: body.NyaaID, SizeBytes: body.SizeBytes})
+			daemon.PickedRelease{Name: body.Name, NyaaID: body.NyaaID, SizeBytes: body.SizeBytes, Category: body.Category})
 		if err != nil {
 			logger.Logger.Error().Err(err).Int("anime_id", animeId).Int("episode", episodeNumber).Msg("Failed to replace episode with magnet")
 			JSONDownloadError(w, err, "REPLACE_FAILED")
@@ -338,13 +339,14 @@ func handleReplaceEpisodeWithMagnet(server *Server) http.HandlerFunc {
 // provided magnet link, marking all aired episodes as downloaded
 // ReplaceAnimeRequest is POST /animes/{id}/replace. Name, nyaa_id and size_bytes are the torrent
 // picker's row, recorded with the release (decisions/150); absent for a pasted magnet. SkipFiles
-// are the torrent files the user unticked (paths from Nyaa's file list), qBittorrent only:
-// 409 FILE_SELECTION_UNSUPPORTED otherwise, before anything is deleted (decisions/165).
+// are the torrent files the user unticked (paths from Nyaa's file list), which qBittorrent never
+// downloads (decisions/165).
 type ReplaceAnimeRequest struct {
 	Magnet    string   `json:"magnet"`
 	Name      string   `json:"name,omitempty"`
 	NyaaID    int      `json:"nyaa_id,omitempty"`
 	SizeBytes int64    `json:"size_bytes,omitempty"`
+	Category  string   `json:"category,omitempty"`
 	SkipFiles []string `json:"skip_files,omitempty"`
 }
 
@@ -374,12 +376,6 @@ func handleReplaceAnimeWithMagnet(server *Server) http.HandlerFunc {
 			return
 		}
 
-		// Refused before anything is deleted: replace removes the anime's episodes first.
-		if err := daemon.CheckFileSelection(configs, server.Torrents, body.SkipFiles); err != nil {
-			JSONDownloadError(w, err, "REPLACE_FAILED")
-			return
-		}
-
 		savedEpisodes, err := server.FileManager.LoadSavedEpisodes()
 		if err != nil {
 			logger.Logger.Error().Err(err).Msg("Failed to load saved episodes")
@@ -403,7 +399,7 @@ func handleReplaceAnimeWithMagnet(server *Server) http.HandlerFunc {
 			}
 		}
 
-		episodes, err := daemon.ManualDownloadAnimeWithMagnet(server.FileManager, server.Torrents, animeId, body.Magnet, configs, daemon.PickedRelease{Name: body.Name, NyaaID: body.NyaaID, SizeBytes: body.SizeBytes, Skip: body.SkipFiles})
+		episodes, err := daemon.ManualDownloadAnimeWithMagnet(server.FileManager, server.Torrents, animeId, body.Magnet, configs, daemon.PickedRelease{Name: body.Name, NyaaID: body.NyaaID, SizeBytes: body.SizeBytes, Category: body.Category, Skip: body.SkipFiles})
 		if err != nil {
 			logger.Logger.Error().Err(err).Int("anime_id", animeId).Msg("Failed to replace anime with magnet")
 			JSONDownloadError(w, err, "REPLACE_FAILED")

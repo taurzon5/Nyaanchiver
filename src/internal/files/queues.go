@@ -33,6 +33,9 @@ type DownloadQueue struct {
 	// Priorities is the queue's ranking; nil on the default queue, which uses config.priorities.
 	// The ignore list in it is not used: the ignore list is shared by every queue.
 	Priorities *nyaa.Priorities `json:"priorities,omitempty"`
+	// NyaaSections is the queue's own Nyaa categories; nil follows config.json's nyaa_sections. Always nil on the default queue, which is the global setting, as
+	// its ranking is config.json's priorities (decisions/180).
+	NyaaSections *nyaa.Sections `json:"nyaa_sections,omitempty"`
 	// Animes are the media ids in the queue. Always empty on the default queue: it holds every anime
 	// no other queue lists, the ones from AniList and MyAnimeList lists included.
 	Animes []int `json:"animes,omitempty"`
@@ -126,6 +129,7 @@ func withDefaultQueue(list []DownloadQueue) []DownloadQueue {
 	for i := range list {
 		if list[i].IsDefault() {
 			list[i].Priorities = nil
+			list[i].NyaaSections = nil
 			list[i].Animes = nil
 			return list
 		}

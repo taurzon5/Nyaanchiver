@@ -25,7 +25,7 @@ func TestAnimeReleaseCards(t *testing.T) {
 		{AnimeID: 8, EpisodeNumber: 1, EpisodeHash: "other"},
 	}
 	records := map[string]files.ReleaseRecord{
-		"pack":    {Name: "[Erai-raws] Show 01-12 [1080p CR WEB-DL AVC AAC]", Origin: files.ReleaseOriginSearch, AddedAt: added, Seeders: 40, Release: nyaa.ParseRelease("[Erai-raws] Show 01-12 [1080p CR WEB-DL AVC AAC]"), Episodes: map[int][]int{7: {6, 7}}},
+		"pack":    {Name: "[Erai-raws] Show 01-12 [1080p CR WEB-DL AVC AAC]", Origin: files.ReleaseOriginSearch, AddedAt: added, Seeders: 40, Release: nyaa.ParseRelease("[Erai-raws] Show 01-12 [1080p CR WEB-DL AVC AAC]", ""), Episodes: map[int][]int{7: {6, 7}}},
 		"watched": {Name: "[SubsPlease] Show - 05 (1080p)", Origin: files.ReleaseOriginSearch, AddedAt: added, Episodes: map[int][]int{7: {5}}},
 		"other":   {Name: "x", AddedAt: added, Episodes: map[int][]int{8: {1}}},
 	}

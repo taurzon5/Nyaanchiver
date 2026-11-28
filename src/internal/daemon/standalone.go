@@ -122,7 +122,7 @@ func withStandaloneProgress(fm FileManagerInterface, ml *anilist.MediaList) *ani
 // It doesn't call deleteEpisodesByStatus or DeleteEmptyFolders either — adding an anime is no
 // occasion to delete anything.
 func DownloadStandaloneAnime(fm FileManagerInterface, backend torrents.TorrentBackend, configs *files.Config, mediaID int, inShoko *ShokoService) (int, error) {
-	if _, err := backend.Ensure(configs.DownloadPath()); err != nil {
+	if _, err := backend.Ensure(configs.CompletedAnimePath); err != nil {
 		return 0, err
 	}
 
@@ -158,9 +158,8 @@ func DownloadStandaloneAnime(fm FileManagerInterface, backend torrents.TorrentBa
 
 	// A download asked for by hand searches every episode now: the pass's miss backoff would make
 	// the button do nothing for up to a day.
-	searcher := defaultNyaaSearcher()
+	searcher := animeSearcher(configs, mediaID)
 	searcher.misses = nil
-	searcher.ranking = queueRanking(mediaID)
 	torrentsNow := backend.List()
 	// What Shoko already has stays out, as in the pass (decisions/147); the download roots and this
 	// anime's root override, as in the pass (decisions/154).
@@ -181,10 +180,7 @@ func DownloadStandaloneAnime(fm FileManagerInterface, backend torrents.TorrentBa
 // records (decisions/084), and neither does an episode whose every file the user unticked
 // (decisions/165).
 func DownloadStandaloneAnimeWithMagnet(fm FileManagerInterface, backend torrents.TorrentBackend, configs *files.Config, mediaID int, magnet string, picked PickedRelease) (int, error) {
-	if err := CheckFileSelection(configs, backend, picked.Skip); err != nil {
-		return 0, err
-	}
-	if _, err := backend.Ensure(configs.DownloadPath()); err != nil {
+	if _, err := backend.Ensure(configs.CompletedAnimePath); err != nil {
 		return 0, err
 	}
 	target, err := standaloneTarget(configs, mediaID)
@@ -196,7 +192,7 @@ func DownloadStandaloneAnimeWithMagnet(fm FileManagerInterface, backend torrents
 	target.skip = picked.Skip
 	hash, err := addAndPrioritize(backend, magnet, picked.selectedBytes(), configs, target)
 	if err != nil || hash == "" {
-		return 0, fmt.Errorf("failed to add torrent to embedded client: %w", err)
+		return 0, fmt.Errorf("failed to add the torrent to qBittorrent: %w", err)
 	}
 
 	if err := fm.AddStandaloneAnime(mediaID); err != nil {

@@ -13,11 +13,11 @@ src/cmd/daemon/      → Daemon binary entry point (embeds frontend build, start
 src/cmd/cli/         → CLI binary (same package `main`, split by resource) talking to the daemon REST API
 src/internal/
   api/               → HTTP server, REST handlers, WebSocket, middleware
-  daemon/            → Verification loop: Anilist → Nyaa → embedded torrent client → track episodes
-  files/             → Config, episode tracking (JSON files), and library hardlinking (Librarian)
+  daemon/            → Verification loop: Anilist → Nyaa → the user's qBittorrent → track episodes
+  files/             → Config, episode tracking (JSON files), library file removal and .nfo (Librarian)
   anilist/           → GraphQL client for Anilist API
   nyaa/              → HTML scraper for Nyaa torrent site
-  torrents/          → Embedded BitTorrent client (github.com/cenkalti/rain/v2) behind a TorrentBackend interface
+  torrents/          → qBittorrent Web API backend (QBitBackend) and the placements, behind a TorrentBackend interface
   frontend/          → Svelte 5 + Vite + Tailwind 3 web UI (compiled to Go embed). No
                        component library: the primitives live in components/ui/ and the
                        colors in lib/design/tokens.css (decisions/091)
@@ -31,19 +31,19 @@ src/internal/
 src/tests/
   unit/              → Unit tests with mocks
   integration/       → Docker-based end-to-end tests
-  mocks/             → Mock servers for Anilist, Nyaa and GitHub (the update check)
+  mocks/             → Mock servers for Anilist, Nyaa, GitHub (the update check) and qBittorrent
 ```
 
-The daemon ships as a single self-contained binary — the BitTorrent client is embedded (`github.com/cenkalti/rain/v2`), so there is no external qBittorrent to install, configure, or connect to.
+The daemon ships as a single self-contained binary, but it is **not** a torrent client: every download goes through the user's own qBittorrent 5.0+, driven through its WebUI ([decisions/021](decisions/021-embedded-torrent-client-hardlink-into-library.md)). There is no built-in client any more (rain was dropped in 2026-11), and the app ships and starts no qBittorrent, Docker included.
 
 ## Key Data Flow
 
 1. **Verification loop** (periodic, configurable interval):
    - Fetch watch list from Anilist GraphQL API
    - Per anime: scrape Nyaa for matching torrents (filter by resolution/fansub)
-   - Add new episodes to the embedded torrent client (`TorrentBackend.Add`)
+   - Place each new torrent (decide every file's library path, `registerPlacement`), then add it to qBittorrent (`TorrentBackend.Add`)
    - Record downloaded episodes in `episodes.json` — skip re-downloads
-   - Torrents download to the derived download path (`Config.DownloadPath()`, `<completed_anime_path>/.torrents`) and keep **seeding** there; on completion an `organize` job hardlinks the video files into `completed_anime_path` (the Jellyfin library)
+   - qBittorrent writes the torrent straight into `completed_anime_path` (the Jellyfin library), under the planned paths, and keeps **seeding** it there; on completion an `organize` job finalizes the placement (`.part` names, a staged torrent's move) and records the library paths
 
 2. **Frontend embedding**: `bun run build` → `src/internal/frontend/dist/`, Go embeds via `//go:embed dist` in API server. Daemon serves SPA at `/`, proxies `/api/` to REST handlers.
 
@@ -63,29 +63,42 @@ The daemon ships as a single self-contained binary — the BitTorrent client is 
 | `pending_jobs.json` | `~/.autoAnimeDownloader/` | Persisted job queue (`organize` jobs) |
 | `releases.json` | `~/.autoAnimeDownloader/` | What each added torrent was, by info hash: release name, Nyaa page, seeders when chosen, how it came, the tags parsed from its name, the episodes added from it (`files.ReleaseStore`, written by `daemon.recordRelease` at every add, [decisions/150](decisions/150-what-a-torrent-was-is-recorded-once-per-info-hash.md)) |
 | `reviews.json` | `~/.autoAnimeDownloader/` | The releases held for review and the remembered rejections (`files.ReviewStore`, set in `main.go` with `daemon.SetReviewStore`). Written at the end of each anime's pass (`syncHeld`): new holds join, a hold whose episodes are no longer missing leaves ([decisions/172](decisions/172-a-close-but-unsure-name-is-held-for-review.md)) |
-| `queues.json` | `~/.autoAnimeDownloader/` | The **download queues** the user made: their order, each one's ranking and the anime it lists (`files.QueueStore`, set in `main.go` with `daemon.SetQueueStore`). The default queue is always in it, lists no anime (it holds every other) and ranks with `config.json`'s `priorities`. Not in `config.json`, because `PUT /config` writes the whole config a Settings tab loaded ([decisions/164](decisions/164-download-queues-search-in-their-order-and-rank.md)). **Not** `queue.json` (below), the torrent client's download order |
+| `queues.json` | `~/.autoAnimeDownloader/` | The **download queues** the user made: their order, each one's ranking and the anime it lists (`files.QueueStore`, set in `main.go` with `daemon.SetQueueStore`). The default queue is always in it, lists no anime (it holds every other) and ranks with `config.json`'s `priorities`. Not in `config.json`, because `PUT /config` writes the whole config a Settings tab loaded ([decisions/164](decisions/164-download-queues-search-in-their-order-and-rank.md)). They order the **search**, not the downloads: the download order is qBittorrent's own queue |
 | `nyaa-files/` | `~/.autoAnimeDownloader/` | One `<nyaa id>.json` per torrent file list read from Nyaa, kept forever ([decisions/163](decisions/163-a-megapack-is-a-torrent-whose-files-map-onto-two.md)) |
-| `session.db` | `~/.autoAnimeDownloader/` | rain resume database (bbolt) — piece bitfields, kept **outside** the download path so it survives a library path change |
-| `queue.json` | `~/.autoAnimeDownloader/` | Download queue state: `{"order": [...], "paused": [...]}`. Lives next to the resume database because it is torrent-client state, not user config. Missing/corrupted = rebuilt from `AddedAt`, never fatal — see decisions/041 |
+| `placements.json` | `~/.autoAnimeDownloader/` | Where every file of each torrent the app added lives (`torrents/placement.go`), by hash, paths relative to the library or the torrent's download root. Client state the app keeps, outside the library, so it survives a library path change |
+| `session.db.retired` | `~/.autoAnimeDownloader/` | The built-in client's (rain's) resume database, renamed from `session.db` by `daemon.RetireRain` at the first start without rain; its presence is what makes that pass run once. Nothing reads it: kept only in case an import is ever built. There is no `session.db` or `queue.json` any more |
 | `crash.log` | `~/.autoAnimeDownloader/` | Where the Go runtime writes a fatal panic (`debug.SetCrashOutput`, set in `main.go` before `logger.Init`). Empty on a clean run |
 | `crash-pending.log` | `~/.autoAnimeDownloader/` | The previous run's crash, promoted from `crash.log` at boot. Its existence is `pending_crash_at` in `/status` |
 | `crashes/` | `~/.autoAnimeDownloader/` | Handled crashes (`crash-<yyyymmdd-hhmmss>.log`, named from the crash's mtime), newest 5 kept |
 | `notification_state` | `~/.autoAnimeDownloader/` | What the alert notifications already said (JSON, no extension), owned by `notifications/state.go`: a state alert fires on the edge and a restart neither repeats it nor forgets a recovery. Missing/corrupted = starts empty with a warning; disposable — deleting it costs at most one round of repeated alerts ([decisions/127](decisions/127-a-state-alert-fires-on-the-edge-and-remembers-it.md)) |
-| `download_root.id` | `~/.autoAnimeDownloader/` | Id of the download folder the session is bound to. Its twin, `.aad_root`, lives **inside** the download folder; the pair is how a moved/trashed/replaced folder is detected — see decisions/034 |
+| `download_root.id` | `~/.autoAnimeDownloader/` | Id of the library the backend is bound to. Its twin is `<library>/.aad_root` (it was `<library>/.torrents/.aad_root` in hardlink mode; the first connect after the upgrade reads that one when the new one is missing, so it is no swap, and writes the new one); the pair is how a moved/trashed/replaced library is detected — see decisions/034 |
 
 Windows uses `%APPDATA%\.autoAnimeDownloader\` for **all** the config/state files above (note the leading dot — same folder name as on Linux). The path is computed in **one** place, `datadir.Path()` — every file above (and the logger, the CLI's PID file and the crash files) goes through it. It's a leaf package on purpose: `files` imports `logger`, so the function can't live in `files`. There is no dotless `%APPDATA%\AutoAnimeDownloader\` variant. Both halves, "one place" and "leaf", are enforced by a test, together with the other import rules the docs state ([testing.md](testing.md#architecture-rules-are-tested)).
 
 ## On-Disk Layout
 
-- **Download / seeding:** torrents live at `<Config.DownloadPath()>/<torrent-id>/...`, i.e. `<completed_anime_path>/.torrents/<torrent-id>/...` (rain's `DataDir` with `DataDirIncludesTorrentID`). Files are **never renamed here** — renaming would break seeding. Torrents keep seeding after completion. The download directory is **derived**, not user-configured — see decisions/031.
-- **Library (Jellyfin):** when a torrent completes, its video files are **hardlinked** into `<completed_anime_path>/<AnimeName>/` — one folder **per AniList entry**, season/cour marker kept (`sanitizeName`, decisions/045), plus a `tvshow.nfo` carrying the AniList id. With `RenameFilesForJellyfin`, every file gets the Jellyfin name `"Anime Name - E05.mkv"` — a single episode from its record, a batch file from the episode number parsed out of its own filename (`nyaa.ExtractEpisodeNumber`); files with no readable number (NCOP/NCED, extras, movies) and two files of one pack landing on the same number keep the raw filename. The hardlink shares bytes with the seeded copy, so no space is duplicated.
-- **Library in direct mode** (`library_mode: "direct"`): no `.torrents` copy and no hardlink — each torrent is written straight to `<completed_anime_path>/<Series>/Season NN/` (episodes), `<Series>/Specials/` (movies) or `<Series>/<its own folders>` (packs), and seeds from there; `<Series>` is the PREQUEL chain root's title. Only torrents added while the mode is on; see [config.md](config.md#direct-library-mode) and `internal/torrents/` below.
-- **Same volume, by construction:** the download directory lives inside `completed_anime_path`, so the old cross-filesystem failure mode is now structurally impossible. `Librarian.ProbePath(completedPath)` still validates that the filesystem supports hardlinks at all (exFAT/FAT32/some SMB shares don't) — it runs on config save and on every verification pass (decisions/026).
-- **Deletion** frees space by removing **both** links: the library hardlink (`Librarian.RemoveFromLibrary`, which also drops the sibling `.nfo`) and the seeding torrent (`TorrentBackend.Remove` with `keepData=false`). After those hardlinks, a library folder with no remaining video is wiped (`RemoveFolderIfNoVideo`). The end-of-pass sweep (`DeleteEmptyFolders`) then removes empty folders and folders left with only Jellyfin leftover metadata (`.nfo` files and `.chapters`) and still skips `.torrents` ([decisions/106](decisions/106-the-sweep-stays-nfo-only-the-contextual-wipe-is-no.md), [decisions/110](decisions/110-chapters-is-leftover-metadata-same-class-as-nfo.md)). A batch torrent shared by multiple episodes is only removed once **all** its episodes are in the delete set **and** unclaimed content does not hold (`canRemoveTorrent` / `unclaimedHolds`, [decisions/074](decisions/074-the-pack-exclusion-guards-unit-is-the-torrents.md) / [decisions/117](decisions/117-off-list-bypasses-the-unclaimed-pack-guard.md)): either the pack's span is fully claimed, or no claimed anime of the group is in this pass's watching set. `watching == nil` (manual per-episode delete) keeps the #74 hold. While it is held back, its records are kept too (`forgettableKeys`) — they carry the declared range. The manual torrent-delete path passes `force` and bypasses that guard.
+- **Library = download folder.** qBittorrent writes each torrent straight to its final place —
+  `<completed_anime_path>/<Series>/Season NN/` (episodes), `<Series>/Specials/` (movies) or
+  `<Series>/<its own folders>` (packs) — and seeds it from there; `<Series>` is the PREQUEL chain
+  root's title, with a `tvshow.nfo` carrying the root's AniList id. With `download_roots` the same
+  layout sits under the torrent's root. See [config.md](config.md#library-layout) and
+  `internal/torrents/` below. **There is no download copy, no hardlink and no `.torrents` folder**:
+  no `Config.DownloadPath()`, no hardlink probe, no `library_mode`. The library only has to be
+  writable (`files.ProbeWritable`, on config save and on every pass).
+- **Hardlink-era leftovers.** An install from the built-in client's hardlink mode may still have
+  `<completed_anime_path>/.torrents` (`files.LegacyDownloadDirName`). The app never creates or
+  writes it; `daemon.RetireRain` removes, once, the copies there that are a second name of a
+  library file, and the end-of-pass sweep still skips the folder. Its old library hardlinks are
+  ordinary files; their records were released (`TorrentReleased`) by `RetireRain`.
+- **Deletion** goes through the torrent: `TorrentBackend.Remove(hash, false)` deletes a placed
+  torrent's files with it, and the Librarian drops the sibling `.nfo`; a library folder with no
+  remaining video is wiped (`RemoveFolderIfNoVideo`). A hardlink-era record (no placement) has its
+  library file deleted by path ([decisions/137](decisions/137-direct-mode-deletes-through-the-torrent-and-keep.md)). The end-of-pass sweep (`DeleteEmptyFolders`) then removes empty folders and folders left with only Jellyfin leftover metadata (`.nfo` files and `.chapters`) and still skips `.torrents` ([decisions/106](decisions/106-the-sweep-stays-nfo-only-the-contextual-wipe-is-no.md), [decisions/110](decisions/110-chapters-is-leftover-metadata-same-class-as-nfo.md)). A batch torrent shared by multiple episodes is only removed once **all** its episodes are in the delete set **and** unclaimed content does not hold (`canRemoveTorrent` / `unclaimedHolds`, [decisions/074](decisions/074-the-pack-exclusion-guards-unit-is-the-torrents.md) / [decisions/117](decisions/117-off-list-bypasses-the-unclaimed-pack-guard.md)): either the pack's span is fully claimed, or no claimed anime of the group is in this pass's watching set. `watching == nil` (manual per-episode delete) keeps the #74 hold. While it is held back, its records are kept too (`forgettableKeys`) — they carry the declared range. The manual torrent-delete path passes `force` and bypasses that guard.
 - **No `config.json` versioning.** There is no `config_version` field, no migration chain and no
   startup block: `LoadConfigs` unmarshals **over** `DefaultConfig()`, so an added or removed field
-  needs no migration at all, and the two legacy renames are detected by **shape**, in `LoadConfigs`
-  only — `PUT /config` does not repeat them. See decisions/090.
+  needs no migration at all, and the two legacy renames (and `library_mode: "hardlink"`, which turns
+  `auto_delete_downloads` on) are detected by **shape**, in `LoadConfigs` only — `PUT /config` does
+  not repeat them. See decisions/090.
 - **No `save_path` migration.** `daemon.MigrateSavePath` used to move a legacy `save_path`'s torrent folders into the derived download path at boot and at the top of every pass; it was removed along with the `Config.SavePath` field. An old `config.json` still carrying the key loads (JSON ignores unknown fields) but its data is **not** moved — moving it is a manual pre-upgrade step. See decisions/031.
 
 ## API
@@ -97,15 +110,15 @@ Key endpoints:
 
 | Method | Endpoint | Handler func | File |
 |--------|----------|-------------|------|
-| `GET` | `/api/v1/status` | `handleStatus` | `endpoint_status.go` — `torrent_client` is the client the daemon runs, read from the backend's type (`runningTorrentClient`), not from the config: the client is picked once at start (`newTorrentBackend` in `cmd/daemon/main.go`), so `torrent_client_restart` is true while the saved `torrent_client` differs, and the Status banner and the line under the Settings switch say so. The `disk_low` threshold lives **only** on the server. It is the add-gate for a torrent of size 0: `free - reserved` against each download root's `min_free_gb` (else `min_free_disk_gb`), low when no root takes it (`daemon.DiskLow`), so the Status banner cannot disagree with what the daemon will refuse ([decisions/093](decisions/093-the-disk-guard-has-two-triggers-and-the-size-one.md)). The AniList state is written by **any** call (a pass or a frontend poll), because they all go through `sendAnilistRequest` — decisions/065 and decisions/066. `anilist.cache_saved_at` is filled in on **read**, not when the state is written: it's not a fact about AniList, it's what the banner uses to say how old the cache on screen is. `pending_crash_at` (mtime of `crash-pending.log`, `null` when there is none) is what makes the web UI offer the report screen after a crash. `latest_version`/`latest_version_url` come from `updates.Latest()` (memory, no request on read) and drive the update badge next to the version in `NavRail`/`MoreMenu` (`UpdateBadge.svelte`), read once when the shell mounts. `incomplete_disk_total`/`incomplete_disk_free` describe the `incomplete_path` drive, only when it is set and not the library's filesystem; `disk_low` covers both drives ([decisions/141](decisions/141-staged-downloads-are-copied-into-the-library-while.md)) ; `disks` lists every download folder's drive (`daemon.RootDisks`, decisions/154) Each `disks` entry carries `drive`, the index of the first root on the same filesystem: the Status page shows one line per drive, each folder colored by its own `low` |
+| `GET` | `/api/v1/status` | `handleStatus` | `endpoint_status.go` — there is no `torrent_client` or `torrent_client_restart` field: qBittorrent is the only client and a change to its settings applies on the next `Ensure`, with no restart. The `disk_low` threshold lives **only** on the server. It is the add-gate for a torrent of size 0: `free - reserved` against each download root's `min_free_gb` (else `min_free_disk_gb`), low when no root takes it (`daemon.DiskLow`), so the Status banner cannot disagree with what the daemon will refuse ([decisions/093](decisions/093-the-disk-guard-has-two-triggers-and-the-size-one.md)). The AniList state is written by **any** call (a pass or a frontend poll), because they all go through `sendAnilistRequest` — decisions/065 and decisions/066. `anilist.cache_saved_at` is filled in on **read**, not when the state is written: it's not a fact about AniList, it's what the banner uses to say how old the cache on screen is. `pending_crash_at` (mtime of `crash-pending.log`, `null` when there is none) is what makes the web UI offer the report screen after a crash. `latest_version`/`latest_version_url` come from `updates.Latest()` (memory, no request on read) and drive the update badge next to the version in `NavRail`/`MoreMenu` (`UpdateBadge.svelte`), read once when the shell mounts. `incomplete_disk_total`/`incomplete_disk_free` describe the `incomplete_path` drive, only when it is set and not the library's filesystem; `disk_low` covers both drives ([decisions/145](decisions/145-with-qbittorrent-a-staged-torrent-downloads-into.md)); `disks` lists every download folder's drive (`daemon.RootDisks`, decisions/154) Each `disks` entry carries `drive`, the index of the first root on the same filesystem: the Status page shows one line per drive, each folder colored by its own `low` |
 | `GET` | `/api/v1/last-check` | `handleLastCheck` | `endpoint_last_check.go` — memory only. `problems` (should have downloaded and did not) and `limits` (the config doing what it was configured to do). When `pass_error` is set both lists come empty, because `SetLastCheckError` clears the report (decisions/082). A manual download stays out: that path returns the error on its own HTTP response |
-| `GET/PUT` | `/api/v1/config` | `handleConfig` | `endpoint_config.go` — `GET` answers the qBittorrent password and API key as `"__saved__"`, and a `PUT` carrying it keeps the saved value ([decisions/143](decisions/143-the-qbittorrent-password-and-api-key-come-back.md)). The `PUT` answers `restart_required: true` when `torrent_client` changed: the client is picked at startup |
+| `GET/PUT` | `/api/v1/config` | `handleConfig` | `endpoint_config.go` — `GET` answers the qBittorrent password and API key as `"__saved__"`, and a `PUT` carrying it keeps the saved value ([decisions/143](decisions/143-the-qbittorrent-password-and-api-key-come-back.md)); an empty `qbittorrent_url` becomes the default before that. The `PUT` always validates the qBittorrent settings (`validateQBittorrent`) and answers no `restart_required`: nothing in the config needs a restart |
 | `GET` | `/api/v1/config/priorities/defaults` | `handlePriorityDefaults` | `endpoint_priorities.go` |
 | `PUT` | `/api/v1/config/priorities` | `handleUpdatePriorities` | `endpoint_config.go` — writes `priorities` and nothing else, so the Priorities page skips the full PUT's folder probes and qBittorrent/Shoko checks (an unplugged drive elsewhere would refuse a reorder). The body is decoded over the saved lists, so a list it leaves out keeps its value. It and the notifications PUT go through `savePart`, under `Server.configMu` with `PUT /config` and the Shoko sign-in, so two writes don't drop each other. `PUT /config` still writes every field from what its page loaded, these two included ([decisions/161](decisions/161-priorities-and-notifications-save-only-their-part.md)). CLI `priorities set` |
 | `PUT` | `/api/v1/config/notifications` | `handleUpdateNotifications` | `endpoint_config.go` — the webhooks and the batch window only, the batch window checked as in `PUT /config`. CLI `notifications set` |
 | `GET` | `/api/v1/animes` | `handleAnimes` | `endpoint_animes.go` — `next_airing_at` is a **timestamp**, not a countdown: the response is cached 60s and a precomputed counter would freeze. `media_status` is AniList media status, copied at merge; the dashboard type filter is client-side (`lib/utils/status.ts`). Search by `alt_names` is client-side. `episodes_downloaded` is **files on disk right now**, not a lifetime total: it DROPS when the daemon prunes watched episodes, so `released - downloaded` is not "still to download" — `episodes_pending` is ([decisions/088](decisions/088-the-progress-bar-derives-downloaded-from-episodes.md)). `episodes_watched`/`episodes_pending` are the **combined** view (lowest progress across accounts); `accounts` carries each account's own pair, which the dashboard user filter projects onto (`scopeToAccounts`). `accounts` holds only the accounts that have the anime in a **download** status — orphans included, cut by `inStatuses`, and an orphan's combined `episodes_watched` is the lowest among those kept accounts, not among every account — unlike `/animes/{id}/episodes`, which lists any status. Header `X-Failed-Accounts` (`FailedAccountsHeader`): comma-separated `<source>:<username>` of the accounts whose list fetch failed for this response; absent when none did. The body stays the bare array ([decisions/125](decisions/125-the-dashboard-user-filter-re-projects-progress.md)). `recent` (optional): the episodes downloaded in the last `recent_shelf_days` and still above the watch progress, as `ranges` (inclusive runs), `is_batch` and `downloaded_at`, computed after the merge by `recentShelf`, and the same per account in `accounts[].recent` for the user filter ([decisions/151](decisions/151-the-recents-shelf-is-derived-in-get-animes-after.md)) |
 | `GET` | `/api/v1/anilist/search?q=&include_unreleased=` | `handleAniListSearch` | `endpoint_anilist_search.go` — a term shorter than 3 chars returns an empty list, **not** 400. `block_reason` per result (`""` = addable); `blacklisted` marks one on the app's blacklist, which is not a block: the add asks first |
-| `POST` | `/api/v1/standalone-animes` | `handleStandaloneAnimeAdd` | `endpoint_standalone_animes.go` — body `{"media_id":21,"magnet":"…"}` with `magnet` optional; optional `name`/`nyaa_id`/`size_bytes` for coverage and the disk guard (no `name` → the magnet's `dn`; a one-episode entry with no readable range still records episode 1, [decisions/123](decisions/123-a-one-episode-entry-covers-episode-1-even-when-the.md)). No magnet: auto-pick. Magnet: 409s first, then `DownloadStandaloneAnimeWithMagnet` adds the torrent then writes the id (not the handler); records only covered aired episodes. 400 `INVALID_MAGNET` if the value lacks the `magnet:` prefix. Answers `{"added": N}`; 409 `LIBRARY_NOT_CONFIGURED` / `ALREADY_STANDALONE` / `ALREADY_TRACKED` / `ALREADY_DOWNLOADED` A blacklisted anime is refused with 409 `BLACKLISTED` unless the body has `"unblacklist": true`, which lifts it first (CLI: `animes add --unblacklist`). `queue` puts the anime in that download queue before its first search (400 `QUEUE_NOT_FOUND`; CLI `animes add --queue`). `skip_files` (magnet only, else 400 `INVALID_SKIP_FILES`): the torrent files unticked in the picker, by Nyaa's paths; qBittorrent never downloads them, the disk guard counts the rest, and an episode left with no file gets no record; 409 `FILE_SELECTION_UNSUPPORTED` unless qBittorrent is saved and running ([decisions/165](decisions/165-a-torrents-files-are-chosen-with-qbittorrents-file.md)). CLI `animes add --skip-file` |
+| `POST` | `/api/v1/standalone-animes` | `handleStandaloneAnimeAdd` | `endpoint_standalone_animes.go` — body `{"media_id":21,"magnet":"…"}` with `magnet` optional; optional `name`/`nyaa_id`/`size_bytes` for coverage and the disk guard, and `category`, the row's Nyaa category, for the release's parse ([decisions/181](decisions/181-a-releases-subtitle-defaults-follow-its-nyaa.md)) (no `name` → the magnet's `dn`; a one-episode entry with no readable range still records episode 1, [decisions/123](decisions/123-a-one-episode-entry-covers-episode-1-even-when-the.md)). No magnet: auto-pick. Magnet: 409s first, then `DownloadStandaloneAnimeWithMagnet` adds the torrent then writes the id (not the handler); records only covered aired episodes. 400 `INVALID_MAGNET` if the value lacks the `magnet:` prefix. Answers `{"added": N}`; 409 `LIBRARY_NOT_CONFIGURED` / `ALREADY_STANDALONE` / `ALREADY_TRACKED` / `ALREADY_DOWNLOADED` A blacklisted anime is refused with 409 `BLACKLISTED` unless the body has `"unblacklist": true`, which lifts it first (CLI: `animes add --unblacklist`). `queue` puts the anime in that download queue before its first search (400 `QUEUE_NOT_FOUND`; CLI `animes add --queue`). `skip_files` (magnet only, else 400 `INVALID_SKIP_FILES`): the torrent files unticked in the picker, by Nyaa's paths; qBittorrent never downloads them, the disk guard counts the rest, and an episode left with no file gets no record; file choice always works, there is no `FILE_SELECTION_UNSUPPORTED` ([decisions/165](decisions/165-a-torrents-files-are-chosen-with-qbittorrents-file.md)). CLI `animes add --skip-file` |
 | `DELETE` | `/api/v1/standalone-animes/{id}?delete_episodes=<bool>` | `handleStandaloneAnimeRemove` | `endpoint_standalone_animes.go` — without `delete_episodes` the episodes stay and are marked `ManuallyManaged`. Either way the anime's `blocked_episodes` entries are cleared (`clearAnimeBlocks`) — not in `RemoveStandaloneAnime`, which the pass also calls when the anime enters a list and the blocks must stay |
 | `DELETE` | `/api/v1/animes/{id}?delete_files=<bool>&blacklist=<bool>` | `handleAnimeDelete` | `endpoint_blacklist.go` — a standalone is removed (`removeStandaloneAnime`, shared with the route above). A list anime can't be: `delete_files` deletes and **blocks** its episodes, `blacklist` blacklists it, neither = 409 `ON_A_LIST`. CLI: `animes remove` ([decisions/155](decisions/155-the-apps-blacklist-stops-checking-and-downloading.md)) |
 | `GET` | `/api/v1/reviews?anime=` | `handleReviews` | `endpoint_reviews.go` — the releases held for review (`reviews.json`, newest first; [decisions/172](decisions/172-a-close-but-unsure-name-is-held-for-review.md)); with `anime`, also its remembered `rejected`. CLI `reviews list` |
@@ -115,16 +128,17 @@ Key endpoints:
 | `GET/POST/DELETE` | `/api/v1/animes/{id}/aliases` | `handleAnimeAliases` | `endpoint_anime_aliases.go` — in `anime_settings`; POST adds a **typed** alias, 409 `TYPED_ALIASES_OFF` while `typed_aliases` is off, 409 `ALIAS_EXISTS`; DELETE `?name=` removes any. CLI `animes aliases` |
 | `GET/POST` | `/api/v1/blacklist` | `handleBlacklist` | `endpoint_blacklist.go` — the app's blacklist, newest first; POST `{"media_id":21}` blacklists and pauses the anime's unfinished torrents (`daemon.BlacklistAnime`). CLI: `blacklist`, `blacklist add` |
 | `DELETE` | `/api/v1/blacklist/{id}` | `handleBlacklistRemove` | `endpoint_blacklist.go` — lifts it and resumes what it paused (`daemon.LiftBlacklist`); 404 `NOT_BLACKLISTED`. CLI: `blacklist remove` |
-| `GET/POST` | `/api/v1/queues` | `handleQueues` | `endpoint_queues.go` — GET: the download queues in their order, each with `id`, `name`, `default`, `animes` (media ids; `[]` on the default queue, which holds every other anime) and `priorities` (the default queue's are `config.json`'s). POST `{"name"}`: a new queue at the end, ranking as a copy of the default's; 409 `QUEUE_EXISTS` for a name already used (case ignored). 503 `QUEUES_UNAVAILABLE` without a store ([decisions/164](decisions/164-download-queues-search-in-their-order-and-rank.md)). CLI `queues`, `queues add` |
+| `GET/POST` | `/api/v1/queues` | `handleQueues` | `endpoint_queues.go` — GET: the download queues in their order, each with `id`, `name`, `default`, `animes` (media ids; `[]` on the default queue, which holds every other anime) `priorities` (the default queue's are `config.json`'s) and `nyaa_sections` (the queue's own Nyaa categories; null follows `config.json`'s, always on the default queue). POST `{"name"}`: a new queue at the end, ranking as a copy of the default's; 409 `QUEUE_EXISTS` for a name already used (case ignored). 503 `QUEUES_UNAVAILABLE` without a store ([decisions/164](decisions/164-download-queues-search-in-their-order-and-rank.md)). CLI `queues`, `queues add` |
 | `PUT` | `/api/v1/queues/order` | `handleQueueOrder` | `{"ids": [...]}`, every queue once, first to search first. CLI `queues order` |
 | `PUT/DELETE` | `/api/v1/queues/{id}` | `handleQueue` | PUT `{"name"}` renames (the id stays). DELETE moves the queue's anime to the default queue (`{"moved_to_default": N}`); 400 `DEFAULT_QUEUE` for the default. CLI `queues rename`, `queues delete --yes` |
+| `PUT`/`DELETE` | `/api/v1/queues/{id}/nyaa-sections` | `handleQueueNyaaSections` | `endpoint_queue_sections.go` — PUT `{"categories": [...], "trusted_only"}` gives the queue its own Nyaa categories (saved in the fallback order; an empty list is 400, an unknown name 400); DELETE follows `config.json`'s `nyaa_sections` again. `default` is 400 `DEFAULT_QUEUE_IS_GLOBAL`: it is the global setting. `GET /queues` lists each queue's `nyaa_sections` (null = global) ([decisions/180](decisions/180-nyaas-categories-are-a-fallback-in-a-fixed-order.md)). CLI `queues categories set/global` |
 | `PUT` | `/api/v1/queues/{id}/priorities` | `handleQueuePriorities` | The queue's ranking, decoded over its saved one; for `default` it writes `config.json`'s `priorities` through `savePart`, like `PUT /config/priorities`. CLI `queues priorities set` (one queue or several) |
 | `PUT` | `/api/v1/animes/{id}/queue` | `handleAnimeQueue` | `{"queue": "<id>"}` (`default` or `""` for the default queue); the anime need not be tracked. 400 `QUEUE_NOT_FOUND`. CLI `animes queue` |
 | `GET/PUT` | `/api/v1/animes/{id}/settings` | `handleAnimeSettings` | `endpoint_anime_settings.go` — partial PUT: `progress`, `shoko` (a Shoko match by hand: `series_id`+`offset`, `none`, or `auto` to clear), `shoko_pack_episodes` (`download`, `remove`, or `default` to clear), and `root` (a download folder's name, `""` to drop it, [decisions/154](decisions/154-several-download-roots-each-placement-records-its.md)). CLI: `animes settings` |
 | `GET` | `/api/v1/animes/{id}/releases` | `handleAnimeReleases` | `endpoint_anime_releases.go` — one card per torrent the anime's episode records point at, joined by hash with `releases.json` and the client's list (state: downloading, queued, seeding, stopped, released, missing), then, with `keep_removed_release_cards`, the recorded torrents of the anime nothing points at any more (`removed`). `recorded: false` = added before the store existed: name and size from the client, tags parsed from that name. CLI: `animes releases` |
 | `POST` | `/api/v1/animes/{id}/debug` | `handleAnimeDebug` | `endpoint_anime_debug.go` — the `--debug-anime` pass run by the live daemon; trace goes to the daemon log, summary in the response. Minutes long: `Client.RunAnimeDebug` uses its own timeout, not the client's 30s |
 | `GET` | `/api/v1/animes/{id}/episodes` | `handleAnimeEpisodes` | `endpoint_anime_episodes.go` — `in_shoko`/`shoko_file` per episode and a `shoko` block (status, series, offset, by hand), both from the last pass's `ShokoService.AnimeStatus`, `handed_to_shoko` from the record (downloaded into Shoko's drop folder, "Waiting for Shoko" until `in_shoko`, [decisions/152](decisions/152-a-library-that-is-a-shoko-drop-folder-releases.md)), and in the `shoko` block the pack choice (`pack_episodes`, `keep_pack_episodes`, `keep_pack_episodes_default`, [decisions/153](decisions/153-a-packs-episodes-already-in-shoko-are-removed-for.md)); `accounts` is every configured account that has the anime, in **any** list status, each with its own status/progress/score (the "On lists" panel). The top-level `status` is one arbitrary account's: read `accounts` instead. `score` is 0–10 whatever the account's own format; `score_raw` + `score_format` are the same score in the account's own format (MAL: always `POINT_10`), absent when the format is unknown (old cache snapshots), and the screen then falls back to `score`. Only `getMediaListEntry` asks for them (`score(format: POINT_10_DECIMAL)`, `rawScore: score`, `user { avatar mediaListOptions { scoreFormat } }`); every other query leaves them empty |
-| `GET` | `/api/v1/animes/{id}/torrent-candidates?q=` | `handleTorrentCandidates` | `endpoint_torrent_candidates.go` — ranked whole-title list, cap 8. Empty `items` is 200 (`[]`, not null). `{id}` need not be tracked. `q` skips title variants and season/part. `queue` ranks as that download queue would, for Add anime before the anime is in it ([decisions/164](decisions/164-download-queues-search-in-their-order-and-rank.md)); without it, the anime's own queue ranks, and a FINISHED series counts its source as the pass does. Does not fetch `/view/<id>`. `media` is the AniList identity already fetched for the search (title, `cover_image` medium, format, episodes). 502 `NYAA_UNAVAILABLE`. 404 `ANIME_NOT_FOUND` |
+| `GET` | `/api/v1/animes/{id}/torrent-candidates?q=` | `handleTorrentCandidates` | `endpoint_torrent_candidates.go` — ranked whole-title list, cap 8. Empty `items` is 200 (`[]`, not null). `{id}` need not be tracked. `q` skips title variants and season/part. `queue` searches and ranks as that download queue would (its Nyaa categories too), for Add anime before the anime is in it ([decisions/164](decisions/164-download-queues-search-in-their-order-and-rank.md)); every item carries its Nyaa `category`, which the add sends back; without it, the anime's own queue ranks, and a FINISHED series counts its source as the pass does. Does not fetch `/view/<id>`. `media` is the AniList identity already fetched for the search (title, `cover_image` medium, format, episodes). 502 `NYAA_UNAVAILABLE`. 404 `ANIME_NOT_FOUND` |
 | `GET` | `/api/v1/animes/{id}/episodes/{episodeNumber}/torrent-candidates?q=` | `handleEpisodeTorrentCandidates` | `endpoint_torrent_candidates.go` — the single-episode picker: `daemon.PreviewEpisodeTorrents` runs the pass's own `searchNyaaForSingleEpisode` (or `q` through `nyaa.ScrapNyaa` with the episode number), ranked by `rankSeriesResults`, cap 8, with **no** size or seeder filter: a hand pick ignores them ([decisions/160](decisions/160-a-manual-episode-download-ignores-the-size-and.md)). The pick goes through `POST …/episodes/{episodeNumber}/replace`. CLI `animes episode-candidates` |
 | `GET` | `/api/v1/animes/{id}/torrent-candidates/{nyaaId}` | `handleTorrentCandidateDetail` | sanitised Nyaa page + file list. `{nyaaId}` digits only. `{id}` is the seed of the `mapping`: with two videos or more, `daemon.MapTorrentFiles` places them on `{id}`'s franchise group (`megapack: true` when two entries get files; absent when AniList can't give the group, the rest of the detail still answers). `files` is `[]` not null. 404 `TORRENT_NOT_FOUND`. CLI `animes candidate` |
 | `POST` | `/api/v1/animes/{id}/episodes/{episodeNumber}/download` | `handleDownloadEpisode` | `endpoint_episode_actions.go` |
@@ -133,8 +147,8 @@ Key endpoints:
 | `POST` | `/api/v1/animes/{id}/episodes/batch-delete` | `handleBatchDeleteEpisodes` | `endpoint_episode_batch.go` — `{"episodes":[…]}`, same result as N single deletes in ONE `RemoveEpisodesWithLinks`. Parallel single deletes could each see the other episodes of a shared pack and leave it on disk. An episode not downloaded → 404, nothing removed |
 | `POST` | `/api/v1/animes/{id}/episodes/batch-redownload` | `handleBatchRedownloadEpisodes` | `endpoint_episode_batch.go` — removes the downloaded ones in one call (aborts on failure, like the single redownload), then downloads each; a failure does not stop the rest. Answers `{redownloaded, failed}`. One Nyaa search per episode: `Client.sendSlow` |
 | `POST` | `/api/v1/animes/{id}/episodes/{episodeNumber}/release` | `handleReleaseEpisode` | `endpoint_episode_actions.go` |
-| `POST` | `/api/v1/animes/{id}/episodes/{episodeNumber}/replace` | `handleReplaceEpisodeWithMagnet` | `endpoint_episode_actions.go` — 409 `EPISODE_FILE_UNTICKED` when the magnet is a torrent the app already has with this episode's file unticked: it is ticked again from Downloads ([decisions/165](decisions/165-a-torrents-files-are-chosen-with-qbittorrents-file.md)) |
-| `POST` | `/api/v1/animes/{id}/replace` | `handleReplaceAnimeWithMagnet` | `endpoint_episode_actions.go` — `{magnet}`, plus the torrent picker's `name`, `nyaa_id` and `size_bytes` (as `POST /standalone-animes`): with a Nyaa id the release is recorded as a pick with its Nyaa page, without one as a pasted magnet ([decisions/150](decisions/150-what-a-torrent-was-is-recorded-once-per-info-hash.md)). `skip_files` as on `POST /standalone-animes`; its 409 `FILE_SELECTION_UNSUPPORTED` comes before the anime's episodes are deleted (CLI `animes replace --skip-file`) |
+| `POST` | `/api/v1/animes/{id}/episodes/{episodeNumber}/replace` | `handleReplaceEpisodeWithMagnet` | `endpoint_episode_actions.go` — `{magnet}` plus the picker's `name`, `nyaa_id`, `size_bytes` and `category`. 409 `EPISODE_FILE_UNTICKED` when the magnet is a torrent the app already has with this episode's file unticked: it is ticked again from Downloads ([decisions/165](decisions/165-a-torrents-files-are-chosen-with-qbittorrents-file.md)) |
+| `POST` | `/api/v1/animes/{id}/replace` | `handleReplaceAnimeWithMagnet` | `endpoint_episode_actions.go` — `{magnet}`, plus the torrent picker's `name`, `nyaa_id`, `size_bytes` and `category` (as `POST /standalone-animes`): with a Nyaa id the release is recorded as a pick with its Nyaa page, without one as a pasted magnet ([decisions/150](decisions/150-what-a-torrent-was-is-recorded-once-per-info-hash.md)). `skip_files` as on `POST /standalone-animes`, checked before the anime's episodes are deleted (CLI `animes replace --skip-file`) |
 | `POST` | `/api/v1/check` | `handleCheck` | `endpoint_check.go` |
 | `POST` | `/api/v1/daemon/start` | `handleDaemonStart` | `endpoint_daemon_start.go` |
 | `POST` | `/api/v1/daemon/stop` | `handleDaemonStop` | `endpoint_daemon_stop.go` |
@@ -143,18 +157,18 @@ Key endpoints:
 | `DELETE` | `/api/v1/diagnostics/crash` | `handleDiagnosticsCrash` | `endpoint_diagnostics.go` — moves `crash-pending.log` to `crashes/`. Idempotent; answers the usual 200 envelope, not 204, because `apiRequest` always parses the body |
 | `POST` | `/api/v1/notifications/webhooks/preview` | `handleNotificationWebhookPreview` | `endpoint_notifications.go` — renders the preset in the BODY (the unsaved form) with the test fire's sample values; sends nothing and reads no config |
 | `POST` | `/api/v1/notifications/webhooks/{name}/test` | `handleNotificationWebhookTest` | `endpoint_notifications.go` |
-| `GET` | `/api/v1/torrents` | `handleTorrents` | `endpoint_torrents.go` — `status: "moving"` with `move_progress` (0–1) while a finished torrent is copied from the incomplete folder into the library; `SessionManager` overlays it like the queue's `"queued"` ([decisions/141](decisions/141-staged-downloads-are-copied-into-the-library-while.md)). With qBittorrent it is qBittorrent's own `moving` state (`qbitStatusSlug`), and `withMoveProgress` measures the bytes already at the final paths ([decisions/145](decisions/145-with-qbittorrent-a-staged-torrent-downloads-into.md)) |
+| `GET` | `/api/v1/torrents` | `handleTorrents` | `endpoint_torrents.go` — `status` is qBittorrent's state mapped by `qbitStatusSlug` (`queued` is qBittorrent's own queue: the app has none). `status: "moving"` with `move_progress` (0–1) is qBittorrent's `moving` state, a finished staged torrent going from the incomplete folder into the library; `withMoveProgress` measures the bytes already at the final paths ([decisions/145](decisions/145-with-qbittorrent-a-staged-torrent-downloads-into.md)). There is no `stopping` slug |
 | `POST` | `/api/v1/torrent-client/test` | `handleTorrentClientTest` | `endpoint_torrent_client.go` — signs in to qBittorrent, reads its versions and writes a probe file in the library to check qBittorrent sees it (`torrents.TestQBittorrent`, through `app/getDirectoryContent`). Optional body: the qBittorrent settings being edited (`qbittorrent_url`, user, password, key, `qbittorrent_path_map`, `completed_anime_path`), so the web UI tests before saving; a secret sent as the placeholder uses the saved one. 502 `TORRENT_CLIENT_UNREACHABLE` when it can't connect or sign in; 200 with `problem` when connected but too old or not seeing the library. Also answers qBittorrent's own download queue (`queueing_enabled`, `max_active_downloads`) and `disk_io_type` (absent when it didn't answer its preferences), `sign_in` (`api_key` or `password`), and with `incomplete_path` a second probe there (`incomplete_checked`, `incomplete_visible`, `incomplete_path`). The body takes `incomplete_path` too. Saves nothing. CLI: `torrents test` |
 | `POST` | `/api/v1/shoko/login` | `handleShokoLogin` | `endpoint_shoko.go` — `{url, username, password}`: signs in to Shoko (`shoko.Login`) and saves only `shoko_url` and the API key Shoko returns, never the password. 400 `SHOKO_LOGIN_REFUSED` on a refused login, 502 `SHOKO_UNREACHABLE`. CLI: `shoko login` (password on stdin) |
-| `GET` | `/api/v1/shoko/status` | `handleShokoStatus` | `endpoint_shoko.go` — on/off, signed in, the last sync and full sync, the last error, how many series and owned episodes of followed anime, and the event watcher (`watching`, `last_event`, `watch_error`); the last import request (`last_import_request`, `import_error`), Shoko's import folders as last read (`import_folders`, each with `app_path` through `shoko_path_map`; `import_folders_error`), and in direct mode each saved download folder and the Shoko folder holding it (`download_roots`: `in_shoko`, `folder_id`, `folder_name`). Never the key. CLI: `shoko status` |
+| `GET` | `/api/v1/shoko/status` | `handleShokoStatus` | `endpoint_shoko.go` — on/off, signed in, the last sync and full sync, the last error, how many series and owned episodes of followed anime, and the event watcher (`watching`, `last_event`, `watch_error`); the last import request (`last_import_request`, `import_error`), Shoko's import folders as last read (`import_folders`, each with `app_path` through `shoko_path_map`; `import_folders_error`), and each saved download folder and the Shoko folder holding it (`download_roots`: `in_shoko`, `folder_id`, `folder_name`). Never the key. CLI: `shoko status` |
 | `POST` | `/api/v1/shoko/sync` | `handleShokoSync` | `endpoint_shoko.go` — starts a check pass that syncs first; `{"full": true}` reads all of Shoko again (`ShokoService.RequestFullSync`). 202; 503 without the service. CLI: `shoko sync [--full]` |
-| `POST` | `/api/v1/torrents/redownload-missing` | `handleTorrentsRedownloadMissing` | `endpoint_torrents.go` — every finished direct-mode torrent whose files are gone (`files_missing`) downloads them again into the same paths (`daemon.RedownloadMissingFiles`, decisions/139). Optional body `{"hashes":[…]}` narrows it (the web UI's dialog lists them all ticked and the user can untick some; an empty list is 400). Answers `{redownloaded, skipped_no_space}`; the disk guard counts each torrent's missing bytes on top of what the session still has to write. Each torrent is removed from rain (keep data) and added back, not restarted (decisions/140). CLI: `torrents redownload-missing [hash…]` (slow timeout) |
+| `POST` | `/api/v1/torrents/redownload-missing` | `handleTorrentsRedownloadMissing` | `endpoint_torrents.go` — every finished placed torrent whose files are gone (`files_missing`) downloads them again into the same paths (`daemon.RedownloadMissingFiles`, decisions/139). Optional body `{"hashes":[…]}` narrows it (the web UI's dialog lists them all ticked and the user can untick some; an empty list is 400). Answers `{redownloaded, skipped_no_space}`; the disk guard counts each torrent's missing bytes on top of what the session still has to write. qBittorrent rechecks each torrent in place (`RedownloadPlacement`: the download path cleared, the placement reopened, a recheck first), so it fetches only what is missing (decisions/140, decisions/145). CLI: `torrents redownload-missing [hash…]` (slow timeout) |
 | `POST` | `/api/v1/torrents/{hash}/pause` | `handleTorrentPause` | `endpoint_torrents.go` |
 | `POST` | `/api/v1/torrents/{hash}/resume` | `handleTorrentResume` | `endpoint_torrents.go` |
 | `POST` | `/api/v1/torrents/{hash}/announce` | `handleTorrentAnnounce` | `endpoint_torrents.go` |
 | `POST` | `/api/v1/torrents/{hash}/prioritize` | `handleTorrentPrioritize` | `endpoint_torrents.go` |
 | `GET` | `/api/v1/torrents/{hash}/files` | `handleTorrentFiles` | `endpoint_torrents.go` — files inside the torrent, in metadata order; `skipped` marks one that is not downloaded (unticked, or in Shoko) |
-| `PUT` | `/api/v1/torrents/{hash}/files` | `handleTorrentFiles` → `chooseTorrentFiles` | `endpoint_torrents.go` — `{skip, want, block}` by GET's paths: `daemon.ChooseTorrentFiles` sets qBittorrent priority 0 or 1, deletes a skipped file already on disk (a finished one in Shoko's folders stays), drops the records of the episodes left with no file (blocked with `block`) and writes back those a wanted file brings. 409 `FILE_SELECTION_UNSUPPORTED` (built-in client) / `FILES_NOT_PLACED`, 400 `UNKNOWN_FILE`, 404. Answers `daemon.FileChoiceResult` ([decisions/165](decisions/165-a-torrents-files-are-chosen-with-qbittorrents-file.md)). CLI `torrents skip` / `torrents want` |
+| `PUT` | `/api/v1/torrents/{hash}/files` | `handleTorrentFiles` → `chooseTorrentFiles` | `endpoint_torrents.go` — `{skip, want, block}` by GET's paths: `daemon.ChooseTorrentFiles` sets qBittorrent priority 0 or 1, deletes a skipped file already on disk (a finished one in Shoko's folders stays), drops the records of the episodes left with no file (blocked with `block`) and writes back those a wanted file brings. 409 `FILES_NOT_PLACED` (no metadata yet, or a torrent with no placement), 400 `UNKNOWN_FILE`, 404. Answers `daemon.FileChoiceResult` ([decisions/165](decisions/165-a-torrents-files-are-chosen-with-qbittorrents-file.md)). CLI `torrents skip` / `torrents want` |
 | `POST` | `/api/v1/torrents/prioritize` | `handleTorrentsPrioritize` | `endpoint_torrents.go` — batch, body `{"hashes":[...]}`, applied in the order received; unknown/completed hashes ignored |
 | `DELETE` | `/api/v1/torrents/{hash}?keep_data=<bool>&block=<bool>` | `handleTorrentDelete` | `endpoint_torrents.go` |
 | `WS` | `/api/v1/ws` | `handleWebSocket` | `websocket.go` |
@@ -199,10 +213,22 @@ if another is already running (decisions/067).
 
 **Queues inside the pass** (`queues.go`): the pass's anime run in `queueGroups`, one download queue
 after the other, waiting for a group before the next; each anime's searcher carries its queue's
-ranking (`nyaaSearcher.ranking`, nil for the default queue). The manual download, the standalone
-add, the debug run and the pickers find the anime's queue with `queueRanking`. A torrent's start
-doesn't follow the queue: downloads share `max_concurrent_downloads`
+ranking (`nyaaSearcher.ranking`, nil for the default queue) and its Nyaa categories
+(`queueSearcher`, `searchSections`: the queue's own `nyaa_sections`, else config.json's). The manual
+download, the standalone add, the debug run and the pickers find the anime's queue with
+`queueRanking` / `animeSearcher` / `animeSections`. A torrent's start doesn't follow the queue:
+downloads share `max_concurrent_downloads`
 ([decisions/164](decisions/164-download-queues-search-in-their-order-and-rank.md)).
+
+**The category fallback sits above the title variants** (`categoryFallback.run` in `search.go`,
+`previewInSections` in `preview.go`): every category runs every title variant (and, for an episode,
+the offset and split-entry fallbacks) before the next category starts. Inverting the loops would
+let a raw found under the romaji title beat an English release under the English title. "Found
+nothing" means no row passing the pass's seeders floor and size ceilings (`fallbackFor`), checked
+again here because the daemon's filters run later, at four places. A category Nyaa didn't answer
+for ends the walk, which is why `searchNyaaWithVariants` also returns whether any variant got an
+answer
+([decisions/180](decisions/180-nyaas-categories-are-a-fallback-in-a-fixed-order.md)).
 
 **Two blacklists, two behaviors.** `excluded_lists` names AniList custom lists: the anime stays in
 the pass, `shouldSkipEpisode` stops new downloads and its daemon-downloaded episodes are deleted
@@ -308,14 +334,14 @@ does not abort.
 
 **Reconciliation** (`reconcileLibrary`, `verification.go`) — on boot and periodically, enqueues an
 `organize` job for every completed torrent whose episode is not yet in the library. The criterion is
-empty `LibraryPaths`, not the hardlink missing from disk (decisions/029); `clearLibraryPathsAfterRootSwap`
+empty `LibraryPaths`, not a file missing from disk (decisions/029); `clearLibraryPathsAfterRootSwap`
 is the only exception, when `Ensure` reports `RootSwapped` (decisions/034). With `disable_seeding` on,
 every completed torrent with records is enqueued, organized or not: that is how the setting stops
 the torrents that were seeding before it was turned on.
 
 **`stalled.go`** — called at the top of the pass, right after `backend.List()`. A torrent at zero
-peers for more than an hour **leaves the session** through the same `HandleTorrentFailure` as a
-torrent rain stopped with an error: no new path, and the next pass searches Nyaa again
+peers for more than an hour **leaves qBittorrent** through the same `HandleTorrentFailure` as a
+torrent qBittorrent stopped with an error: no new path, and the next pass searches Nyaa again
 ([#94](decisions/094-a-stalled-torrent-is-dropped-through-the-failure.md)).
 The clock is package-level (`stalledTorrents`), in memory, and is **not** the frontend's
 `stallTracker.ts` — that one paints the "no seeds" chip at 10 minutes and does not talk to the
@@ -329,27 +355,40 @@ strip. `WaitForListener` exists because `apiServer.Start()` runs in a goroutine 
 server started" **before** the socket is bound — whoever opens the browser right after loses the
 race and gets `ERR_CONNECTION_REFUSED`.
 
-**`jobs.go`** — a persisted job queue, to decouple hardlink-into-library from the verification
+**`jobs.go`** — a persisted job queue, to decouple organizing into the library from the verification
 loop. A single idempotent job, `organize` (replaced the old poll-based `rename_file` /
 `move_to_completed` / `notify_on_complete`). 5s tick, backoff `30s * 2^(n-1)` up to 10min, max 20
 attempts, persisted in `pending_jobs.json`. Idempotence: an episode with `LibraryPaths` already
-filled counts as done — no re-link and no re-firing the webhook — so the completion event and the
-reconciliation pass can both enqueue without fear. Created in `main.go` before `NewServer`, wired
+filled counts as done — no second finalize and no re-firing the webhook — so the completion event and
+the reconciliation pass can both enqueue without fear. `organizeTorrent` only knows placed torrents:
+one with no placement (added by hand in qBittorrent's category) logs once and does nothing; there
+is no hardlink branch. Created in `main.go` before `NewServer`, wired
 to the backend/librarian by `SetOrchestration`.
 
 **`disable_seeding` has two halves, in two packages** ([decisions/119](decisions/119-disable-seeding-means-no-upload-at-all-and-a.md)). `releaseTorrent` also has two
 callers outside it: `releaseMovedByShoko` (decisions/152) and `dropPackFiles` (decisions/153).
-The session half is in `torrents`: `SetUploadDisabled` → the next `Ensure` rebuilds the session
-with no unchoking and an empty allowed-fast set (`rainConfig`); with qBittorrent it is an upload
-limit per torrent instead, applied by the poll loop (decisions/144). Call it BEFORE `Ensure`, like
-`SetMaxActiveDownloads`. The library half is in `jobs.go`: `organizeTorrent` → `releaseTorrent`
-marks the records `TorrentReleased` and then removes the torrent with its download copy. From then
-on the episode exists only as the library hardlink, and every reader of "is the torrent in the
-session" has to read `TorrentReleased` first: `selectEpisodes` (or the pass downloads it again),
+The client half is in `torrents`: `SetUploadDisabled` → an upload limit per torrent
+(`qbittorrent_disable_seeding_upload_kib`), applied by the poll loop (decisions/144). Call it
+BEFORE `Ensure`, like `SetMaxActiveDownloads`. The library half is in `jobs.go`: `organizeTorrent`
+→ `releaseTorrent` marks the records `TorrentReleased` and then removes the torrent from
+qBittorrent with `keepData` (its files are the library; the placement stays). `daemon.RetireRain`
+marks the built-in client's finished records the same way. From then on the episode exists only as
+its library files, and every reader of "is the torrent in the
+client" has to read `TorrentReleased` first: `selectEpisodes` (or the pass downloads it again),
 `removeEpisodesAndLinks` (nothing to remove), `clearLibraryPathsAfterRootSwap` (the library is
 gone, the flag goes too). `findCoveringPack` deliberately does NOT: a released pack is not on
-disk to be adopted. The pass takes the session snapshot BEFORE loading `episodes.json`: release writes the
+disk to be adopted. The pass takes the client snapshot BEFORE loading `episodes.json`: release writes the
 flag and then removes, so that order is what keeps a just-released episode from reading as lost.
+
+**`retire_rain.go`** — `RetireRain`, at boot when `<data dir>/session.db` exists (an install that ran
+the built-in client): records in the library become `TorrentReleased`, unfinished ones are dropped
+(their placements marked Kept, so their files stay and a re-add resumes into them), the hardlink
+copies in `.torrents` that are a second name of a library file are removed, then `session.db` is
+renamed `session.db.retired`, so it runs once. `torrent_client: "qbittorrent"` in the old config
+(`FileManager.LegacyTorrentClient`, read raw before anything rewrites the file) means the records
+are qBittorrent's already: only the rename runs. A failure is retried by the pass, which **refuses
+to run** until it worked (`retryRainRetirement`): a pass reading rain's records as missing would
+download the whole library again. Nothing is re-added to qBittorrent.
 
 **`migration.go`** — runs on boot **and** at the top of every pass. `verification.go` reloads the
 config right after calling it, because the migration persists a changed config that the rest of the
@@ -379,8 +418,10 @@ cwd, **not** in `~/.autoAnimeDownloader`.
 
 ### `src/internal/files/` — persistence
 
-**There is no `save_path`.** The download directory is derived by `Config.DownloadPath()`
-(`<completed_anime_path>/.torrents`), computed on every call (decisions/031).
+**There is no `save_path`, no `Config.DownloadPath()` and no `library_mode`.** Backends are
+`Ensure`d with `completed_anime_path` itself; `LegacyDownloadDirName` (`.torrents`) exists only so
+the sweep and `RetireRain` can find the hardlink era's folder. An old config's `library_mode:
+"hardlink"` turns `auto_delete_downloads` on once, at load (decisions/159).
 
 **`EpisodeKey{AnimeID, Episode}` is an episode's identity** across the app — episode file,
 blocked list, API routes.
@@ -403,28 +444,20 @@ would report the audio codec. `CodecID`s are mapped to the **same vocabulary as 
 differently. Returns `""` — **never** an error — for every unanswered case. Matroska only: MP4 would
 have an analogous structure but would need a second parser, and anime in practice is `.mkv`.
 
-**`librarian.go`** — hardlink of completed videos into `<completed_anime_path>/<AnimeName>/`, one
-folder **per AniList entry**, with the season/cour marker preserved (decisions/045) and a
-`tvshow.nfo` carrying the AniList id (so the Jellyfin plugin matches by id, not by folder name).
-On the Jellyfin rename, a pack file's number comes from `FilesInPackWindow` (this entry's slice of
-a multi-season/cour pack, decisions/116) or, for a leftover sequel pack numbered 13–24, from
-the file's own name minus `packEpisodeOffset` (decisions/068). With no readable number
-(NCOP/NCED, extras, movies, episode 0) or on a name collision inside the pack, it keeps the raw name; two
-files with the same basename (per-season subfolder, flattened) use the relative path so one does
-not overwrite the other. Claimed extras (OVA / `.5` / `S00E` / E00) are hardlinked into the
-entry's folder even when they sit in a season group of their own. `Organize` is idempotent. `organizeTorrent` groups the hash's records by
-`AnimeID` so S1 and S2 of a shared pack each get their own folder.
-`ProbePath` validates that the filesystem supports hardlinks (exFAT/FAT32/some SMB do not) and runs
-on config save and on every pass (decisions/026 and decisions/031). `BackfillShowNFOs` is **not** on the
-`Librarian` interface — `main.go` holds the concrete `*organizer` — and only runs when
+**`librarian.go`** — what is left of the library code: `RemoveFromLibrary` (a file and its `.nfo`
+sidecar), `RemoveFolderIfNoVideo` and `WriteShowNFO` (`tvshow.nfo` with the AniList id, so the
+Jellyfin plugin matches by id, not by folder name). **There is no `Organize`, `OrganizeRequest` or
+`ProbePath`**: the files are placed by `torrents` before the add and qBittorrent writes them in
+place; organize is `daemon.organizeTorrent`. `BackfillShowNFOs` is **not** on the `Librarian`
+interface — `main.go` holds the concrete `*organizer` — and only runs when
 `MigrateAnimeIDsToMedia` succeeded.
 
 **`parser.go`** — JSONL, one object per line. The legacy text format (`id:hash:name`) was removed
 along with `EpisodeID`: with no anime id and no episode number, that record has no key
 (decisions/052).
 
-**`filesystem.go`** — the `FileSystem` interface exists for tests (`MockFileSystem`); it includes
-`Link`, which is what the `Librarian` uses.
+**`filesystem.go`** — the `FileSystem` interface exists for tests (`MockFileSystem`). It has no
+`Link`, and there is no cross-device check: nothing in the app makes a hardlink.
 
 ### `src/cmd/cli/` — daemon CLI
 
@@ -613,6 +646,11 @@ ones in `daemon/verification.go` and `api/endpoint_animes.go`/`api/standalone_gu
 **`ScrapNyaaForAnime` returns packs and episodes in the _same_ list** — what splits them is
 `daemon.partitionSearchResults`. It is the single search behind pack + episode resolution.
 
+**Each scrape reads one category** (`Scope`, built by `searchURL` in `categories.go`): there is no
+`c=1_0` search, since the parent category buries raws and non-English releases under English
+seeders (sources.md). Every result records its `Category`. Which categories, and in which order,
+is the daemon's (`Sections.Scopes`).
+
 **The pack path needs more than one pending episode — except a one-episode entry**, which
 `daemon.packsForWindow` lets through with **unlabeled packs only**: its release usually names no
 number, so it is neither an episode nor a labeled pack
@@ -651,10 +689,10 @@ so `#74`/`#78` treat them like a continuous pack; season folders already on one 
 AoT 01–87) keep min-max
 ([decisions/116](decisions/116-restart-per-season-packs-flatten-onto-the.md)).
 **`IsVideoFile` lives here, not in `files`**, because both
-read the same pack file list (the Librarian after download, `PackFileRange` before) and `files`
+read the same pack file list (the placement and the Librarian after download, `PackFileRange` before) and `files`
 already imports `nyaa` — the other way would be a cycle. **`IsLeftoverMetadataOnly`** (`.nfo` files and a `.chapters`
 folder are leftovers) lives here for the same kind of reason: the library sweep in `files` and a
-deleted direct-mode torrent's own folder pruning in `torrents` must apply one rule, and `torrents`
+deleted torrent's own folder pruning in `torrents` must apply one rule, and `torrents`
 may not import `files` (`tests/unit/architecture_test.go`). The loose-number-before-extension pattern
 is compiled from `videoExtensions`
 ([decisions/112](decisions/112-the-loose-episode-number-before-an-extension-is.md)):
@@ -753,7 +791,7 @@ failed one again, and `releaseMovedByShoko` releases a handed-off torrent whose 
 `episodes.go`'s `removeEpisodesAndLinks` never deletes a handed-off torrent's files (a seeding one
 leaves Kept with `keepData`, a released one's placement is forgotten), and that check comes before
 the placement lookup, or a pack's second record would find the placement forgotten and delete its
-file as a library hardlink. The queue gets the service through `JobQueue.SetShoko` before `Start`
+file by its library path. The queue gets the service through `JobQueue.SetShoko` before `Start`
 in `main.go`; the `State` holds the same one. There is no setting naming Shoko's folders: the app
 reads them from Shoko, and only a torrent in a folder inside one of them is handed off. `GET
 /shoko/status` answers per saved download folder; the settings page shows that answer and never
@@ -764,84 +802,68 @@ pass after `ForPass`, [decisions/153](decisions/153-a-packs-episodes-already-in-
 for an anime that doesn't keep them (`Config.KeepsShokoPackEpisodes`), the files
 `nyaa.FilesInPackWindow` maps to its episodes in Shoko with no record of the app are marked
 `PlacedFile.Skipped` through `TorrentBackend.SkipPlacedFiles` (qBittorrent: `filePrio` 0 by file
-index) and deleted once the placement is `Completed`; a rain torrent still in the client is
-released first. Everything that checks a placement's files on disk must skip `Skipped` ones.
+index) and deleted once the placement is `Completed`, while qBittorrent keeps seeding the rest.
+Everything that checks a placement's files on disk must skip `Skipped` ones.
 
-### `src/internal/torrents/` — embedded BitTorrent client
+### `src/internal/torrents/` — the qBittorrent backend
 
-`github.com/cenkalti/rain/v2` behind the `TorrentBackend` interface. One seam, three sides:
-production uses `SessionManager`/`Session` (rain) or `QBitBackend` (qBittorrent, below); tests use
-the in-memory `FakeBackend`. `cmd/daemon` `newTorrentBackend` picks one from `torrent_client` **at
-startup only**; the daemon and the API never know which.
+`QBitBackend` (`qbittorrent.go`, `qbit_client.go`) behind the `TorrentBackend` interface: the
+user's own qBittorrent 5.0+ through its Web API, the app's **only** torrent client
+([decisions/021](decisions/021-embedded-torrent-client-hardlink-into-library.md),
+[decisions/142](decisions/142-qbittorrent-stops-each-placed-torrent-at-its.md)). Tests use the
+in-memory `FakeBackend`; `cmd/daemon` `newTorrentBackend` always builds `QBitBackend`. Negative
+facts that save a search: **there is no built-in client** (rain, `SessionManager`, `session.go`,
+`staging.go` are gone since 2026-11), **no app-side download queue** (no `queue.go`, no
+`queue.json`: `queued` and the download order are qBittorrent's own queue), **no hardlinks and no
+`.torrents` download copy**, and no `torrent_client` or `library_mode` config key. `torrents`
+doesn't import `files`: `daemon.QBitSettingsFrom` converts the config.
 
-**`qbittorrent.go` / `qbit_client.go` — the qBittorrent backend** (direct mode only,
-[decisions/142](decisions/142-qbittorrent-stops-each-placed-torrent-at-its.md)). It shares
-`placements.json`, `planFiles` and the root markers with rain, in the same data dir. What the
-daemon sees comes from **one poll loop on `sync/maindata`** (2 s): `List`/`Get` read its merged
-snapshot, filtered to the app's category; a change into complete or into `error`/`missingFiles`
-fires the callbacks (none for a torrent first seen complete). A placed torrent is added at the
-library root and stopped at its metadata; the poll loop's `applyPlacement` freezes the file map,
-renames every file to its planned path (`.part` while downloading) and only then starts it.
-`Ensure` connects (Web API 2.11+, the category) or, when connected with unchanged settings, only
-pings: a qBittorrent that went away fails the pass. The same poll keeps the app's limits on every
-torrent of the category (`enforceLimits`): no share limit (qBittorrent's global one could remove
-the library's files) and, with `disable_seeding`, the upload floor. qBittorrent's queue is global,
-so `SetMaxActiveDownloads` reaches it only with `qbittorrent_manage_settings`
-(`syncManagedSettings`, on every `Ensure` and on the next poll after a change, which also turns off
-the ".!qB" extension and moves memory-mapped disk I/O to pread). `Remove` deletes `.!qB` names
-too, whichever way the extension is set. Both in
+**What the daemon sees comes from one poll loop on `sync/maindata`** (2 s): `List`/`Get` read its
+merged snapshot, filtered to the app's category; a change into complete or into
+`error`/`missingFiles` fires the callbacks (none for a torrent first seen complete). `Ensure`
+connects (Web API 2.11+, the category) or, when connected with unchanged settings, only pings: a
+qBittorrent that went away fails the pass, with the `torrent_backend` pass error. The same poll
+keeps the app's limits on every torrent of the category (`enforceLimits`): no share limit
+(qBittorrent's global one could remove the library's files) and, with `disable_seeding`, the
+upload floor. qBittorrent's queue is global, so `SetMaxActiveDownloads` reaches it only with
+`qbittorrent_manage_settings` (`syncManagedSettings`, on every `Ensure` and on the next poll after
+a change, which also turns off the ".!qB" extension and moves memory-mapped disk I/O to pread).
+`Remove` deletes `.!qB` names too, whichever way the extension is set. Both in
 [decisions/144](decisions/144-with-qbittorrent-the-apps-torrents-never-have-a.md). The incomplete
 folder is qBittorrent's per-torrent download path: qBittorrent moves a finished staged torrent
 into the library itself, `FinalizePlacement` waits for that and clears the path, and a redownload
-happens in place ([decisions/145](decisions/145-with-qbittorrent-a-staged-torrent-downloads-into.md)). Progress stands in for rain's piece counts (`qbitProgressScale`):
-the failure handler keeps data on `PiecesHave > 0`. `torrents` doesn't import `files`: `daemon.QBitSettingsFrom` converts the config.
+happens in place, by a recheck ([decisions/145](decisions/145-with-qbittorrent-a-staged-torrent-downloads-into.md)).
+Progress stands in for piece counts (`qbitProgressScale`): the failure handler keeps data on
+`PiecesHave > 0`. The status slugs (`status.go`, `qbitStatusSlug`) are a contract with the web UI;
+there is no `stopping` slug.
 
-**Lock order: `queue.mu` → `SessionManager.mu`, never the other way.** `queue.enforce` holds
-`queue.mu` while calling `list`/`pause`/`resume`, so every `SessionManager` method drops its own
-lock **before** touching the queue. Corollary: `PrioritizeAll` **must not** call `Get`/`List` —
-both go through `markQueued`, which takes `queue.mu`.
+**Download-folder identity** (`rootmarker.go`): `.aad_root` lives **inside** the library
+(`<library>/.aad_root`) and travels with it; `download_root.id` lives in the config folder, which
+the user does not move. The pair is how a moved/deleted/swapped library is detected
+(decisions/034). With no id recorded (first run or upgrade) it is **never** a swap, and a marker
+still in `<library>/.torrents/` (hardlink era) is read when the new one is missing, then written
+anew. The swap is latched by `Ensure` and read by `ConsumeRootSwap`, because the manual-download
+endpoints also call `Ensure`. `placements.json` lives **outside** the library, so it survives a
+library-path swap.
 
-**`queueOps` are the raw delegations, all unexported.** Going through `List`/`Pause`/`Resume` would
-re-enter the queue: infinite recursion on pause/resume.
-
-**`enforce` gives up when `list()` returns `nil`** — no session. `nil` is **not** an empty session;
-treating the two the same would empty the persisted queue (decision 41).
-
-**`completedFromStats` is deliberately independent of `Status`** (`Pieces.Have >= Pieces.Total`):
-pausing a finished torrent takes it out of `Seeding`, and reading completion from the status would
-mark a complete torrent as incomplete.
-
-**`queued` is the only slug rain never produces** — `queue.markQueued` is who writes it
-(decision 41). `statusSlug` maps rain's enum to the API's stable slugs, and **must be kept in sync
-by hand with `src/lib/utils/torrentStatus.ts` in the frontend**.
-
-**Download-folder identity** (`rootmarker.go`): `.aad_root` lives **inside** the download folder and
-travels with it; `download_root.id` lives in the config folder, which the user does not move. The
-pair is how a moved/deleted/swapped folder is detected (decisions/034). With no id recorded
-(first run or upgrade) it is **never** a swap. The swap is latched by `Ensure` and read by
-`ConsumeRootSwap`, because the manual-download endpoints also call `Ensure`.
-
-`session.db` (bbolt, resume) and `queue.json` live **outside** the download folder, so they survive
-a library-path swap. So does `placements.json`.
-
-**Direct library mode** (`placement.go`): a `storage.Provider` plugged into rain as `CustomStorage`
-writes a placed torrent straight to `<library>/<Series>/…` and seeds it from there. Three things bite:
+**Placement** (`placement.go`): every torrent the app adds is placed — its files' library paths
+decided before the add — and qBittorrent applies it: a placed torrent is added at its root and
+stopped at its metadata; the poll loop's `applyPlacement` freezes the file map, renames every file
+to its planned path (`.part` while downloading) and only then starts it, so qBittorrent never
+writes a byte under the torrent's own names. What bites:
 
 - **The daemon registers the placement BEFORE `backend.Add`** (`daemon/placement.go`,
   `registerPlacement`, called in `attemptDownloadWithRetries` and `addAndPrioritize` — the only two
-  adds). rain asks for the storage synchronously inside `AddURI`; a placement registered after
-  the add is never used. A new add path must call it too.
-- **The file map is frozen at the first `Prepare`** and `register` keeps a hash's first placement:
-  nothing ever moves a seeding file ([decisions/136](decisions/136-direct-mode-places-a-torrent-before-the-add-and.md)).
-- **The provider is installed only in direct mode or while placements exist.** Hardlink mode
-  with no placements runs rain's own storage, untouched. A torrent with no placement gets
-  `legacyStorage`, a copy of rain's `<DataDir>/<id>` layout.
-- **Stored paths are relative to the library root** (the parent of `DataDir`). `Placement()` /
-  `Placements()` hand them back resolved; the store, `planFiles` and `ownerOf` work relative.
-  Anything that deletes or opens must use a resolved placement — `pruneOrphanPlacements` skips
-  unresolved ones, which would otherwise resolve against the process's working directory.
-  `Resolve` copies each `PlacedFile` whole and only rewrites its `Path`: rebuilding it field by
-  field dropped `Skipped` (decisions/153).
+  adds). The backend applies the placement it finds when the metadata arrives; one registered
+  after the add may be too late. A new add path must call it too.
+- **The file map is frozen once made** and `register` keeps a hash's first placement: nothing ever
+  moves a seeding file ([decisions/136](decisions/136-direct-mode-places-a-torrent-before-the-add-and.md)).
+- **Stored paths are relative to the library root** (`completed_anime_path`, what `Ensure` is
+  given). `Placement()` / `Placements()` hand them back resolved; the store, `planFiles` and
+  `ownerOf` work relative. Anything that deletes or opens must use a resolved placement —
+  `pruneOrphanPlacements` skips unresolved ones, which would otherwise resolve against the
+  process's working directory. `Resolve` copies each `PlacedFile` whole and only rewrites its
+  `Path`: rebuilding it field by field dropped `Skipped` (decisions/153).
 - **A placement may live in another download root** (`download_roots`,
   [decisions/154](decisions/154-several-download-roots-each-placement-records-its.md)):
   `RootPath` set, `Resolve` uses it instead of the library, and `ownerOf` claims a path per root. A
@@ -850,30 +872,25 @@ writes a placed torrent straight to `<library>/<Series>/…` and seeds it from t
   qBittorrent adds a placed torrent with its root as save path. The root is chosen by the daemon's
   disk budget (`reserve(…, rootOrder(…))` returns it), never by the placement code; the folder-swap
   marker still watches the library only.
+- **A Kept placement's files belong to the user** (`SetPlacementKept`, and `KeepPlacements` for
+  `daemon.RetireRain`'s unfinished downloads): neither the orphan sweep nor a removal before the
+  metadata deletes them ([decisions/137](decisions/137-direct-mode-deletes-through-the-torrent-and-keep.md)).
 
-There is no hardlink anywhere in direct mode: organize (`daemon.organizeTorrent`, placed branch)
-renames the `.part` files (`FinalizePlacement`, which stops and restarts the torrent) and records the
-placed video paths; deletion is `Remove(hash, false)`, which reaches `placedStorage.Remove`
-([decisions/137](decisions/137-direct-mode-deletes-through-the-torrent-and-keep.md)).
-A finished placement's missing file is never recreated: `Open` returns `ErrPlacedFileMissing`
-and the torrent stays stopped, the deleted-outside-the-app warning
-([decisions/139](decisions/139-a-direct-mode-file-deleted-outside-the-app-is.md)). The way back is
-`Session.RedownloadPlacement`, which removes the torrent (keep data) and adds the same `.torrent`
-back: never `Start()` or `Verify()` a finished torrent to re-fetch files, rain trusts its old
-complete state and an empty file passes as finished
-([decisions/140](decisions/140-redownloading-missing-files-adds-the-same-torrent.md)).
-With `incomplete_path` a placement stages (`IncompleteRoot`): its files download into
-`<incomplete_path>/<hash>/` and `FinalizePlacement` moves them into the library. The copy is
-`SessionManager.copyStaged`, **outside** `m.mu` (a copy of minutes under it would freeze every
-`List`); only the switch (stop, rename `.aad-moving` → final, `Completed`, start) runs in
-`Session.finalizeStaged` under the lock. Copies run one at a time (`moveTracker`). The staging root
-is never created (`ErrIncompleteFolderUnavailable`): don't `MkdirAll` it, and don't drop a torrent
-stopped with that error ([decisions/141](decisions/141-staged-downloads-are-copied-into-the-library-while.md)). `staging.go` holds all of it; there is no
-separate mover package. A moved incomplete folder is followed by `daemon.adoptMovedStaging`, and
-`pruneStagingLeftovers` never removes an unfinished torrent's folder, whatever root it names.
-`TorrentInfo.DataDir` of a placed torrent is its **series folder**, not a folder holding the
-torrent's raw paths: anything joining `DataDir` with a `FileInfo.Path` must go through
-`Placement.Files` instead (`api.videoCodecOf` does).
+Organize (`daemon.organizeTorrent`) renames the `.part` files or waits for a staged torrent's move
+(`FinalizePlacement`) and records the placed video paths; deletion is `Remove(hash, false)`, which
+deletes the placed files; `RemovePlacedFiles` deletes a released placement's files by hand (and a
+leftover rain `<file>.aad-moving`) ([decisions/137](decisions/137-direct-mode-deletes-through-the-torrent-and-keep.md)).
+A finished placement's file deleted outside the app is never recreated on its own: qBittorrent
+reports `missingFiles`, the torrent stays stopped with `ErrPlacedFileMissing`, the
+deleted-outside-the-app warning ([decisions/139](decisions/139-a-direct-mode-file-deleted-outside-the-app-is.md)).
+The way back is `RedownloadPlacement`, which reopens the placement and has qBittorrent recheck and
+fetch what is missing in place ([decisions/140](decisions/140-redownloading-missing-files-adds-the-same-torrent.md)).
+The staging root is never created (`ErrIncompleteFolderUnavailable`, guarded by `guardStaging`):
+don't `MkdirAll` it, and don't drop a torrent stopped with that error. A moved incomplete folder is
+followed by `daemon.adoptMovedStaging`, and `pruneStagingLeftovers` never removes an unfinished
+torrent's folder, whatever root it names. `TorrentInfo.DataDir` is the torrent's save path (the
+series folder), not a folder holding the torrent's raw paths: anything joining `DataDir` with a
+`FileInfo.Path` must go through `Placement.Files` instead (`api.videoCodecOf` does).
 
 ### `src/internal/notifications/`
 
@@ -1076,8 +1093,8 @@ lives only there).
 - `lib/navItems.ts` is the **single source** of the navigation list, read by `NavRail`/`NavTabBar`/`MoreMenu`
 - `AppShell` picks `NavRail` vs `NavTabBar` by `matchMedia` in JS, **not** by `hidden md:flex` — the
   CSS version would keep both mounted, duplicating ids
-- `torrentStatus.ts` has to be kept in sync by hand with `statusSlug()` in
-  `src/internal/torrents/status.go`
+- `torrentStatus.ts` has to be kept in sync by hand with the slugs in
+  `src/internal/torrents/status.go` and `qbitStatusSlug()` in `torrents/qbittorrent.go`
 - **A banner is degraded state; a toast is a failed action.** `lib/domain/systemBanner.ts` picks ONE
   banner by precedence (backend unreachable → backend 5xx → AniList down → rate limit), never stacks
   them (decisions/066). Client errors become a `toast.error` unless the caller passes `silent`.

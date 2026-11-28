@@ -1,22 +1,39 @@
-# 45. One library folder per AniList ENTRY — the season marker stays in the name
+# 45. Folder names keep the season marker; the hardlink era's one-folder-per-ENTRY folders stay as they are
 
-**Location:** `internal/files/librarian.go` — `sanitizeName` (used to be `sanitizeFolderName` + `sanitizeFileName`, now one) and `destDir` in `Organize`; test `TestSanitizeNameKeepsSeasonMarker`.
+**Location:** `internal/files/librarian.go` — `sanitizeName`/`SanitizeName` (used for the series
+folder and the episode file names in `internal/daemon/placement.go`); test
+`TestSanitizeNameKeepsSeasonMarker`. The series layout itself is
+[#138](138-direct-mode-numbers-seasons-along-the-tv-prequel.md).
 
-**What it looks like:** the "right" layout for Jellyfin/TVDB is one folder per series with `Season 03/` inside, and until `cd496c3` the code went halfway in that direction: a `seasonPattern` stripped "Season 2"/"S2"/"2nd Season"/"Cour 2" from the folder name, joining every season into one folder.
+**What it looks like:** the "right" layout for Jellyfin/TVDB is one folder per series with
+`Season 03/` inside, and the name sanitizer looks like the place to strip "Season 2"/"S2"/"2nd
+Season"/"Cour 2" from a title, so every season lands in one folder. And the library has old
+folders named after a single season, next to series folders — which looks like a mess to merge.
 
-**Why it's right:** on AniList a series with several seasons **does not exist**. Each season is its own media, with id, cover, synopsis and episode numbering starting at 1 — and our data is exactly like that (one `AnimeID` per season, `EpisodeNumber` restarting). Joining the seasons into one folder forced Jellyfin to pick ONE entry for the whole folder, and it picked season 1: every new season showed up with the first's cover and metadata (real report: Mushoku Tensei — entries 108465, 127720, 146065 and 178789 all landed in `Mushoku Tensei Jobless Reincarnation`). The grouping was not even coherent: the regex ate "Season 2" but not "Part", so "Season 2 Part 2" ended up in a fifth folder.
+**Why it's right:** on AniList a series with several seasons **does not exist**. Each season is its
+own media, with id, cover, synopsis and episode numbering starting at 1. Until `cd496c3` a
+`seasonPattern` in the sanitizer stripped the season marker, joining every season into one folder,
+and Jellyfin (with `jellyfin-plugin-anilist`) picked ONE entry for the whole folder — season 1:
+every new season showed up with the first's cover and metadata (real report: Mushoku Tensei —
+entries 108465, 127720, 146065 and 178789 all landed in `Mushoku Tensei Jobless Reincarnation`).
+The grouping was not even coherent: the regex ate "Season 2" but not "Part", so "Season 2 Part 2"
+ended up in a fifth folder. So the sanitizer only removes characters a filesystem refuses; it never
+decides which seasons belong together.
 
-With `tvshow.nfo` (#44) that would stop being a guess and become a fixed error: the first season to arrive in the folder would write its `uniqueid` and, because the nfo is never overwritten, lock the folder to that season forever.
+Since direct mode (the only mode since 2026-11-27,
+[#21](021-embedded-torrent-client-hardlink-into-library.md)) the app does group seasons, but
+deliberately and elsewhere: one folder per **series**, named after the PREQUEL chain's root, with
+`Season NN/` inside, numbered along the chain
+([#138](138-direct-mode-numbers-seasons-along-the-tv-prequel.md)) — the user's choice, for metadata
+providers that number by season (TVDB/TMDB). It accepts the `jellyfin-plugin-anilist` limitation
+described above, and the settings hint says so. When the chain is unknown, the folder falls back to
+the anime's own title, marker included, which is what keeps two seasons apart there.
 
-A franchise layout with `Season NN/` cannot work here either: the franchise `tvshow.nfo` would need an id AniList does not have, and `jellyfin-plugin-anilist` does not provide per-season metadata. One folder per entry is at once the smaller diff and the only model that matches the provider.
+Hardlink mode organized one folder per AniList **entry** (this entry's original rule). Those folders
+and their `tvshow.nfo` ([#44](044-tvshownfo-is-written-after-the-hardlinks-never.md), whose
+backfill still covers them) stay where they are: the app never moves a library file, and their
+records keep pointing at them.
 
-Because the two sanitization functions became identical after removing the regex, they became one: `sanitizeName`.
-
-**Amendment (see [#136](136-direct-mode-places-a-torrent-before-the-add-and.md)):** holds in hardlink mode, the default until 2026-11-26; a new install is in direct mode now
-([#159](159-direct-is-the-default-library-mode-and-an-empty.md)), one folder per series with `Season NN/`. Direct mode
-deliberately uses one folder per **series**, named after the PREQUEL chain's root, with `Season NN/`
-inside: the user's choice, for metadata providers that number by season (TVDB/TMDB). It accepts
-the `jellyfin-plugin-anilist` limitation this entry describes, and the settings hint says so. Not a
-reversal: the reasoning above is why hardlink mode keeps one folder per entry.
-
-**Don't "fix" by:** reintroducing the season strip "to group the franchise"; creating `Season NN/` subfolders (AniList episode numbering is per entry, so E01 of season 3 is that media's episode 1, not episode 25 of the franchise); deduplicating folders by base title.
+**Don't "fix" by:** reintroducing the season strip in `sanitizeName` "to group the franchise";
+deduplicating folders by base title; moving the hardlink era's entry folders into series folders
+(their records' `LibraryPaths` and the user's media-server matches point at them).

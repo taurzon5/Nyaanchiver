@@ -75,7 +75,7 @@ func TestParseRelease(t *testing.T) {
 			Assumed: []string{"source", "subtitle_languages"},
 		}},
 	} {
-		if got := ParseRelease(tc.name); !reflect.DeepEqual(got, tc.want) {
+		if got := ParseRelease(tc.name, CategoryEnglish); !reflect.DeepEqual(got, tc.want) {
 			t.Errorf("%s\n got  %+v\n want %+v", tc.name, got, tc.want)
 		}
 	}
@@ -113,7 +113,7 @@ func TestExtractorFixes(t *testing.T) {
 		"[Group] Show - 01 [DTS][AAC 2.0]": "dts",
 		"[Group] Show - 01 [Opus]":         "opus",
 	} {
-		if got := ParseRelease(name).AudioCodec; got != want {
+		if got := ParseRelease(name, CategoryEnglish).AudioCodec; got != want {
 			t.Errorf("%s: release audio %q, want %q", name, got, want)
 		}
 	}
@@ -160,7 +160,7 @@ func TestWithRowInfo(t *testing.T) {
 // An underscore-joined name reads its tags as if the underscores were spaces; the group keeps the
 // raw name.
 func TestParseRelease_UnderscoreJoinedName(t *testing.T) {
-	r := ParseRelease("[Some_Group]_Show_-_01_[CR_1080p_WEB-DL_10bit_v2_DTS]")
+	r := ParseRelease("[Some_Group]_Show_-_01_[CR_1080p_WEB-DL_10bit_v2_DTS]", CategoryEnglish)
 	if r.Group != "some_group" || r.Service != "cr" || r.Resolution != "1080p" || r.BitDepth != 10 || r.Version != 2 {
 		t.Errorf("ParseRelease = %+v", r)
 	}

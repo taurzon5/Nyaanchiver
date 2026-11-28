@@ -6,16 +6,17 @@
 #     one thing kept: the screenshots and videos a browser check leaves for the developer
 #   - its own port (SANDBOX_PORT, default 8092), so it runs next to a real daemon on 8091
 #   - AniList and Nyaa are the mocks in src/tests/mocks — no real network for the watch list or
-#     the search, and the mock magnet is not a real torrent, so nothing is ever downloaded
+#     the search
+#   - the torrent client is the mock qBittorrent (src/tests/mocks/qbittorrent), never the user's:
+#     a magnet added to it "downloads" in MOCK_DOWNLOAD_SECONDS (default 30) and its files land in
+#     .sandbox/library as sparse files, so nothing real is ever downloaded
 #   - DISPLAY/WAYLAND_DISPLAY unset: no tray icon, and no browser tab opened on the desktop
-#   - AAD_DISABLE_DHT=1: the torrent client's DHT binds the fixed 7246/udp, so with it on a sandbox
-#     and the user's real daemon fought over the port and the second one lost its torrent session
 #   - a config.json is written before boot, so the first-boot onboarding is skipped
 #   - GitHub is a mock too (src/tests/mocks/github, latest = v99.0.0), and the daemon is built as
 #     SANDBOX_VERSION (default 0.0.1) instead of "dev", which never checks: the update badge shows
 #     up about two minutes after boot, when the first update check runs
 # Runs in the foreground; Ctrl+C — or `kill "$(cat .sandbox/sandbox.pid)"` from another shell —
-# stops the daemon and both mocks. From another shell it has to be TERM, not INT: a script started
+# stops the daemon and the mocks. From another shell it has to be TERM, not INT: a script started
 # in the background with `&` inherits SIGINT as ignored, and a non-interactive bash can't trap it.
 set -euo pipefail
 
@@ -25,11 +26,12 @@ PORT="${SANDBOX_PORT:-8092}"
 ANILIST_PORT="${SANDBOX_ANILIST_PORT:-18080}"
 NYAA_PORT="${SANDBOX_NYAA_PORT:-18081}"
 GITHUB_PORT="${SANDBOX_GITHUB_PORT:-18082}"
+QBIT_PORT="${SANDBOX_QBIT_PORT:-18083}"
 VERSION="${SANDBOX_VERSION:-0.0.1}"
 
-for p in "$PORT" "$ANILIST_PORT" "$NYAA_PORT" "$GITHUB_PORT"; do
+for p in "$PORT" "$ANILIST_PORT" "$NYAA_PORT" "$GITHUB_PORT" "$QBIT_PORT"; do
   if (exec 3<>"/dev/tcp/127.0.0.1/$p") 2>/dev/null; then
-    echo "port $p is already in use — stop whatever holds it or set SANDBOX_PORT/SANDBOX_ANILIST_PORT/SANDBOX_NYAA_PORT/SANDBOX_GITHUB_PORT" >&2
+    echo "port $p is already in use — stop whatever holds it or set SANDBOX_PORT/SANDBOX_ANILIST_PORT/SANDBOX_NYAA_PORT/SANDBOX_GITHUB_PORT/SANDBOX_QBIT_PORT" >&2
     exit 1
   fi
 done
@@ -48,13 +50,18 @@ echo "==> Building daemon and mocks..."
 (cd "$ROOT/src/tests/mocks/anilist" && go build -o "$SANDBOX/bin/mock-anilist" .)
 (cd "$ROOT/src/tests/mocks/nyaa" && go build -o "$SANDBOX/bin/mock-nyaa" .)
 (cd "$ROOT/src/tests/mocks/github" && go build -o "$SANDBOX/bin/mock-github" .)
+(cd "$ROOT/src/tests/mocks/qbittorrent" && go build -o "$SANDBOX/bin/mock-qbittorrent" .)
 
 cat > "$SANDBOX/home/.autoAnimeDownloader/config.json" <<EOF
 {
   "anilist_usernames": ["sandbox"],
   "completed_anime_path": "$SANDBOX/library",
   "min_free_disk_gb": 0,
-  "min_seeders": 0
+  "min_seeders": 0,
+  "qbittorrent_url": "http://127.0.0.1:$QBIT_PORT",
+  "qbittorrent_username": "sandbox",
+  "qbittorrent_password": "sandbox",
+  "qbittorrent_manage_settings": true
 }
 EOF
 
@@ -73,12 +80,13 @@ PORT="$NYAA_PORT" "$SANDBOX/bin/mock-nyaa" >"$SANDBOX/mock-nyaa.log" 2>&1 &
 pids+=($!)
 PORT="$GITHUB_PORT" "$SANDBOX/bin/mock-github" >"$SANDBOX/mock-github.log" 2>&1 &
 pids+=($!)
+PORT="$QBIT_PORT" QBIT_USERNAME=sandbox QBIT_PASSWORD=sandbox "$SANDBOX/bin/mock-qbittorrent" >"$SANDBOX/mock-qbittorrent.log" 2>&1 &
+pids+=($!)
 
 env -u DISPLAY -u WAYLAND_DISPLAY \
   HOME="$SANDBOX/home" \
   PORT=":$PORT" \
   ENVIRONMENT=dev \
-  AAD_DISABLE_DHT=1 \
   ANILIST_API_URL="http://127.0.0.1:$ANILIST_PORT" \
   NYAA_URL="http://127.0.0.1:$NYAA_PORT" \
   GITHUB_API_URL="http://127.0.0.1:$GITHUB_PORT" \
@@ -87,7 +95,7 @@ pids+=($!)
 
 for _ in $(seq 1 50); do
   if (exec 3<>"/dev/tcp/127.0.0.1/$PORT") 2>/dev/null; then break; fi
-  if ! kill -0 "${pids[3]}" 2>/dev/null; then
+  if ! kill -0 "${pids[4]}" 2>/dev/null; then
     echo "daemon exited during startup — see $SANDBOX/daemon.out" >&2
     exit 1
   fi
@@ -98,9 +106,10 @@ cat <<EOF
 
 Sandbox up: http://localhost:$PORT
   data dir   $SANDBOX/home/.autoAnimeDownloader
-  logs       $SANDBOX/daemon.out, mock-anilist.log, mock-nyaa.log, mock-github.log
+  logs       $SANDBOX/daemon.out, mock-anilist.log, mock-nyaa.log, mock-github.log, mock-qbittorrent.log
+  qBittorrent http://127.0.0.1:$QBIT_PORT (the mock; user and password: sandbox)
   CLI        AAD_API_ENDPOINT=http://localhost:$PORT go run ./src/cmd/cli <command>
 Ctrl+C to stop.
 EOF
 
-wait "${pids[3]}"
+wait "${pids[4]}"
