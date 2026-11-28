@@ -344,7 +344,7 @@ func TestProcessAnimeEpisodes_BlacklistedAnime_PopulatesKeysToDelete(t *testing.
 
 	backend := torrents.NewFakeBackend()
 
-	result := processAnimeEpisodes(configs, backend, anime, nil, savedEpisodes, nil, map[files.EpisodeKey]bool{}, defaultNyaaSearcher(), nil, shokoOwned{})
+	result := processAnimeEpisodes(configs, backend, anime, nil, savedEpisodes, nil, map[files.EpisodeKey]bool{}, defaultNyaaSearcher(englishOnly), nil, shokoOwned{})
 
 	if !containsID(result.keysToDelete, epKey(animeID, episodeNumber)) {
 		t.Errorf("expected episode %d in keysToDelete, got %v", episodeNumber, result.keysToDelete)
@@ -396,7 +396,7 @@ func TestProcessAnimeEpisodes_BlacklistedAnime_KeepsManuallyManaged(t *testing.T
 
 	backend := torrents.NewFakeBackend()
 
-	result := processAnimeEpisodes(configs, backend, anime, nil, savedEpisodes, nil, map[files.EpisodeKey]bool{}, defaultNyaaSearcher(), nil, shokoOwned{})
+	result := processAnimeEpisodes(configs, backend, anime, nil, savedEpisodes, nil, map[files.EpisodeKey]bool{}, defaultNyaaSearcher(englishOnly), nil, shokoOwned{})
 
 	if containsID(result.keysToDelete, epKey(animeID, 1)) {
 		t.Errorf("a manually managed episode of a blacklisted anime must not be deleted, got keysToDelete %v", result.keysToDelete)

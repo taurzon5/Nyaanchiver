@@ -14,7 +14,9 @@
 
 **(d) Batch and movie entered the same path.** Both used to read only page 1 with a direct `httpGet`, without going through `fetchNyaaPage` — they did not paginate and **did not appear in the log**. Now they use the same helper and get the page log with it.
 
-**(e) There is NO per-anime per-pass fetch budget.** The plan asked for one, so an unsolvable anime would not burn the ceiling every pass. Measured: the worst case is a search that never meets the floor and goes to 5 pages, ~2.3x today's fetches, and **only** on an anime that finds nothing. The budget would require per-anime state crossing `nyaaSearcher` and nyaa's exported functions — plumbing out of proportion to the risk. If the traffic bothers, the shortest path is lowering `max_search_pages`.
+**(e) There is NO per-anime per-pass fetch budget.** The plan asked for one, so an unsolvable anime would not burn the ceiling every pass. Measured: the worst case is a search that never meets the floor and goes to 5 pages, ~2.3x today's fetches, and **only** on an anime that finds nothing — once per Nyaa category that is on, since each
+category runs its own descent and an anime that finds nothing walks them all
+([#180](180-nyaas-categories-are-a-fallback-in-a-fixed-order.md)). The budget would require per-anime state crossing `nyaaSearcher` and nyaa's exported functions — plumbing out of proportion to the risk. If the traffic bothers, the shortest path is lowering `max_search_pages`.
 
 **Amendment (see [#135](135-the-nyaa-request-gap-is-one-global-slot-held.md)):** "with no client
 throttle" in (c) no longer holds when `nyaa_request_delay_seconds` is set: `fetchNyaaPage` then

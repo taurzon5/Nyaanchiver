@@ -194,6 +194,14 @@ func handleUpdateConfig(server *Server) http.HandlerFunc {
 			return
 		}
 
+		// Saved in the fallback order; a body without them (a tab older than the setting) saves
+		// English-translated, the default (decisions/180).
+		if err := config.NyaaSections.Validate(); err != nil {
+			JSONError(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
+			return
+		}
+		config.NyaaSections = config.NyaaSections.Normalized()
+
 		// A download custom list names its AniList account: a bare list name would match a list of
 		// the same name on every account.
 		for _, src := range config.DownloadCustomLists {

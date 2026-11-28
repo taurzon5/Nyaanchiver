@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"math"
 	"net/http"
-	"net/url"
 	"os"
 	"path"
 	"path/filepath"
@@ -47,6 +46,9 @@ type TorrentResult struct {
 	// the release the app adds; nothing ranks by them (the release-filters spec §1).
 	Trusted bool `json:"trusted,omitempty"`
 	Remake  bool `json:"remake,omitempty"`
+	// Category is the Nyaa category the row came from (CategoryEnglish, CategoryNonEnglish,
+	// CategoryRaw): the search reads one category per request (decisions/180).
+	Category string `json:"category,omitempty"`
 }
 
 // withRowInfo fills what the row itself says beyond its cells' text: the upload time (the date
@@ -1029,10 +1031,12 @@ func episodeQueries(query string, episode, totalEpisodes int) []string {
 	return queries
 }
 
-// ScrapNyaa searches Nyaa for torrents by anime name and episode. requestedSeason and requestedPart
-// are extracted upstream from the AniList data. totalEpisodes (optional) is the anime's episode
-// total, used only to decide the query's zero-padding — 0/missing counts as unknown.
-func ScrapNyaa(animeName string, episode int, requestedSeason, requestedPart *int, totalEpisodes ...int) ([]TorrentResult, error) {
+// ScrapNyaa searches Nyaa for torrents by anime name and episode, in one scope (a category and the
+// uploader filter; the daemon walks the categories in their fallback order, decisions/180).
+// requestedSeason and requestedPart are extracted upstream from the AniList data. totalEpisodes
+// (optional) is the anime's episode total, used only to decide the query's zero-padding — 0/missing
+// counts as unknown.
+func ScrapNyaa(scope Scope, animeName string, episode int, requestedSeason, requestedPart *int, totalEpisodes ...int) ([]TorrentResult, error) {
 	total := 0
 	if len(totalEpisodes) > 0 {
 		total = totalEpisodes[0]
@@ -1042,16 +1046,6 @@ func ScrapNyaa(animeName string, episode int, requestedSeason, requestedPart *in
 	sanitizedRomajiName = rePartStrip.ReplaceAllString(sanitizedRomajiName, "")
 
 	query := strings.TrimSpace(sanitizedRomajiName)
-
-	buildURL := func(q string) string {
-		params := url.Values{}
-		params.Set("f", "0")       // Filter: no filter
-		params.Set("c", "1_2")     // Category: anime (english)
-		params.Set("q", q)         // Search query with the episode
-		params.Set("s", "seeders") // Sort by seeders
-		params.Set("o", "desc")    // Descending order
-		return fmt.Sprintf("%s/?%s", getNyaaBaseURL(), params.Encode())
-	}
 
 	var results []TorrentResult
 
@@ -1147,13 +1141,14 @@ func ScrapNyaa(animeName string, episode int, requestedSeason, requestedPart *in
 			Size:       size,
 			Fansub:     fansub,
 			DetailURL:  detailURL(cells.Eq(1).Find("a").Not(".comments").AttrOr("href", "")),
+			Category:   scope.category(),
 		}, s, cells))
 	}
 
 	var searched bool
 	var firstErr error
 	for _, q := range episodeQueries(query, episode, total) {
-		nyaaURL := buildURL(q)
+		nyaaURL := searchURL(scope, q)
 
 		logger.Logger.Debug().
 			Str("url", nyaaURL).
@@ -1199,9 +1194,9 @@ func ScrapNyaa(animeName string, episode int, requestedSeason, requestedPart *in
 const minUnlabeledPackBytes = 1 << 30
 
 // ScrapNyaaForAnime fetches the anime's results page ONCE and returns packs and episodes in the
-// SAME list. The two separate searches this function replaces built the same URL
-// (?f=0&c=1_2&q=<title>&s=seeders&o=desc) and disagreed only on the row filter, which cost two
-// descents of up to max_search_pages over the same HTML, per anime, per cycle.
+// SAME list, in one scope. The two separate searches this function replaces built the same URL
+// (searchURL) and disagreed only on the row filter, which cost two descents of up to
+// max_search_pages over the same HTML, per anime, per cycle.
 //
 // A pack row comes in with IsBatch: true; an episode row comes in with Episode != nil. The daemon
 // partitions them (partitionSearchResults), which is where the pack and episode size ceilings
@@ -1209,17 +1204,9 @@ const minUnlabeledPackBytes = 1 << 30
 //
 // It returns ONE list on purpose: searchNyaaWithVariants stops at the first title variant with a
 // result, and "result" is a non-empty slice — a pair signature would require generalizing it.
-func ScrapNyaaForAnime(animeName string, episodes []int, requestedSeason, requestedPart *int) ([]TorrentResult, error) {
+func ScrapNyaaForAnime(scope Scope, animeName string, episodes []int, requestedSeason, requestedPart *int) ([]TorrentResult, error) {
 	query := strings.TrimSpace(extractSeasonFromName(animeName))
-
-	params := url.Values{}
-	params.Set("f", "0")   // Filter: no filter
-	params.Set("c", "1_2") // Category: anime (english)
-	params.Set("q", query)
-	params.Set("s", "seeders")
-	params.Set("o", "desc")
-
-	nyaaURL := fmt.Sprintf("%s/?%s", getNyaaBaseURL(), params.Encode())
+	nyaaURL := searchURL(scope, query)
 
 	logger.Logger.Debug().
 		Str("url", nyaaURL).
@@ -1261,6 +1248,7 @@ func ScrapNyaaForAnime(animeName string, episodes []int, requestedSeason, reques
 			Size:       parseSize(strings.TrimSpace(cells.Eq(3).Text())),
 			Fansub:     extractFansub(name),
 			DetailURL:  detailURL(cells.Eq(1).Find("a").Not(".comments").AttrOr("href", "")),
+			Category:   scope.category(),
 		}, s, cells)
 
 		// A whole-series release often names nothing but the title and the source — old anime
@@ -1356,9 +1344,9 @@ func ScrapNyaaForAnime(animeName string, episodes []int, requestedSeason, reques
 	return SortTorrentResults(results), nil
 }
 
-// ScrapNyaaForMovie searches movie torrents. It detects movies automatically and sorts by technical
-// quality. isFormatMovie says whether AniList classifies it as a movie (format = MOVIE)
-func ScrapNyaaForMovie(animeName string, isFormatMovie ...bool) ([]TorrentResult, error) {
+// ScrapNyaaForMovie searches movie torrents in one scope. It detects movies automatically and sorts
+// by technical quality. isFormatMovie says whether AniList classifies it as a movie (format = MOVIE)
+func ScrapNyaaForMovie(scope Scope, animeName string, isFormatMovie ...bool) ([]TorrentResult, error) {
 	// If the optional parameter was passed, use it; otherwise assume false
 	isMovieFormat := false
 	if len(isFormatMovie) > 0 {
@@ -1368,16 +1356,7 @@ func ScrapNyaaForMovie(animeName string, isFormatMovie ...bool) ([]TorrentResult
 	sanitizedName := extractSeasonFromName(animeName)
 	query := strings.TrimSpace(sanitizedName)
 
-	// Build the URL with parameters
-	params := url.Values{}
-	params.Set("f", "0")   // Filter: no filter
-	params.Set("c", "1_2") // Category: anime (english)
-	params.Set("q", query)
-	params.Set("s", "seeders")
-	params.Set("o", "desc")
-
-	baseURL := getNyaaBaseURL()
-	nyaaURL := fmt.Sprintf("%s/?%s", baseURL, params.Encode())
+	nyaaURL := searchURL(scope, query)
 
 	logger.Logger.Debug().
 		Str("url", nyaaURL).
@@ -1432,6 +1411,7 @@ func ScrapNyaaForMovie(animeName string, isFormatMovie ...bool) ([]TorrentResult
 			Fansub:     fansub,
 			IsBatch:    false,
 			DetailURL:  detailURL(cells.Eq(1).Find("a").Not(".comments").AttrOr("href", "")),
+			Category:   scope.category(),
 		}, s, cells))
 	}
 

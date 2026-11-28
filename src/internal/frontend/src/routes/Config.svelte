@@ -31,6 +31,8 @@
   import Button from "../components/ui/Button.svelte";
   import ChipsInput from "../components/ui/ChipsInput.svelte";
   import Toggle from "../components/ui/Toggle.svelte";
+  import NyaaSectionsEditor from "../components/NyaaSectionsEditor.svelte";
+  import { DEFAULT_NYAA_SECTIONS, normalizeSections, summarizeSections, type NyaaCategory } from "../lib/domain/nyaaSections.js";
   import { toast } from "../lib/stores/toast.js";
   import * as m from "../lib/i18n/messages.js";
   import { locale } from "../lib/stores/locale.js";
@@ -175,6 +177,9 @@
 
   let activeGroup: GroupId = "library";
 
+  const categoryLabel = (c: NyaaCategory) =>
+    ({ english: m.nyaa_category_english(), "non-english": m.nyaa_category_non_english(), raw: m.nyaa_category_raw() })[c];
+
   // Download folders (decisions/154): the first add also lists the library, which stops being a
   // folder of its own once the list has one.
   function addDownloadRoot() {
@@ -274,6 +279,7 @@
     min_seeders: 3,
     max_search_pages: 5,
     nyaa_request_delay_seconds: 0,
+    nyaa_sections: { ...DEFAULT_NYAA_SECTIONS },
     min_free_disk_gb: 10,
     episode_retry_limit: 5,
     max_concurrent_downloads: 3,
@@ -1526,6 +1532,25 @@
                 suffix="GiB"
               />
             </div>
+
+            <!-- Nyaa's categories and trusted-only (decisions/180): closed by default, with the
+                 current choice in the summary, so the default stays out of the way. -->
+            <details class="group p-4.5" data-testid="nyaa-sections">
+              <summary class="flex cursor-pointer list-none items-center justify-between gap-3">
+                <span class="text-[14.5px] font-bold text-heading">{$locale && m.config_label_nyaa_sections()}</span>
+                <span class="flex min-w-0 items-center gap-2 text-caption text-subtle">
+                  <span class="truncate">{$locale && summarizeSections(normalizeSections(config.nyaa_sections), categoryLabel, m.nyaa_trusted_only())}</span>
+                  <span aria-hidden="true" class="group-open:rotate-90 transition-transform">▸</span>
+                </span>
+              </summary>
+              <div class="pt-3">
+                <NyaaSectionsEditor
+                  idPrefix="nyaa-sections"
+                  sections={normalizeSections(config.nyaa_sections)}
+                  on:change={(e) => (config.nyaa_sections = e.detail)}
+                />
+              </div>
+            </details>
           {/if}
 
           {#if activeGroup === "shoko"}

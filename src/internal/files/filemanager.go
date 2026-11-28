@@ -152,6 +152,11 @@ type Config struct {
 	// NyaaRequestDelaySeconds is the minimum gap between two Nyaa page requests (search pages and
 	// torrent detail pages), across every search of the pass. 0 disables the wait.
 	NyaaRequestDelaySeconds float64 `json:"nyaa_request_delay_seconds"`
+	// NyaaSections is which of Nyaa's anime categories the search reads (english, non-english, raw)
+	// and whether it keeps trusted uploaders only. The categories are a fallback, in that fixed order:
+	// a later one is searched only when the earlier ones found nothing. A download queue can have its
+	// own (DownloadQueue.NyaaSections); the others follow this one (decisions/180).
+	NyaaSections nyaa.Sections `json:"nyaa_sections"`
 	// MinFreeDiskGB is the slack the disk guard keeps on the library volume, in GiB (2^30).
 	// Adding a torrent is refused when free - reserved would fall below this. 0 disables the
 	// policy; a torrent bigger than free - reserved is still refused (decisions/093).
@@ -675,6 +680,7 @@ func DefaultConfig() *Config {
 		MaxEpisodeTorrentSizeGB: 5,
 		MinSeeders:              3,
 		MaxSearchPages:          5,
+		NyaaSections:            nyaa.DefaultSections(),
 		MinFreeDiskGB:           10,
 		EpisodeRetryLimit:       5,
 		MaxConcurrentDownloads:  3,

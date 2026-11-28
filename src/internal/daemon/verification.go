@@ -5,7 +5,6 @@ import (
 	"AutoAnimeDownloader/src/internal/files"
 	"AutoAnimeDownloader/src/internal/logger"
 	"AutoAnimeDownloader/src/internal/notifications"
-	"AutoAnimeDownloader/src/internal/nyaa"
 	"AutoAnimeDownloader/src/internal/torrents"
 	"context"
 	"errors"
@@ -336,7 +335,7 @@ outer:
 
 			_, queue := files.QueueOf(queues, anime.Media.Id)
 			animeWg.Add(1)
-			go func(a anilist.MediaList, ranking *nyaa.Priorities) {
+			go func(a anilist.MediaList, queue files.DownloadQueue) {
 				defer animeWg.Done()
 				sem <- struct{}{}
 				defer func() { <-sem }()
@@ -347,10 +346,9 @@ outer:
 				default:
 				}
 
-				searcher := defaultNyaaSearcher()
-				searcher.ranking = ranking
+				searcher := queueSearcher(configs, queue)
 				resultCh <- processAnimeEpisodes(configs, backend, a, downloadedTorrents, savedEpisodes, seriesIndex, blockedMap, searcher, disk, shokoOwned{episodes: inShoko[a.Media.Id], trackInPacks: configs.KeepsShokoPackEpisodes(animeSettings[a.Media.Id])})
-			}(anime, queue.Priorities)
+			}(anime, queue)
 		}
 		// The next queue starts searching once this one is done.
 		animeWg.Wait()

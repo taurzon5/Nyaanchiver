@@ -2,7 +2,8 @@
 
 **Location:** `internal/daemon/helpers.go` — `ComputeEpisodeOffset` (the `format` parameter; a
 TV/TV_SHORT prequel returns at once, an ONA prequel is kept only under an ONA entry and returned
-only when no TV prequel follows); its callers `searchNyaaForSingleEpisode` (`search.go`, reached by the pass and by
+only when no TV prequel follows); its callers `searchSingleEpisodeIn` (`search.go`, once per Nyaa
+category under `searchNyaaForSingleEpisode`, [#180](180-nyaas-categories-are-a-fallback-in-a-fixed-order.md), reached by the pass and by
 `ManualDownloadEpisode`) and `newPackAxis` (`episodes.go`). Pinned by
 `TestSearchSingleEpisode_ONASplitCountsTheONAPrequel`,
 `TestSearchSingleEpisode_TVEntryIgnoresTheONAPrequel`,

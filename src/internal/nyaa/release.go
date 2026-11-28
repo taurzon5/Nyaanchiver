@@ -36,8 +36,8 @@ type Release struct {
 	Assumed []string `json:"assumed,omitempty"`
 }
 
-// The smart defaults, for a release of Nyaa's English-translated category (c=1_2, the only one the
-// app searches): no source marker reads as WEB-DL, as the ranking already does (decisions/107); no
+// The smart defaults, for a release of Nyaa's English-translated category (c=1_2; the other
+// categories, decisions/180, are read with these defaults too for now): no source marker reads as WEB-DL, as the ranking already does (decisions/107); no
 // audio marker is the Japanese track; no subtitle marker is English subtitles.
 const (
 	defaultSource           = "web-dl"

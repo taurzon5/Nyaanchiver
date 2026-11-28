@@ -193,10 +193,22 @@ if another is already running (decisions/067).
 
 **Queues inside the pass** (`queues.go`): the pass's anime run in `queueGroups`, one download queue
 after the other, waiting for a group before the next; each anime's searcher carries its queue's
-ranking (`nyaaSearcher.ranking`, nil for the default queue). The manual download, the standalone
-add, the debug run and the pickers find the anime's queue with `queueRanking`. A torrent's start
-doesn't follow the queue: downloads share `max_concurrent_downloads`
+ranking (`nyaaSearcher.ranking`, nil for the default queue) and its Nyaa categories
+(`queueSearcher`, `searchSections`: the queue's own `nyaa_sections`, else config.json's). The manual
+download, the standalone add, the debug run and the pickers find the anime's queue with
+`queueRanking` / `animeSearcher` / `animeSections`. A torrent's start doesn't follow the queue:
+downloads share `max_concurrent_downloads`
 ([decisions/164](decisions/164-download-queues-search-in-their-order-and-rank.md)).
+
+**The category fallback sits above the title variants** (`categoryFallback.run` in `search.go`,
+`previewInSections` in `preview.go`): every category runs every title variant (and, for an episode,
+the offset and split-entry fallbacks) before the next category starts. Inverting the loops would
+let a raw found under the romaji title beat an English release under the English title. "Found
+nothing" means no row passing the pass's seeders floor and size ceilings (`fallbackFor`), checked
+again here because the daemon's filters run later, at four places. A category Nyaa didn't answer
+for ends the walk, which is why `searchNyaaWithVariants` also returns whether any variant got an
+answer
+([decisions/180](decisions/180-nyaas-categories-are-a-fallback-in-a-fixed-order.md)).
 
 **Two blacklists, two behaviors.** `excluded_lists` names AniList custom lists: the anime stays in
 the pass, `shouldSkipEpisode` stops new downloads and its daemon-downloaded episodes are deleted
@@ -594,6 +606,11 @@ ones in `daemon/verification.go` and `api/endpoint_animes.go`/`api/standalone_gu
 
 **`ScrapNyaaForAnime` returns packs and episodes in the _same_ list** — what splits them is
 `daemon.partitionSearchResults`. It is the single search behind pack + episode resolution.
+
+**Each scrape reads one category** (`Scope`, built by `searchURL` in `categories.go`): there is no
+`c=1_0` search, since the parent category buries raws and non-English releases under English
+seeders (sources.md). Every result records its `Category`. Which categories, and in which order,
+is the daemon's (`Sections.Scopes`).
 
 **The pack path needs more than one pending episode — except a one-episode entry**, which
 `daemon.packsForWindow` lets through with **unlabeled packs only**: its release usually names no

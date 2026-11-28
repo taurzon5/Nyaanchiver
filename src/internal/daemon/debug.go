@@ -113,8 +113,7 @@ func RunAnimeDebug(animeId int, configs *files.Config, fileManager FileManagerIn
 		return summary, nil
 	}
 
-	searcher := defaultNyaaSearcher()
-	searcher.ranking = queueRanking(anime.Media.Id)
+	searcher := animeSearcher(configs, anime.Media.Id)
 	synonyms := anime.Media.OwnSynonyms()
 	season, part := ExtractAnimeSeasonPart(anime.Media.Title, synonyms)
 

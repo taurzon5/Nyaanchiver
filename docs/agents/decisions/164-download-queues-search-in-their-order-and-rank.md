@@ -103,3 +103,8 @@ ranking (each keeps its own; a list becomes the same only when changed while tic
 whole ranking onto the ticked queues when one list changes (it would overwrite the lists they
 differ in without the user touching them), by showing the first ticked queue's block list (it is a
 stale copy), or by adding a batch endpoint for what the per-queue PUT already serves.
+
+**Amendment (see #180):** a queue can also search Nyaa categories of its own
+(`DownloadQueue.NyaaSections`, set in `queues.json`); a queue without them, and always the default queue,
+follows `config.json`'s `nyaa_sections`, the way the default queue's ranking is `config.json`'s
+`priorities`. The pass's searcher carries both (`queueSearcher`).

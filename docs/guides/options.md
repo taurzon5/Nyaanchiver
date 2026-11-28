@@ -780,6 +780,38 @@ An episode you download by hand (its **Download** button, or **Choose torrent**)
 Torrent Size and Minimum Seeders: a click is your choice. The whole-title picker still applies the
 limits, and Min Free Disk Space applies to everything.
 
+#### Nyaa Categories
+
+`nyaa_sections` · default `{"categories": ["english"], "trusted_only": false}`
+
+Where on Nyaa the search looks. Closed by default at the bottom of Torrent Search, with the current
+choice beside its name. The default searches Nyaa's English-translated category, every uploader.
+
+The categories are a **fallback, in a fixed order**: English-translated, then Non-English-translated,
+then Raw. A later one is searched only when the earlier ones found nothing for that search (that
+episode, that pack search, that movie). Releases below [Minimum Seeders](#minimum-seeders) or
+above the size limits count as nothing, so an old show whose English releases have died moves on to
+the next category. So with English on, an anime that has live English releases picks exactly as
+with English alone, and the extra searches only run for what English doesn't have. If Nyaa doesn't answer for a category, the later ones wait for the next check rather than
+stand in for a release that may exist.
+
+| Option | What it brings | What it costs |
+|---|---|---|
+| **English-translated** (`english`) | Releases with English subtitles or an English dub: almost all of them. | Nothing. The default. |
+| **Non-English-translated** (`non-english`) | Releases subtitled in another language, for anime no one released in English. On Nyaa these are mostly French and Chinese, then Spanish, Italian, Portuguese and others. | Any language can come. The app reads the language from the name and shows it on the release card, but it can't pick by language yet. About one name in ten doesn't say its language. |
+| **Raw** (`raw`) | Japanese releases with no subtitles, for old or niche anime no one translated, or to add subtitles of your own. | You need subtitles from somewhere else. Raws also have about a tenth of the seeders of English releases. |
+| **Trusted uploaders only** (`trusted_only`) | Only the uploaders Nyaa marked trusted (its green rows), in every category that is on: mostly SubsPlease and Erai-raws. | Drops good groups Nyaa never marked: ToonsHub, Judas, ASW, EMBER, VARYG, Anime Time, and with them most BD encodes and packs. Some anime then find nothing at all. |
+
+At least one category stays on. Nyaa's fourth anime category, Anime Music Video, isn't offered: it
+holds openings, endings and trailers, which will get a section of their own.
+
+Example: you also watch old shows no one subbed in English, and are fine with raws for those.
+
+```bash
+autoanimedownloader config set nyaa_sections.categories english,raw
+autoanimedownloader config set nyaa_sections.trusted_only true
+```
+
 ### Priorities page
 
 #### Download queues

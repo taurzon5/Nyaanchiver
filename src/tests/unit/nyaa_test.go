@@ -84,7 +84,7 @@ func TestNyaaModule_CanGetMagnet(t *testing.T) {
 	restore := mockHttpGet(html)
 	defer restore()
 
-	results, err := nyaa.ScrapNyaa("My.Show", 2, nil, nil)
+	results, err := nyaa.ScrapNyaa(nyaa.EnglishScope, "My.Show", 2, nil, nil)
 	if err != nil {
 		t.Fatalf("ScrapNyaa error: %v", err)
 	}
@@ -165,7 +165,7 @@ func TestScrapNyaa_StopsOnFirstPageWhenEnoughCandidates(t *testing.T) {
 	var urls []string
 	defer mockHttpGetPerURL(func(string) string { return page }, &urls)()
 
-	results, err := nyaa.ScrapNyaa("Show", 5, nil, nil)
+	results, err := nyaa.ScrapNyaa(nyaa.EnglishScope, "Show", 5, nil, nil)
 	if err != nil {
 		t.Fatalf("ScrapNyaa error: %v", err)
 	}
@@ -186,7 +186,7 @@ func TestScrapNyaa_PagesUntilCapWhenCandidatesAreThin(t *testing.T) {
 	var urls []string
 	defer mockHttpGetPerURL(func(string) string { return page }, &urls)()
 
-	results, err := nyaa.ScrapNyaa("Show", 5, nil, nil)
+	results, err := nyaa.ScrapNyaa(nyaa.EnglishScope, "Show", 5, nil, nil)
 	if err != nil {
 		t.Fatalf("ScrapNyaa error: %v", err)
 	}
@@ -213,7 +213,7 @@ func TestScrapNyaa_StopsWhenPageIsEmpty(t *testing.T) {
 		return mockHtml([]string{"Show - 05 [1080p]"}) // 1 candidate, below the floor
 	}, &urls)()
 
-	results, err := nyaa.ScrapNyaa("Show", 5, nil, nil)
+	results, err := nyaa.ScrapNyaa(nyaa.EnglishScope, "Show", 5, nil, nil)
 	if err != nil {
 		t.Fatalf("ScrapNyaa error: %v", err)
 	}
@@ -233,7 +233,7 @@ func TestScrapNyaaForAnime_PaginatesLikeEpisodeSearch(t *testing.T) {
 	var urls []string
 	defer mockHttpGetPerURL(func(string) string { return page }, &urls)()
 
-	if _, err := nyaa.ScrapNyaaForAnime("Show", nil, nil, nil); err != nil {
+	if _, err := nyaa.ScrapNyaaForAnime(nyaa.EnglishScope, "Show", nil, nil, nil); err != nil {
 		t.Fatalf("ScrapNyaaForAnime error: %v", err)
 	}
 	if len(urls) != 2 {
@@ -248,7 +248,7 @@ func TestScrapNyaa_LongSeriesAlsoQueriesPaddedEpisode(t *testing.T) {
 	restore := mockHttpGetCapturing(mockHtml([]string{"[Group] One Piece - 001 [1080p]"}), &urls)
 	defer restore()
 
-	if _, err := nyaa.ScrapNyaa("One Piece", 1, nil, nil, 1100); err != nil {
+	if _, err := nyaa.ScrapNyaa(nyaa.EnglishScope, "One Piece", 1, nil, nil, 1100); err != nil {
 		t.Fatalf("ScrapNyaa error: %v", err)
 	}
 
@@ -265,7 +265,7 @@ func TestScrapNyaa_ShortSeriesKeepsPlainEpisode(t *testing.T) {
 	restore := mockHttpGetCapturing(mockHtml([]string{"[Group] Takopi - 01 [1080p]"}), &urls)
 	defer restore()
 
-	if _, err := nyaa.ScrapNyaa("Takopi", 1, nil, nil, 12); err != nil {
+	if _, err := nyaa.ScrapNyaa(nyaa.EnglishScope, "Takopi", 1, nil, nil, 12); err != nil {
 		t.Fatalf("ScrapNyaa error: %v", err)
 	}
 
@@ -280,7 +280,7 @@ func TestScrapNyaa_UnknownTotalKeepsPlainEpisode(t *testing.T) {
 	restore := mockHttpGetCapturing(mockHtml([]string{"[Group] Show - 01 [1080p]"}), &urls)
 	defer restore()
 
-	if _, err := nyaa.ScrapNyaa("Show", 1, nil, nil); err != nil {
+	if _, err := nyaa.ScrapNyaa(nyaa.EnglishScope, "Show", 1, nil, nil); err != nil {
 		t.Fatalf("ScrapNyaa error: %v", err)
 	}
 
@@ -460,7 +460,7 @@ func runEpisodeNameTest(opt testOptions, t *testing.T) {
 	restore := mockHttpGet(html)
 	defer restore()
 
-	results, err := nyaa.ScrapNyaa(opt.animeName, opt.episode, opt.season, opt.part)
+	results, err := nyaa.ScrapNyaa(nyaa.EnglishScope, opt.animeName, opt.episode, opt.season, opt.part)
 
 	if err != nil {
 		t.Fatalf("ScrapNyaa error: %v", err)
@@ -609,7 +609,7 @@ func TestScrapNyaaForAnime_CanGetMultipleEpisodes(t *testing.T) {
 	restore := mockHttpGet(html)
 	defer restore()
 
-	results, err := nyaa.ScrapNyaaForAnime("My.Show", []int{2, 3, 5}, nil, nil)
+	results, err := nyaa.ScrapNyaaForAnime(nyaa.EnglishScope, "My.Show", []int{2, 3, 5}, nil, nil)
 
 	if err != nil {
 		t.Fatalf("ScrapNyaaForAnime error: %v", err)
@@ -648,7 +648,7 @@ func TestScrapNyaaForAnime_ClassifiesBatchInsteadOfDiscarding(t *testing.T) {
 	restore := mockHttpGet(html)
 	defer restore()
 
-	results, err := nyaa.ScrapNyaaForAnime("Naruto", []int{1, 2}, nil, nil)
+	results, err := nyaa.ScrapNyaaForAnime(nyaa.EnglishScope, "Naruto", []int{1, 2}, nil, nil)
 	if err != nil {
 		t.Fatalf("ScrapNyaaForAnime error: %v", err)
 	}
@@ -687,7 +687,7 @@ func TestScrapNyaaForAnime_CanFilterByAnimeTitle(t *testing.T) {
 	restore := mockHttpGet(html)
 	defer restore()
 
-	results, err := nyaa.ScrapNyaaForAnime("Kemono Friends", []int{2, 5, 10}, nil, nil)
+	results, err := nyaa.ScrapNyaaForAnime(nyaa.EnglishScope, "Kemono Friends", []int{2, 5, 10}, nil, nil)
 
 	if err != nil {
 		t.Fatalf("ScrapNyaaForAnime error: %v", err)
@@ -717,7 +717,7 @@ func TestScrapNyaaForAnime_ReturnsNilWhenNoResults(t *testing.T) {
 	restore := mockHttpGet(html)
 	defer restore()
 
-	results, err := nyaa.ScrapNyaaForAnime("My.Show", []int{2, 3, 5}, nil, nil)
+	results, err := nyaa.ScrapNyaaForAnime(nyaa.EnglishScope, "My.Show", []int{2, 3, 5}, nil, nil)
 
 	if err != nil {
 		t.Fatalf("ScrapNyaaForAnime error: %v", err)
@@ -741,7 +741,7 @@ func TestScrapNyaaForAnime_WithSeasonFiltering(t *testing.T) {
 
 	// Solicitar especificamente Season 2
 	season2 := 2
-	results, err := nyaa.ScrapNyaaForAnime("Show Season 2", []int{5, 10}, &season2, nil)
+	results, err := nyaa.ScrapNyaaForAnime(nyaa.EnglishScope, "Show Season 2", []int{5, 10}, &season2, nil)
 
 	if err != nil {
 		t.Fatalf("ScrapNyaaForAnime error: %v", err)
@@ -768,7 +768,7 @@ func TestScrapNyaaForAnime_ResultsAreSorted(t *testing.T) {
 	restore := mockHttpGet(html)
 	defer restore()
 
-	results, err := nyaa.ScrapNyaaForAnime("Show", []int{2}, nil, nil)
+	results, err := nyaa.ScrapNyaaForAnime(nyaa.EnglishScope, "Show", []int{2}, nil, nil)
 
 	if err != nil {
 		t.Fatalf("ScrapNyaaForAnime error: %v", err)
@@ -822,7 +822,7 @@ func TestScrapNyaaForAnime_CanGetCorrectAnimeMultipleSeasons(t *testing.T) {
 	restore := mockHttpGet(html)
 	defer restore()
 
-	results, err := nyaa.ScrapNyaaForAnime("Lucky Star", []int{5, 10, 15}, nil, nil)
+	results, err := nyaa.ScrapNyaaForAnime(nyaa.EnglishScope, "Lucky Star", []int{5, 10, 15}, nil, nil)
 
 	if err != nil {
 		t.Fatalf("ScrapNyaaForAnime error: %v", err)
@@ -1652,7 +1652,7 @@ func TestScrapNyaaForAnime_CapturesTheDetailURL(t *testing.T) {
 	restore := mockHttpGet(mockHtml([]string{"[X] Frieren (01-28) [1080p]"}))
 	defer restore()
 
-	results, err := nyaa.ScrapNyaaForAnime("Frieren", nil, nil, nil)
+	results, err := nyaa.ScrapNyaaForAnime(nyaa.EnglishScope, "Frieren", nil, nil, nil)
 	if err != nil {
 		t.Fatalf("ScrapNyaaForAnime error: %v", err)
 	}
@@ -1667,7 +1667,7 @@ func TestScrapNyaaForAnime_CapturesTheDetailURL(t *testing.T) {
 func TestScrapNyaaForMovie_CapturesTheDetailURL(t *testing.T) {
 	restore := mockHttpGet(mockHtml([]string{"[SubsPlease] Suzume no Tojimari (2022) [1080p]"}))
 	defer restore()
-	results, err := nyaa.ScrapNyaaForMovie("Suzume no Tojimari", true)
+	results, err := nyaa.ScrapNyaaForMovie(nyaa.EnglishScope, "Suzume no Tojimari", true)
 	if err != nil {
 		t.Fatalf("ScrapNyaaForMovie: %v", err)
 	}
@@ -1840,7 +1840,7 @@ func TestScrapNyaaForAnime_FindsBatchTorrents(t *testing.T) {
 	restore := mockHttpGet(html)
 	defer restore()
 
-	results, err := nyaa.ScrapNyaaForAnime("Frieren", nil, nil, nil)
+	results, err := nyaa.ScrapNyaaForAnime(nyaa.EnglishScope, "Frieren", nil, nil, nil)
 
 	if err != nil {
 		t.Fatalf("ScrapNyaaForAnime error: %v", err)
@@ -1894,7 +1894,7 @@ func TestScrapNyaaForAnime_FiltersBySeason(t *testing.T) {
 	defer restore()
 
 	season := 2
-	results, err := nyaa.ScrapNyaaForAnime("Machikado Mazoku 2", nil, &season, nil)
+	results, err := nyaa.ScrapNyaaForAnime(nyaa.EnglishScope, "Machikado Mazoku 2", nil, &season, nil)
 
 	if err != nil {
 		t.Fatalf("ScrapNyaaForAnime error: %v", err)
@@ -1920,7 +1920,7 @@ func TestScrapNyaaForAnime_LaterSeasonStillDropsASeasonRangePack(t *testing.T) {
 	defer restore()
 
 	season := 3
-	results, err := nyaa.ScrapNyaaForAnime("Kimetsu no Yaiba", nil, &season, nil)
+	results, err := nyaa.ScrapNyaaForAnime(nyaa.EnglishScope, "Kimetsu no Yaiba", nil, &season, nil)
 	if err != nil {
 		t.Fatalf("ScrapNyaaForAnime error: %v", err)
 	}
@@ -1946,7 +1946,7 @@ func TestScrapNyaaForMovie_FindsMovieTorrents(t *testing.T) {
 	restore := mockHttpGet(html)
 	defer restore()
 
-	results, err := nyaa.ScrapNyaaForMovie("Suzume no Tojimari")
+	results, err := nyaa.ScrapNyaaForMovie(nyaa.EnglishScope, "Suzume no Tojimari")
 
 	if err != nil {
 		t.Fatalf("ScrapNyaaForMovie error: %v", err)
@@ -2267,7 +2267,7 @@ func TestNyaaModule_HatarakuS2P2_PartHardFilter(t *testing.T) {
 	restore := mockHttpGet(html)
 	defer restore()
 
-	results, err := nyaa.ScrapNyaa("Hataraku Maou-sama", 1, &season2, &part2)
+	results, err := nyaa.ScrapNyaa(nyaa.EnglishScope, "Hataraku Maou-sama", 1, &season2, &part2)
 	if err != nil {
 		t.Fatalf("ScrapNyaa error: %v", err)
 	}
@@ -2328,7 +2328,7 @@ func TestScrapNyaaForAnime_PackWithoutPartMarkerSurvivesPartRequest(t *testing.T
 	defer restore()
 
 	part2 := 2
-	results, err := nyaa.ScrapNyaaForAnime("Mushoku Tensei", []int{1}, nil, &part2)
+	results, err := nyaa.ScrapNyaaForAnime(nyaa.EnglishScope, "Mushoku Tensei", []int{1}, nil, &part2)
 	if err != nil {
 		t.Fatalf("ScrapNyaaForAnime error: %v", err)
 	}
@@ -2382,7 +2382,7 @@ func TestScrapNyaaForAnime_QueryMatchesTheTwoOldSearches(t *testing.T) {
 			gotURL = url
 			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(mockHtml(nil)))}, nil
 		})
-		if _, err := nyaa.ScrapNyaaForAnime(tc.in, []int{1}, nil, nil); err != nil {
+		if _, err := nyaa.ScrapNyaaForAnime(nyaa.EnglishScope, tc.in, []int{1}, nil, nil); err != nil {
 			t.Fatalf("%q: %v", tc.in, err)
 		}
 		restore()
@@ -2404,7 +2404,7 @@ func TestScrapNyaaForAnime_ReturnsPacksAndEpisodesInOneList(t *testing.T) {
 	restore := mockHttpGet(html)
 	defer restore()
 
-	results, err := nyaa.ScrapNyaaForAnime("Frieren", []int{5}, nil, nil)
+	results, err := nyaa.ScrapNyaaForAnime(nyaa.EnglishScope, "Frieren", []int{5}, nil, nil)
 	if err != nil {
 		t.Fatalf("ScrapNyaaForAnime error: %v", err)
 	}
@@ -2445,7 +2445,7 @@ func TestScrapNyaaForAnime_PaginationFloorCountsBothLists(t *testing.T) {
 	})
 	defer restore()
 
-	if _, err := nyaa.ScrapNyaaForAnime("Show", []int{5}, nil, nil); err != nil {
+	if _, err := nyaa.ScrapNyaaForAnime(nyaa.EnglishScope, "Show", []int{5}, nil, nil); err != nil {
 		t.Fatalf("ScrapNyaaForAnime error: %v", err)
 	}
 	if pages != 1 {
@@ -2487,7 +2487,7 @@ func TestScrapNyaaForAnime_OversizedBatchDoesNotStopPagination(t *testing.T) {
 		)
 	}, &urls)()
 
-	results, err := nyaa.ScrapNyaaForAnime("One Piece", nil, nil, nil)
+	results, err := nyaa.ScrapNyaaForAnime(nyaa.EnglishScope, "One Piece", nil, nil, nil)
 	if err != nil {
 		t.Fatalf("ScrapNyaaForAnime error: %v", err)
 	}
@@ -2516,7 +2516,7 @@ func TestScrapNyaaForAnime_BatchSizeCeilingOffKeepsOversizedPacks(t *testing.T) 
 		)
 	}, &urls)()
 
-	results, err := nyaa.ScrapNyaaForAnime("One Piece", nil, nil, nil)
+	results, err := nyaa.ScrapNyaaForAnime(nyaa.EnglishScope, "One Piece", nil, nil, nil)
 	if err != nil {
 		t.Fatalf("ScrapNyaaForAnime error: %v", err)
 	}
@@ -2596,7 +2596,7 @@ func TestScrapNyaaForAnime_LargeNumberlessRowIsUnlabeledPack(t *testing.T) {
 	)
 	defer mockHttpGet(html)()
 
-	results, err := nyaa.ScrapNyaaForAnime("Azumanga Daioh", []int{1, 2}, nil, nil)
+	results, err := nyaa.ScrapNyaaForAnime(nyaa.EnglishScope, "Azumanga Daioh", []int{1, 2}, nil, nil)
 	if err != nil {
 		t.Fatalf("ScrapNyaaForAnime error: %v", err)
 	}

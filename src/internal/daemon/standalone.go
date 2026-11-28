@@ -158,9 +158,8 @@ func DownloadStandaloneAnime(fm FileManagerInterface, backend torrents.TorrentBa
 
 	// A download asked for by hand searches every episode now: the pass's miss backoff would make
 	// the button do nothing for up to a day.
-	searcher := defaultNyaaSearcher()
+	searcher := animeSearcher(configs, mediaID)
 	searcher.misses = nil
-	searcher.ranking = queueRanking(mediaID)
 	torrentsNow := backend.List()
 	// What Shoko already has stays out, as in the pass (decisions/147); the download roots and this
 	// anime's root override, as in the pass (decisions/154).

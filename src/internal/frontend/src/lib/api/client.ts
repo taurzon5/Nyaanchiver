@@ -1,3 +1,4 @@
+import type { NyaaSections } from '../domain/nyaaSections.js'
 import { toast } from '../stores/toast.js'
 import { animeIdFromEndpoint, isUnexpectedFailure, reportHref, type ReportContext } from '../report.js'
 import { backendHealth } from '../stores/backendHealth.js'
@@ -228,6 +229,8 @@ export interface Config {
   max_search_pages: number
   /** Minimum seconds between two Nyaa page requests, across every search. 0 disables. */
   nyaa_request_delay_seconds: number
+  /** Nyaa's anime categories the search reads, tried in a fixed order, and trusted-only (decisions/180). */
+  nyaa_sections?: NyaaSections
   /** Slack the disk guard keeps on the library volume, in GiB. 0 disables the policy. */
   min_free_disk_gb: number
   episode_retry_limit: number
