@@ -10,6 +10,8 @@ export interface WebSocketMessage {
 export type WebSocketStatusCallback = (status: string, lastCheck: string, hasError: boolean) => void
 export type WebSocketConnectionState = 'connected' | 'reconnecting' | 'disconnected'
 export type WebSocketConnectionCallback = (state: WebSocketConnectionState) => void
+/** Every message other than status_update (the in-app browser's browser_status and browser_gathered). */
+export type WebSocketMessageCallback = (type: string, data: unknown) => void
 
 export class WebSocketClient {
   private ws: WebSocket | null = null
@@ -20,6 +22,7 @@ export class WebSocketClient {
   private shouldReconnect: boolean = true
   private statusCallback: WebSocketStatusCallback | null = null
   private connectionCallback: WebSocketConnectionCallback | null = null
+  private messageCallback: WebSocketMessageCallback | null = null
 
   constructor(baseUrl: string = '') {
     const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
@@ -27,9 +30,14 @@ export class WebSocketClient {
     this.url = `${wsProtocol}//${wsHost}/api/v1/ws`
   }
 
-  connect(callback: WebSocketStatusCallback, connectionCallback?: WebSocketConnectionCallback): void {
+  connect(
+    callback: WebSocketStatusCallback,
+    connectionCallback?: WebSocketConnectionCallback,
+    messageCallback?: WebSocketMessageCallback,
+  ): void {
     this.statusCallback = callback
     this.connectionCallback = connectionCallback || null
+    this.messageCallback = messageCallback || null
     this.shouldReconnect = true
     this.reconnectAttempts = 0
     this.doConnect()
@@ -58,6 +66,8 @@ export class WebSocketClient {
               message.data.last_check,
               message.data.has_error
             )
+          } else if (message.type !== 'status_update') {
+            this.messageCallback?.(message.type, message.data)
           }
         } catch (err) {
           console.error('Failed to parse WebSocket message:', err)

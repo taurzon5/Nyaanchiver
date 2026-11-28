@@ -3,9 +3,11 @@
   // (`#/status/:id/torrents`). The hash prefix is the back target; svelte-spa-router params
   // only carry `id`, so tests (and a reload) parse the hash instead of taking a mode prop.
   // Two confirms: paste does not override the list button (decisions/114).
+  // `?gathered=<id>` (from "Send to anime", the in-app browser): that gathered release goes first
+  // in the list, marked "From the browser", and is marked sent to this anime after the download.
   import { onDestroy, onMount } from "svelte";
   import { get } from "svelte/store";
-  import { location, pop, push } from "svelte-spa-router";
+  import { location, pop, push, querystring } from "svelte-spa-router";
   import { ExternalLink, Search } from "@lucide/svelte";
   import {
     ApiError,
@@ -13,7 +15,9 @@
     getTorrentCandidateDetail,
     getTorrentCandidates,
     getEpisodeTorrentCandidates,
+    getGatheredRelease,
     replaceEpisodeWithMagnet,
+    updateGatheredRelease,
     replaceAnimeWithMagnet,
     type TorrentCandidate,
     type TorrentCandidateDetail,
@@ -32,6 +36,7 @@
   import { locale } from "../lib/stores/locale.js";
   import { formatBytes, type FormatLocale } from "../lib/domain/format.js";
   import { isValidMagnet } from "../lib/domain/magnet.js";
+  import { asCandidate, withGathered } from "../lib/domain/gathered.js";
   import {
     allSkipped,
     defaultSkip,
@@ -113,6 +118,10 @@
   let pastedMagnet = "";
   let confirming = false;
   let media: TorrentCandidateMedia | null = null;
+  // The gathered release this picker was opened for, as a candidate (null: none).
+  let gathered: TorrentCandidate | null = null;
+  let gatheredId = "";
+  $: gatheredFirst = gathered !== null && items[0] === gathered;
 
   let candidatesAbort: AbortController | undefined;
   let detailAbort: AbortController | undefined;
@@ -130,7 +139,7 @@
   // "Download this" — both would only repeat the empty state or offer an action with no target.
   $: hasCandidates = loading || items.length > 0;
   $: canDownloadMagnet = isValidMagnet(pastedMagnet) && !confirming && !loading;
-  $: nyaaHref = selected
+  $: nyaaHref = selected && selected.nyaa_id > 0
     ? detail?.nyaa_url || `https://nyaa.si/view/${selected.nyaa_id}`
     : "";
   $: backLabel = !$locale
@@ -144,12 +153,23 @@
         .filter(Boolean)
         .join(" · ");
 
-  onMount(() => {
+  onMount(async () => {
+    const qs = new URLSearchParams($querystring ?? "");
+    gatheredId = qs.get("gathered") ?? "";
+    // Sent from the gathered list to a blacklisted anime, after its question (decisions/155).
+    if (qs.get("unblacklist") === "1") unblacklist = true;
+    if (gatheredId) {
+      try {
+        gathered = asCandidate(await getGatheredRelease(gatheredId));
+      } catch {
+        toast.error(m.picker_gathered_missing());
+      }
+    }
     const cached = get(pickerCache);
     // The cache is the whole-title search Add anime already ran; an episode's list is its own.
     if (cached && cached.mediaId === mediaId && mode !== "episode") {
       query = cached.query;
-      items = cached.items;
+      items = withGathered(cached.items, gathered);
       listError = cached.error;
       media = cached.media ?? null;
       unblacklist = cached.unblacklist ?? false;
@@ -192,19 +212,21 @@
           ? await getTorrentCandidates(mediaId, q, controller.signal, queue)
           : await getTorrentCandidates(mediaId, q, controller.signal);
       if (controller.signal.aborted) return;
-      items = found.items ?? [];
+      items = withGathered(found.items ?? [], gathered);
       query = found.query ?? q ?? "";
       if (found.media) media = found.media;
       selectedIndex = 0;
       if (items.length > 0) loadDetail(items[0].nyaa_id);
     } catch (error) {
       if (controller.signal.aborted || (error instanceof Error && error.name === "AbortError")) return;
-      items = [];
+      items = withGathered([], gathered);
       detail = null;
       listError =
         error instanceof ApiError
           ? error
           : new ApiError(error instanceof Error ? error.message : "error", "NYAA_UNAVAILABLE", 0);
+      selectedIndex = 0;
+      if (items.length > 0) loadDetail(items[0].nyaa_id);
     } finally {
       if (!controller.signal.aborted) {
         loading = false;
@@ -222,6 +244,14 @@
 
   async function loadDetail(nyaaId: number): Promise<void> {
     detailAbort?.abort();
+    if (nyaaId <= 0) {
+      // A gathered release from another site: no Nyaa page to describe it.
+      detailLoading = false;
+      detailError = false;
+      skip = new Set();
+      detail = { description_html: "", files: [], nyaa_url: "" };
+      return;
+    }
     const controller = new AbortController();
     detailAbort = controller;
     detailLoading = true;
@@ -244,6 +274,10 @@
 
   async function afterSuccess(added?: { added: number }): Promise<void> {
     pickerCache.clear();
+    if (gathered && selected === gathered && gatheredId) {
+      // Best effort: the download happened; only the "Sent" mark would be missing.
+      updateGatheredRelease(gatheredId, { sent_to: mediaId }).catch(() => {});
+    }
     if (mode === "episode") {
       toast.success(m.picker_episode_done({ number: episode }));
       await push(backHref.replace(/^#/, ""));
@@ -481,9 +515,14 @@
 
   <div class="grid min-w-0 grid-cols-1 gap-4 md:items-start {hasCandidates ? 'md:grid-cols-[1.15fr_0.85fr]' : ''}">
     <div class="min-w-0 overflow-hidden rounded-card border border-default bg-card">
+      {#if !loading && listError && items.length > 0}
+        <!-- The search failed but a gathered release is there to download: it stays, under the
+             error, instead of being hidden by it. -->
+        <p role="alert" class="px-4 pt-3 text-copy text-danger">{T && T.nyaaError}</p>
+      {/if}
       {#if loading}
         <Loading message={$locale && m.picker_searching()} />
-      {:else if listError}
+      {:else if listError && items.length === 0}
         <p role="alert" class="p-4 text-copy text-danger">{T && T.nyaaError}</p>
       {:else if items.length === 0}
         <p class="p-4 text-copy text-subtle">{T && T.empty}</p>
@@ -510,7 +549,9 @@
                 {#if item.megapack_signals?.length}
                   <Chip variant="neutral">{$locale && m.picker_megapack_chip()}</Chip>
                 {/if}
-                {#if i === 0}
+                {#if gatheredFirst && i === 0}
+                  <Chip variant="accent">{$locale && m.picker_gathered_chip()}</Chip>
+                {:else if i === (gatheredFirst ? 1 : 0)}
                   <Chip variant="accent">{T && T.recommended}</Chip>
                 {/if}
               </div>
@@ -543,6 +584,8 @@
             <Loading message={$locale && m.picker_loading_detail()} />
           {:else if detailError}
             <p role="alert" class="text-copy text-danger">{T && T.detailError}</p>
+          {:else if selected.nyaa_id <= 0}
+            <p class="text-copy text-subtle" data-testid="picker-gathered-no-nyaa">{$locale && m.picker_gathered_no_nyaa()}</p>
           {:else if detail}
             <h2 class="text-card-title text-heading">{T && T.description}</h2>
             <div

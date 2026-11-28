@@ -42,7 +42,7 @@
     onboardingDone,
   } from "../lib/stores/onboarding.js";
 
-  type GroupId = "library" | "anilist" | "downloads" | "search" | "client" | "shoko" | "general";
+  type GroupId = "library" | "anilist" | "downloads" | "search" | "client" | "shoko" | "browser" | "general";
 
   $: T = $locale && {
     title: m.config_title(),
@@ -162,6 +162,7 @@
     { id: "downloads" as GroupId, label: m.config_section_downloads(), advanced: false },
     { id: "client" as GroupId, label: m.config_section_client(), advanced: false },
     { id: "shoko" as GroupId, label: m.config_section_shoko(), advanced: false },
+    { id: "browser" as GroupId, label: m.config_section_browser(), advanced: false },
     { id: "general" as GroupId, label: m.config_section_general(), advanced: false },
     { id: "search" as GroupId, label: m.config_section_search(), advanced: true },
   ]) || [];
@@ -308,6 +309,12 @@
     shoko_watch: true,
     shoko_full_resync_days: 30,
     shoko_full_packs: true,
+    browser_idle_stop_minutes: 15,
+    browser_gathered_days: 30,
+    browser_access: "random",
+    browser_password: "",
+    browser_lan: false,
+    browser_lan_port: 6901,
   };
 
   // The Shoko group: the sign-in (the password is sent once and kept nowhere, not even here once
@@ -1309,6 +1316,83 @@
 
           <!-- App and display preferences, out of Library, where the first run sends people (the UI
                review of 2026-11-25). None of them is required. -->
+          {#if activeGroup === "browser"}
+            <!-- The in-app browser (the in-app browser spec). Access and LAN apply at its next start;
+                 the server refuses the LAN switch without an own password (decisions/187). -->
+            <div class="p-4.5">
+              <Input
+                id="browser_idle_stop_minutes"
+                label={$locale && m.config_label_browser_idle_stop_minutes()}
+                subtitle={$locale && m.config_hint_browser_idle_stop_minutes()}
+                type="number"
+                bind:value={config.browser_idle_stop_minutes}
+                min="0"
+                inline={true}
+                suffix="min"
+              />
+            </div>
+            <div class="p-4.5">
+              <Input
+                id="browser_gathered_days"
+                label={$locale && m.config_label_browser_gathered_days()}
+                subtitle={$locale && m.config_hint_browser_gathered_days()}
+                type="number"
+                bind:value={config.browser_gathered_days}
+                min="0"
+                inline={true}
+                suffix="days"
+              />
+            </div>
+            <div class="space-y-1.5 p-4.5">
+              <label for="browser_access" class="text-[14.5px] font-bold text-heading">{$locale && m.config_label_browser_access()}</label>
+              <p class="text-caption text-subtle">{$locale && m.config_hint_browser_access()}</p>
+              <select
+                id="browser_access"
+                class="w-full rounded-field border border-default bg-control px-3 py-2 text-copy text-body"
+                bind:value={config.browser_access}
+              >
+                <option value="random">{$locale && m.config_browser_access_random()}</option>
+                <option value="password">{$locale && m.config_browser_access_password()}</option>
+                <option value="none">{$locale && m.config_browser_access_none()}</option>
+              </select>
+            </div>
+            {#if config.browser_access === "password"}
+              <div class="p-4.5">
+                <Input
+                  id="browser_password"
+                  label={$locale && m.config_label_browser_password()}
+                  subtitle={$locale && m.config_hint_browser_password()}
+                  type="password"
+                  bind:value={config.browser_password}
+                />
+              </div>
+            {/if}
+            <div class="space-y-1.5 p-4.5">
+              <Toggle
+                id="browser_lan"
+                describedBy="browser_lan-hint"
+                bind:checked={config.browser_lan}
+                disabled={config.browser_access !== "password"}
+                label={$locale && m.config_label_browser_lan()}
+                inline={true}
+              />
+              <p id="browser_lan-hint" class="text-caption text-subtle">{$locale && m.config_hint_browser_lan()}</p>
+            </div>
+            {#if config.browser_lan}
+              <div class="p-4.5">
+                <Input
+                  id="browser_lan_port"
+                  label={$locale && m.config_label_browser_lan_port()}
+                  type="number"
+                  bind:value={config.browser_lan_port}
+                  min="1024"
+                  max="65535"
+                  inline={true}
+                />
+              </div>
+            {/if}
+          {/if}
+
           {#if activeGroup === "general"}
             <div class="space-y-1.5 p-4.5">
               <Toggle

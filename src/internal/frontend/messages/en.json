@@ -1335,5 +1335,174 @@
   "alias_add_label": "Another name to match",
   "alias_add_placeholder": "Another name of this anime",
   "config_label_typed_aliases": "Typed names to match",
-  "config_hint_typed_aliases": "Lets an anime's page take extra names to search and match it by. Off, the only extra names are the titles of releases you accepted from To review."
+  "config_hint_typed_aliases": "Lets an anime's page take extra names to search and match it by. Off, the only extra names are the titles of releases you accepted from To review.",
+  "nav_browser": "Browser",
+  "nav_gathered": "Gathered",
+  "browser_title": "Browser",
+  "browser_intro": "A Firefox with uBlock Origin, running where the app runs. The titles and links of every page you open in it are gathered.",
+  "browser_unsupported": "The browser runs on Linux only: KasmVNC, which shows it here, has no Windows or macOS version.",
+  "browser_not_installed": "The browser isn't installed where the app runs.",
+  "browser_missing_kasmvnc": "KasmVNC, the display the browser is shown through",
+  "browser_missing_firefox": "Firefox ESR",
+  "browser_install_hint": "On a server or LXC container, run the installer again with --with-browser. In Docker, use the image's browser variant. The README's \"In-app browser\" section has the details.",
+  "browser_no_wm": "matchbox-window-manager isn't installed: Firefox won't fill the page or follow its size.",
+  "browser_not_esr": "This Firefox isn't an ESR build: it refuses the app's gathering add-on, so nothing will be gathered. Install firefox-esr.",
+  "browser_start": "Start the browser",
+  "browser_starting": "Starting the browser…",
+  "browser_stop": "Stop",
+  "browser_stopped": "The browser isn't running. It starts in about a second; your tabs and sign-ins are kept from the last time.",
+  "browser_idle_note": [
+    {
+      "declarations": [
+        "input count"
+      ],
+      "selectors": [
+        "count"
+      ],
+      "match": {
+        "count=1": "It stops on its own 1 minute after you leave this page.",
+        "count=*": "It stops on its own {count} minutes after you leave this page."
+      }
+    }
+  ],
+  "browser_idle_never": "It keeps running until you stop it.",
+  "browser_last_error": "It stopped: {error}",
+  "browser_start_failed": "The browser didn't start: {error}",
+  "browser_full_screen": "Open in a tab",
+  "browser_panel_show": "Show gathered",
+  "browser_panel_hide": "Hide gathered",
+  "browser_gpu": "GPU",
+  "browser_gpu_title": "Firefox draws on {node}",
+  "browser_software": "Software drawing",
+  "browser_sandboxed": "Sandboxed",
+  "browser_sandboxed_title": "Firefox runs inside bubblewrap: it can't see the app's settings or your library.",
+  "browser_not_sandboxed": "No sandbox",
+  "browser_ublock": "uBlock Origin {version}",
+  "browser_ublock_pending": "uBlock Origin",
+  "browser_ublock_missing": "No uBlock Origin",
+  "browser_frame_title": "The in-app browser",
+  "browser_clicked": "You clicked a magnet link: {name}",
+  "browser_clicked_send": "Send to anime…",
+  "browser_clicked_dismiss": "Dismiss",
+  "gathered_title": "Gathered",
+  "gathered_intro": [
+    {
+      "declarations": [
+        "input count"
+      ],
+      "selectors": [
+        "count"
+      ],
+      "match": {
+        "count=1": "Titles and links from the pages you opened in the browser, kept 1 day after last seen. Starred and sent releases stay until you remove them.",
+        "count=*": "Titles and links from the pages you opened in the browser, kept {count} days after last seen. Starred and sent releases stay until you remove them."
+      }
+    }
+  ],
+  "gathered_intro_forever": "Titles and links from the pages you opened in the browser, kept until you clear them.",
+  "gathered_search": "Search gathered titles",
+  "gathered_tab_releases": [
+    {
+      "declarations": [
+        "input count"
+      ],
+      "selectors": [
+        "count"
+      ],
+      "match": {
+        "count=1": "1 release",
+        "count=*": "{count} releases"
+      }
+    }
+  ],
+  "gathered_tab_pages": [
+    {
+      "declarations": [
+        "input count"
+      ],
+      "selectors": [
+        "count"
+      ],
+      "match": {
+        "count=1": "1 page",
+        "count=*": "{count} pages"
+      }
+    }
+  ],
+  "gathered_empty": "Nothing gathered yet. Open the browser and visit a page: its releases show up here.",
+  "gathered_no_match": "Nothing matches that search.",
+  "gathered_load_error": "Couldn't load the gathered list.",
+  "gathered_clear": "Clear",
+  "gathered_clear_title": "Clear the gathered list?",
+  "gathered_clear_msg": "Every page and every release goes, except the starred ones.",
+  "gathered_cleared": "Gathered list cleared",
+  "gathered_send": "Send…",
+  "gathered_send_no_magnet": "This release has no magnet link, only a .torrent file: it can't be sent yet.",
+  "gathered_star": "Star",
+  "gathered_unstar": "Unstar",
+  "gathered_remove": "Remove",
+  "gathered_clicked_chip": "Clicked",
+  "gathered_sent_chip": "Sent",
+  "gathered_open": "Open the page",
+  "gathered_from_page": "From {page}",
+  "gathered_seen": "Seen {when}",
+  "gathered_page_links": [
+    {
+      "declarations": [
+        "input count"
+      ],
+      "selectors": [
+        "count"
+      ],
+      "match": {
+        "count=1": "1 link",
+        "count=*": "{count} links"
+      }
+    }
+  ],
+  "gathered_page_releases": [
+    {
+      "declarations": [
+        "input count"
+      ],
+      "selectors": [
+        "count"
+      ],
+      "match": {
+        "count=1": "1 release",
+        "count=*": "{count} releases"
+      }
+    }
+  ],
+  "gathered_page_show_links": "Show links",
+  "gathered_page_hide_links": "Hide links",
+  "gathered_all": "All gathered",
+  "gathered_panel_title": "Gathered",
+  "gathered_panel_empty": "Open a page with releases: they show up here.",
+  "send_title": "Send to an anime",
+  "send_intro": "Pick the anime this release is for. The torrent picker opens with it on top, to choose its files and download it.",
+  "send_search": "Search AniList",
+  "send_searching": "Searching…",
+  "send_no_results": "No anime found.",
+  "send_tracked_chip": "Tracked: replaces its downloads",
+  "send_cancel": "Cancel",
+  "picker_gathered_chip": "From the browser",
+  "picker_gathered_no_nyaa": "This release isn't from Nyaa: no description or file list to show.",
+  "picker_gathered_missing": "The gathered release is gone from the list.",
+  "config_section_browser": "Browser",
+  "config_label_browser_idle_stop_minutes": "Stop the browser when nobody looks",
+  "config_hint_browser_idle_stop_minutes": "Minutes after the last viewer left. 0 keeps it running until stopped.",
+  "config_label_browser_gathered_days": "Keep gathered links",
+  "config_hint_browser_gathered_days": "Days after a page or release was last seen. 0 keeps everything until cleared. Starred and sent releases always stay.",
+  "config_label_browser_access": "Access to the browser's display",
+  "config_hint_browser_access": "How KasmVNC, which shows the browser, is reached. It always listens on this machine only, through the app; the LAN switch below adds the network. Applies at the next start.",
+  "config_browser_access_random": "A new random password at each start (only the app knows it)",
+  "config_browser_access_password": "My own password",
+  "config_browser_access_none": "No password (anything on this machine can attach)",
+  "config_label_browser_password": "Browser password",
+  "config_hint_browser_password": "Asked when the browser is opened directly on the LAN; the app's page never asks.",
+  "config_label_browser_lan": "Also open the browser on the LAN",
+  "config_hint_browser_lan": "KasmVNC answers on this machine's network addresses too, over HTTPS with a self-signed certificate, so another device can open it full screen without the app. Needs your own password.",
+  "config_label_browser_lan_port": "LAN port",
+  "browser_load_error": "Couldn't read the browser's state from the app."
 }

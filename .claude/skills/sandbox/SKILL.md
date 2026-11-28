@@ -70,7 +70,9 @@ by role, label and name (`getByRole`, `getByLabel`), as the smoke specs do, and 
 `page.locator('<css>')` only when nothing has a name.
 
 Routes are hash-based (table in `src/internal/frontend/src/App.svelte`): `#/status`, `#/add`,
-`#/downloads`, `#/config`, `#/priorities`, `#/notifications`, `#/logs`, `#/report`, and
+`#/downloads`, `#/config`, `#/priorities`, `#/notifications`, `#/logs`, `#/report`, `#/browser`,
+`#/gathered` (the in-app browser: in the sandbox it shows what to install unless KasmVNC and
+Firefox ESR are on this machine), and
 `#/status/<id>` for an anime's detail page. The UI is English only; for width/layout checks look at
 the narrowest widths, 320px included (see [testing.md](../../../docs/agents/testing.md#layout-regressions-testssmokelayoutspects)).
 

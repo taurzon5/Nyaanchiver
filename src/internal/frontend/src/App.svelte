@@ -13,6 +13,8 @@
   import Report from "./routes/Report.svelte";
   import Blacklist from "./routes/Blacklist.svelte";
   import Review from "./routes/Review.svelte";
+  import Browser from "./routes/Browser.svelte";
+  import Gathered from "./routes/Gathered.svelte";
   import { onDestroy } from "svelte";
   import { installUnsavedGuard } from "./lib/stores/unsavedChanges.js";
   import * as m from "./lib/i18n/messages.js";
@@ -38,6 +40,8 @@
     "/notifications": Notifications,
     "/blacklist": Blacklist,
     "/review": Review,
+    "/browser": Browser,
+    "/gathered": Gathered,
     "/report": Report,
   };
 </script>

@@ -1088,7 +1088,15 @@ single source of truth and switches themes through its own `[data-theme]`.
 `App.svelte` or svelte-spa-router would let `/status/:id` swallow the picker), `Downloads.svelte`
 (`#/downloads`), `AnimeDetail.svelte` (`#/status/:id`), `Config.svelte` (`#/config`),
 `Priorities.svelte` (`#/priorities`), `Logs.svelte` (`#/logs`), `Notifications.svelte`
-(`#/notifications`), `Report.svelte` (`#/report`). Config, Priorities and Notifications
+(`#/notifications`), `Report.svelte` (`#/report`), `Browser.svelte` (`#/browser`) and
+`Gathered.svelte` (`#/gathered`) — the in-app browser: the first frames KasmVNC's client from
+`/browser/vnc/` (`lib/domain/browserFrame.ts`, with the WebSocket `path` it needs) and lists the
+gathered releases beside it; both follow `browser_status`/`browser_gathered` through
+`onWsMessage` (`lib/websocket/shared.ts`). "Send…" (`components/SendToAnimeDialog.svelte`) searches
+AniList and pushes the **picker** with `?gathered=<id>`: the add picker for an anime with no
+`block_reason`, the replace picker otherwise (`lib/domain/gathered.ts`); the picker puts that
+release first ("From the browser", its Nyaa twin dropped from the search), shows no Nyaa detail for
+a release from another site, and marks it sent after the download. Config, Priorities and Notifications
 ask before leaving with unsaved changes (`stores/unsavedChanges.ts`, installed in `App.svelte`
 before `<Router>`); a new page with a Save button joins by calling `setUnsaved` against a
 `snapshot` baseline ([decisions/129](decisions/129-unsaved-changes-means-different-from-what-was.md)). The picker cache (`stores/pickerCache.ts`) is

@@ -296,7 +296,20 @@ export interface Config {
   /** The same folder as the app and as Shoko see it, to tell which download folders are Shoko's
    *  import folders. Empty = identical paths (decisions/152). */
   shoko_path_map?: ShokoPathMapping[]
+  /** The in-app browser stops this many minutes after its last viewer left; 0 = never. */
+  browser_idle_stop_minutes?: number
+  /** Gathered pages and releases are kept this many days after last seen; 0 = until cleared. */
+  browser_gathered_days?: number
+  /** How KasmVNC is reached: a password made at each start, the user's own, or none. */
+  browser_access?: BrowserAccess
+  /** With browser_access "password"; a saved one comes back as SECRET_PLACEHOLDER. */
+  browser_password?: string
+  /** Also open KasmVNC on the LAN (TLS, own password only), at browser_lan_port. */
+  browser_lan?: boolean
+  browser_lan_port?: number
 }
+
+export type BrowserAccess = 'random' | 'password' | 'none' 
 
 export interface PathMapping {
   app: string
@@ -1383,4 +1396,133 @@ export async function addAnimeAlias(animeId: number, name: string): Promise<Anim
 
 export async function removeAnimeAlias(animeId: number, name: string): Promise<AnimeAliasesResponse> {
   return apiRequest<AnimeAliasesResponse>('DELETE', `/animes/${animeId}/aliases?name=${encodeURIComponent(name)}`)
+}
+
+// --- The in-app browser (the in-app browser spec; no CLI, decisions/185) ---
+
+/** GET /api/v1/browser. */
+export interface BrowserStatus {
+  /** False on Windows and macOS: no KasmVNC there. */
+  supported: boolean
+  /** KasmVNC and Firefox were found. */
+  installed: boolean
+  /** What wasn't found: kasmvnc, firefox, window_manager (optional). */
+  missing: string[]
+  /** A regular Firefox refuses the unsigned gathering add-on. */
+  firefox_esr: boolean
+  running: boolean
+  starting: boolean
+  started_at?: string
+  viewers: number
+  /** The render node Firefox draws with; absent = software. */
+  gpu?: string
+  sandboxed: boolean
+  sandbox_note?: string
+  ublock?: string
+  ublock_error?: string
+  access: BrowserAccess
+  lan: boolean
+  lan_port?: number
+  idle_stop_minutes: number
+  last_error?: string
+}
+
+/** One release lifted from a page browsed in the app's Firefox. */
+export interface GatheredRelease {
+  /** nyaa-<id>, btih-<info hash> or url-<hash>. */
+  id: string
+  name: string
+  magnet?: string
+  torrent_url?: string
+  view_url?: string
+  nyaa_id?: number
+  size?: string
+  size_bytes?: number
+  seeders?: number
+  leechers?: number
+  category?: string
+  published?: string
+  page_url: string
+  page_title?: string
+  first_seen: string
+  last_seen: string
+  clicked_at?: string
+  starred: boolean
+  sent_to?: number[]
+  sent_at?: string
+}
+
+export interface GatheredPageSummary {
+  url: string
+  title: string
+  seen: string
+  links: number
+  releases: number
+}
+
+export interface GatheredPage {
+  url: string
+  title: string
+  seen: string
+  links: { href: string; text?: string }[]
+  releases: number
+}
+
+export interface Gathered {
+  releases: GatheredRelease[]
+  pages: GatheredPageSummary[]
+  total_releases: number
+  total_pages: number
+}
+
+/** The "browser_gathered" WebSocket message: a page arrived from the add-on. */
+export interface BrowserGatheredEvent {
+  page_url: string
+  page_title: string
+  new_releases: number
+  releases: number
+  clicked?: GatheredRelease
+}
+
+export async function getBrowserStatus(opts: { silent?: boolean } = {}): Promise<BrowserStatus> {
+  return apiRequest<BrowserStatus>('GET', '/browser', null, { silent: opts.silent })
+}
+
+export async function startBrowser(): Promise<BrowserStatus> {
+  return apiRequest<BrowserStatus>('POST', '/browser/start')
+}
+
+export async function stopBrowser(): Promise<BrowserStatus> {
+  return apiRequest<BrowserStatus>('POST', '/browser/stop')
+}
+
+export async function getGathered(q = '', limit = 0, signal?: AbortSignal): Promise<Gathered> {
+  const params = new URLSearchParams()
+  if (q.trim()) params.set('q', q.trim())
+  if (limit > 0) params.set('limit', String(limit))
+  const qs = params.toString()
+  return apiRequest<Gathered>('GET', `/browser/gathered${qs ? `?${qs}` : ''}`, null, { silent: true, signal })
+}
+
+export async function getGatheredPage(url: string): Promise<GatheredPage> {
+  return apiRequest<GatheredPage>('GET', `/browser/gathered/page?url=${encodeURIComponent(url)}`)
+}
+
+export async function getGatheredRelease(id: string): Promise<GatheredRelease> {
+  return apiRequest<GatheredRelease>('GET', `/browser/gathered/releases/${encodeURIComponent(id)}`)
+}
+
+export async function updateGatheredRelease(
+  id: string,
+  change: { starred?: boolean; sent_to?: number },
+): Promise<GatheredRelease> {
+  return apiRequest<GatheredRelease>('PATCH', `/browser/gathered/releases/${encodeURIComponent(id)}`, change)
+}
+
+export async function removeGatheredRelease(id: string): Promise<void> {
+  return apiRequest<void>('DELETE', `/browser/gathered/releases/${encodeURIComponent(id)}`)
+}
+
+export async function clearGathered(): Promise<void> {
+  return apiRequest<void>('DELETE', '/browser/gathered')
 }

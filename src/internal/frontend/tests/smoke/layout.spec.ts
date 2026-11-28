@@ -366,6 +366,7 @@ for (const width of [375, 390, 414]) {
       index.getByRole('button', { name: /^downloads$/i }),
       index.getByRole('button', { name: /^torrent client$/i }),
       index.getByRole('button', { name: /^shoko$/i }),
+      index.getByRole('button', { name: /^browser$/i }),
       index.getByRole('button', { name: /^general$/i }),
       index.getByRole('button', { name: /^torrent search$/i }),
       index.getByRole('link', { name: /priorities/i }),
