@@ -113,7 +113,7 @@ Alternatives weighed and not taken: teaching rain file selection (a fork to main
 to another Go client library (`anacrolix/torrent`), downloading a whole megapack and deleting the
 unwanted files afterwards.
 
-> **Done since:** rain was dropped on branch `claude/qbittorrent-only-7f912c` (not merged yet):
+> **Done since:** rain was dropped on 2026-11-27 (on master):
 > qBittorrent is the only client, `torrent_client`, `library_mode` and hardlink mode are gone.
 
 **What dropping rain touches beyond this spec** — each needs its own pass when it happens:

@@ -42,7 +42,7 @@ code the user wants to change. The user wants the daemon to drive a qBittorrent 
 
 ## Since this was written: rain is being dropped
 
-> **Done since:** rain was dropped on branch `claude/qbittorrent-only-7f912c` (not merged yet):
+> **Done since:** rain was dropped on 2026-11-27 (on master):
 > qBittorrent is the only client, `torrent_client`, `library_mode` and hardlink mode are gone.
 
 On 2026-11-23 the user decided the built-in client goes and qBittorrent is the only one (the

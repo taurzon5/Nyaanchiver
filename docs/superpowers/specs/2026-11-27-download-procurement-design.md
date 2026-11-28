@@ -240,8 +240,8 @@ approval setting; not built.
 chooses files (decisions/165) and keeps a seeding queue of its own; seeding is one switch,
 `disable_seeding`.
 
-> **Done since:** dropping rain (below) is built on branch `claude/qbittorrent-only-7f912c` (not
-> merged yet); seeding to a ratio or time limit is not.
+> **Done since:** dropping rain (below) is built and on master since 2026-11-27; seeding to a ratio
+> or time limit is not.
 
 **Decided:**
 
