@@ -687,6 +687,10 @@ season/episode marker, and the Jaccard threshold depends on query length — `0.
 title translations). Only if the truncated name fails is each alternative title written **after**
 the marker tried on its own (decisions/075). Each attempt is retried with a standalone "x" dropped
 from both sides, so "Spy x Family", "SPY×FAMILY" and "Spy Family" match one another (decisions/166).
+A query in Japanese, Chinese or Korean script (the native title, searched **last** by
+`GenerateSearchTitleVariants`) compares only the name's words in that script (`cjkTitleTokens`, cut
+at a Latin or a Japanese marker such as `第01話`/`#547`); a Latin query still ignores them, so no
+existing match moves ([decisions/170](decisions/170-the-native-title-is-matched-on-its-own-script.md)).
 
 **`nyaa_regex.go`** is package-level precompiled regex, so it is not recompiled inside a
 per-torrent loop. `videoExtEpisodeRegexp` is the one builder (from `videoExtensions` at init).

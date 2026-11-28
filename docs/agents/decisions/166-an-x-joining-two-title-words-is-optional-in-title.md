@@ -46,3 +46,6 @@ never finding the joiner title at all.
   apostrophes would change their search titles, and #76's results with them. Only "×" stands for a
   word.
 - Lowering the Jaccard bar for "x" titles: #18.
+
+**Amendment (see #170):** the x-less variant is no longer the very last one: the native title
+comes after it.

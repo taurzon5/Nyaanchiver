@@ -13,7 +13,7 @@ func TestVivyTitleVariants(t *testing.T) {
 	romaji := "Vivy: Fluorite Eye's Song"
 	english := "Vivy -Fluorite Eye's Song-"
 
-	variants := nyaa.GenerateSearchTitleVariants(romaji, english)
+	variants := nyaa.GenerateSearchTitleVariants(romaji, english, "")
 
 	// Must generate at least 2 variants (cleaned romaji + original romaji)
 	// May generate up to 4 if english != romaji
@@ -61,7 +61,7 @@ func TestGenerateSearchTitleVariants_Ordering(t *testing.T) {
 	romaji := "Test Anime: Special"
 	english := "Test Anime - Special"
 
-	variants := nyaa.GenerateSearchTitleVariants(romaji, english)
+	variants := nyaa.GenerateSearchTitleVariants(romaji, english, "")
 
 	// The first variant must always be the cleaned romaji (no : or -)
 	firstVariant := variants[0]
@@ -94,7 +94,7 @@ func TestGenerateSearchTitleVariants_DuplicateHandling(t *testing.T) {
 	romaji := "Test Anime"
 	english := "Test Anime"
 
-	variants := nyaa.GenerateSearchTitleVariants(romaji, english)
+	variants := nyaa.GenerateSearchTitleVariants(romaji, english, "")
 
 	// Must not have duplicates
 	seen := make(map[string]bool)

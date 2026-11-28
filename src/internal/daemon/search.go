@@ -192,14 +192,17 @@ func filterSearchResults(results []nyaa.TorrentResult, maxGB float64, minSeeders
 }
 
 func buildTitleVariants(titles anilist.Title) []string {
-	var romaji, english string
+	var romaji, english, native string
 	if titles.Romaji != nil {
 		romaji = *titles.Romaji
 	}
 	if titles.English != nil {
 		english = *titles.English
 	}
-	return nyaa.GenerateSearchTitleVariants(romaji, english)
+	if titles.Native != nil {
+		native = *titles.Native
+	}
+	return nyaa.GenerateSearchTitleVariants(romaji, english, native)
 }
 
 func searchNyaaWithVariants(titles anilist.Title, searchFn nyaaSearchFunc, logLabel string) []nyaa.TorrentResult {

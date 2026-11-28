@@ -434,8 +434,9 @@ func (m Media) OwnSynonyms() []string {
 type Title struct {
 	English *string `json:"english"`
 	Romaji  *string `json:"romaji"`
-	// Native is the title in the original language (kanji, in practice). Only the dashboard search
-	// uses it — the daemon builds the Nyaa queries with romaji/english, see search.go.
+	// Native is the title in the original language (kanji, in practice). The dashboard search uses
+	// it, and the daemon searches Nyaa with it last and matches raw names against it
+	// (decisions/170).
 	Native *string `json:"native"`
 }
 

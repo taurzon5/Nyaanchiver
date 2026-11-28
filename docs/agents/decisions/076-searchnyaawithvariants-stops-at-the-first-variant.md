@@ -40,3 +40,6 @@ pack.
 **Don't "fix" by:** always running every variant and unioning the results (pays N searches per
 anime for the measured gain above, which is zero), nor inverting the variant order
 (`GenerateSearchTitleVariants` puts romaji first because that is what matches most releases).
+
+**Amendment (see #170):** the native title is now the last variant, after the x-less one of #166;
+the stop at the first variant with a result is unchanged.

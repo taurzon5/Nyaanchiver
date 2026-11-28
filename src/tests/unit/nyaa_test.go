@@ -2607,12 +2607,12 @@ func TestScrapNyaaForAnime_LargeNumberlessRowIsUnlabeledPack(t *testing.T) {
 
 // The base title goes first: the roman-numeral variants never match "…Darou ka S5 - 08".
 func TestGenerateSearchTitleVariants_RomanSeasonBaseFirst(t *testing.T) {
-	got := nyaa.GenerateSearchTitleVariants("Dungeon ni Deai wo Motomeru no wa Machigatteiru Darou ka V: Houjou no Megami-hen", "Is It Wrong to Try to Pick Up Girls in a Dungeon? V")
+	got := nyaa.GenerateSearchTitleVariants("Dungeon ni Deai wo Motomeru no wa Machigatteiru Darou ka V: Houjou no Megami-hen", "Is It Wrong to Try to Pick Up Girls in a Dungeon? V", "")
 	if len(got) == 0 || got[0] != "Dungeon ni Deai wo Motomeru no wa Machigatteiru Darou ka" {
 		t.Errorf("want the base title first, got %v", got)
 	}
 	// The English title doesn't carry the numeral: a name, not a sequel.
-	if got := nyaa.GenerateSearchTitleVariants("Lupin III", "Lupin the 3rd"); got[0] == "Lupin" {
+	if got := nyaa.GenerateSearchTitleVariants("Lupin III", "Lupin the 3rd", ""); got[0] == "Lupin" {
 		t.Errorf("Lupin III must keep its variants, got %v", got)
 	}
 }
@@ -2626,6 +2626,7 @@ func TestGenerateSearchTitleVariants_RomajiBaseEnglishSubtitleLast(t *testing.T)
 	got := nyaa.GenerateSearchTitleVariants(
 		"Mushoku Tensei: Isekai Ittara Honki Dasu Part 2 - Eris no Goblin Toubatsu",
 		"Mushoku Tensei: Jobless Reincarnation Cour 2 - Eris the Goblin Slayer",
+		"",
 	)
 	want := "mushoku tensei isekai ittara honki dasu part 2 eris the goblin slayer"
 	if len(got) == 0 || got[len(got)-1] != want {
@@ -2637,7 +2638,7 @@ func TestGenerateSearchTitleVariants_RomajiBaseEnglishSubtitleLast(t *testing.T)
 		}
 	}
 	// No " - " subtitle on either side: nothing to mix, the variants stay as they were.
-	if got := nyaa.GenerateSearchTitleVariants("Sousou no Frieren", "Frieren: Beyond Journey's End"); len(got) != 4 {
+	if got := nyaa.GenerateSearchTitleVariants("Sousou no Frieren", "Frieren: Beyond Journey's End", ""); len(got) != 4 {
 		t.Errorf("want the 4 usual variants, got %v", got)
 	}
 }
@@ -2685,17 +2686,17 @@ func TestTitleMatchesQuery_XJoinerWithAndWithoutX(t *testing.T) {
 // title without its "x" comes last, so a title the earlier forms already find keeps its result
 // (decisions/076).
 func TestGenerateSearchTitleVariants_XJoiner(t *testing.T) {
-	got := nyaa.GenerateSearchTitleVariants("SPY×FAMILY", "SPY x FAMILY")
+	got := nyaa.GenerateSearchTitleVariants("SPY×FAMILY", "SPY x FAMILY", "SPY×FAMILY")
 	want := []string{"spy x family", "SPY×FAMILY", "SPY x FAMILY", "spy family"}
 	if !slices.Equal(got, want) {
 		t.Errorf("variants = %q, want %q", got, want)
 	}
 	// One distinct word left without the "x" ("hunter hunter"): no bare variant at all, it would
 	// match only a title named "Hunter".
-	if got := nyaa.GenerateSearchTitleVariants("HUNTER×HUNTER", "Hunter x Hunter"); !slices.Equal(got, []string{"hunter x hunter", "HUNTER×HUNTER", "Hunter x Hunter"}) {
+	if got := nyaa.GenerateSearchTitleVariants("HUNTER×HUNTER", "Hunter x Hunter", "HUNTER×HUNTER"); !slices.Equal(got, []string{"hunter x hunter", "HUNTER×HUNTER", "Hunter x Hunter"}) {
 		t.Errorf("a title with one distinct word besides the x must get no x-less variant, got %q", got)
 	}
-	if got := nyaa.GenerateSearchTitleVariants("Sonic X", ""); !slices.Equal(got, []string{"sonic x", "Sonic X"}) {
+	if got := nyaa.GenerateSearchTitleVariants("Sonic X", "", ""); !slices.Equal(got, []string{"sonic x", "Sonic X"}) {
 		t.Errorf("an x that ends the title is no joiner, got %q", got)
 	}
 }
@@ -2728,5 +2729,56 @@ func TestExtractSeasonRange(t *testing.T) {
 		if lo != tc.lo || hi != tc.hi || ok != tc.ok {
 			t.Errorf("%q: got %d-%d %v, want %d-%d %v", tc.name, lo, hi, ok, tc.lo, tc.hi, tc.ok)
 		}
+	}
+}
+
+// The native title is matched against a name's words in its own script, cut at the Latin or the
+// Japanese episode marker. Real names from Nyaa (2026-11-27), mostly raws.
+func TestTitleMatchesQuery_NativeTitle(t *testing.T) {
+	match := []struct{ name, native string }{
+		{"[LowPower-Raws] 鬼滅の刃 (BD 1080P x264 FLACx2)", "鬼滅の刃"},
+		{"名探偵コナン 第617話「ホームズの黙示録（Love is 0）」(NTV 1280x720 H.264 AAC 日本語字幕切替可).mkv", "名探偵コナン"},
+		{"[SaiyaMan-Raws] NARUTO -ナルト- 疾風伝 第275話 「旋風」 (1280x720 DivX680 120f).avi", "NARUTO -ナルト- 疾風伝"},
+		{"NARUTO-ナルト-疾風伝　#547 (ATX 1280x720 x264 AAC).mp4", "NARUTO -ナルト- 疾風伝"},
+		{"[Vortex-Raws] ソードアート・オンラインII - 04 (GYT 1440x1080 MPEG2 AAC).ts", "ソードアート・オンライン II"},
+		{"[Fumi-Raws] OSHI NO KO 【推しの子】 (03) (MRO 1920x1080 AAC).mkv", "【推しの子】"},
+		{"[名探偵コナン] Meitantei Conan (Detective Conan) DVDISO R2J [S1~23]", "名探偵コナン"},
+	}
+	for _, c := range match {
+		if !nyaa.TitleMatchesQuery(c.name, c.native) {
+			t.Errorf("native %q should match %q", c.native, c.name)
+		}
+	}
+	reject := []struct{ name, native string }{
+		// A movie with its own subtitle: extra native words sink the Jaccard like extra Latin ones.
+		{"劇場版 名探偵コナン 緋色の弾丸/Detective Conan The Movie 24 The Scarlet Bullet [BD 1080P HEVC FLAC MKV]+SUP", "名探偵コナン"},
+		// A Latin-only name has no native words to match.
+		{"[SubsPlease] Kimetsu no Yaiba - 05 (1080p) [ABCDEF12].mkv", "鬼滅の刃"},
+		{"[Group] 呪術廻戦 - 01 (1080p)", "鬼滅の刃"},
+	}
+	for _, c := range reject {
+		if nyaa.TitleMatchesQuery(c.name, c.native) {
+			t.Errorf("native %q should not match %q", c.native, c.name)
+		}
+	}
+	// A Latin title still ignores the native words of a mixed name, as before.
+	if !nyaa.TitleMatchesQuery("[SanKyuu] 名探偵コナン | Detective Conan - 1093 [1080p][AV1]", "Detective Conan") {
+		t.Error("Detective Conan should still match a name that also carries 名探偵コナン")
+	}
+}
+
+// The native title is the last search variant, punctuation turned into spaces, and only when it
+// holds native script: "SPY×FAMILY" adds nothing (decisions/076 keeps the earlier variants first).
+func TestGenerateSearchTitleVariants_NativeLast(t *testing.T) {
+	got := nyaa.GenerateSearchTitleVariants("[Oshi no Ko]", "OSHI NO KO", "【推しの子】")
+	if got[len(got)-1] != "推しの子" {
+		t.Fatalf("want the native title last, got %v", got)
+	}
+	got = nyaa.GenerateSearchTitleVariants("Mushoku Tensei: Isekai Ittara Honki Dasu", "", "無職転生 ～異世界行ったら本気だす～")
+	if got[len(got)-1] != "無職転生 異世界行ったら本気だす" {
+		t.Fatalf("want the cleaned native title last, got %v", got)
+	}
+	if got := nyaa.GenerateSearchTitleVariants("ONE PIECE", "ONE PIECE", "ONE PIECE"); !slices.Equal(got, []string{"one piece", "ONE PIECE"}) {
+		t.Fatalf("a Latin native title adds no variant, got %v", got)
 	}
 }

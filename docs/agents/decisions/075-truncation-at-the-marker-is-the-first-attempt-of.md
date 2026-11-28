@@ -50,3 +50,7 @@ own for the second attempt (magic number fitted to five samples).
 **Amendment (see #166):** each attempt, the cut name and every alternative title, now runs through
 `tokensMatchQueryX`: when the plain check fails, it is retried with a standalone "x" dropped from
 both sides, behind #166's gate. The thresholds are unchanged and the retry has none of its own.
+
+**Amendment (see #170):** a query in native script (Japanese, Chinese, Korean) takes its own
+tokenizer, `cjkTitleTokens`, and returns from `titleMatchesQuery` before the cut, the alternative
+titles and the x retry: those attempts are for Latin names. A Latin query goes through them as above.

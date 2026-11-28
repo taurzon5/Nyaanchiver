@@ -9,3 +9,6 @@
 **Don't "fix" by:** lowering `jaccardThreshold` instead. The two failure modes overlap: the real Kaiju Girl Caramelise match scores ~0.33 Jaccard, but the SAO-spinoff torrent that must stay rejected scores ~0.5 — no single threshold accepts one without accepting the other. The marker-truncation approach fixes the union inflation at its source instead.
 
 **Amendment (see #75):** truncation is still the FIRST attempt and holds exactly as described above, but it is no longer the only one: when it fails, `titleMatchesQuery` tries the alternative titles that appear after the marker. The sentence "none of that belongs to the anime's core title" was false for groups that repeat the romaji in the footer.
+
+**Amendment (see #170):** a native-script query is cut by `cjkTitleTokens`, which also stops at
+Japanese markers (`第01話`, `#547`); this Latin cut is unchanged and doesn't use them.

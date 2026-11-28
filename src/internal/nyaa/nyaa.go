@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
+	"unicode"
 
 	"AutoAnimeDownloader/src/internal/logger"
 
@@ -121,7 +122,7 @@ func MockNyaaHttpGet(fn func(string) (*http.Response, error)) (restore func()) {
 // GenerateSearchTitleVariants builds several search variants for a title, preferring clean versions
 // (no special characters) over the originals. IMPORTANT: this function must be used ONLY to build
 // search queries, never to modify torrent titles returned by Nyaa
-func GenerateSearchTitleVariants(romaji, english string) []string {
+func GenerateSearchTitleVariants(romaji, english, native string) []string {
 	variants := []string{}
 	seen := make(map[string]bool)
 
@@ -177,7 +178,32 @@ func GenerateSearchTitleVariants(romaji, english string) []string {
 		}
 	}
 
+	// Very last: the native title, which raw releases carry ("鬼滅の刃 (BD 1080P x264 FLACx2)").
+	// After every other variant, so a title the romaji or English already find keeps its result
+	// (decisions/076); a native title with no native script ("ONE PIECE", "SPY×FAMILY") is the romaji
+	// again and adds nothing.
+	if clean, ok := cleanNativeTitle(native); ok {
+		addVariant(clean)
+	}
+
 	return variants
+}
+
+// cleanNativeTitle turns the native title's punctuation into spaces ("【推しの子】" → "推しの子",
+// "無職転生 ～異世界行ったら本気だす～" → "無職転生 異世界行ったら本気だす"); false when it holds no
+// Japanese, Chinese or Korean script. removeSpecialCharacters can't serve here: it keeps only a-z
+// and digits.
+func cleanNativeTitle(native string) (string, bool) {
+	if !reCJKWord.MatchString(native) {
+		return "", false
+	}
+	clean := strings.Map(func(r rune) rune {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) || r == 'ー' {
+			return r
+		}
+		return ' '
+	}, native)
+	return strings.Join(strings.Fields(clean), " "), true
 }
 
 // withoutXJoiner drops the standalone "x" words of a cleaned title ("spy x family" → "spy family");

@@ -126,6 +126,44 @@ func altTitleCandidates(tail string) []string {
 	return out
 }
 
+// reCJKWord is a run of Japanese, Chinese or Korean script: one word of a native title. Japanese
+// writes no spaces between words, so the run between two separators (a space, punctuation, a Latin
+// word) is the unit compared: "NARUTO -ナルト- 疾風伝" has the words ナルト and 疾風伝.
+var reCJKWord = regexp.MustCompile(`[\p{Han}\p{Hiragana}\p{Katakana}\p{Hangul}ー々〆ヶ]+`)
+
+// reJapaneseMarker is a Japanese episode marker: 第01話, 第2期, 全26話, #547, ＃308, ♯522. It cuts a
+// name for its native-script words only; the Latin cut (firstMarkerIndex) doesn't use it.
+var reJapaneseMarker = regexp.MustCompile(`第\s*[0-9０-９]+\s*[話期章部巻]|[0-9０-９]+\s*話|[#＃♯]\s*[0-9０-９]+`)
+
+// cjkTitleTokens returns the native-script words of a name or title, cut at the first episode
+// marker (Latin or Japanese) like extractTitleTokens: "名探偵コナン 第617話「ホームズの黙示録」" is
+// [名探偵コナン]. A Latin title has none, and a Latin query never looks at these: before the native
+// title was matched, every non-ASCII character was dropped, and mixed names ("[SanKyuu] 名探偵コナン |
+// Detective Conan 0230") still match the romaji or English title exactly as they did.
+//
+// The leading bracket is dropped only when it holds no native script: it is the group's tag
+// ("[Koi-Raws]"), while "[名探偵コナン] Meitantei Conan …" puts the title there.
+func cjkTitleTokens(name string) []string {
+	cut := len(name)
+	if m := firstMarkerIndex(name); m > 0 {
+		cut = m
+	}
+	if loc := reJapaneseMarker.FindStringIndex(name); loc != nil && loc[0] > 0 && loc[0] < cut {
+		cut = loc[0]
+	}
+	name = name[:cut]
+	if loc := reLeadingBracket.FindStringIndex(name); loc != nil && !reCJKWord.MatchString(name[:loc[1]]) {
+		name = name[loc[1]:]
+	}
+	var out []string
+	for _, w := range reCJKWord.FindAllString(name, -1) {
+		if !slices.Contains(out, w) {
+			out = append(out, w)
+		}
+	}
+	return out
+}
+
 // extractTitleTokens returns meaningful title tokens from a torrent name or anime title,
 // stripping technical metadata (resolution, codec, fansub, episode/season numbers, etc.)
 func extractTitleTokens(name string) []string {
@@ -238,7 +276,13 @@ func jaccardThreshold(queryLen int) float64 {
 //     like "Chinmoku no Majo" matching a query that also requires "Silent Witch")
 //  2. Jaccard similarity >= threshold (prevents spinoffs/sequels with extra title words,
 //     e.g. "SAO Alternative Gun Gale Online" for a "SAO" query)
+//
+// A query written in Japanese, Chinese or Korean script (AniList's native title) is compared against
+// the name's words in that script only (cjkTitleTokens), with the same two checks.
 func titleMatchesQuery(torrentName, query string) bool {
+	if cjkQuery := cjkTitleTokens(query); len(cjkQuery) > 0 {
+		return tokensMatchQuery(cjkTitleTokens(torrentName), cjkQuery)
+	}
 	queryTokens := extractTitleTokens(query)
 
 	// If query has no meaningful tokens, fall back to permissive match
