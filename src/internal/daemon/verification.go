@@ -106,6 +106,16 @@ func AnimeVerification(ctx context.Context, fileManager FileManagerInterface, st
 		}
 	}
 
+	// The built-in client's records not retired yet (RetireRain failed at boot): a pass now would read
+	// every one of them as a lost download and fetch the whole library again. Before Ensure, whose
+	// folder-swap handling would clear their library paths and make the retry drop them instead of
+	// releasing them.
+	if err := retryRainRetirement(); err != nil {
+		logger.Logger.Error().Err(err).Msg("Failed to retire the built-in torrent client's records; skipping verification")
+		state.SetLastCheckError(fmt.Errorf("%w: %w", errCauseStorage, err))
+		return
+	}
+
 	if backend == nil {
 		logger.Logger.Error().Msg("Torrent backend not initialized; skipping verification")
 		state.SetLastCheckError(fmt.Errorf("%w: not initialized", errCauseTorrent))
@@ -149,14 +159,6 @@ func AnimeVerification(ctx context.Context, fileManager FileManagerInterface, st
 	// max_concurrent_downloads slot indefinitely. Runs before the rest of the pass, but the snapshot
 	// above is NOT retaken: whatever was dropped now is searched again on the next pass.
 	dropStalledTorrents(downloadedTorrents, backend, fileManager, time.Now())
-
-	// The built-in client's records not retired yet (RetireRain failed at boot): a pass now would read
-	// every one of them as a lost download and fetch the whole library again.
-	if err := retryRainRetirement(); err != nil {
-		logger.Logger.Error().Err(err).Msg("Failed to retire the built-in torrent client's records; skipping verification")
-		state.SetLastCheckError(fmt.Errorf("%w: %w", errCauseStorage, err))
-		return
-	}
 
 	// Same abort logic: with the AnimeIDs still in the old format (entry id) nothing on disk matches
 	// AniList, and a pass in that state would re-download the whole library.
