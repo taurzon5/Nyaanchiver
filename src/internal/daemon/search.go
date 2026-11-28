@@ -272,11 +272,7 @@ func hasSure(results []nyaa.TorrentResult) bool {
 // flagged, for review.
 func searchNyaaWithVariants(titles anilist.Title, names matchNames, searchFn nyaaSearchFunc, rank func([]nyaa.TorrentResult) []nyaa.TorrentResult, logLabel string) []nyaa.TorrentResult {
 	variants := buildTitleVariants(titles)
-	for _, alias := range names.aliases {
-		if !slices.Contains(variants, alias) {
-			variants = append(variants, alias)
-		}
-	}
+	variants = withAliasVariants(variants, names.aliases)
 	set := names.titleSet(titles)
 	var all []nyaa.TorrentResult
 
@@ -318,6 +314,17 @@ func searchNyaaWithVariants(titles anilist.Title, names matchNames, searchFn nya
 		Int("variants", len(variants)).
 		Msgf("Found %s torrents on Nyaa across every title variant", logLabel)
 	return all
+}
+
+// withAliasVariants appends the aliases a variant doesn't already ask for, case aside (Nyaa's search
+// ignores it, decisions/076).
+func withAliasVariants(variants, aliases []string) []string {
+	for _, alias := range aliases {
+		if !slices.ContainsFunc(variants, func(v string) bool { return strings.EqualFold(v, alias) }) {
+			variants = append(variants, alias)
+		}
+	}
+	return variants
 }
 
 // withoutSeenMagnets keeps the first row of each magnet: two variants can bring the same release.

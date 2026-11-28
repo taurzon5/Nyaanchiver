@@ -2639,9 +2639,11 @@ func TestGenerateSearchTitleVariants_RomajiBaseEnglishSubtitleLast(t *testing.T)
 			t.Errorf("query word %q is not in the release name", w)
 		}
 	}
-	// No " - " subtitle on either side: nothing to mix, the variants stay as they were.
-	if got := nyaa.GenerateSearchTitleVariants("Sousou no Frieren", "Frieren: Beyond Journey's End", ""); len(got) != 4 {
-		t.Errorf("want the 4 usual variants, got %v", got)
+	// No " - " subtitle on either side: nothing to mix, the variants stay as they were (the
+	// romaji's original spelling differs only in case from its cleaned form, so it is not asked
+	// twice: Nyaa's search ignores case).
+	if got := nyaa.GenerateSearchTitleVariants("Sousou no Frieren", "Frieren: Beyond Journey's End", ""); len(got) != 3 {
+		t.Errorf("want the 3 usual variants, got %v", got)
 	}
 }
 
@@ -2688,16 +2690,17 @@ func TestTitleMatchesQuery_XJoinerWithAndWithoutX(t *testing.T) {
 // title without its "x" comes after them (decisions/166).
 func TestGenerateSearchTitleVariants_XJoiner(t *testing.T) {
 	got := nyaa.GenerateSearchTitleVariants("SPY×FAMILY", "SPY x FAMILY", "SPY×FAMILY")
-	want := []string{"spy x family", "SPY×FAMILY", "SPY x FAMILY", "spy family"}
+	// "SPY x FAMILY" is "spy x family" but for case: Nyaa's search ignores case, so it is not asked twice.
+	want := []string{"spy x family", "SPY×FAMILY", "spy family"}
 	if !slices.Equal(got, want) {
 		t.Errorf("variants = %q, want %q", got, want)
 	}
 	// One distinct word left without the "x" ("hunter hunter"): no bare variant at all, it would
 	// match only a title named "Hunter".
-	if got := nyaa.GenerateSearchTitleVariants("HUNTER×HUNTER", "Hunter x Hunter", "HUNTER×HUNTER"); !slices.Equal(got, []string{"hunter x hunter", "HUNTER×HUNTER", "Hunter x Hunter"}) {
+	if got := nyaa.GenerateSearchTitleVariants("HUNTER×HUNTER", "Hunter x Hunter", "HUNTER×HUNTER"); !slices.Equal(got, []string{"hunter x hunter", "HUNTER×HUNTER"}) {
 		t.Errorf("a title with one distinct word besides the x must get no x-less variant, got %q", got)
 	}
-	if got := nyaa.GenerateSearchTitleVariants("Sonic X", "", ""); !slices.Equal(got, []string{"sonic x", "Sonic X"}) {
+	if got := nyaa.GenerateSearchTitleVariants("Sonic X", "", ""); !slices.Equal(got, []string{"sonic x"}) {
 		t.Errorf("an x that ends the title is no joiner, got %q", got)
 	}
 }
@@ -2779,7 +2782,7 @@ func TestGenerateSearchTitleVariants_NativeLast(t *testing.T) {
 	if got[len(got)-1] != "無職転生 異世界行ったら本気だす" {
 		t.Fatalf("want the cleaned native title last, got %v", got)
 	}
-	if got := nyaa.GenerateSearchTitleVariants("ONE PIECE", "ONE PIECE", "ONE PIECE"); !slices.Equal(got, []string{"one piece", "ONE PIECE"}) {
+	if got := nyaa.GenerateSearchTitleVariants("ONE PIECE", "ONE PIECE", "ONE PIECE"); !slices.Equal(got, []string{"one piece"}) {
 		t.Fatalf("a Latin native title adds no variant, got %v", got)
 	}
 }

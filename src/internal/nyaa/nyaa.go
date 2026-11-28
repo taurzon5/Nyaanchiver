@@ -142,12 +142,16 @@ func GenerateSearchTitleVariants(romaji, english, native string) []string {
 	variants := []string{}
 	seen := make(map[string]bool)
 
-	// Helper that adds a variant if it wasn't added yet
+	// Helper that adds a variant if it wasn't added yet. Case doesn't count: Nyaa's search ignores
+	// it, and every variant is searched (decisions/076), so "Kousetsu Hyaku Monogatari" after
+	// "kousetsu hyaku monogatari" would be the same request twice. Punctuation does count
+	// ("BAKI-DOU" and "bakidou" ask Nyaa different things), so only case is folded.
 	addVariant := func(title string) {
-		if title == "" || seen[title] {
+		key := strings.ToLower(title)
+		if title == "" || seen[key] {
 			return
 		}
-		seen[title] = true
+		seen[key] = true
 		variants = append(variants, title)
 	}
 

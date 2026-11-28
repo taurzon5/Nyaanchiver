@@ -8,7 +8,6 @@ import (
 
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 )
 
@@ -180,12 +179,7 @@ func wrapNyaaSearchError(err error) error {
 // they wait for review (decisions/172). The query it reports is the first variant, the one the
 // picker shows to edit.
 func previewSearchWithVariants(titles anilist.Title, names matchNames, searchFn nyaaSearchFunc, rank func([]nyaa.TorrentResult) []nyaa.TorrentResult) (string, []nyaa.TorrentResult, error) {
-	variants := buildTitleVariants(titles)
-	for _, alias := range names.aliases {
-		if !slices.Contains(variants, alias) {
-			variants = append(variants, alias)
-		}
-	}
+	variants := withAliasVariants(buildTitleVariants(titles), names.aliases)
 	if len(variants) == 0 {
 		return "", nil, nil
 	}

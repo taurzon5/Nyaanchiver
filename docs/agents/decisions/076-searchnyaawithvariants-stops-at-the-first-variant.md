@@ -22,6 +22,11 @@ removes that.
 - **The picks that moved in the golden set** are the ranking's choice over a wider list: Kimetsu
   season 1 takes Judas' Season 1 pack instead of Trix's S01-05 megapack, Your Name takes TekkenQ8's
   BD (brought by the English title), SAO II takes Judas' Season 2 over Netaro's S02.
+- **A variant that differs only in case is not asked** (`GenerateSearchTitleVariants` folds case,
+  and `withAliasVariants` in `search.go`, shared by the pickers, folds the aliases the same way):
+  Nyaa's search ignores case, and "Kousetsu Hyaku Monogatari" after "kousetsu hyaku monogatari"
+  returned the same list (measured by the TokyoTosho session). Punctuation is kept apart: it changes
+  what Nyaa matches.
 - **Sorted again after the union:** each scrape returns its own list sorted, and a non-finished
   series with the default queue isn't sorted again downstream (`rankSeriesResults`), so the union
   must be.
@@ -35,8 +40,9 @@ pack the first didn't, and running every variant cost a Nyaa search round per an
 no gain. Both facts held for the matcher of that time; #171 made the first variant match more, and
 a match on a dead release then hid the live one.
 
-**Cost, measured:** the nine golden cases asked Nyaa 23 searches before and 51 after. An anime whose
-first variant already found something goes from 1 search to 4–6, for the anime search (every pass,
+**Cost, measured:** the nine golden cases asked Nyaa 23 searches before and 48 after. An anime whose
+first variant already found something goes from 1 title searched to 2–5 (3–9 requests counting
+pages), for the anime search (every pass,
 every anime with an episode missing) and the per-episode search (bounded by #100's backoff). With
 `nyaa_request_delay_seconds` at its default of 0 there is no wait between them. This is the traffic
 the old rule avoided; the daily sweep and the budgeted search queue (spec step 2) are where it is meant to be

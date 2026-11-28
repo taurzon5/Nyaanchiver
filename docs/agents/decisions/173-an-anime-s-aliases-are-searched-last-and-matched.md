@@ -1,8 +1,9 @@
 # 173. An anime's aliases are searched after every other title and matched like its titles
 
 **Location:** `files.AnimeSettings.Aliases` (`Alias`, `MatchAliases`, `AddAlias`, `RemoveAlias`);
-`internal/daemon/search.go` — `defaultNyaaSearcherFor`, `matchNames`, the alias variants of
-`searchNyaaWithVariants`; `verification.go` and `debug.go` build each anime's searcher with them;
+`internal/daemon/search.go` — `defaultNyaaSearcherFor`, `matchNames`, `withAliasVariants` (the alias
+variants of `searchNyaaWithVariants` and the pickers: an alias that equals a title but for case is
+matched, not searched again, since Nyaa's search ignores case, #76); `verification.go` and `debug.go` build each anime's searcher with them;
 the pickers get them from their handlers (`preview.go`, `previewSearchWithVariants`) and the manual
 episode download loads them; `review.go` (`AcceptHeld` learns one, `AnimeAliases`); the anime page's names field in
 `components/AnimeReviewPanel.svelte` and the Settings > Search switch (`typed_aliases`). Pinned by
