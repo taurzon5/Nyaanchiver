@@ -10,18 +10,21 @@ import (
 	"AutoAnimeDownloader/src/internal/torrents"
 )
 
-// disable_seeding, library half: once organized, the torrent leaves the session with its download
-// copy, the record is marked released BEFORE the removal, and the library keeps the hardlink.
+// disable_seeding, library half: once organized, the torrent leaves qBittorrent, the record is
+// marked released BEFORE the removal, and its files stay: they are the library (keepData).
 func TestOrganizeTorrent_DisableSeedingReleasesTheTorrent(t *testing.T) {
-	dataDir := makeTorrentDataDir(t)
 	completed := t.TempDir()
 	const hash = "0123456789abcdef0123456789abcdef01234567"
 
+	configs := directConfig(completed)
+	configs.DisableSeeding = true
 	backend := torrents.NewFakeBackend()
-	backend.AddCompleted(hash, dataDir)
+	backend.LibraryRoot = completed
+	path := placedOnDisk(t, backend, configs, hash, 5)
+	backend.AddCompleted(hash, completed)
 	fm := &orchestrationFM{
 		saved:   []files.EpisodeStruct{{EpisodeHash: hash, AnimeName: "My Anime", EpisodeNumber: 5}},
-		configs: &files.Config{CompletedAnimePath: completed, RenameFilesForJellyfin: true, DisableSeeding: true},
+		configs: configs,
 	}
 
 	if ok := organizeTorrent(hash, backend, files.NewLibrarian(files.NewOSFileSystem()), fm, fm.configs, false); !ok {
@@ -29,20 +32,16 @@ func TestOrganizeTorrent_DisableSeedingReleasesTheTorrent(t *testing.T) {
 	}
 
 	if _, ok := backend.Get(hash); ok {
-		t.Error("the organized torrent must leave the session")
+		t.Error("the organized torrent must leave qBittorrent")
 	}
-	if keep, removed := backend.RemovedKeepData[hash]; !removed || keep {
-		t.Errorf("the download copy must go with it (keepData=false), got removed=%v keepData=%v", removed, keep)
+	if keep, removed := backend.RemovedKeepData[hash]; !removed || !keep {
+		t.Errorf("its files are the library: keepData must be true, got removed=%v keepData=%v", removed, keep)
 	}
 	if !fm.saved[0].TorrentReleased || len(fm.saved[0].LibraryPaths) != 1 {
 		t.Errorf("record must be organized AND released: %+v", fm.saved[0])
 	}
-	// The hardlink survives the download copy going away.
-	if err := os.RemoveAll(dataDir); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(filepath.Join(completed, "My Anime", "My Anime - E05.mkv")); err != nil {
-		t.Errorf("library file must survive the download copy: %v", err)
+	if _, err := os.Stat(path); err != nil {
+		t.Errorf("the library file must stay: %v", err)
 	}
 }
 
@@ -50,7 +49,13 @@ func TestOrganizeTorrent_DisableSeedingReleasesTheTorrent(t *testing.T) {
 // organized: reconcileLibrary sends it back under disable_seeding, and organize releases it.
 func TestDisableSeeding_ReleasesTorrentsOrganizedBefore(t *testing.T) {
 	const hash = "1111111111111111111111111111111111111111"
-	saved := []files.EpisodeStruct{{EpisodeNumber: 1, EpisodeHash: hash, LibraryPaths: []string{"/lib/a.mkv"}}}
+	lib := t.TempDir()
+	configs := directConfig(lib)
+	configs.DisableSeeding = true
+	backend := torrents.NewFakeBackend()
+	backend.LibraryRoot = lib
+	path := placedOnDisk(t, backend, configs, hash, 1)
+	saved := []files.EpisodeStruct{{EpisodeNumber: 1, EpisodeHash: hash, LibraryPaths: []string{path}}}
 	seeding := []torrents.TorrentInfo{{Hash: hash, Completed: true}}
 
 	q := NewJobQueue(&orchestrationFM{}, filepath.Join(t.TempDir(), "jobs.json"))
@@ -63,9 +68,8 @@ func TestDisableSeeding_ReleasesTorrentsOrganizedBefore(t *testing.T) {
 		t.Fatalf("with disable_seeding the organized torrent must be sent back, got %v", got)
 	}
 
-	backend := torrents.NewFakeBackend()
-	backend.AddCompleted(hash, t.TempDir())
-	fm := &orchestrationFM{saved: saved, configs: &files.Config{DisableSeeding: true}}
+	backend.AddCompleted(hash, lib)
+	fm := &orchestrationFM{saved: saved, configs: configs}
 	if ok := organizeTorrent(hash, backend, files.NewLibrarian(files.NewOSFileSystem()), fm, fm.configs, false); !ok {
 		t.Fatal("organizeTorrent should succeed")
 	}

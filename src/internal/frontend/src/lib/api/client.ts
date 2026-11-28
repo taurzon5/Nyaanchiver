@@ -239,20 +239,18 @@ export interface Config {
   /** AniList custom lists whose anime download whatever their status: account is "anilist:<username>". */
   download_custom_lists?: { account: string; custom_list: string }[]
   rename_files_for_jellyfin: boolean
-  /** "hardlink" (default) or "direct": write torrents straight to <Series>/Season NN/, no hardlinks. */
-  library_mode: "hardlink" | "direct"
-  /** Direct mode: false = keep forever (no automatic deletion, no per-anime episode limit). */
+  /** false = keep forever (no automatic deletion, no per-anime episode limit). */
   auto_delete_downloads: boolean
   /** The anime page keeps the card of a torrent that is gone, marked removed. */
   keep_removed_release_cards?: boolean
-  /** Direct mode: "part" writes <name>.part until the torrent completes; "in_place" doesn't. */
+  /** "part" writes <name>.part until the torrent completes; "in_place" doesn't. */
   incomplete_files: "part" | "in_place"
-  /** Direct mode: existing folder where torrents download before moving into the library ("" = off). */
+  /** Existing folder where torrents download before moving into the library ("" = off). */
   incomplete_path: string
-  /** Direct mode's download folders, in fill order; empty = the library alone (decisions/154). */
+  /** The download folders, in fill order; empty = the library alone (decisions/154). */
   download_roots: DownloadRoot[]
   incomplete_min_free_disk_gb: number
-  /** Direct mode + Jellyfin renaming: "season" numbers a split cour across its season (S02E13). */
+  /** With Jellyfin renaming: "season" numbers a split cour across its season (S02E13). */
   episode_numbering: "season" | "entry"
   /** No upload at all, and each torrent is removed once organized into the library. */
   disable_seeding: boolean
@@ -316,7 +314,7 @@ export interface UpdateConfigResult {
   message: string
 }
 
-/** One of direct mode's download folders: a name the user picks and an absolute path. */
+/** One of the download folders: a name the user picks and an absolute path. */
 export interface DownloadRoot {
   name: string
   path: string
@@ -347,7 +345,7 @@ export interface TorrentClientTestResult {
   incomplete_checked?: boolean
   incomplete_visible?: boolean
   incomplete_path?: string
-  /** The same check for each download folder other than the library (direct mode). */
+  /** The same check for each download folder other than the library. */
   folders?: { name: string; path: string; visible: boolean; problem?: string }[]
   problem?: string
   /** qBittorrent's own download queue; max_active_downloads -1 = no limit. */
@@ -641,7 +639,6 @@ export async function testTorrentClient(config: Config): Promise<TorrentClientTe
     qbittorrent_password: config.qbittorrent_password ?? '',
     qbittorrent_api_key: config.qbittorrent_api_key ?? '',
     qbittorrent_path_map: config.qbittorrent_path_map ?? [],
-    library_mode: config.library_mode ?? '',
     download_roots: config.download_roots ?? [],
   })
 }
@@ -755,7 +752,7 @@ export interface ShokoStatus {
   /** Shoko's import folders, read from Shoko and never managed by the app (decisions/152). */
   import_folders?: ShokoImportFolder[]
   import_folders_error?: string
-  /** Each download folder as saved, and the import folder of Shoko that holds it (direct mode). */
+  /** Each download folder as saved, and the import folder of Shoko that holds it. */
   download_roots?: ShokoDownloadFolder[]
 }
 

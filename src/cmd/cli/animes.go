@@ -117,9 +117,9 @@ func animesCommand() *cli.Command {
 					"episode N being the series' N+offset), none for \"not in Shoko\", or auto to go back to\n" +
 					"the match worked out from the MAL id. shoko-packs sets what a pack chosen for the missing\n" +
 					"episodes does with the episodes it brings that are already in Shoko: download keeps them,\n" +
-					"remove skips them (qBittorrent) or deletes them once downloaded, default follows the\n" +
+					"remove skips them (and deletes one already written), default follows the\n" +
 					"config's shoko_full_packs. root sends the anime's new torrents to that download folder\n" +
-					"first (direct mode with download_roots; a full folder falls through to the others);\n" +
+					"first (with download_roots; a full folder falls through to the others);\n" +
 					"none drops the override.",
 				Action: handleAnimesSettings,
 			},

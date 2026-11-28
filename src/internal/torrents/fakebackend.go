@@ -43,8 +43,6 @@ type FakeBackend struct {
 	MaxActiveDownloads int
 	// UploadDisabled records the last SetUploadDisabled(bool).
 	UploadDisabled bool
-	// DirectMode records the last SetDirectMode(bool).
-	DirectMode bool
 	// placements is the in-memory placement store (never persisted).
 	placements *placementStore
 	// redownloadCalls records every RedownloadPlacement(hash).
@@ -55,8 +53,8 @@ type FakeBackend struct {
 	WantedCalls []string
 	// KeepErr, if set, is returned by SetPlacementKept (a failed save of the placements).
 	KeepErr error
-	// LibraryRoot is what placements resolve against. Empty = the parent of the last Ensure path,
-	// like the real manager (the download path is <library>/.torrents).
+	// LibraryRoot is what placements resolve against. Empty = the last Ensure path, like the real
+	// backend.
 	LibraryRoot string
 }
 
@@ -277,13 +275,6 @@ func (f *FakeBackend) SetUploadDisabled(disabled bool) {
 	f.UploadDisabled = disabled
 }
 
-// SetDirectMode records the value; the fake has no session to rebuild.
-func (f *FakeBackend) SetDirectMode(enabled bool) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.DirectMode = enabled
-}
-
 // SetPlacement registers a placement in an in-memory store, with the same rules as the real one
 // (a hash keeps its first placement).
 func (f *FakeBackend) SetPlacement(req PlacementRequest) error {
@@ -350,7 +341,7 @@ func (f *FakeBackend) libraryRoot() string {
 		return f.LibraryRoot
 	}
 	if n := len(f.ensureCalls); n > 0 {
-		return libraryRootOf(f.ensureCalls[n-1])
+		return f.ensureCalls[n-1]
 	}
 	return ""
 }

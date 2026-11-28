@@ -7,7 +7,6 @@ import (
 	"math"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -86,8 +85,8 @@ func multipleFor(n int, sizeBytes int64) []nyaa.TorrentResult {
 
 func limitsConfig() *files.Config {
 	return &files.Config{
-		MaxEpisodesPerAnime: 12,
-		EpisodeRetryLimit:   3,
+		AutoDeleteDownloads: true, MaxEpisodesPerAnime: 12,
+		EpisodeRetryLimit: 3,
 	}
 }
 
@@ -518,13 +517,12 @@ func TestOrganizeTorrent_PartiallyOrganizedSkipsWebhook(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	dataDir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dataDir, "ep01.mkv"), []byte("v"), 0644); err != nil {
-		t.Fatal(err)
-	}
 	const hash = "0123456789abcdef0123456789abcdef01234567"
+	lib := t.TempDir()
 	backend := torrents.NewFakeBackend()
-	backend.AddCompleted(hash, dataDir)
+	backend.LibraryRoot = lib
+	placedOnDisk(t, backend, directConfig(lib), hash, 1)
+	backend.AddCompleted(hash, lib)
 
 	fm := &orchestrationFM{
 		saved: []files.EpisodeStruct{
@@ -532,7 +530,7 @@ func TestOrganizeTorrent_PartiallyOrganizedSkipsWebhook(t *testing.T) {
 			{EpisodeHash: hash, AnimeName: "My Anime", EpisodeNumber: 2, IsBatch: true},
 		},
 		configs: &files.Config{
-			CompletedAnimePath: t.TempDir(),
+			CompletedAnimePath: lib,
 			Notifications: files.NotificationsConfig{Webhooks: []files.WebhookPreset{{
 				Name: "hook", URL: srv.URL, Method: "POST", Headers: map[string]string{},
 				Body: "done", Events: []string{"download_completed"},
@@ -563,6 +561,7 @@ func TestProcessAnimeEpisodes_Issues(t *testing.T) {
 		anime := animeWithEpisodes(1, anilist.MediaStatusReleasing, true, anilist.MediaFormatTV)
 		configs := &files.Config{
 			CompletedAnimePath:      t.TempDir(),
+			AutoDeleteDownloads:     true,
 			MaxEpisodesPerAnime:     12,
 			EpisodeRetryLimit:       3,
 			MaxEpisodeTorrentSizeGB: 3,
@@ -595,6 +594,7 @@ func TestProcessAnimeEpisodes_Issues(t *testing.T) {
 		anime := animeWithEpisodes(1, anilist.MediaStatusReleasing, true, anilist.MediaFormatTV)
 		configs := &files.Config{
 			CompletedAnimePath:  t.TempDir(),
+			AutoDeleteDownloads: true,
 			MaxEpisodesPerAnime: 12,
 			EpisodeRetryLimit:   3,
 			MinSeeders:          1,
@@ -612,6 +612,7 @@ func TestProcessAnimeEpisodes_Issues(t *testing.T) {
 		anime := animeWithEpisodes(10, anilist.MediaStatusReleasing, true, anilist.MediaFormatTV)
 		configs := &files.Config{
 			CompletedAnimePath:  t.TempDir(),
+			AutoDeleteDownloads: true,
 			MaxEpisodesPerAnime: 3,
 			EpisodeRetryLimit:   3,
 			MinSeeders:          1,

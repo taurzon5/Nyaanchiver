@@ -23,7 +23,7 @@ type qbTest struct {
 	fake     *fakeQBit
 	backend  *QBitBackend
 	root     string // the library
-	savePath string // <library>/.torrents, what the daemon passes to Ensure
+	savePath string // the library, what the daemon passes to Ensure
 	settings QBitSettings
 }
 
@@ -36,7 +36,7 @@ func newQBitTest(t *testing.T) *qbTest {
 	q := &qbTest{
 		fake:     fake,
 		root:     root,
-		savePath: filepath.Join(root, ".torrents"),
+		savePath: root,
 		settings: QBitSettings{URL: fake.server.URL, Username: "admin", Password: "secret", Category: "aad"},
 	}
 	q.backend = NewQBitBackend(t.TempDir(), func() (QBitSettings, error) { return q.settings, nil })

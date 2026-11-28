@@ -16,8 +16,8 @@ import (
 type JobType string
 
 const (
-	// JobOrganize hardlinks a completed torrent's files into the library and fires the
-	// completion webhook. It is idempotent and replaces the former poll-based
+	// JobOrganize gives a completed torrent's files their final names in the library, records them
+	// and fires the completion webhook. It is idempotent and replaces the former poll-based
 	// rename/move/notify jobs.
 	JobOrganize JobType = "organize"
 )
@@ -352,7 +352,10 @@ func shokoTakesTorrent(configs *files.Config, backend torrents.TorrentBackend, s
 	return shoko.InShoko(configs, root)
 }
 
-// organizeTorrent hardlinks a completed torrent's files into the library and, exactly once,
+// unplacedWarned holds the hashes organizeTorrent already said have no placement.
+var unplacedWarned sync.Map
+
+// organizeTorrent gives a completed placed torrent's files their final names and, exactly once,
 // writes back the created LibraryPaths and fires the completion webhook. Idempotent across
 // restarts: episodes whose LibraryPaths are already set are treated as done (no webhook,
 // no re-link). Shared by JobOrganize and directly testable. toShoko: the torrent is in one of
@@ -388,30 +391,36 @@ func organizeTorrent(hash string, backend torrents.TorrentBackend, librarian fil
 		return false
 	}
 
-	// Direct library mode: the files were written in place, so "organize" is giving them their
-	// final names (the .part rename), recording those paths and writing the series nfo. A torrent
-	// with no placement was added in hardlink mode and is organized the old way, whatever the
-	// current mode is.
+	// The files were written in place, so "organize" is giving them their final names (the .part
+	// rename), recording those paths and writing the series nfo. Every torrent the app adds is
+	// placed; one with no placement (added by hand in qBittorrent, in the app's category) has nothing
+	// the app could organize: there is no hardlink any more (decisions/021). Its records keep empty
+	// LibraryPaths, so reconcileLibrary sends it here again every pass (and disable_seeding never
+	// releases it): the warning is said once per torrent and run. Rare: it needs placements.json
+	// lost, or a hand-added torrent in the app's category that a record points at.
 	placement, placed := backend.Placement(hash)
-	var placedPaths []string
-	if placed {
-		if err := backend.FinalizePlacement(hash); err != nil {
-			logger.Logger.Warn().Err(err).Str("hash", hash).Msg("Organize: failed to give the downloaded files their final names")
-			return false
+	if !placed {
+		if _, said := unplacedWarned.LoadOrStore(hash, true); !said {
+			logger.Logger.Warn().Str("hash", hash).Msg("Organize: the torrent has no placement in the library; nothing to organize")
 		}
-		placement, _ = backend.Placement(hash)
-		// Finished and its files are gone (deleted outside the app, or the library folder was
-		// replaced): nothing to organize and nothing to announce — no LibraryPaths, no webhook
-		// (decisions/139).
-		if PlacedFilesMissing(placement) {
-			logger.Logger.Warn().Str("hash", hash).Msg("Organize: the torrent's library files are missing; leaving it as is")
-			return true
-		}
-		placedPaths = placement.VideoPaths()
-		if len(placedPaths) == 0 {
-			logger.Logger.Warn().Str("hash", hash).Msg("Organize: the placed torrent has no video files")
-			return false
-		}
+		return true
+	}
+	if err := backend.FinalizePlacement(hash); err != nil {
+		logger.Logger.Warn().Err(err).Str("hash", hash).Msg("Organize: failed to give the downloaded files their final names")
+		return false
+	}
+	placement, _ = backend.Placement(hash)
+	// Finished and its files are gone (deleted outside the app, or the library folder was
+	// replaced): nothing to organize and nothing to announce — no LibraryPaths, no webhook
+	// (decisions/139).
+	if PlacedFilesMissing(placement) {
+		logger.Logger.Warn().Str("hash", hash).Msg("Organize: the torrent's library files are missing; leaving it as is")
+		return true
+	}
+	placedPaths := placement.VideoPaths()
+	if len(placedPaths) == 0 {
+		logger.Logger.Warn().Str("hash", hash).Msg("Organize: the placed torrent has no video files")
+		return false
 	}
 
 	// The webhook + write-back run only when at least one matched episode is not yet
@@ -435,11 +444,9 @@ func organizeTorrent(hash string, backend torrents.TorrentBackend, librarian fil
 		return true
 	}
 
-	if placed {
-		// One placement, one set of files: every record of the hash (several entries of a shared
-		// pack included) points at them. They all live in the one series folder.
-		librarian.WriteShowNFO(placement.SeriesDir, placement.SeriesName, placement.SeriesID)
-	}
+	// One placement, one set of files: every record of the hash (several entries of a shared pack
+	// included) points at them. They all live in the one series folder.
+	librarian.WriteShowNFO(placement.SeriesDir, placement.SeriesName, placement.SeriesID)
 
 	byID := map[int][]int{}
 	var ids []int
@@ -453,7 +460,6 @@ func organizeTorrent(hash string, backend torrents.TorrentBackend, librarian fil
 	createdCount := 0
 	for _, id := range ids {
 		idxs := byID[id]
-		head := matched[idxs[0]]
 		groupNeeds := false
 		for _, i := range idxs {
 			if len(matched[i].LibraryPaths) == 0 {
@@ -464,36 +470,10 @@ func organizeTorrent(hash string, backend torrents.TorrentBackend, librarian fil
 		if !groupNeeds {
 			continue
 		}
-
-		isBatch := head.IsBatch || len(idxs) > 1
-		req := files.OrganizeRequest{
-			TorrentDataDir: info.DataDir,
-			AnimeName:      head.AnimeName,
-			AnimeID:        head.AnimeID,
-			CompletedPath:  configs.CompletedAnimePath,
-			IsBatch:        isBatch,
-			RenameJellyfin: configs.RenameFilesForJellyfin,
-			TotalEpisodes:  head.AnimeTotalEpisodes,
-			AnimeSeason:    head.AnimeSeason,
-			SeriesOffset:   head.SeriesOffset,
-		}
-		if !isBatch {
-			ep := head.EpisodeNumber
-			req.EpisodeNumber = &ep
-		}
-
-		created, err := placedPaths, error(nil)
-		if !placed {
-			created, err = librarian.Organize(req)
-		}
-		if err != nil {
-			logger.Logger.Warn().Err(err).Str("hash", hash).Str("anime", head.AnimeName).Msg("Organize: failed to hardlink into library")
-			return false // retry with backoff; permanent errors drop after MaxRetries
-		}
-		createdCount += len(created)
+		createdCount += len(placedPaths)
 		for _, i := range idxs {
-			matched[i].LibraryPaths = created
-			matched[i].DirectLibrary = placed
+			matched[i].LibraryPaths = placedPaths
+			matched[i].DirectLibrary = true
 			// Its download root is one of Shoko's import folders: Shoko imports these files, and
 			// the torrent keeps seeding them (decisions/152).
 			matched[i].HandedToShoko = matched[i].HandedToShoko || toShoko
@@ -504,7 +484,7 @@ func organizeTorrent(hash string, backend torrents.TorrentBackend, librarian fil
 	// crash after the webhook can't re-fire it, and a crash before write-back re-runs once.
 	if err := fm.UpsertEpisodes(matched); err != nil {
 		logger.Logger.Warn().Err(err).Str("hash", hash).Msg("Organize: failed to persist library paths")
-		return false // retry; hardlinks already exist so Organize will no-op next time
+		return false // retry; the files already have their names, so Organize only records them next time
 	}
 
 	// If PART of the group already had LibraryPaths, the torrent already landed and the webhook
@@ -528,19 +508,16 @@ func organizeTorrent(hash string, backend torrents.TorrentBackend, librarian fil
 }
 
 // releaseTorrent is disable_seeding's library half: once every record of the hash is organized,
-// the torrent leaves the session along with its download copy. The library keeps the files — Organize
-// only hardlinks, so they are a second name for the same data, not the copy being deleted. Whatever
-// the torrent had that was not linked (another season of a pack, extras) goes with it, by the
-// user's choice (decisions/119).
+// the torrent leaves qBittorrent and its files stay where they are: they are the library
+// (decisions/119).
 //
 // The marker is written BEFORE the removal. A crash in between leaves a released record whose
 // torrent is still in the session, and the next reconcileLibrary sends it back here. The other
 // order leaves a record with no torrent and no marker, which the pass reads as a lost download and
 // fetches again.
 //
-// A placed (direct-mode) torrent is removed with keepData: its files ARE the library, there is no
-// second name to keep them. The placement stays with them, so the provider never claims those
-// paths for another torrent (decisions/137).
+// A placed torrent is removed with keepData: its files ARE the library. The placement stays with
+// them, so planning never claims those paths for another torrent (decisions/137).
 //
 // movedByShoko is the same release for a torrent handed to Shoko whose files Shoko moved away, so
 // it can't seed them any more: the records stay marked handed to Shoko (releaseMovedByShoko,

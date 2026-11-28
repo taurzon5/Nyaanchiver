@@ -65,9 +65,9 @@ func TestRootOrder(t *testing.T) {
 		t.Errorf("nas unmounted: %v, want it left out", got)
 	}
 
-	configs.LibraryMode = files.LibraryModeHardlink
+	configs.DownloadRoots = nil
 	if got := rootOrder(configs, backend, target, "nas"); len(got) != 1 || got[0].Path != lib || got[0].Name != files.LibraryRootName {
-		t.Errorf("hardlink mode: %+v, want the library alone", got)
+		t.Errorf("no download folders: %+v, want the library alone", got)
 	}
 }
 
@@ -87,7 +87,6 @@ func equalStrings(a, b []string) bool {
 // each root counts its own reservations, and a pack's episodes go where the pack went.
 func TestDiskBudgetFillsRootsInOrder(t *testing.T) {
 	configs, size := budgetConfig(t)
-	configs.LibraryMode = files.LibraryModeDirect
 	a, b := filepath.Join(configs.CompletedAnimePath, "a"), filepath.Join(configs.CompletedAnimePath, "b")
 	configs.DownloadRoots = []files.DownloadRoot{{Name: "first", Path: a}, {Name: "second", Path: b}}
 	// The guard never blocks on a folder it can't measure: the roots must exist.
@@ -157,7 +156,6 @@ func TestRegisterPlacementRecordsItsRoot(t *testing.T) {
 // Two roots on one drive share its free space: what one reserved counts against the other.
 func TestDiskBudgetRootsOnOneDriveShareTheSpace(t *testing.T) {
 	configs, size := budgetConfig(t)
-	configs.LibraryMode = files.LibraryModeDirect
 	a, b := filepath.Join(configs.CompletedAnimePath, "a"), filepath.Join(configs.CompletedAnimePath, "b")
 	configs.DownloadRoots = []files.DownloadRoot{{Name: "first", Path: a}, {Name: "second", Path: b}}
 	for _, dir := range []string{a, b} {
@@ -356,7 +354,6 @@ func TestReorderingRootsMovesNothing(t *testing.T) {
 // is not low (decisions/154, decisions/093).
 func TestDiskLowCountsPerRoot(t *testing.T) {
 	configs, _ := budgetConfig(t)
-	configs.LibraryMode = files.LibraryModeDirect
 	configs.MinFreeDiskGB = 0
 	a, b := filepath.Join(configs.CompletedAnimePath, "a"), filepath.Join(configs.CompletedAnimePath, "b")
 	for _, dir := range []string{a, b} {
@@ -391,7 +388,6 @@ func TestDiskLowCountsPerRoot(t *testing.T) {
 // the list takes the torrents; unset, it keeps min_free_disk_gb (decisions/154).
 func TestRootsFillUpToTheirOwnLimit(t *testing.T) {
 	configs, size := budgetConfig(t)
-	configs.LibraryMode = files.LibraryModeDirect
 	configs.MinFreeDiskGB = 0
 	a, b := filepath.Join(configs.CompletedAnimePath, "a"), filepath.Join(configs.CompletedAnimePath, "b")
 	for _, dir := range []string{a, b} {
@@ -431,7 +427,6 @@ func TestRootsFillUpToTheirOwnLimit(t *testing.T) {
 // decisions/141).
 func TestDiskBudgetCountsOtherRootsStagingOnTheIncompleteDrive(t *testing.T) {
 	configs, size := budgetConfig(t)
-	configs.LibraryMode = files.LibraryModeDirect
 	base := configs.CompletedAnimePath
 	a, b, staging := filepath.Join(base, "a"), filepath.Join(base, "b"), filepath.Join(base, "staging")
 	for _, dir := range []string{a, b, staging} {

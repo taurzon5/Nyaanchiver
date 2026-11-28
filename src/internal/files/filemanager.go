@@ -67,8 +67,8 @@ type EpisodeStruct struct {
 	// client only learns BytesTotal from the metadata, which a queued torrent may not have fetched
 	// (decisions/101).
 	TorrentSize int64 `json:"torrent_size,omitempty"`
-	// LibraryPaths are the hardlink paths created in the completed-anime library by
-	// JobOrganize. Empty means "not yet organized" — the marker JobOrganize uses to fire
+	// LibraryPaths are the episode's files in the library, recorded by JobOrganize (hardlinks
+	// into a per-entry folder for a record from hardlink mode, before it was removed). Empty means "not yet organized" — the marker JobOrganize uses to fire
 	// the completion webhook and write-back exactly once (idempotent across restarts).
 	LibraryPaths []string `json:"library_paths,omitempty"`
 	// TorrentReleased marks that disable_seeding removed this record's torrent (and its download
@@ -90,8 +90,9 @@ type EpisodeStruct struct {
 	// chain episode count). Organize slices a multi-season/cour pack with (offset, offset+total].
 	// Zero is season/cour 1. Old records omit it and Organize keeps the whole torrent.
 	SeriesOffset int `json:"series_offset,omitempty"`
-	// DirectLibrary marks a record organized in direct library mode: its LibraryPaths are the
-	// torrent's own files under <Series>/Season NN/, not hardlinks in a per-entry folder. The
+	// DirectLibrary marks a record organized from a placement (every record since hardlink mode
+	// went): its LibraryPaths are the torrent's own files under <Series>/Season NN/, not hardlinks
+	// in a per-entry folder. The
 	// series tvshow.nfo is written by organize, so BackfillShowNFOs leaves these records alone.
 	DirectLibrary bool `json:"direct_library,omitempty"`
 }
@@ -199,34 +200,29 @@ type Config struct {
 	AnimeIDsAreMediaIDs bool                `json:"anime_ids_are_media_ids"`
 	Notifications       NotificationsConfig `json:"notifications"`
 	Priorities          nyaa.Priorities     `json:"priorities"`
-	// LibraryMode picks how torrents reach the library. "direct" (the default) writes each torrent
-	// straight to its final <Series>/Season NN/ path through the torrents placement storage and
-	// seeds from there: no hardlink, no download copy. "hardlink" downloads into DownloadPath() and
-	// hardlinks into CompletedAnimePath. An empty value in config.json or a PUT /config becomes
-	// "direct" on the way in; the zero value of a Config built in code stays hardlink, since
-	// IsDirectMode tests for "direct" only (decisions/159).
-	LibraryMode string `json:"library_mode"`
-	// AutoDeleteDownloads governs torrents ADDED in direct mode, whatever the mode is now: false =
-	// keep forever, no automatic path deletes them (and, while direct mode is on,
-	// max_episodes_per_anime is ignored — LiftsEpisodeLimit). true = the usual deletion rules
-	// apply, and deleting also stops the seed (the library file is the torrent's data).
+	// AutoDeleteDownloads governs the torrents the app places in the library (every torrent it adds:
+	// qBittorrent writes each one straight to its <Series>/Season NN/ path and seeds from there):
+	// false = keep forever, no automatic path deletes them, and max_episodes_per_anime is ignored
+	// (LiftsEpisodeLimit). true = the usual deletion rules apply, and deleting also stops the seed
+	// (the library file is the torrent's data). There is no library_mode any more: an old config's
+	// "hardlink" turns this on once, on load (decisions/159).
 	AutoDeleteDownloads bool `json:"auto_delete_downloads"`
-	// IncompleteFiles (direct mode only): "part" (default) writes "<name>.part" and renames on
+	// IncompleteFiles: "part" (default) writes "<name>.part" and renames on
 	// completion, so the media server never scans a half-written episode; "in_place" writes the
 	// final name from the start.
 	IncompleteFiles string `json:"incomplete_files"`
-	// EpisodeNumbering (direct mode, with RenameFilesForJellyfin): how a split cour sharing one
+	// EpisodeNumbering (with RenameFilesForJellyfin): how a split cour sharing one
 	// Season NN folder is named. "season" (default) continues the season's numbering (Part 2
 	// episode 1 = S02E13); "entry" keeps the AniList entry's own numbers plus a part tag.
 	EpisodeNumbering string `json:"episode_numbering"`
-	// IncompletePath (direct mode only): an existing folder on a fast drive where torrents download
+	// IncompletePath: an existing folder on a fast drive where torrents download
 	// before their files move into the library, so a library on a slow or SMR disk only ever takes
 	// one sequential write per file (decisions/141). Empty = off: torrents write straight to the
 	// library. The app never creates this folder (ProbeIncompleteFolder).
 	IncompletePath string `json:"incomplete_path"`
-	// DownloadRoots are the folders direct mode downloads into, in fill order (the direct-library
-	// -mode spec, PR 2). Empty = one root, completed_anime_path, named "library". Hardlink mode
-	// ignores them. See Config.Roots and decisions/154.
+	// DownloadRoots are the folders torrents download into, in fill order (the direct-library-mode
+	// spec, PR 2). Empty = one root, completed_anime_path, named "library". See Config.Roots and
+	// decisions/154.
 	DownloadRoots []DownloadRoot `json:"download_roots"`
 	// IncompleteMinFreeDiskGB is MinFreeDiskGB for the IncompletePath volume, in GiB. Only checked
 	// when that folder is on another filesystem than the library.
@@ -307,10 +303,8 @@ type PathMapping struct {
 	QBittorrent string `json:"qbittorrent"`
 }
 
-// Library modes and the direct-mode option values.
+// The option values of incomplete_files and episode_numbering.
 const (
-	LibraryModeHardlink    = "hardlink"
-	LibraryModeDirect      = "direct"
 	IncompleteFilesPart    = "part"
 	IncompleteFilesInPlace = "in_place"
 	EpisodeNumberingSeason = "season"
@@ -346,11 +340,6 @@ func (c *Config) CustomListsOf(username string) []string {
 	return lists
 }
 
-// IsDirectMode reports whether torrents are written straight to their library path.
-func (c *Config) IsDirectMode() bool {
-	return c.LibraryMode == LibraryModeDirect
-}
-
 // DownloadRoot is one folder direct mode downloads into: a name the user picks (what an anime's
 // override and the status page show), an absolute path, and how far its drive fills.
 type DownloadRoot struct {
@@ -365,10 +354,9 @@ type DownloadRoot struct {
 // LibraryRootName is the name of the one root a config without download_roots has.
 const LibraryRootName = "library"
 
-// Roots returns the folders new torrents can go to, in fill order: download_roots in direct mode,
-// else the library (completed_anime_path) alone, named LibraryRootName (decisions/154).
+// Roots returns the folders new torrents can go to, in fill order: download_roots, else the library (completed_anime_path) alone, named LibraryRootName (decisions/154).
 func (c *Config) Roots() []DownloadRoot {
-	if c.IsDirectMode() && len(c.DownloadRoots) > 0 {
+	if len(c.DownloadRoots) > 0 {
 		return c.DownloadRoots
 	}
 	return []DownloadRoot{{Name: LibraryRootName, Path: c.CompletedAnimePath}}
@@ -462,13 +450,12 @@ func sameQBittorrentURL(a, b string) bool {
 	return norm(a) == norm(b)
 }
 
-// LiftsEpisodeLimit reports whether max_episodes_per_anime is ignored: direct mode with keep
-// forever (auto_delete_downloads off). It depends on the current mode on purpose — a hardlink-mode
-// install keeps its limit. Sparing direct-mode torrents from automatic deletion does NOT depend
-// on the mode: that is daemon.withoutKeptForever, gated on AutoDeleteDownloads alone
-// (decisions/137).
+// LiftsEpisodeLimit reports whether max_episodes_per_anime is ignored: keep forever
+// (auto_delete_downloads off), which downloads every aired episode and deletes none. A former
+// hardlink install loads with auto_delete_downloads on, so it keeps its limit (decisions/137,
+// decisions/159).
 func (c *Config) LiftsEpisodeLimit() bool {
-	return c.IsDirectMode() && !c.AutoDeleteDownloads
+	return !c.AutoDeleteDownloads
 }
 
 // KeepsShokoPackEpisodes reports whether a pack chosen for this anime keeps the episodes the user
@@ -527,39 +514,23 @@ func UnderFolder(path, folder string) bool {
 	return path == folder || strings.HasPrefix(path, folder+"/") || strings.HasPrefix(path, folder+`\`)
 }
 
-// StagingPath is where new torrents download before moving into the library: IncompletePath in
-// direct mode, "" otherwise (hardlink mode never stages, decisions/141).
+// StagingPath is where new torrents download before moving into the library: IncompletePath, ""
+// for none (decisions/145).
 func (c *Config) StagingPath() string {
-	if !c.IsDirectMode() {
-		return ""
-	}
 	return c.IncompletePath
 }
 
-// UsePartFiles reports whether direct mode writes incomplete files under a .part name.
+// UsePartFiles reports whether incomplete files are written under a .part name.
 func (c *Config) UsePartFiles() bool {
 	return c.IncompleteFiles != IncompleteFilesInPlace
 }
 
-// downloadDirName is the name of the download directory inside the library. The dot hides it from
-// Jellyfin's scanner on Linux; the .ignore file created by Librarian.ProbePath covers the other
-// platforms.
-const downloadDirName = ".torrents"
-
-// DownloadPath is the directory where torrents download and keep seeding. It's derived from
-// CompletedAnimePath, never stored: that way the hardlink constraint (source and destination on the
-// same filesystem) is impossible to violate through configuration.
-//
-// Returns "" when the library isn't configured. This guard is mandatory: without it filepath.Join
-// would produce the relative path ".torrents" and the library would resolve against the process's
-// working directory. With "", QBitBackend.Ensure returns ErrSessionNotReady, which
-// is the current behavior for an incomplete config.
-func (c *Config) DownloadPath() string {
-	if c.CompletedAnimePath == "" {
-		return ""
-	}
-	return filepath.Join(c.CompletedAnimePath, downloadDirName)
-}
+// LegacyDownloadDirName is the folder inside the library where hardlink mode downloaded and seeded,
+// until it was removed with the built-in client (decisions/031). The app never creates it any more.
+// The first start without that client removes from it only the files the library holds under
+// another name (daemon.RetireRain); what is left there (a pack's other seasons, extras) is the
+// user's, and the library sweep skips it.
+const LegacyDownloadDirName = ".torrents"
 
 type AnimeSettings struct {
 	// Progress is the MANUAL progress, and exists for the standalone anime: GetMediaByID returns a
@@ -691,7 +662,6 @@ func DefaultConfig() *Config {
 		DeleteStatuses:          []string{},
 		Notifications:           NotificationsConfig{Webhooks: []WebhookPreset{}, BatchWindowSeconds: 60},
 		Priorities:              nyaa.DefaultPriorities(),
-		LibraryMode:             LibraryModeDirect,
 		DownloadRoots:           []DownloadRoot{},
 		IncompleteFiles:         IncompleteFilesPart,
 		IncompleteMinFreeDiskGB: 10,
@@ -861,21 +831,18 @@ func (m *FileManager) LoadConfigs() (*Config, error) {
 			logger.Logger.Warn().Err(err).Msg("Failed to save migrated config")
 		}
 	}
-	// Direct is the only library mode qBittorrent can run (decisions/159): an empty library_mode, and
-	// the hardlink mode of the built-in client, which is gone, load as direct. IsDirectMode tests for
-	// "direct" only, so the value is filled in here, where the file comes in.
-	// A hardlink install had the usual deletions and the per-anime episode limit; direct mode keeps
-	// downloads forever unless auto_delete_downloads is on (LiftsEpisodeLimit), so the same behaviour
-	// is auto_delete_downloads on. Saved once, which drops the key.
-	if config.LibraryMode == LibraryModeHardlink {
+	// library_mode is gone: direct is the only mode (decisions/159). A hardlink install had the usual
+	// deletions and the per-anime episode limit, which in direct mode is auto_delete_downloads on
+	// (LiftsEpisodeLimit), so its "hardlink" turns it on. Detected by shape and saved once, which
+	// drops the key (decisions/090).
+	var legacy struct {
+		LibraryMode string `json:"library_mode"`
+	}
+	if json.Unmarshal(file, &legacy) == nil && legacy.LibraryMode == "hardlink" {
 		config.AutoDeleteDownloads = true
-		config.LibraryMode = LibraryModeDirect
 		if err := m.saveConfigsLocked(config); err != nil {
 			logger.Logger.Warn().Err(err).Msg("Failed to save migrated config")
 		}
-	}
-	if config.LibraryMode != LibraryModeDirect {
-		config.LibraryMode = LibraryModeDirect
 	}
 	if strings.TrimSpace(config.QBittorrentURL) == "" {
 		config.QBittorrentURL = DefaultQBittorrentURL
@@ -1102,8 +1069,8 @@ func (m *FileManager) DeleteEpisodesFromFile(keys []EpisodeKey) error {
 // DeleteEmptyFolders removes leftover anime directories from the library: empty ones, and
 // ones that only contain Jellyfin leftover metadata (`.nfo` files and a `.chapters` dir).
 // A poster, a video, or any other subdirectory keeps the folder. The download directory
-// lives inside the library (see Config.DownloadPath) and holds the download root marker and the
-// copies hardlink mode seeded from — that's why the sweep skips it explicitly.
+// hardlink mode used, inside the library (LegacyDownloadDirName), may hold what that mode seeded
+// from — that's why the sweep skips it explicitly.
 func (m *FileManager) DeleteEmptyFolders(completedAnimeSaveFolder string) error {
 	if completedAnimeSaveFolder == "" {
 		return fmt.Errorf("completed anime path cannot be empty")
@@ -1355,7 +1322,7 @@ func (m *FileManager) deleteEmptyFolders(path string) error {
 			continue
 		}
 
-		if entry.Name() == downloadDirName {
+		if entry.Name() == LegacyDownloadDirName {
 			continue
 		}
 

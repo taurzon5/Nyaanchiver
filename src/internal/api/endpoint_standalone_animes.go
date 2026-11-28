@@ -70,7 +70,7 @@ func handleStandaloneAnimeAdd(server *Server) http.HandlerFunc {
 
 		// First because it does not depend on the network, and because without a library
 		// the Ensure below would fail and the user would get an opaque 500 instead of the cause.
-		if config.DownloadPath() == "" {
+		if config.CompletedAnimePath == "" {
 			JSONError(w, http.StatusConflict, "LIBRARY_NOT_CONFIGURED",
 				"Configure the completed anime path before adding animes")
 			return

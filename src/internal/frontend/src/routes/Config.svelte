@@ -60,7 +60,6 @@
     labelMalUsernames: m.config_label_mal_usernames(),
     hintMalUsernames: m.config_hint_mal_usernames(),
     labelCompletedPath: m.config_label_completed_path(),
-    hintCompletedPath: m.config_hint_completed_path(),
     hintCompletedPathDirect: m.config_hint_completed_path_direct(),
     labelDeleteWatched: m.config_label_delete_watched(),
     labelWatchedKeep: m.config_label_watched_keep(),
@@ -88,9 +87,6 @@
     labelCheckForUpdates: m.config_label_check_for_updates(),
     hintCheckForUpdates: m.config_hint_check_for_updates(),
     labelRenameJellyfin: m.config_label_rename_jellyfin(),
-    hintRenameJellyfin: m.config_hint_rename_jellyfin(),
-    labelDirectMode: m.config_label_direct_mode(),
-    hintDirectMode: m.config_hint_direct_mode(),
     labelAutoDeleteDownloads: m.config_label_auto_delete_downloads(),
     hintAutoDeleteDownloads: m.config_hint_auto_delete_downloads(),
     labelPartFiles: m.config_label_part_files(),
@@ -120,7 +116,6 @@
     pathMapRemove: m.config_path_map_remove(),
     btnTestQBittorrent: m.config_btn_test_qbittorrent(),
     qbittorrentTesting: m.config_qbittorrent_testing(),
-    qbittorrentNeedsDirect: m.config_qbittorrent_needs_direct(),
     hintIncompletePath: m.config_hint_incomplete_path(),
     labelIncompleteMinFree: m.config_label_incomplete_min_free_disk(),
     hintIncompleteMinFree: m.config_hint_incomplete_min_free_disk(),
@@ -213,20 +208,11 @@
   let libraryRow = -1;
   function findLibraryRow(): void {
     const lib = (config.completed_anime_path ?? "").trim().replace(/[\\/]+$/, "");
-    libraryRow =
-      config.library_mode === "direct" && lib
-        ? (config.download_roots ?? []).findIndex((r) => r.path.trim().replace(/[\\/]+$/, "") === lib)
-        : -1;
+    libraryRow = lib ? (config.download_roots ?? []).findIndex((r) => r.path.trim().replace(/[\\/]+$/, "") === lib) : -1;
   }
   $: if (libraryRow >= 0) {
     const p = config.download_roots?.[libraryRow]?.path;
     if (p !== undefined && p !== config.completed_anime_path) config.completed_anime_path = p;
-  }
-  // Switching the library mode decides it again (download folders are direct mode only).
-  let libraryRowMode: string | undefined;
-  $: if (config.library_mode !== libraryRowMode) {
-    libraryRowMode = config.library_mode;
-    findLibraryRow();
   }
   $: rootNames = (config.download_roots ?? []).map((r) => r.name.trim());
 
@@ -252,12 +238,11 @@
       config.max_episodes_per_anime = 0;
     }
   }
-  // The daemon ignores the limit in direct mode with keep forever. This repeats
-  // Config.LiftsEpisodeLimit on the unsaved form values; the two change together (decisions/137).
-  $: episodeLimitLifted = config.library_mode === "direct" && !config.auto_delete_downloads;
-  // The same condition dims the Cleanup block, meaning "deletes nothing you download now": direct mode
-  // with keep forever. On purpose not withoutKeptForever's gate (auto_delete_downloads alone), which
-  // would dim it in hardlink mode, where it still deletes (decisions/137).
+  // The daemon ignores the limit with keep forever. This repeats Config.LiftsEpisodeLimit on the
+  // unsaved form values; the two change together (decisions/137).
+  $: episodeLimitLifted = !config.auto_delete_downloads;
+  // The same condition dims the Cleanup block, meaning "deletes nothing you download now"; it still
+  // applies to the episodes hardlink mode downloaded before it was removed (decisions/137).
   $: cleanupInactive = episodeLimitLifted;
 
   const ALL_STATUSES = ["CURRENT", "REPEATING", "PLANNING", "PAUSED", "DROPPED", "COMPLETED"];
@@ -284,7 +269,6 @@
     excluded_lists: [],
     download_custom_lists: [],
     rename_files_for_jellyfin: false,
-    library_mode: "direct",
     auto_delete_downloads: false,
     keep_removed_release_cards: true,
     incomplete_files: "part",
@@ -360,14 +344,14 @@
     ? (config.download_roots ?? []).map((r) => trimSlash(r.path.trim()))
     : [trimSlash(config.completed_anime_path?.trim() ?? "")]).filter(Boolean);
   const inside = (a: string, b: string) => a === b || a.startsWith(b + "/") || a.startsWith(b + "\\");
-  $: shokoAddable = shokoOn && config.library_mode === "direct"
+  $: shokoAddable = shokoOn
     ? (shokoStatus?.import_folders ?? []).filter((f) => {
         const p = trimSlash(f.app_path);
         return !!p && !rootPaths.some((r) => inside(p, r) || inside(r, p));
       })
     : [];
   // With no download folders listed, the library is the one, and the server answers for it too.
-  $: libraryShokoShown = shokoOn && config.library_mode === "direct" && !(config.download_roots ?? []).length;
+  $: libraryShokoShown = shokoOn && !(config.download_roots ?? []).length;
   $: libraryInShoko = libraryShokoShown ? rootInShoko(shokoRoots, { name: "library", path: config.completed_anime_path ?? "" }) : undefined;
   function addShokoFolder(folder: ShokoImportFolder) {
     const roots = [...(config.download_roots ?? [])];
@@ -642,10 +626,8 @@
     },
     {
       group: "library" as GroupId,
-      // Direct mode only, as on the server; the server also checks the folders exist.
-      ok:
-        config.library_mode !== "direct" ||
-        ((config.download_roots ?? []).every((r) => r.name.trim() && r.path.trim()) && new Set(rootNames).size === rootNames.length),
+      // As on the server; the server also checks the folders exist.
+      ok: (config.download_roots ?? []).every((r) => r.name.trim() && r.path.trim()) && new Set(rootNames).size === rootNames.length,
       message: m.config_val_download_roots,
     },
     {
@@ -711,12 +693,6 @@
       group: "library" as GroupId,
       ok: optNum(config.incomplete_min_free_disk_gb, (n) => n >= 0),
       message: m.config_val_incomplete_min_free_disk,
-    },
-    {
-      // The server refuses it too, naming the config key; this says it with the switch's label.
-      group: "library" as GroupId,
-      ok: config.library_mode === "direct",
-      message: m.config_qbittorrent_needs_direct,
     },
     // A download custom list needs one of the AniList accounts above and a list name; the server
     // refuses a bare name.
@@ -1020,7 +996,7 @@
               <Input
                 id="completed_anime_path"
                 label={T && T.labelCompletedPath || ""}
-                subtitle={(T && (config.library_mode !== "direct" ? T.hintCompletedPath : (config.download_roots ?? []).length ? m.config_hint_completed_path_unlisted() : T.hintCompletedPathDirect)) || ""}
+                subtitle={(T && ((config.download_roots ?? []).length ? m.config_hint_completed_path_unlisted() : T.hintCompletedPathDirect)) || ""}
                 type="text"
                 bind:value={config.completed_anime_path}
                 placeholder="/path/to/completed"
@@ -1045,10 +1021,10 @@
                 label={(T && T.labelRenameJellyfin) || ""}
                 inline={true}
               />
-              <p id="rename_files_for_jellyfin-hint" class="text-caption text-subtle">{config.library_mode === "direct" ? ($locale && m.config_hint_rename_jellyfin_direct()) : (T && T.hintRenameJellyfin)}</p>
+              <p id="rename_files_for_jellyfin-hint" class="text-caption text-subtle">{$locale && m.config_hint_rename_jellyfin_direct()}</p>
             </div>
             <!-- Only with renaming on, the one case it changes a name (config.md). -->
-            {#if config.library_mode === "direct" && config.rename_files_for_jellyfin}
+            {#if config.rename_files_for_jellyfin}
               <div class="space-y-1.5 p-4.5">
                 <Toggle
                   id="episode_numbering"
@@ -1062,23 +1038,6 @@
               </div>
             {/if}
 
-            <!-- Direct library mode. The options are two-valued strings in config.json, drawn as
-                 toggles (no select component exists here): `checked` is one-way and on:change writes
-                 the string back. Auto delete shows in both modes: it governs the torrents added in
-                 direct mode even after a switch back to hardlink mode. The two below it only shape
-                 new direct-mode torrents, so they hide in hardlink mode. -->
-            <div class="space-y-1.5 p-4.5">
-              <Toggle
-                id="library_mode"
-                describedBy="library_mode-hint"
-                checked={config.library_mode === "direct"}
-                on:change={(e) => (config.library_mode = isOn(e) ? "direct" : "hardlink")}
-                label={(T && T.labelDirectMode) || ""}
-                inline={true}
-              />
-              <p id="library_mode-hint" class="text-caption text-subtle">{T && T.hintDirectMode}</p>
-            </div>
-
             <div class="space-y-1.5 p-4.5">
               <Toggle
                 id="auto_delete_downloads"
@@ -1091,8 +1050,8 @@
             </div>
 
             <!-- Cleanup: deleting watched episodes and by list status, together under the switch that governs direct-mode
-                 downloads (UI review of 2026-11-25). Dimmed, not disabled, while direct mode keeps
-                 downloads forever: they still apply to downloads added in hardlink mode. -->
+                 downloads (UI review of 2026-11-25). Dimmed, not disabled, while downloads are kept
+                 forever: they still apply to the episodes hardlink mode downloaded before it went. -->
             {#if cleanupInactive}
               <p class="p-4.5 text-caption text-subtle" data-testid="cleanup-inactive">{$locale && m.config_hint_cleanup_inactive()}</p>
             {/if}
@@ -1144,27 +1103,25 @@
               </fieldset>
             </div>
 
-            {#if config.library_mode === "direct"}
+            <div class="space-y-1.5 p-4.5">
+              <Toggle
+                id="incomplete_files"
+                describedBy="incomplete_files-hint"
+                checked={config.incomplete_files !== "in_place"}
+                on:change={(e) => (config.incomplete_files = isOn(e) ? "part" : "in_place")}
+                label={(T && T.labelPartFiles) || ""}
+                inline={true}
+              />
+              <p id="incomplete_files-hint" class="text-caption text-subtle">{T && T.hintPartFiles}</p>
+              {#if config.incomplete_path?.trim()}
+                <p class="text-caption text-warn" data-testid="part-files-staged">{$locale && m.config_hint_part_files_staged()}</p>
+              {/if}
+            </div>
 
-              <div class="space-y-1.5 p-4.5">
-                <Toggle
-                  id="incomplete_files"
-                  describedBy="incomplete_files-hint"
-                  checked={config.incomplete_files !== "in_place"}
-                  on:change={(e) => (config.incomplete_files = isOn(e) ? "part" : "in_place")}
-                  label={(T && T.labelPartFiles) || ""}
-                  inline={true}
-                />
-                <p id="incomplete_files-hint" class="text-caption text-subtle">{T && T.hintPartFiles}</p>
-                {#if config.incomplete_path?.trim()}
-                  <p class="text-caption text-warn" data-testid="part-files-staged">{$locale && m.config_hint_part_files_staged()}</p>
-                {/if}
-              </div>
-
-              <!-- Staging (decisions/141): downloads on a fast drive, moved into the library
-                   when finished. The daemon validates the folder on save (it must exist; the app
-                   never creates it). -->
-              <div class="p-4.5">
+            <!-- Staging (decisions/141): downloads on a fast drive, moved into the library
+                 when finished. The daemon validates the folder on save (it must exist; the app
+                 never creates it). -->
+            <div class="p-4.5">
                 <Input
                   id="incomplete_path"
                   label={(T && T.labelIncompletePath) || ""}
@@ -1248,9 +1205,6 @@
                   </div>
                 {/if}
               </div>
-
-
-            {/if}
 
             <div class="p-4.5">
               <Input
@@ -1692,9 +1646,6 @@
           {#if activeGroup === "client"}
             <div class="space-y-1.5 p-4.5">
               <p class="text-caption text-subtle" data-testid="client-intro">{T && T.hintClientIntro}</p>
-              {#if config.library_mode !== "direct"}
-                <p class="text-caption text-danger">{T && T.qbittorrentNeedsDirect}</p>
-              {/if}
             </div>
 
             <div class="p-4.5">

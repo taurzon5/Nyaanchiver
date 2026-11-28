@@ -114,10 +114,8 @@ func passErrorSentence(code string) string {
 		return "AniList is not responding."
 	case PassErrMAL:
 		return "MyAnimeList is not responding, or the list is private or empty."
-	case PassErrLibrary:
-		return "the library folder does not support hardlinks. Pick a folder on the same disk as the downloads."
 	case PassErrTorrent:
-		return "the torrent client failed to start. Restart the app."
+		return "the app could not connect to qBittorrent. Check that it is running and its address and sign-in in Settings, Torrent Client."
 	case PassErrConfig:
 		return "the configuration could not be read."
 	case PassErrStorage:
@@ -266,7 +264,7 @@ func diskAlertVolume(cfg *files.Config) (path string, minFreeGB int, total, free
 func roomiestRoot(cfg *files.Config) (path string, minFreeGB int, total, free uint64, err error) {
 	path, minFreeGB = cfg.CompletedAnimePath, cfg.MinFreeDiskGB
 	total, free, err = diskSpace(path)
-	if !cfg.IsDirectMode() || len(cfg.DownloadRoots) == 0 {
+	if len(cfg.DownloadRoots) == 0 {
 		return path, minFreeGB, total, free, err
 	}
 	found := false
@@ -638,8 +636,8 @@ func unwatchedRecords(animeID, progress int, library map[files.EpisodeKey]files.
 
 // librarySize is what the records' library files take on disk: os.Stat over their LibraryPaths,
 // each path once — every record of a pack carries the pack's whole file list. A file that is gone
-// counts 0. Hardlinks share bytes with the seeding copy, so this is what deleting them would free
-// only once the torrent is gone too; it is still the honest "how much of the library is this".
+// counts 0. A placed torrent's files are its data, so this is what deleting them would free once
+// the torrent is gone too; it is still the honest "how much of the library is this".
 func librarySize(records []files.EpisodeStruct) uint64 {
 	seen := make(map[string]bool)
 	var total uint64

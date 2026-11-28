@@ -963,13 +963,11 @@ type spyLibrarian struct {
 	called bool
 }
 
-func (s *spyLibrarian) Organize(files.OrganizeRequest) ([]string, error) { return nil, nil }
 func (s *spyLibrarian) RemoveFromLibrary(string) error {
 	s.called = true
 	return nil
 }
 func (s *spyLibrarian) RemoveFolderIfNoVideo(string) error { return nil }
-func (s *spyLibrarian) ProbePath(string) error             { return nil }
 func (s *spyLibrarian) WriteShowNFO(string, string, int)   {}
 
 // TestRemoveTorrentWithEpisodes_OrphanTorrentCallsBackendOnly checks the orphan torrent case (no

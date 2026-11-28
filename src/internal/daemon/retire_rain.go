@@ -135,15 +135,12 @@ func retireRain(fm FileManagerInterface, dataDir, legacyClient string) error {
 	return nil
 }
 
-// legacySeedingDir is where hardlink mode downloaded and seeded, inside the library (decisions/031).
-const legacySeedingDir = ".torrents"
-
 // removeLinkedSeedingCopies removes from <library>/.torrents every file that is the same file
 // (os.SameFile: another name of the same data) as a library file of the released records. Deleting
 // one name of a hardlinked file loses nothing while the other stays. Everything else is left alone,
 // and so are the folders that still hold something. A failure is logged and skipped.
 func removeLinkedSeedingCopies(library string, released []files.EpisodeStruct) {
-	root := filepath.Join(library, legacySeedingDir)
+	root := filepath.Join(library, files.LegacyDownloadDirName)
 	if info, err := os.Stat(root); err != nil || !info.IsDir() {
 		return
 	}

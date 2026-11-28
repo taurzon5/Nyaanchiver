@@ -68,7 +68,7 @@ func handleDownloadEpisode(server *Server) http.HandlerFunc {
 	}
 }
 
-// handleDeleteEpisode deletes a downloaded episode (library hardlink + torrent) and blocks it from
+// handleDeleteEpisode deletes a downloaded episode (library file + torrent) and blocks it from
 // being re-downloaded automatically
 func handleDeleteEpisode(server *Server) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {

@@ -206,7 +206,8 @@ func TestManager_LoadConfigs_WithExistingFile(t *testing.T) {
 	mockFS := NewMockFileSystem()
 	// save_path is a REMOVED field: it stays in the fixture on purpose, proving that a config.json
 	// written by an old version still loads (JSON ignores unknown fields) instead of breaking boot.
-	// torrent_client is a REMOVED field too (the built-in client is gone): it loads the same way.
+	// torrent_client and library_mode are REMOVED fields too (the built-in client and hardlink mode
+	// are gone): they load the same way, "hardlink" turning auto_delete_downloads on.
 	configJSON := `{
 		"save_path": "/anime",
 		"anilist_username": "testuser",
@@ -246,8 +247,8 @@ func TestManager_LoadConfigs_WithExistingFile(t *testing.T) {
 	if config.QBittorrentURL != "http://localhost:9090" {
 		t.Errorf("expected QBittorrentURL kept, got %q", config.QBittorrentURL)
 	}
-	if !config.IsDirectMode() {
-		t.Errorf("hardlink mode needed the built-in client: library_mode %q must load as direct", config.LibraryMode)
+	if !config.AutoDeleteDownloads {
+		t.Error("a hardlink config must load with auto_delete_downloads on, which keeps its deletions and episode limit")
 	}
 }
 

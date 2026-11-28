@@ -414,13 +414,11 @@ type trackingLibrarian struct {
 	removedPaths []string
 }
 
-func (l *trackingLibrarian) Organize(files.OrganizeRequest) ([]string, error) { return nil, nil }
 func (l *trackingLibrarian) RemoveFromLibrary(path string) error {
 	l.removedPaths = append(l.removedPaths, path)
 	return nil
 }
 func (l *trackingLibrarian) RemoveFolderIfNoVideo(string) error { return nil }
-func (l *trackingLibrarian) ProbePath(string) error             { return nil }
 func (l *trackingLibrarian) WriteShowNFO(string, string, int)   {}
 
 func deleteTorrentRequest(hash, query string) *http.Request {
@@ -910,7 +908,6 @@ func TestHandleTorrentsRedownloadMissing(t *testing.T) {
 		}
 		configs := files.DefaultConfig()
 		configs.CompletedAnimePath = lib
-		configs.LibraryMode = files.LibraryModeDirect
 		configs.MinFreeDiskGB = 0
 		return &Server{Torrents: backend, FileManager: &mockFileManager{configs: configs}}, backend
 	}

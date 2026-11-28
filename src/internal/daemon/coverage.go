@@ -60,9 +60,9 @@ func resolveSeriesIndex(animeIDs []int, savedEpisodes []files.EpisodeStruct) map
 // contains the requested episode.
 //
 // Adopting is recording the record pointing to the hash that already exists — exactly what would
-// happen if the search found the same torrent again, since Session.Add reuses the infohash. The
-// gain is not going through Nyaa nor downloading again what's there; as a bonus the deletion guard
-// starts seeing the siblings from the other cour (decisions/074) and organize hardlinks the
+// happen if the search found the same torrent again, since an add of the same infohash reuses it.
+// The gain is not going through Nyaa nor downloading again what's there; as a bonus the deletion
+// guard starts seeing the siblings from the other cour (decisions/074) and organize records the
 // files that never had an owner (organizeTorrent already handles a partially organized group,
 // without notifying again).
 //

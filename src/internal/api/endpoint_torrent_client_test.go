@@ -17,7 +17,6 @@ import (
 func qbitConfig(t *testing.T) *files.Config {
 	c := files.DefaultConfig()
 	c.CompletedAnimePath = t.TempDir()
-	c.LibraryMode = files.LibraryModeDirect
 	c.QBittorrentURL = "http://127.0.0.1:8080"
 	c.QBittorrentUsername = "admin"
 	c.QBittorrentPassword = "hunter2"
@@ -83,7 +82,6 @@ func TestUpdateConfig_ValidatesQBittorrent(t *testing.T) {
 		edit func(c *files.Config)
 		want string
 	}{
-		{"hardlink mode", func(c *files.Config) { c.LibraryMode = files.LibraryModeHardlink }, `library_mode to "direct"`},
 		{"bad URL", func(c *files.Config) { c.QBittorrentURL = "localhost:8080" }, "http(s) address"},
 		{"incomplete folder outside the map", func(c *files.Config) {
 			c.IncompletePath = t.TempDir()

@@ -34,7 +34,7 @@ const saved = {
   watched_episodes_to_keep: 2,
   min_free_disk_gb: 10,
   incomplete_min_free_disk_gb: 10,
-  library_mode: 'direct',
+ 
   incomplete_files: 'part',
   incomplete_path: '',
   download_roots: [],

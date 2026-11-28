@@ -40,7 +40,7 @@ const saved = {
   delete_watched_episodes: true,
   min_free_disk_gb: 10,
   incomplete_min_free_disk_gb: 10,
-  library_mode: 'direct',
+ 
   qbittorrent_url: 'http://127.0.0.1:8080',
   qbittorrent_username: 'admin',
   qbittorrent_password: '__saved__',

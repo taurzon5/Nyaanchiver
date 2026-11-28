@@ -82,16 +82,6 @@ func handleUpdateConfig(server *Server) http.HandlerFunc {
 			return
 		}
 
-		// An empty library_mode means direct, as in config.json (decisions/159).
-		if config.LibraryMode == "" {
-			config.LibraryMode = files.LibraryModeDirect
-		}
-		switch config.LibraryMode {
-		case files.LibraryModeHardlink, files.LibraryModeDirect:
-		default:
-			JSONError(w, http.StatusBadRequest, "VALIDATION_ERROR", `Library mode must be "hardlink" or "direct"`)
-			return
-		}
 		switch config.IncompleteFiles {
 		case "", files.IncompleteFilesPart, files.IncompleteFilesInPlace:
 		default:
@@ -113,31 +103,22 @@ func handleUpdateConfig(server *Server) http.HandlerFunc {
 			return
 		}
 
-		// The hardlink library needs hardlinks; not every filesystem supports them. Probe at
-		// save time, with the same function the runtime uses. Direct mode links nothing, so it
-		// only needs a library folder it can write to.
-		if config.IsDirectMode() {
-			if err := files.ProbeWritable(config.CompletedAnimePath); err != nil {
-				JSONError(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
-				return
-			}
-			if msg := validateDownloadRoots(config.DownloadRoots); msg != "" {
-				JSONError(w, http.StatusBadRequest, "VALIDATION_ERROR", msg)
-				return
-			}
-			// Hardlink mode ignores incomplete_path, so a stale value there doesn't block a save.
-			if config.IncompletePath != "" {
-				for _, root := range config.Roots() {
-					if err := files.ProbeIncompleteFolder(config.IncompletePath, root.Path); err != nil {
-						JSONError(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
-						return
-					}
+		// qBittorrent writes into the library and the download folders, so each must be a folder the
+		// app can write to.
+		if err := files.ProbeWritable(config.CompletedAnimePath); err != nil {
+			JSONError(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
+			return
+		}
+		if msg := validateDownloadRoots(config.DownloadRoots); msg != "" {
+			JSONError(w, http.StatusBadRequest, "VALIDATION_ERROR", msg)
+			return
+		}
+		if config.IncompletePath != "" {
+			for _, root := range config.Roots() {
+				if err := files.ProbeIncompleteFolder(config.IncompletePath, root.Path); err != nil {
+					JSONError(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
+					return
 				}
-			}
-		} else if server.Librarian != nil {
-			if err := server.Librarian.ProbePath(config.CompletedAnimePath); err != nil {
-				JSONError(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
-				return
 			}
 		}
 
@@ -246,7 +227,7 @@ func handleUpdateConfig(server *Server) http.HandlerFunc {
 			// qBittorrent reads these two on Ensure too: its upload floor and whether it sets its queue.
 			qbitChanged := previous != nil && (previous.QBittorrentDisableSeedingUploadKiB != config.QBittorrentDisableSeedingUploadKiB ||
 				previous.QBittorrentManageSettings != config.QBittorrentManageSettings)
-			if path := config.DownloadPath(); path != "" && (previous == nil || previous.DisableSeeding != config.DisableSeeding || qbitChanged) {
+			if path := config.CompletedAnimePath; path != "" && (previous == nil || previous.DisableSeeding != config.DisableSeeding || qbitChanged) {
 				if _, err := server.Torrents.Ensure(path); err != nil {
 					logger.Logger.Warn().Err(err).Msg("Failed to apply disable_seeding to the torrent session; the next pass retries")
 				}
@@ -453,9 +434,6 @@ func validateDownloadRoots(roots []files.DownloadRoot) string {
 func validateQBittorrent(c *files.Config) string {
 	if msg := validatePathMap(c.QBittorrentPathMap); msg != "" {
 		return msg
-	}
-	if !c.IsDirectMode() {
-		return `qBittorrent writes straight into the library: set library_mode to "direct"`
 	}
 	// 0 would be unlimited in qBittorrent (decisions/144). Only while disable_seeding is on, the
 	// one time the value is used and the settings page shows it.

@@ -95,7 +95,6 @@ export const baseConfig = {
     min_seeders: 1,
     max_search_pages: 5,
     nyaa_request_delay_seconds: 0,
-    library_mode: "direct",
     auto_delete_downloads: true,
     incomplete_files: "part",
     incomplete_path: "",

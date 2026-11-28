@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 )
 
-// ProbeWritable is direct library mode's replacement for Librarian.ProbePath: direct mode
-// links nothing, so any filesystem it can create a file on works (exFAT, FAT32, SMB/NFS
+// ProbeWritable checks a library or download folder: qBittorrent writes straight into it and
+// nothing is linked, so any filesystem the app can create a file on works (exFAT, FAT32, SMB/NFS
 // shares without hardlinks included). It creates the folder if missing, writes a small file
 // and removes it.
 func ProbeWritable(dir string) error {

@@ -58,7 +58,6 @@ cat > "$SANDBOX/home/.autoAnimeDownloader/config.json" <<EOF
   "completed_anime_path": "$SANDBOX/library",
   "min_free_disk_gb": 0,
   "min_seeders": 0,
-  "torrent_client": "qbittorrent",
   "qbittorrent_url": "http://127.0.0.1:$QBIT_PORT",
   "qbittorrent_username": "sandbox",
   "qbittorrent_password": "sandbox",

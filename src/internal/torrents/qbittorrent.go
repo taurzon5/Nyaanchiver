@@ -251,7 +251,7 @@ func (b *QBitBackend) Ensure(savePath string) (bool, error) {
 	b.client = client
 	b.current = settings
 	b.savePath = savePath
-	b.libraryRoot = libraryRootOf(savePath)
+	b.libraryRoot = savePath
 	b.raw = map[string]map[string]json.RawMessage{}
 	b.decoded = map[string]qbitTorrent{}
 	b.rid = 0
@@ -334,15 +334,23 @@ func qbitWantedQueue(maxActive int) qbitQueuePrefs {
 }
 
 // checkRootMarkers compares the pair of download root markers (decisions/034) on every Ensure, so a
-// download folder the user moved, trashed or replaced is reported.
-func checkRootMarkers(idPath, savePath string) (swapped bool, id string, err error) {
+// library the user moved, trashed or replaced is reported. The marker in the library is
+// <library>/.aad_root; one with none reads the one hardlink mode kept in <library>/.torrents, so the
+// first start after that mode went is not read as a swap (and the marker is then written at the
+// new place).
+func checkRootMarkers(idPath, library string) (swapped bool, id string, err error) {
 	expected, err := readRootID(idPath)
 	if err != nil {
 		return false, "", err
 	}
-	actual, err := readRootID(filepath.Join(savePath, RootMarkerName))
+	actual, err := readRootID(filepath.Join(library, RootMarkerName))
 	if err != nil {
 		return false, "", err
+	}
+	if actual == "" {
+		if actual, err = readRootID(filepath.Join(library, legacyMarkerDir, RootMarkerName)); err != nil {
+			return false, "", err
+		}
 	}
 	if expected == "" {
 		fresh, err := newRootID()
@@ -353,6 +361,10 @@ func checkRootMarkers(idPath, savePath string) (swapped bool, id string, err err
 	}
 	return actual != expected, expected, nil
 }
+
+// legacyMarkerDir is the folder the library's root marker lived in while torrents downloaded to
+// <library>/.torrents (files.LegacyDownloadDirName, hardlink mode).
+const legacyMarkerDir = ".torrents"
 
 func writeRootMarkers(idPath, savePath, id string) {
 	if id == "" {
@@ -888,8 +900,8 @@ func (b *QBitBackend) connection() (*qbitClient, QBitSettings, string, string, e
 }
 
 // Add adds a magnet to qBittorrent in the app's category. A placed torrent goes to the library root
-// and stops at its metadata; the poll loop renames its files and starts it. An unplaced one (added
-// while direct mode was off) goes to the download path as it is.
+// and stops at its metadata; the poll loop renames its files and starts it. An unplaced one (the app
+// places every torrent it adds) goes to the library as it is.
 func (b *QBitBackend) Add(magnet string) (string, error) {
 	hash, err := InfoHash(magnet)
 	if err != nil {
@@ -1322,9 +1334,6 @@ func (b *QBitBackend) SetUploadDisabled(disabled bool) {
 	defer b.mu.Unlock()
 	b.uploadDisabled = disabled
 }
-
-// SetDirectMode is a no-op: this backend is always direct mode.
-func (b *QBitBackend) SetDirectMode(bool) {}
 
 func (b *QBitBackend) SetPlacement(req PlacementRequest) error {
 	_, err := b.placements.register(req)

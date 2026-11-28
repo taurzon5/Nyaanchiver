@@ -69,7 +69,7 @@ var ErrIncompleteFolderUnavailable = errors.New("the incomplete downloads folder
 var ErrDownloadRootUnavailable = errors.New("the download folder is unavailable")
 
 // ErrFilesNotPlanned is what choosing a torrent's files returns before the torrent's file map
-// exists: no placement (hardlink mode, a torrent added outside the app) or no metadata yet.
+// exists: no placement (a torrent added outside the app) or no metadata yet.
 var ErrFilesNotPlanned = errors.New("the torrent's files are not placed yet")
 
 // PlacementRequest is what the daemon decides about a torrent before adding it.
@@ -366,8 +366,8 @@ func (s *placementStore) forget(hash string) error {
 	return nil
 }
 
-// setKept sets a placement's Kept flag (see Placement.Kept). A hash with no placement is fine: a
-// torrent added in hardlink mode has nothing to keep.
+// setKept sets a placement's Kept flag (see Placement.Kept). A hash with no placement is fine: it
+// has nothing to keep.
 func (s *placementStore) setKept(hash string, kept bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

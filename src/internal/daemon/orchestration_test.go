@@ -14,6 +14,7 @@ import (
 
 	"AutoAnimeDownloader/src/internal/files"
 	"AutoAnimeDownloader/src/internal/notifications"
+	"AutoAnimeDownloader/src/internal/nyaa"
 	"AutoAnimeDownloader/src/internal/torrents"
 )
 
@@ -54,77 +55,23 @@ func makeTorrentDataDir(t *testing.T) string {
 	return dir
 }
 
-func TestOrganizeTorrent_SingleEpisode(t *testing.T) {
+// Every torrent the app adds is placed; one without a placement (added by hand in qBittorrent, in
+// the app's category) has nothing the app could organize: there is no hardlink any more. It is
+// dropped, not retried, and its records are left as they are.
+func TestOrganizeTorrent_WithoutAPlacementOrganizesNothing(t *testing.T) {
 	dataDir := makeTorrentDataDir(t)
-	completed := t.TempDir()
 	const hash = "0123456789abcdef0123456789abcdef01234567"
-
 	backend := torrents.NewFakeBackend()
 	backend.AddCompleted(hash, dataDir)
-
 	fm := &orchestrationFM{
-		saved: []files.EpisodeStruct{
-			{EpisodeHash: hash, AnimeName: "My Anime", EpisodeNumber: 5},
-		},
-		configs: &files.Config{CompletedAnimePath: completed, RenameFilesForJellyfin: true},
+		saved:   []files.EpisodeStruct{{EpisodeHash: hash, AnimeName: "My Anime", EpisodeNumber: 5}},
+		configs: &files.Config{CompletedAnimePath: t.TempDir()},
 	}
-	lib := files.NewLibrarian(files.NewOSFileSystem())
-
-	if ok := organizeTorrent(hash, backend, lib, fm, fm.configs, false); !ok {
-		t.Fatal("organizeTorrent should succeed")
-	}
-
-	// Library link created with Jellyfin name.
-	wantLink := filepath.Join(completed, "My Anime", "My Anime - E05.mkv")
-	if _, err := os.Stat(wantLink); err != nil {
-		t.Errorf("expected library link %s: %v", wantLink, err)
-	}
-	// LibraryPaths written back.
-	if len(fm.upserted) != 1 || len(fm.saved[0].LibraryPaths) != 1 {
-		t.Errorf("expected LibraryPaths written back, upserted=%v saved=%v", fm.upserted, fm.saved)
-	}
-
-	// Idempotent: second run does not re-organize (no new upsert).
-	if ok := organizeTorrent(hash, backend, lib, fm, fm.configs, false); !ok {
-		t.Fatal("second organizeTorrent should succeed (no-op)")
-	}
-	if len(fm.upserted) != 1 {
-		t.Errorf("expected no second write-back, got %d upserts", len(fm.upserted))
-	}
-}
-
-// The pack also forwards RenameFilesForJellyfin: two episodes on the same hash mark IsBatch,
-// and each file in the pack is renamed by the number read from its own name, in the same
-// folder the loose episodes would use.
-func TestOrganizeTorrent_BatchRenamesEachFile(t *testing.T) {
-	dataDir := t.TempDir()
-	for _, name := range []string{"[Sub] My Anime - 01 [1080p].mkv", "[Sub] My Anime - 02 [1080p].mkv"} {
-		if err := os.WriteFile(filepath.Join(dataDir, name), []byte("video"), 0644); err != nil {
-			t.Fatalf("write video: %v", err)
-		}
-	}
-	completed := t.TempDir()
-	const hash = "0123456789abcdef0123456789abcdef01234567"
-
-	backend := torrents.NewFakeBackend()
-	backend.AddCompleted(hash, dataDir)
-
-	fm := &orchestrationFM{
-		saved: []files.EpisodeStruct{
-			{EpisodeHash: hash, AnimeName: "My Anime", EpisodeNumber: 1, IsBatch: true},
-			{EpisodeHash: hash, AnimeName: "My Anime", EpisodeNumber: 2, IsBatch: true},
-		},
-		configs: &files.Config{CompletedAnimePath: completed, RenameFilesForJellyfin: true},
-	}
-
 	if ok := organizeTorrent(hash, backend, files.NewLibrarian(files.NewOSFileSystem()), fm, fm.configs, false); !ok {
-		t.Fatal("organizeTorrent should succeed")
+		t.Fatal("an unplaced torrent must be dropped, not retried")
 	}
-
-	for _, name := range []string{"My Anime - E01.mkv", "My Anime - E02.mkv"} {
-		if _, err := os.Stat(filepath.Join(completed, "My Anime", name)); err != nil {
-			t.Errorf("expected library link %s: %v", name, err)
-		}
+	if len(fm.upserted) != 0 || len(fm.saved[0].LibraryPaths) != 0 {
+		t.Fatalf("nothing may be recorded: upserted=%v saved=%v", fm.upserted, fm.saved)
 	}
 }
 
@@ -332,7 +279,6 @@ func queuedOrganizeHashes(t *testing.T, q *JobQueue) []string {
 // file landing in the library: the queue's own processDueJobs runs the job, the librarian
 // creates a real hardlink on disk, LibraryPaths is written back and the webhook fires.
 func TestTorrentCompletion_EnqueuesAndRunsOrganize(t *testing.T) {
-	dataDir := makeTorrentDataDir(t)
 	completed := t.TempDir()
 	const hash = "0123456789abcdef0123456789abcdef01234567"
 
@@ -345,6 +291,8 @@ func TestTorrentCompletion_EnqueuesAndRunsOrganize(t *testing.T) {
 	}
 
 	backend := torrents.NewFakeBackend()
+	backend.LibraryRoot = completed
+	wantPath := placedOnDisk(t, backend, fm.configs, hash, 5)
 	if _, err := backend.Add("magnet:?xt=urn:btih:" + hash); err != nil {
 		t.Fatalf("Add: %v", err)
 	}
@@ -355,33 +303,21 @@ func TestTorrentCompletion_EnqueuesAndRunsOrganize(t *testing.T) {
 	backend.SetCallbacks(func(h string) { q.EnqueueOrganize(h) }, nil)
 
 	// The torrent finishes: the backend's poll sees it complete and fires this callback.
-	backend.CompleteTorrent(hash, dataDir)
+	backend.CompleteTorrent(hash, completed)
 
 	queued := queuedOrganizeHashes(t, q)
 	if len(queued) != 1 || queued[0] != hash {
 		t.Fatalf("completion should have enqueued one JobOrganize for %s, queue has %v", hash, queued)
 	}
 
-	// ...and the queue actually executes it. This leg had no coverage before.
+	// ...and the queue actually executes it.
 	q.processDueJobs()
 
 	if len(q.jobs) != 0 {
 		t.Errorf("job should be drained after a successful run, %d left", len(q.jobs))
 	}
-	wantLink := filepath.Join(completed, "My Anime", "My Anime - E05.mkv")
-	linkInfo, err := os.Stat(wantLink)
-	if err != nil {
-		t.Fatalf("expected the library hardlink %s to exist: %v", wantLink, err)
-	}
-	srcInfo, err := os.Stat(filepath.Join(dataDir, "episode.mkv"))
-	if err != nil {
-		t.Fatalf("stat seeded file: %v", err)
-	}
-	if !os.SameFile(srcInfo, linkInfo) {
-		t.Error("library file must be a hardlink of the seeded file, not a copy")
-	}
-	if len(fm.saved[0].LibraryPaths) != 1 || fm.saved[0].LibraryPaths[0] != wantLink {
-		t.Errorf("expected LibraryPaths written back to %s, got %v", wantLink, fm.saved[0].LibraryPaths)
+	if len(fm.saved[0].LibraryPaths) != 1 || fm.saved[0].LibraryPaths[0] != wantPath || !fm.saved[0].DirectLibrary {
+		t.Errorf("expected LibraryPaths written back to %s, got %+v", wantPath, fm.saved[0])
 	}
 	body := spy.waitForCall(t)
 	if !strings.Contains(body, `"anime":"My Anime"`) || !strings.Contains(body, `"episode":"5"`) {
@@ -436,25 +372,34 @@ func makeTorrentDir(t *testing.T, root string, names ...string) string {
 	return dir
 }
 
-// linkIntoLibrary hardlinks a torrent's files into the library through the real Librarian and
-// returns the created paths, so LibraryPaths in these tests are actual links on disk.
+// linkIntoLibrary hardlinks a torrent's video files into <completed>/<animeName>/, as hardlink mode
+// did before it was removed, and returns the created paths: these tests delete records from that
+// era, whose LibraryPaths are actual links on disk. A single episode gets the Jellyfin name.
 func linkIntoLibrary(t *testing.T, lib files.Librarian, dataDir, completed, animeName string, episodeNumber *int, isBatch bool) []string {
 	t.Helper()
-	created, err := lib.Organize(files.OrganizeRequest{
-		TorrentDataDir: dataDir,
-		AnimeName:      animeName,
-		CompletedPath:  completed,
-		EpisodeNumber:  episodeNumber,
-		IsBatch:        isBatch,
-		RenameJellyfin: episodeNumber != nil,
-	})
-	if err != nil {
-		t.Fatalf("Organize: %v", err)
+	_ = lib
+	dest := filepath.Join(completed, animeName)
+	if err := os.MkdirAll(dest, 0755); err != nil {
+		t.Fatal(err)
 	}
-	for _, p := range created {
-		if _, err := os.Stat(p); err != nil {
-			t.Fatalf("library link %s was not created: %v", p, err)
+	entries, err := os.ReadDir(dataDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var created []string
+	for _, e := range entries {
+		if e.IsDir() || !nyaa.IsVideoFile(e.Name()) {
+			continue
 		}
+		name := e.Name()
+		if episodeNumber != nil && !isBatch {
+			name = fmt.Sprintf("%s - E%02d%s", animeName, *episodeNumber, filepath.Ext(name))
+		}
+		path := filepath.Join(dest, name)
+		if err := os.Link(filepath.Join(dataDir, e.Name()), path); err != nil {
+			t.Fatalf("link %s: %v", path, err)
+		}
+		created = append(created, path)
 	}
 	return created
 }
@@ -865,94 +810,4 @@ func TestClearLibraryPathsAfterRootSwap(t *testing.T) {
 			t.Errorf("nothing to clear must mean no write to the episodes file, got %v", fm.upserted)
 		}
 	})
-}
-
-// The record's AnimeTotalEpisodes reaches the Librarian: without it, a season-2 pack with
-// continuous numbering would enter the library as E13/E14 in a 2-episode folder.
-func TestOrganizeTorrent_BatchContinuousNumbering(t *testing.T) {
-	dataDir := t.TempDir()
-	for _, name := range []string{"[Sub] My Anime S2 - 13 [1080p].mkv", "[Sub] My Anime S2 - 14 [1080p].mkv"} {
-		if err := os.WriteFile(filepath.Join(dataDir, name), []byte(name), 0644); err != nil {
-			t.Fatalf("write video: %v", err)
-		}
-	}
-	completed := t.TempDir()
-	const hash = "0123456789abcdef0123456789abcdef01234567"
-
-	backend := torrents.NewFakeBackend()
-	backend.AddCompleted(hash, dataDir)
-
-	fm := &orchestrationFM{
-		saved: []files.EpisodeStruct{
-			{EpisodeHash: hash, AnimeName: "My Anime Season 2", AnimeTotalEpisodes: 2, EpisodeNumber: 1, IsBatch: true},
-			{EpisodeHash: hash, AnimeName: "My Anime Season 2", AnimeTotalEpisodes: 2, EpisodeNumber: 2, IsBatch: true},
-		},
-		configs: &files.Config{CompletedAnimePath: completed, RenameFilesForJellyfin: true},
-	}
-
-	if ok := organizeTorrent(hash, backend, files.NewLibrarian(files.NewOSFileSystem()), fm, fm.configs, false); !ok {
-		t.Fatal("organizeTorrent should succeed")
-	}
-	for _, name := range []string{"My Anime Season 2 - E01.mkv", "My Anime Season 2 - E02.mkv"} {
-		if _, err := os.Stat(filepath.Join(completed, "My Anime Season 2", name)); err != nil {
-			t.Errorf("expected library link %s: %v", name, err)
-		}
-	}
-}
-
-// A restart pack shared by two AniList entries organizes each id into its own folder.
-func TestOrganizeTorrent_RestartPackSplitsByAnimeID(t *testing.T) {
-	dataDir := t.TempDir()
-	for i := 1; i <= 12; i++ {
-		name := fmt.Sprintf("S01E%02d-Episode.mkv", i)
-		if err := os.MkdirAll(filepath.Join(dataDir, "S01"), 0755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(dataDir, "S01", name), []byte(name), 0644); err != nil {
-			t.Fatal(err)
-		}
-		name2 := fmt.Sprintf("S02E%02d-Episode.mkv", i)
-		if err := os.MkdirAll(filepath.Join(dataDir, "S02"), 0755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(dataDir, "S02", name2), []byte(name2), 0644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	completed := t.TempDir()
-	const hash = "0123456789abcdef0123456789abcdef01234567"
-	s2 := 2
-
-	backend := torrents.NewFakeBackend()
-	backend.AddCompleted(hash, dataDir)
-
-	var s1eps, s2eps []files.EpisodeStruct
-	for i := 1; i <= 12; i++ {
-		s1eps = append(s1eps, files.EpisodeStruct{
-			AnimeID: 101921, AnimeName: "Kaguya-sama Love is War", AnimeTotalEpisodes: 12,
-			EpisodeHash: hash, EpisodeNumber: i, IsBatch: true, SeriesOffset: 0,
-		})
-		s2eps = append(s2eps, files.EpisodeStruct{
-			AnimeID: 112641, AnimeName: "Kaguya-sama Love is War Season 2", AnimeTotalEpisodes: 12,
-			EpisodeHash: hash, EpisodeNumber: i, IsBatch: true, SeriesOffset: 12, AnimeSeason: &s2,
-		})
-	}
-	fm := &orchestrationFM{
-		saved:   append(s1eps, s2eps...),
-		configs: &files.Config{CompletedAnimePath: completed, RenameFilesForJellyfin: true},
-	}
-
-	if ok := organizeTorrent(hash, backend, files.NewLibrarian(files.NewOSFileSystem()), fm, fm.configs, false); !ok {
-		t.Fatal("organizeTorrent should succeed")
-	}
-	s1dir := filepath.Join(completed, "Kaguya-sama Love is War")
-	s2dir := filepath.Join(completed, "Kaguya-sama Love is War Season 2")
-	for i := 1; i <= 12; i++ {
-		if _, err := os.Stat(filepath.Join(s1dir, fmt.Sprintf("Kaguya-sama Love is War - E%02d.mkv", i))); err != nil {
-			t.Errorf("S1 E%02d: %v", i, err)
-		}
-		if _, err := os.Stat(filepath.Join(s2dir, fmt.Sprintf("Kaguya-sama Love is War Season 2 - E%02d.mkv", i))); err != nil {
-			t.Errorf("S2 E%02d: %v", i, err)
-		}
-	}
 }

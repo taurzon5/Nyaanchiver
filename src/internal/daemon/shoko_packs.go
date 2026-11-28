@@ -22,7 +22,8 @@ import (
 // Only episodes the app has no record of count: a record is the app's own copy (decisions/147).
 // Only files a pack of this anime maps to one of its episodes are touched (nyaa.FilesInPackWindow,
 // which needs the anime's episode total): an extra, another cour's file or an unmapped name stays.
-// Direct mode only: a hardlink-mode pack has no placement to say which file is which. A pack
+// A pack with no placement (from hardlink mode, before it was removed) has nothing to say which
+// file is which and is left alone. A pack
 // handed to Shoko, or in one of Shoko's import folders (folders), is only skipped, never deleted:
 // what was written there is Shoko's (decisions/152).
 func dropShokoPackFiles(configs *files.Config, backend torrents.TorrentBackend, fm FileManagerInterface, folders ShokoImporter, saved []files.EpisodeStruct, inShoko map[int]map[int]shoko.File, settings map[int]files.AnimeSettings) {

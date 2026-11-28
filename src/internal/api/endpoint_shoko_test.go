@@ -170,7 +170,6 @@ func TestUpdateConfig_ValidatesShoko(t *testing.T) {
 	// inShoko makes a download folder Shoko's: Shoko sees it as /import.
 	inShoko := func(c *files.Config, dir string) {
 		c.ShokoEnabled, c.ShokoURL, c.ShokoAPIKey = true, "http://x:8111", "k"
-		c.LibraryMode = files.LibraryModeDirect
 		c.DownloadRoots = []files.DownloadRoot{{Name: "shoko", Path: dir}}
 		c.ShokoPathMap = []files.ShokoPathMapping{{App: dir, Shoko: "/import"}}
 	}
@@ -271,11 +270,9 @@ func TestWithShokoOwnedCountsShokoEpisodesAsThere(t *testing.T) {
 // and which download folders are Shoko's (decisions/152).
 func TestShokoStatusCarriesShokosFolders(t *testing.T) {
 	configs := files.DefaultConfig()
-	// Hardlink mode first: direct mode always lists the download folders (decisions/159).
-	configs.LibraryMode = files.LibraryModeHardlink
 	var st ShokoStatus
 	st.setImport(configs, nil, daemon.ImportStatus{})
-	if body, _ := json.Marshal(st); strings.Contains(string(body), "import") || strings.Contains(string(body), "download_roots") {
+	if body, _ := json.Marshal(st); strings.Contains(string(body), "import") {
 		t.Fatalf("nothing asked and nothing read must leave the import fields out: %s", body)
 	}
 	folders := []shoko.ImportFolder{
@@ -287,7 +284,7 @@ func TestShokoStatusCarriesShokosFolders(t *testing.T) {
 		t.Fatal(err)
 	}
 	configs.CompletedAnimePath = "/mnt/lib"
-	configs.LibraryMode, configs.ShokoEnabled = files.LibraryModeDirect, true
+	configs.ShokoEnabled = true
 	configs.DownloadRoots = []files.DownloadRoot{{Name: "shoko", Path: "/mnt/drop/Seasonal"}, {Name: "hdd", Path: "/mnt/hdd"}}
 	configs.ShokoPathMap = []files.ShokoPathMapping{{App: "/mnt/drop", Shoko: "/import"}}
 	at := time.Date(2026, 11, 24, 18, 0, 0, 0, time.UTC)

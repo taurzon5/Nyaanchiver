@@ -267,9 +267,7 @@ func getWebUiURL() string {
 // standalone animes (decisions/049) the app works entirely without any list, and requiring an
 // account just for the pass to run would leave that installation stuck on the config screen.
 func isConfigComplete(config *files.Config) bool {
-	// The download directory is derived from the library (Config.DownloadPath), so checking the
-	// derived one covers the only field the user configures.
-	return config.DownloadPath() != ""
+	return config.CompletedAnimePath != ""
 }
 
 // errNoDisplay is OpenBrowser's answer on a machine with no desktop.

@@ -18,7 +18,7 @@ func newSwapTest(t *testing.T) (*QBitBackend, string, string) {
 	})
 	b.pollInterval = time.Hour
 	t.Cleanup(func() { _ = b.Close() })
-	return b, filepath.Join(lib, "a", ".torrents"), filepath.Join(lib, "b", ".torrents")
+	return b, filepath.Join(lib, "a"), filepath.Join(lib, "b")
 }
 
 // moveAway simulates what the user does in a file manager: the download folder (marker
@@ -139,5 +139,27 @@ func TestRootSwapSurvivesAnotherEnsure(t *testing.T) {
 	}
 	if b.ConsumeRootSwap() {
 		t.Error("consuming the swap must clear it")
+	}
+}
+
+// Hardlink mode kept the library's marker in <library>/.torrents. The first start after that mode
+// went finds it there: not a swap, and the marker is written at its new place, the library itself.
+func TestRootMarkerInTheOldTorrentsFolderIsNotASwap(t *testing.T) {
+	b, library, _ := newSwapTest(t)
+	const id = "0123456789abcdef0123456789abcdef"
+	if err := writeRootID(b.idPath, id); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeRootID(filepath.Join(library, legacyMarkerDir, RootMarkerName), id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Ensure(library); err != nil {
+		t.Fatalf("Ensure: %v", err)
+	}
+	if b.ConsumeRootSwap() {
+		t.Fatal("the marker in the old .torrents folder must count: no swap")
+	}
+	if got := readMarker(t, filepath.Join(library, RootMarkerName)); got != id {
+		t.Fatalf("marker in the library = %q, want the recorded id written there", got)
 	}
 }

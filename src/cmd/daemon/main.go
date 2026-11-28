@@ -200,7 +200,7 @@ func ensureStartupSession(manager torrents.TorrentBackend, fileManager *files.Fi
 		logger.Logger.Warn().Err(err).Msg("Failed to load configs at startup; torrent session will be created on the first verification pass")
 		return
 	}
-	if configs == nil || configs.DownloadPath() == "" {
+	if configs == nil || configs.CompletedAnimePath == "" {
 		logger.Logger.Info().Msg("Completed anime path not configured; torrent session will be created once the configuration is saved")
 		return
 	}
@@ -208,8 +208,7 @@ func ensureStartupSession(manager torrents.TorrentBackend, fileManager *files.Fi
 	// it connects.
 	manager.SetMaxActiveDownloads(configs.MaxConcurrentDownloads)
 	manager.SetUploadDisabled(configs.DisableSeeding)
-	manager.SetDirectMode(configs.IsDirectMode())
-	downloadPath := configs.DownloadPath()
+	downloadPath := configs.CompletedAnimePath
 	if _, err := manager.Ensure(downloadPath); err != nil {
 		logger.Logger.Error().Err(err).Str("download_path", downloadPath).Msg("Failed to connect to qBittorrent at startup; the verification pass will retry")
 		return

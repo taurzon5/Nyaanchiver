@@ -63,7 +63,7 @@ func TestRunAnimeDebug_NoNyaaResults_NoError(t *testing.T) {
 	})
 	defer restoreNyaa()
 
-	summary, err := RunAnimeDebug(21, &files.Config{MaxEpisodesPerAnime: 12, EpisodeRetryLimit: 3, AnilistUsernames: []string{"user"}}, &debugMockFileManager{}, nil)
+	summary, err := RunAnimeDebug(21, &files.Config{AutoDeleteDownloads: true, MaxEpisodesPerAnime: 12, EpisodeRetryLimit: 3, AnilistUsernames: []string{"user"}}, &debugMockFileManager{}, nil)
 	if err != nil {
 		t.Fatalf("expected no error, got %v", err)
 	}
@@ -135,7 +135,7 @@ func countWouldSearch(summary *DebugSummary) int {
 // enumerates from progress+1. Debug has to do the same, or it reports having searched 1123.
 func TestRunAnimeDebug_ClippedSchedule_StartsAtEpisodeOne(t *testing.T) {
 	summary := runDebugWithMocks(t, debugAnilistJSON("RELEASING", 1147, 1123, 1147),
-		&files.Config{MaxEpisodesPerAnime: 12, EpisodeRetryLimit: 3, AnilistUsernames: []string{"user"}})
+		&files.Config{AutoDeleteDownloads: true, MaxEpisodesPerAnime: 12, EpisodeRetryLimit: 3, AnilistUsernames: []string{"user"}})
 
 	if len(summary.Episodes) != 1147 {
 		t.Fatalf("expected 1147 episodes enumerated, got %d", len(summary.Episodes))
@@ -151,7 +151,7 @@ func TestRunAnimeDebug_ClippedSchedule_StartsAtEpisodeOne(t *testing.T) {
 // With no pack in the result, the per-anime ceiling applies in debug the same as in production.
 func TestRunAnimeDebug_PerAnimeLimitAppliesWithoutPack(t *testing.T) {
 	summary := runDebugWithMocks(t, debugAnilistJSON("FINISHED", 39, 0, 0),
-		&files.Config{MaxEpisodesPerAnime: 12, EpisodeRetryLimit: 3, AnilistUsernames: []string{"user"}})
+		&files.Config{AutoDeleteDownloads: true, MaxEpisodesPerAnime: 12, EpisodeRetryLimit: 3, AnilistUsernames: []string{"user"}})
 
 	if got := countWouldSearch(summary); got != 12 {
 		t.Errorf("want 12 selected episodes, got %d", got)
@@ -188,7 +188,7 @@ func TestRunAnimeDebug_FallsBackToSingleEpisodeSearch(t *testing.T) {
 	})
 	defer restoreAnilist()
 
-	summary, err := RunAnimeDebug(21, &files.Config{MaxEpisodesPerAnime: 3, EpisodeRetryLimit: 3, MinSeeders: 1, AnilistUsernames: []string{"user"}}, &debugMockFileManager{}, nil)
+	summary, err := RunAnimeDebug(21, &files.Config{AutoDeleteDownloads: true, MaxEpisodesPerAnime: 3, EpisodeRetryLimit: 3, MinSeeders: 1, AnilistUsernames: []string{"user"}}, &debugMockFileManager{}, nil)
 	if err != nil {
 		t.Fatalf("expected no error, got %v", err)
 	}
@@ -301,7 +301,7 @@ func TestRunAnimeDebug_StandaloneUsesSavedProgress(t *testing.T) {
 	defer mockEmptyNyaa()()
 
 	fm := &debugMockFileManager{settings: map[int]files.AnimeSettings{21: {Progress: 3}}}
-	configs := &files.Config{MaxEpisodesPerAnime: 12, EpisodeRetryLimit: 3, AnilistUsernames: []string{"user"}}
+	configs := &files.Config{AutoDeleteDownloads: true, MaxEpisodesPerAnime: 12, EpisodeRetryLimit: 3, AnilistUsernames: []string{"user"}}
 
 	summary, err := RunAnimeDebug(21, configs, fm, nil)
 	if err != nil {

@@ -31,7 +31,7 @@ const saved = {
   anilist_usernames: [], mal_usernames: [], completed_anime_path: '/mnt/anime', check_interval: 10,
   max_episodes_per_anime: 0, max_batch_torrent_size_gb: 100, max_episode_torrent_size_gb: 5, min_seeders: 3,
   max_search_pages: 5, nyaa_request_delay_seconds: 0, episode_retry_limit: 5, max_concurrent_downloads: 3,
-  watched_episodes_to_keep: 2, min_free_disk_gb: 10, incomplete_min_free_disk_gb: 10, library_mode: 'direct',
+  watched_episodes_to_keep: 2, min_free_disk_gb: 10, incomplete_min_free_disk_gb: 10,
   incomplete_files: 'part', incomplete_path: '', download_roots: [], rename_files_for_jellyfin: false,
   episode_numbering: 'season', auto_delete_downloads: true, check_for_updates: false, recent_shelf_days: 3,
   keep_removed_release_cards: true, shoko_enabled: false, shoko_url: '',
@@ -105,7 +105,7 @@ describe('Config — episode limit switch', () => {
   })
 
   it('is greyed out while direct mode keeps downloads forever', async () => {
-    await openDownloads({ library_mode: 'direct', auto_delete_downloads: false, max_episodes_per_anime: 8 })
+    await openDownloads({ auto_delete_downloads: false, max_episodes_per_anime: 8 })
     expect(limitSwitch().disabled).toBe(true)
     expect(limitSwitch().checked).toBe(false)
     expect(amount()).toBeNull()

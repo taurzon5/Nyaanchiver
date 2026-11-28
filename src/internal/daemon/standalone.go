@@ -122,7 +122,7 @@ func withStandaloneProgress(fm FileManagerInterface, ml *anilist.MediaList) *ani
 // It doesn't call deleteEpisodesByStatus or DeleteEmptyFolders either — adding an anime is no
 // occasion to delete anything.
 func DownloadStandaloneAnime(fm FileManagerInterface, backend torrents.TorrentBackend, configs *files.Config, mediaID int, inShoko *ShokoService) (int, error) {
-	if _, err := backend.Ensure(configs.DownloadPath()); err != nil {
+	if _, err := backend.Ensure(configs.CompletedAnimePath); err != nil {
 		return 0, err
 	}
 
@@ -180,7 +180,7 @@ func DownloadStandaloneAnime(fm FileManagerInterface, backend torrents.TorrentBa
 // records (decisions/084), and neither does an episode whose every file the user unticked
 // (decisions/165).
 func DownloadStandaloneAnimeWithMagnet(fm FileManagerInterface, backend torrents.TorrentBackend, configs *files.Config, mediaID int, magnet string, picked PickedRelease) (int, error) {
-	if _, err := backend.Ensure(configs.DownloadPath()); err != nil {
+	if _, err := backend.Ensure(configs.CompletedAnimePath); err != nil {
 		return 0, err
 	}
 	target, err := standaloneTarget(configs, mediaID)

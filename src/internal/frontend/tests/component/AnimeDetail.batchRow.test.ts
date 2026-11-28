@@ -255,9 +255,8 @@ describe('AnimeDetail — episode rows are labelled for the user, not for the da
 
 describe('AnimeDetail — a pack row swallows the episodes inside its range', () => {
   // Watched episodes have no saved record (the daemon never downloads them), but they ARE
-  // INSIDE the pack: the torrent brings the files and Organize hardlinks the whole directory
-  // into the library. Showing them as loose rows with "Download" offered a second torrent of
-  // what is already coming.
+  // INSIDE the pack: the torrent brings the files straight into the library. Showing them as loose
+  // rows with "Download" offered a second torrent of what is already coming.
   it('folds watched episodes inside the range into the pack row', async () => {
     const watched = [1, 2, 3, 4, 5].map(n => ({
       episode_number: n, airing_at: 0, time_until_airing: 0,

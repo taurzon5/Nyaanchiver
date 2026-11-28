@@ -243,12 +243,9 @@ func TestRequestImport(t *testing.T) {
 	off := shokoOnConfig(t.TempDir(), srv.URL)
 	off.ShokoEnabled = false
 	svc.RequestImport(off)
-	hardlink := shokoOnConfig(t.TempDir(), srv.URL)
-	hardlink.LibraryMode = files.LibraryModeHardlink
-	svc.RequestImport(hardlink)
 	time.Sleep(80 * time.Millisecond)
 	if n, _ := shk.counts(); n != 3 {
-		t.Fatalf("Shoko was asked while off or in hardlink mode: %d requests, want 3", n)
+		t.Fatalf("Shoko was asked while off: %d requests, want 3", n)
 	}
 	var nilService *ShokoService
 	nilService.RequestImport(cfg) // the debug run and tests have none
@@ -489,10 +486,8 @@ func TestShokoFolder(t *testing.T) {
 	}
 	off := *cfg
 	off.ShokoEnabled = false
-	hardlink := *cfg
-	hardlink.LibraryMode = files.LibraryModeHardlink
 	var nilService *ShokoService
-	if svc.InShoko(&off, "/mnt/shoko-drop") || svc.InShoko(&hardlink, "/mnt/shoko-drop") || nilService.InShoko(cfg, "/mnt/shoko-drop") {
-		t.Error("Shoko off, hardlink mode or no service: no folder is Shoko's")
+	if svc.InShoko(&off, "/mnt/shoko-drop") || nilService.InShoko(cfg, "/mnt/shoko-drop") {
+		t.Error("Shoko off or no service: no folder is Shoko's")
 	}
 }

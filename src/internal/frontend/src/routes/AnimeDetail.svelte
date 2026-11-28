@@ -326,10 +326,9 @@
   //
   // A pack is ONE row. The detection rule is the same the backend already uses in
   // buildTorrentResponse: more than one episode on the same info hash is a batch, whatever
-  // the flag says. Deleting an episode from inside a pack frees no bytes (the library
-  // hardlink and the seed copy are the same inode) and "Redownload" would look for a single
-  // episode, which doesn't exist in a long series — so the group row only offers what is
-  // true for a pack.
+  // the flag says. Deleting an episode from inside a pack frees no bytes while the pack seeds it
+  // (its file is the torrent's data) and "Redownload" would look for a single episode, which
+  // doesn't exist in a long series — so the group row only offers what is true for a pack.
   //
   // Not even "Replace": that button calls replaceAnimeWithMagnet, which deletes ALL of the
   // anime's torrents (endpoint_episode_actions.go), not just the clicked pack's — with
@@ -369,8 +368,8 @@
 
     // The pack swallows episodes inside the range that don't have their own torrent —
     // typically the already-watched ones, which never became a record. They ARE in the pack:
-    // the torrent brings the files and Organize hardlinks the whole directory into the
-    // library, so a "Download" row for them offered a second torrent of what is already
+    // the torrent brings the files straight into the library, so a "Download" row for them
+    // offered a second torrent of what is already
     // coming. Unreleased is not swallowed — the pack on disk cannot contain what hasn't aired.
     const coveringPack = (ep: AnimeEpisodeInfo) => {
       if (ep.episode_hash) return ep.episode_hash;

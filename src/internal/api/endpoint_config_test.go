@@ -17,15 +17,11 @@ import (
 )
 
 // stubLibrarian is a files.Librarian for testing config validation (ProbePath behavior).
-type stubLibrarian struct {
-	probeErr error
-}
+type stubLibrarian struct{}
 
-func (s *stubLibrarian) Organize(files.OrganizeRequest) ([]string, error) { return nil, nil }
-func (s *stubLibrarian) RemoveFromLibrary(string) error                   { return nil }
-func (s *stubLibrarian) RemoveFolderIfNoVideo(string) error               { return nil }
-func (s *stubLibrarian) ProbePath(completedPath string) error             { return s.probeErr }
-func (s *stubLibrarian) WriteShowNFO(string, string, int)                 {}
+func (s *stubLibrarian) RemoveFromLibrary(string) error     { return nil }
+func (s *stubLibrarian) RemoveFolderIfNoVideo(string) error { return nil }
+func (s *stubLibrarian) WriteShowNFO(string, string, int)   {}
 
 type mockFileManager struct {
 	configs           *files.Config
@@ -486,77 +482,42 @@ func TestHandleUpdateConfig(t *testing.T) {
 		}
 	})
 
-	t.Run("PUT with cross-device paths returns 400", func(t *testing.T) {
-		crossDeviceServer := &Server{
-			State:       state,
-			FileManager: mockFM,
-			Librarian:   &stubLibrarian{probeErr: fmt.Errorf("save path and completed path are on different volumes")},
-		}
-		crossHandler := handleUpdateConfig(crossDeviceServer)
-
-		config := files.Config{
-			AnilistUsernames:    []string{"testuser"},
-			CompletedAnimePath:  "/vol2/completed",
-			CheckInterval:       10,
-			MaxEpisodesPerAnime: 12,
-		}
-
-		jsonData, _ := json.Marshal(config)
-		req := httptest.NewRequest(http.MethodPut, "/api/v1/config", bytes.NewBuffer(jsonData))
-		req.Header.Set("Content-Type", "application/json")
-		w := httptest.NewRecorder()
-
-		crossHandler(w, req)
-
-		if w.Code != http.StatusBadRequest {
-			t.Errorf("Expected status code %d, got %d", http.StatusBadRequest, w.Code)
-		}
-	})
-
-	// Direct library mode links nothing: a filesystem the hardlink probe refuses is fine as long
-	// as it is writable.
-	t.Run("PUT in direct mode skips the hardlink probe", func(t *testing.T) {
-		noLinksServer := &Server{
-			State:       state,
-			FileManager: mockFM,
-			Librarian:   &stubLibrarian{probeErr: fmt.Errorf("this filesystem does not support hardlinks")},
-		}
+	// qBittorrent writes into the library: a writable folder is all it needs (there is no hardlink
+	// probe any more).
+	t.Run("PUT with a writable library saves", func(t *testing.T) {
+		noLinksServer := &Server{State: state, FileManager: mockFM, Librarian: &stubLibrarian{}}
 		config := files.Config{
 			CompletedAnimePath:  t.TempDir(),
 			CheckInterval:       10,
 			MaxEpisodesPerAnime: 12,
 			EpisodeRetryLimit:   5,
-			LibraryMode:         files.LibraryModeDirect,
 		}
 		jsonData, _ := json.Marshal(config)
 		w := httptest.NewRecorder()
 		handleUpdateConfig(noLinksServer)(w, httptest.NewRequest(http.MethodPut, "/api/v1/config", bytes.NewBuffer(jsonData)))
 		if w.Code != http.StatusOK {
-			t.Errorf("direct mode on a writable folder must save, got %d: %s", w.Code, w.Body.String())
+			t.Errorf("a writable library must save, got %d: %s", w.Code, w.Body.String())
 		}
 	})
 
-	// The incomplete folder (decisions/141) must already exist and sit apart from the library; hardlink
-	// mode ignores it, so a stale value never blocks a save there.
-	t.Run("PUT validates the incomplete folder in direct mode only", func(t *testing.T) {
+	// The incomplete folder (decisions/141) must already exist and sit apart from the library.
+	t.Run("PUT validates the incomplete folder", func(t *testing.T) {
 		lib := t.TempDir()
 		for _, tc := range []struct {
 			name       string
-			mode       string
 			incomplete string
 			want       int
 		}{
-			{"an existing folder elsewhere", files.LibraryModeDirect, t.TempDir(), http.StatusOK},
-			{"a missing folder", files.LibraryModeDirect, filepath.Join(t.TempDir(), "unmounted"), http.StatusBadRequest},
-			{"a relative path", files.LibraryModeDirect, "incomplete", http.StatusBadRequest},
-			{"inside the library", files.LibraryModeDirect, lib, http.StatusBadRequest},
+			{"an existing folder elsewhere", t.TempDir(), http.StatusOK},
+			{"a missing folder", filepath.Join(t.TempDir(), "unmounted"), http.StatusBadRequest},
+			{"a relative path", "incomplete", http.StatusBadRequest},
+			{"inside the library", lib, http.StatusBadRequest},
 		} {
 			config := files.Config{
 				CompletedAnimePath:  lib,
 				CheckInterval:       10,
 				MaxEpisodesPerAnime: 12,
 				EpisodeRetryLimit:   5,
-				LibraryMode:         tc.mode,
 				IncompletePath:      tc.incomplete,
 			}
 			jsonData, _ := json.Marshal(config)
@@ -573,7 +534,6 @@ func TestHandleUpdateConfig(t *testing.T) {
 
 	for _, bad := range []files.Config{
 		{IncompleteMinFreeDiskGB: -1},
-		{LibraryMode: "copy"},
 		{IncompleteFiles: "tmp"},
 		{EpisodeNumbering: "absolute"},
 	} {
@@ -764,20 +724,20 @@ func TestHandleUpdateConfig_NoAniListAccount(t *testing.T) {
 	})
 }
 
-// A PUT with no library_mode saves direct, the default, as an empty value in config.json loads
-// (decisions/159).
-func TestSaveConfig_EmptyLibraryModeSavesDirect(t *testing.T) {
+// A PUT with no qbittorrent_url saves qBittorrent's default address, as an empty value in
+// config.json loads (decisions/159).
+func TestSaveConfig_EmptyQBittorrentURLSavesTheDefault(t *testing.T) {
 	mockFM := &mockFileManager{}
 	handler := handleUpdateConfig(&Server{State: daemon.NewState(), FileManager: mockFM})
-	config := files.Config{CompletedAnimePath: "/tmp/completed", CheckInterval: 10, EpisodeRetryLimit: 5}
+	config := files.Config{CompletedAnimePath: t.TempDir(), CheckInterval: 10, EpisodeRetryLimit: 5}
 	jsonData, _ := json.Marshal(config)
 	w := httptest.NewRecorder()
 	handler(w, httptest.NewRequest(http.MethodPut, "/api/v1/config", bytes.NewBuffer(jsonData)))
 	if w.Code != http.StatusOK {
 		t.Fatalf("got %d: %s", w.Code, w.Body.String())
 	}
-	if mockFM.configs == nil || mockFM.configs.LibraryMode != files.LibraryModeDirect {
-		t.Fatalf("saved library_mode = %+v, want direct", mockFM.configs)
+	if mockFM.configs == nil || mockFM.configs.QBittorrentURL != files.DefaultQBittorrentURL {
+		t.Fatalf("saved qbittorrent_url = %+v, want the default", mockFM.configs)
 	}
 }
 

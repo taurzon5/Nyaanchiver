@@ -187,7 +187,7 @@ func TestEffectiveMaxAndWindowEnd(t *testing.T) {
 		t.Errorf("ceiling 0 opens the window: want MaxInt, got %d", got)
 	}
 
-	limited := &files.Config{MaxEpisodesPerAnime: 12}
+	limited := &files.Config{AutoDeleteDownloads: true, MaxEpisodesPerAnime: 12}
 	if got := effectiveMax(limited, episodes); got != 12 {
 		t.Errorf("want 12, got %d", got)
 	}

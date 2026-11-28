@@ -18,9 +18,9 @@ import (
 
 // ShokoFolder returns the import folder of Shoko that holds the download root at root: root, as
 // Shoko sees it through shoko_path_map, is that folder or lies inside it (the deepest one wins).
-// Only with Shoko on and in direct mode, from the folders as last read.
+// Only with Shoko on, from the folders as last read.
 func (s *ShokoService) ShokoFolder(cfg *files.Config, root string) (shoko.ImportFolder, bool) {
-	if s == nil || !cfg.ShokoEnabled || !cfg.IsDirectMode() || root == "" {
+	if s == nil || !cfg.ShokoEnabled || root == "" {
 		return shoko.ImportFolder{}, false
 	}
 	return folderHolding(s.store.ImportFolders(), cfg.ShokoPath(root))
@@ -48,7 +48,7 @@ func folderHolding(folders []shoko.ImportFolder, shokoPath string) (shoko.Import
 // Shoko's folders. It never blocks, since organize must not wait for Shoko. A failed request is
 // kept, and the next pass sends it again (retryImport).
 func (s *ShokoService) RequestImport(cfg *files.Config) {
-	if s == nil || !cfg.ShokoEnabled || !cfg.IsDirectMode() || cfg.ShokoURL == "" || cfg.ShokoAPIKey == "" {
+	if s == nil || !cfg.ShokoEnabled || cfg.ShokoURL == "" || cfg.ShokoAPIKey == "" {
 		return
 	}
 	s.mu.Lock()

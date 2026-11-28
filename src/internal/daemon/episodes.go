@@ -95,7 +95,7 @@ func selectEpisodes(
 // CEILING, and "no ceiling" is expressed as len(episodes)+1 — the same trick the pack path already
 // used to lift the limit, now also for the ceiling turned off.
 //
-// Direct mode's "keep forever" turns the limit off too: it downloads every aired episode and deletes
+// "Keep forever" (auto_delete_downloads off) turns the limit off too: it downloads every aired episode and deletes
 // nothing for being over the limit.
 func effectiveMax(configs *files.Config, episodes []anilist.AiringNode) int {
 	if configs.MaxEpisodesPerAnime <= 0 || configs.LiftsEpisodeLimit() {
@@ -433,9 +433,9 @@ func processAnimeEpisodes(
 				AnimeSeason:        animeSeason,
 				SeriesOffset:       seriesOffset,
 			})
-			// Completion is handled event-driven: the session's onComplete callback (and
-			// the reconciliation pass as a safety net) enqueue JobOrganize, which hardlinks
-			// the finished files into the library and fires the completion webhook.
+			// Completion is handled event-driven: the backend's onComplete callback (and the
+			// reconciliation pass as a safety net) enqueue JobOrganize, which gives the finished
+			// files their final names in the library and fires the completion webhook.
 		} else {
 			issue := Issue{
 				AnimeID:    anime.Media.Id,
@@ -1204,7 +1204,7 @@ func attemptDownloadWithRetries(configs *files.Config, backend torrents.TorrentB
 }
 
 // RemoveEpisodesWithLinks removes the given episodes from the saved-episodes file and frees
-// their disk space (library hardlink + seeding torrent, with the batch guard applied).
+// their disk space (library file + torrent, with the batch guard applied).
 // Exposed for API handlers (manual delete / redownload / replace): it returns an error when the
 // record could not actually leave the saved-episodes file, so the handler can answer 500 and
 // abort instead of adding a new torrent that the stale record would shadow.
@@ -1221,8 +1221,8 @@ func RemoveEpisodesWithLinks(fm FileManagerInterface, backend torrents.TorrentBa
 
 // RemoveTorrentOptions configures RemoveTorrentWithEpisodes.
 type RemoveTorrentOptions struct {
-	// KeepData, when true, keeps both the library hardlink and the seeding copy (see
-	// removeEpisodesAndLinks — they share an inode, so keeping only one frees no space).
+	// KeepData, when true, keeps the library files and the torrent's data (see
+	// removeEpisodesAndLinks — they are the same files, so keeping only one frees no space).
 	KeepData bool
 	// Block, when true, blocks every episode in the group before removing its records, so the
 	// automatic loop does not re-download it on the next pass.
@@ -1347,13 +1347,10 @@ func handleSavedEpisodes(fileManager FileManagerInterface, configs *files.Config
 	}
 }
 
-// withoutKeptForever drops from an AUTOMATIC deletion the records of direct-mode torrents while
-// "keep forever" is on (auto_delete_downloads false): the library file is the seeding file, and
-// the user chose to keep both. Torrents added in hardlink mode keep the usual rules. Manual
-// deletes never pass through here (decisions/137).
-//
-// It does not look at library_mode: a torrent keeps the mode it was added in, so switching back
-// to hardlink mode must not start deleting the direct-mode torrents kept until then.
+// withoutKeptForever drops from an AUTOMATIC deletion the records of placed torrents while "keep
+// forever" is on (auto_delete_downloads false): the library file is the seeding file, and the user
+// chose to keep both. Records from hardlink mode, before it was removed, have no placement and keep
+// the usual rules. Manual deletes never pass through here (decisions/137).
 func withoutKeptForever(configs *files.Config, backend torrents.TorrentBackend, keys []files.EpisodeKey, saved []files.EpisodeStruct) []files.EpisodeKey {
 	if configs.AutoDeleteDownloads || len(keys) == 0 {
 		return keys
@@ -1374,19 +1371,20 @@ func withoutKeptForever(configs *files.Config, backend torrents.TorrentBackend, 
 	return kept
 }
 
-// removeEpisodesAndLinks deletes episodes and frees their disk space by removing BOTH links:
-// the library hardlink and the seeding copy (via the torrent). A torrent is only removed
+// removeEpisodesAndLinks deletes episodes and frees their disk space: the library files and the
+// torrent (a placed torrent's files are the library files; a record from hardlink mode, before it
+// was removed, has a library hardlink and no torrent left). A torrent is only removed
 // when every one of its saved episodes is being deleted (batch guard) — a torrent with
 // surviving siblings is kept, and for batches its library files are only removed when the
 // whole torrent goes (raw filenames can't be safely mapped to a single episode).
 //
-// Freeing disk space is best-effort (a failed hardlink/torrent removal is logged and skipped),
+// Freeing disk space is best-effort (a failed file/torrent removal is logged and skipped),
 // but a failure to drop the records from the saved-episodes file is returned: the caller decides
 // whether that is fatal (API handlers) or merely logged (the automatic loop).
 //
-// keepData, when true, skips the library-hardlink removal loop entirely and is passed through to
-// backend.Remove. Library files and the seeding copy are the same inode (hardlinks), so keeping
-// one but not the other frees no disk space — keep_data is honestly binary: both stay or both go.
+// keepData, when true, skips the library-file removal loop entirely and is passed through to
+// backend.Remove. The library files are the torrent's data, so keeping one but not the other frees
+// no disk space — keep_data is honestly binary: both stay or both go.
 //
 // force, when true, ignores the unclaimed-content guard. The guard exists so the AUTOMATIC pass
 // doesn't delete the cour that wasn't downloaded yet; when the user clicks "delete torrent" the
@@ -1413,8 +1411,7 @@ func removeEpisodesAndLinks(fm FileManagerInterface, backend torrents.TorrentBac
 		}
 	}
 
-	// Remove library hardlinks (skipped when keepData: keeping the library copy while the
-	// torrent is removed anyway does not double as "keep everything" since it's the same inode).
+	// Remove library files (skipped when keepData: they are the torrent's data, kept with it).
 	if !keepData {
 		touchedDirs := make(map[string]bool)
 		releasedPlaced := make(map[string]bool)
@@ -1464,7 +1461,7 @@ func removeEpisodesAndLinks(fm FileManagerInterface, backend torrents.TorrentBac
 			}
 			for _, p := range ep.LibraryPaths {
 				if err := librarian.RemoveFromLibrary(p); err != nil {
-					logger.Logger.Warn().Err(err).Str("path", p).Msg("Failed to remove library hardlink")
+					logger.Logger.Warn().Err(err).Str("path", p).Msg("Failed to remove a library file")
 				}
 				if dir := filepath.Dir(p); dir != "" && dir != "." {
 					touchedDirs[dir] = true

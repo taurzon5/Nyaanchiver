@@ -74,8 +74,8 @@ func handleStatus(server *Server) http.HandlerFunc {
 		cfg, cfgErr := server.FileManager.LoadConfigs()
 		diskLow := false
 		var disks []StatusDisk
-		// The library volume holds the download directory by construction (Config.DownloadPath); the
-		// incomplete folder, when set on another drive, is reported on its own (decisions/141).
+		// The library volume is where qBittorrent writes; the incomplete folder, when set on another
+		// drive, is reported on its own (decisions/141).
 		if cfgErr == nil && cfg != nil && cfg.CompletedAnimePath != "" {
 			diskTotal, diskFree, _ = files.DiskSpace(cfg.CompletedAnimePath)
 			var session []torrents.TorrentInfo

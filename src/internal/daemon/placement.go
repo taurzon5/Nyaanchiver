@@ -114,22 +114,15 @@ func rootOrder(configs *files.Config, backend torrents.TorrentBackend, target to
 	return out
 }
 
-// manualTarget is the target of a manual download. Only direct mode needs the series chain, so
-// hardlink mode never makes the extra (cached, one-unit) AniList call.
+// manualTarget is the target of a manual download: the placement names the series folder after
+// the series chain (one cached AniList call).
 func manualTarget(configs *files.Config, ml anilist.MediaList, episode int, batch bool) torrentTarget {
-	target := torrentTarget{anime: ml, episode: episode, batch: batch}
-	if configs.IsDirectMode() {
-		target.series = lookupSeries(ml.Media.Id)
-	}
-	return target
+	return torrentTarget{anime: ml, episode: episode, batch: batch, series: lookupSeries(ml.Media.Id)}
 }
 
 // standaloneTarget is the target of a whole-title magnet for a standalone anime, which reaches
-// the add before anything fetched the media. Hardlink mode needs none of it.
+// the add before anything fetched the media.
 func standaloneTarget(configs *files.Config, mediaID int) (torrentTarget, error) {
-	if !configs.IsDirectMode() {
-		return torrentTarget{batch: true}, nil
-	}
 	ml, err := anilist.GetMediaByID(mediaID, anilist.PriorityCritical)
 	if ml == nil {
 		if err == nil {
@@ -155,12 +148,8 @@ func lookupSeries(mediaID int) *anilist.Series {
 
 // registerPlacement tells the backend where a torrent's files go, BEFORE the add: the backend
 // applies the placement as soon as the torrent's file list arrives (decisions/136, decisions/142).
-// A no-op in hardlink mode. A magnet whose hash can't
-// be read is left to Add, which reports the same error.
+// A magnet whose hash can't be read is left to Add, which reports the same error.
 func registerPlacement(configs *files.Config, backend torrents.TorrentBackend, magnet string, target torrentTarget, root files.DownloadRoot) error {
-	if !configs.IsDirectMode() {
-		return nil
-	}
 	hash, err := torrents.InfoHash(magnet)
 	if err != nil {
 		return nil
@@ -233,7 +222,7 @@ func placementRequest(configs *files.Config, hash string, target torrentTarget) 
 
 // seriesTitle names the series folder: the title of the PREQUEL chain's root, so every season
 // lands in one folder. Unknown chain (or a link cached before titles were fetched) → the anime's
-// own title, which is what hardlink mode names its folder.
+// own title, which is what hardlink mode named its folder.
 func seriesTitle(target torrentTarget) string {
 	if target.series != nil {
 		if title := target.series.RootTitle(); title != "" {
@@ -351,8 +340,7 @@ const orphanPlacementGrace = time.Hour
 // pruneOrphanPlacements deletes the files of placements nothing uses any more: no torrent in the
 // session and no episode record pointing at the hash. That is a failed torrent that kept its
 // partial data for a resume (HandleTorrentFailure, decisions/024) and whose episode was then
-// downloaded from ANOTHER release — in hardlink mode that leftover sat in .torrents; here it would
-// sit in the library. A torrent removed on purpose with keep_data was marked Kept first, and a Kept
+// downloaded from ANOTHER release: that leftover sits in the library. A torrent removed on purpose with keep_data was marked Kept first, and a Kept
 // placement is only forgotten here, its files never touched.
 //
 // saved must be episodes.json AFTER the pass: the start-of-pass snapshot misses this pass's own

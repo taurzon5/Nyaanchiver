@@ -7,27 +7,6 @@ import (
 	"testing"
 )
 
-func TestConfigDownloadPath(t *testing.T) {
-	t.Run("derives the download directory from the library", func(t *testing.T) {
-		c := &Config{CompletedAnimePath: filepath.Join("/mnt", "hd", "animes")}
-		want := filepath.Join("/mnt", "hd", "animes", ".torrents")
-		if got := c.DownloadPath(); got != want {
-			t.Errorf("DownloadPath() = %q, want %q", got, want)
-		}
-	})
-
-	// Critical guard: without it filepath.Join would return the relative path
-	// ".torrents" and the library would resolve against the process
-	// working directory. With "", QBitBackend.Ensure returns
-	// ErrSessionNotReady, which is the current behavior for incomplete config.
-	t.Run("empty library returns empty string", func(t *testing.T) {
-		c := &Config{CompletedAnimePath: ""}
-		if got := c.DownloadPath(); got != "" {
-			t.Errorf("DownloadPath() = %q, want empty string", got)
-		}
-	})
-}
-
 // Download Full Megapacks starts on, and Shoko sees the app's paths as they are
 // (decisions/149, decisions/152).
 func TestShokoPackAndPathMapDefaults(t *testing.T) {
@@ -126,29 +105,6 @@ func TestRetryLimitZeroBecomesOne(t *testing.T) {
 	}
 }
 
-// An empty library_mode in config.json means direct, the default (decisions/159), and so does the
-// hardlink mode of the built-in client, which is gone.
-func TestEmptyLibraryModeLoadsAsDirect(t *testing.T) {
-	for _, tc := range []struct{ json, want string }{
-		{`{"check_interval": 10}`, LibraryModeDirect},
-		{`{"check_interval": 10, "library_mode": ""}`, LibraryModeDirect},
-		// Hardlink mode needed the built-in client, which is gone.
-		{`{"check_interval": 10, "library_mode": "hardlink"}`, LibraryModeDirect},
-	} {
-		dir := t.TempDir()
-		if err := os.WriteFile(filepath.Join(dir, "config.json"), []byte(tc.json), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		c, err := newTestManagerIn(t, dir).LoadConfigs()
-		if err != nil {
-			t.Fatal(err)
-		}
-		if c.LibraryMode != tc.want {
-			t.Errorf("%s: LibraryMode = %q, want %q", tc.json, c.LibraryMode, tc.want)
-		}
-	}
-}
-
 // LegacyTorrentClient reads the key a config from before rain was dropped still carries, for
 // daemon.RetireRain: "" when the file or the key is missing.
 func TestLegacyTorrentClient(t *testing.T) {
@@ -171,8 +127,8 @@ func TestLegacyTorrentClient(t *testing.T) {
 	}
 }
 
-// A hardlink install had the usual deletions and the episode limit: it loads as direct with
-// auto_delete_downloads on, so it keeps both, and the migration is saved.
+// A hardlink install had the usual deletions and the episode limit: with library_mode gone it loads
+// with auto_delete_downloads on, so it keeps both, and the migration is saved (decisions/159).
 func TestHardlinkConfigLoadsAsDirectWithAutoDelete(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "config.json")
@@ -183,14 +139,14 @@ func TestHardlinkConfigLoadsAsDirectWithAutoDelete(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !c.IsDirectMode() || !c.AutoDeleteDownloads || c.LiftsEpisodeLimit() {
-		t.Fatalf("mode %q, auto delete %v: want direct with auto delete on", c.LibraryMode, c.AutoDeleteDownloads)
+	if !c.AutoDeleteDownloads || c.LiftsEpisodeLimit() {
+		t.Fatalf("auto delete %v: want it on, the limit kept", c.AutoDeleteDownloads)
 	}
 	saved, _ := os.ReadFile(path)
-	if !strings.Contains(string(saved), `"auto_delete_downloads": true`) {
-		t.Errorf("the migration was not saved: %s", saved)
+	if !strings.Contains(string(saved), `"auto_delete_downloads": true`) || strings.Contains(string(saved), "library_mode") {
+		t.Errorf("the migration was not saved, or the key stayed: %s", saved)
 	}
-	// An empty or missing mode was already direct: auto delete is left as it is.
+	// A missing or "direct" mode was already direct: auto delete is left as it is.
 	if err := os.WriteFile(path, []byte(`{"check_interval": 10}`), 0o644); err != nil {
 		t.Fatal(err)
 	}

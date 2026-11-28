@@ -31,7 +31,7 @@ const saved = {
   anilist_usernames: [], mal_usernames: [], completed_anime_path: '/mnt/anime', check_interval: 10,
   max_episodes_per_anime: 0, max_batch_torrent_size_gb: 100, max_episode_torrent_size_gb: 5, min_seeders: 3,
   max_search_pages: 5, nyaa_request_delay_seconds: 0, episode_retry_limit: 5, max_concurrent_downloads: 3,
-  watched_episodes_to_keep: 2, min_free_disk_gb: 10, incomplete_min_free_disk_gb: 10, library_mode: 'direct',
+  watched_episodes_to_keep: 2, min_free_disk_gb: 10, incomplete_min_free_disk_gb: 10,
   incomplete_files: 'part', incomplete_path: '', download_roots: [], rename_files_for_jellyfin: false,
   episode_numbering: 'season', auto_delete_downloads: false, check_for_updates: false, recent_shelf_days: 3,
   keep_removed_release_cards: true, shoko_enabled: false, shoko_url: '',
@@ -76,11 +76,6 @@ describe('Config — layout', () => {
     expect(screen.getByTestId('cleanup-inactive')).toBeTruthy()
     await fireEvent.click(byId('auto_delete_downloads') as HTMLInputElement)
     await flush()
-    expect(screen.queryByTestId('cleanup-inactive')).toBeNull()
-  })
-
-  it('Cleanup is not dimmed in hardlink mode', async () => {
-    await open({ library_mode: 'hardlink' })
     expect(screen.queryByTestId('cleanup-inactive')).toBeNull()
   })
 

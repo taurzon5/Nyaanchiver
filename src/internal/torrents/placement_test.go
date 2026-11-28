@@ -206,10 +206,6 @@ func TestRemovePlacedFiles_LeavesOtherFilesOfTheSeries(t *testing.T) {
 	}
 }
 
-func want(lib string) string {
-	return filepath.Join(lib, ".torrents", "ffffffffffffffffffffffffffffffffffffffff")
-}
-
 func TestPlacementVideoPaths(t *testing.T) {
 	p := Placement{Files: []PlacedFile{{Path: "/l/S/b.mkv"}, {Path: "/l/S/a.ass"}, {Path: "/l/S/a.mkv"}}}
 	got := p.VideoPaths()

@@ -28,7 +28,7 @@ const saved = {
   anilist_usernames: [], mal_usernames: [], completed_anime_path: '/mnt/anime', check_interval: 10,
   max_episodes_per_anime: 12, max_batch_torrent_size_gb: 100, max_episode_torrent_size_gb: 5, min_seeders: 3,
   max_search_pages: 5, nyaa_request_delay_seconds: 0, episode_retry_limit: 5, max_concurrent_downloads: 3,
-  watched_episodes_to_keep: 2, min_free_disk_gb: 10, incomplete_min_free_disk_gb: 10, library_mode: 'direct',
+  watched_episodes_to_keep: 2, min_free_disk_gb: 10, incomplete_min_free_disk_gb: 10,
   incomplete_files: 'part', incomplete_path: '', download_roots: [], rename_files_for_jellyfin: false,
   episode_numbering: 'season', auto_delete_downloads: false, check_for_updates: false, recent_shelf_days: 3,
   keep_removed_release_cards: true, shoko_enabled: false, shoko_url: '',
@@ -50,14 +50,6 @@ const submit = async () => {
 }
 
 describe('Config — review fixes', () => {
-  it('9: qBittorrent without direct mode is stopped before Save, in the switch\'s words', async () => {
-    vi.mocked(client.getConfig).mockResolvedValue({ ...structuredClone(saved), library_mode: 'hardlink', qbittorrent_url: 'http://q:8080' } as never)
-    render(Config)
-    await flush()
-    await submit()
-    expect(client.updateConfig).not.toHaveBeenCalled()
-  })
-
   it('11: split-season numbering shows only with renaming on', async () => {
     render(Config)
     await flush()

@@ -525,10 +525,10 @@ func flattenRestartPackGroups(groups map[string]*packRangeGroup, order []string)
 // numbers as the axis: cour 1 of a 1-23 pack keeps 1-11; cour 2 (offset 11) keeps 12-23 as
 // 1-12. Unnumbered extras that share a group with a kept file come back as local 0.
 // Claimed extras (OVA/S00E/.5/E00) that sit in a season group of their own (EMBER S01E24
-// next to plain 01-23) still come back as local 0 so Organize hardlinks them.
+// next to plain 01-23) still come back as local 0, so the slice keeps them.
 //
 // totalEpisodes <= 0 means "don't slice" (nil). A sequel pack numbered 13-24 under a 12-episode
-// entry with offset 0 is left whole so packEpisodeOffset can shift it. animeSeason, when set,
+// entry with offset 0 is left whole: its files are the entry's, under their own numbers. animeSeason, when set,
 // keeps extras-only Sxx groups from leaking into a different season's folder.
 func FilesInPackWindow(relPaths []string, seriesOffset, totalEpisodes int, animeSeason *int) map[string]int {
 	if totalEpisodes <= 0 || len(relPaths) == 0 {
@@ -734,8 +734,8 @@ func skipPackRangeEpisode(parent, name string) bool {
 	return isClaimedExtra(name)
 }
 
-// isClaimedExtra reports a bonus episode that rides in the torrent, is hardlinked into
-// the library, and must not stretch PackFileRange: OVA/OAD, S00E, .5, episode 0.
+// isClaimedExtra reports a bonus episode that rides in the torrent, lands in the library with it,
+// and must not stretch PackFileRange: OVA/OAD, S00E, .5, episode 0.
 func isClaimedExtra(name string) bool {
 	name = strings.ReplaceAll(name, "_", " ")
 	return reFileOVA.MatchString(name) || reFileS00E.MatchString(name) ||

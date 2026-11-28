@@ -13,8 +13,6 @@ export function passErrorMessage(code: string): string {
       return m.passerror_mal()
     case 'setup':
       return m.passerror_setup()
-    case 'library':
-      return m.passerror_library()
     case 'library_unwritable':
       return m.passerror_library_unwritable()
     case 'incomplete_folder':

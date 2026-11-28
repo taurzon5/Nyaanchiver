@@ -2,23 +2,12 @@ package torrents
 
 import (
 	"errors"
-	"path/filepath"
 	"time"
 )
 
 // ErrSessionNotReady is returned by the backend before its first Ensure, and by an Ensure without a
-// download path (config incomplete — no library configured).
+// library (config incomplete).
 var ErrSessionNotReady = errors.New("torrent client not ready (incomplete config)")
-
-// libraryRootOf is the library a backend's placements are relative to. The path Ensure is given is
-// always <completed_anime_path>/.torrents (Config.DownloadPath, decisions/031), so the library is
-// its parent — the backend never needs to be told twice.
-func libraryRootOf(savePath string) string {
-	if savePath == "" {
-		return ""
-	}
-	return filepath.Dir(savePath)
-}
 
 // TorrentInfo is a client-agnostic snapshot of a torrent, exposing what the daemon needs
 // (identity, on-disk location, completion) plus the progress data the WebUI renders. The
@@ -88,10 +77,11 @@ type FileInfo struct {
 // production it is QBitBackend, which drives the user's own qBittorrent through its Web API (the
 // app ships no client, decisions/021); the daemon's tests use the in-memory FakeBackend.
 type TorrentBackend interface {
-	// Ensure connects to the client (again, when the settings or savePath changed), and checks the
-	// download root markers (see ConsumeRootSwap). Returns true when a new connection was made
-	// (caller should reconcile). For fakes this is a no-op returning (false, nil).
-	Ensure(savePath string) (bool, error)
+	// Ensure connects to the client (again, when the settings or the library changed), and checks
+	// the download root markers (see ConsumeRootSwap). library is completed_anime_path: placements
+	// resolve against it. Returns true when a new connection was made (caller should reconcile). For
+	// fakes this is a no-op returning (false, nil).
+	Ensure(library string) (bool, error)
 	// ConsumeRootSwap reports — and clears — whether Ensure has detected that the download
 	// folder the backend was bound to is no longer the folder at the configured path: the
 	// user moved it, trashed it, or replaced it (decisions/034).
@@ -133,15 +123,12 @@ type TorrentBackend interface {
 	// SetUploadDisabled records disable_seeding: torrents get the upload floor
 	// (decisions/119, decisions/144). Call it BEFORE Ensure.
 	SetUploadDisabled(disabled bool)
-	// SetDirectMode is library_mode "direct"'s half in the backend. Every torrent is placed, so it
-	// is a no-op in QBitBackend.
-	SetDirectMode(enabled bool)
 	// SetPlacement registers where a torrent's files go. Call it BEFORE Add, with the hash the
 	// magnet will get (InfoHash). A hash that already has a placement keeps it (Kept included), so
 	// a re-add resumes into its files: the file map is frozen once made (decisions/136).
 	SetPlacement(req PlacementRequest) error
-	// Placement returns a torrent's placement; false for a torrent with none (one added before
-	// direct mode, or by hand in qBittorrent).
+	// Placement returns a torrent's placement; false for a torrent with none (one added by hand in
+	// qBittorrent).
 	Placement(hash string) (Placement, bool)
 	// Placements returns every placement, resolved like Placement (the daemon's orphan sweep).
 	Placements() []Placement
