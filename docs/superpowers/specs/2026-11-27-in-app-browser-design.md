@@ -1,7 +1,7 @@
 # In-app browser: Firefox with uBlock Origin in a page of the app, decided step by step
 
 **Date:** 2026-11-27
-**Status:** all six steps decided with the user on 2026-11-27 and built on branch `claude/in-app-browser-a4d333` (not merged): the browser manager and proxy, the gathering add-on and list, the Browser and Gathered pages with "Send to anime", `install.sh --with-browser` and the Docker image's `runtime-browser` variant
+**Status:** all six steps decided with the user on 2026-11-27 and built and merged into master on 2026-11-28: the browser manager and proxy, the gathering add-on and list, the Browser and Gathered pages with "Send to anime", `install.sh --with-browser` and the Docker image's `runtime-browser` variant
 **Origin:** the backlog note `in-app-browser.md` (deleted when this was built) — "a browser reached
 from the app's web UI, to browse sites such as nyaa.si without leaving the app. Preferably Firefox
 with uBlock Origin", and the app "gathers every title and link on the pages the user opens in that
