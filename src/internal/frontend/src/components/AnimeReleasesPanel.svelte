@@ -41,12 +41,15 @@
 
   type Tag = { text: string; assumed: boolean };
   /** The name's tags as chips; an assumed value says so. */
-  function tags(r: ReleaseTags): Tag[] {
+  function tags(r: ReleaseTags, category?: string): Tag[] {
     const assumed = (field: string) => (r.assumed ?? []).includes(field);
     const out: Tag[] = [];
     const push = (text: string | undefined, field = "") => {
       if (text) out.push({ text, assumed: field !== "" && assumed(field) });
     };
+    // The fallback categories say so first: a raw has no subtitles of its own (decisions/181).
+    if (category === "raw") push(m.nyaa_category_raw());
+    else if (category === "non-english") push(m.nyaa_category_non_english());
     push(r.resolution);
     push(r.source && [r.source, r.service].filter(Boolean).join(" ").toUpperCase(), "source");
     push(r.video_codec?.toUpperCase());
@@ -134,7 +137,7 @@
             <Chip variant={stateVariant(card)}>{$locale && stateLabel(card)}</Chip>
           </div>
           <div class="mt-2 flex flex-wrap gap-1.5" data-testid="release-tags">
-            {#each tags(card.release) as tag}
+            {#each tags(card.release, card.category) as tag}
               <span
                 class="rounded-badge border border-default px-1.5 py-0.5 font-mono text-[11.5px] {tag.assumed ? 'border-dashed text-subtle' : 'text-body'}"
                 title={tag.assumed ? m.detail_releases_assumed() : undefined}

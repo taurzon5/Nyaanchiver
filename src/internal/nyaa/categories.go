@@ -54,6 +54,15 @@ func (s Sections) Validate() error {
 	return nil
 }
 
+// KnownCategory is c when it names a category, else "" (English-translated): a category from a
+// client is only a label for the release parser, never trusted as is.
+func KnownCategory(c string) string {
+	if slices.ContainsFunc(categoryCodes, func(k struct{ name, code string }) bool { return k.name == c }) {
+		return c
+	}
+	return ""
+}
+
 // CategoryNames is every category name, in the fallback order.
 func CategoryNames() []string {
 	out := make([]string, len(categoryCodes))

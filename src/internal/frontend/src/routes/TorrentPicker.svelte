@@ -297,6 +297,7 @@
           name: selected.name,
           nyaa_id: selected.nyaa_id,
           size_bytes: selected.size_bytes,
+          ...(selected.category ? { category: selected.category } : {}),
         });
         await afterSuccess();
         return;
@@ -306,6 +307,7 @@
           name: selected.name,
           nyaa_id: selected.nyaa_id,
           size_bytes: selected.size_bytes,
+          ...(selected.category ? { category: selected.category } : {}),
           ...(skipFiles.length ? { skip_files: skipFiles } : {}),
         });
         await afterSuccess();
@@ -316,6 +318,7 @@
         name: selected.name,
         nyaa_id: selected.nyaa_id,
         size_bytes: selected.size_bytes,
+        ...(selected.category ? { category: selected.category } : {}),
         ...(unblacklist ? { unblacklist } : {}),
         ...(queue ? { queue } : {}),
         ...(skipFiles.length ? { skip_files: skipFiles } : {}),
@@ -422,6 +425,9 @@
     if (item.fansub) parts.push(item.fansub);
     if (item.resolution) parts.push(item.resolution);
     if (item.is_batch && item.range_end) parts.push(`${item.range_start}–${item.range_end}`);
+    // Only the fallback categories say so: English-translated is every release's (decisions/180).
+    if (item.category === "raw") parts.push(m.nyaa_category_raw());
+    else if (item.category === "non-english") parts.push(m.nyaa_category_non_english());
     return parts.join(" · ");
   }
 </script>

@@ -294,7 +294,7 @@ func TestAnimesReleases(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(api.SuccessResponse{Success: true, Data: []api.AnimeReleaseCard{
 			{Hash: "h", Name: "[Erai-raws] Show 01-12", Episodes: []int{1, 2, 3, 5}, State: "seeding", Origin: "search", Recorded: true,
-				Release: nyaa.ParseRelease("[Erai-raws] Show 01-12 [1080p CR WEB-DL AVC AAC][MultiSub]")},
+				Release: nyaa.ParseRelease("[Erai-raws] Show 01-12 [1080p CR WEB-DL AVC AAC][MultiSub]", "")},
 			{Hash: "o", Name: "old one", Episodes: []int{7}, State: "missing"},
 		}})
 	}))

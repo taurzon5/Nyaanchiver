@@ -19,6 +19,9 @@ type StandaloneAnimeRequest struct {
 	Name      string `json:"name,omitempty"`
 	NyaaID    int    `json:"nyaa_id,omitempty"`
 	SizeBytes int64  `json:"size_bytes,omitempty"`
+	// Category is the picker row's Nyaa category, so the release is parsed with its defaults
+	// (decisions/181).
+	Category string `json:"category,omitempty"`
 	// SkipFiles are the torrent files the user unticked in the picker (paths from Nyaa's file
 	// list), which qBittorrent never downloads. Only with a magnet, and only with qBittorrent:
 	// 409 FILE_SELECTION_UNSUPPORTED otherwise (decisions/165).
@@ -168,7 +171,7 @@ func handleStandaloneAnimeAdd(server *Server) http.HandlerFunc {
 			added, err := daemon.DownloadStandaloneAnimeWithMagnet(
 				server.FileManager, server.Torrents, config,
 				body.MediaID, body.Magnet,
-				daemon.PickedRelease{Name: body.Name, NyaaID: body.NyaaID, SizeBytes: body.SizeBytes, Skip: body.SkipFiles},
+				daemon.PickedRelease{Name: body.Name, NyaaID: body.NyaaID, SizeBytes: body.SizeBytes, Category: body.Category, Skip: body.SkipFiles},
 			)
 			if err != nil {
 				logger.Logger.Error().Err(err).Int("media_id", body.MediaID).Msg("Failed to download the standalone anime")

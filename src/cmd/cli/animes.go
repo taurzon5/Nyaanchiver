@@ -408,7 +408,7 @@ func handleAnimesAdd(c *cli.Context) error {
 	if magnet := c.String("magnet"); magnet != "" {
 		req.Magnet = magnet
 		if cand := candidateForMagnet(mediaID, c.String("query"), magnet); cand != nil {
-			req.Name, req.NyaaID, req.SizeBytes = cand.Name, cand.NyaaID, cand.SizeBytes
+			req.Name, req.NyaaID, req.SizeBytes, req.Category = cand.Name, cand.NyaaID, cand.SizeBytes, cand.Category
 		}
 	}
 	if skip := c.StringSlice("skip-file"); len(skip) > 0 {
@@ -815,7 +815,7 @@ func handleAnimesReplace(c *cli.Context) error {
 		// The picker row, as `add --magnet` sends it: the daemon reads the file list by its Nyaa id
 		// to leave the unticked episodes unrecorded (decisions/165).
 		if cand := candidateForMagnet(id, "", magnet); cand != nil {
-			req.Name, req.NyaaID, req.SizeBytes = cand.Name, cand.NyaaID, cand.SizeBytes
+			req.Name, req.NyaaID, req.SizeBytes, req.Category = cand.Name, cand.NyaaID, cand.SizeBytes, cand.Category
 		}
 	}
 	if err := mapClientError(getClient().ReplaceAnime(id, req)); err != nil {

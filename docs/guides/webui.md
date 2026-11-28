@@ -51,7 +51,9 @@ Per-anime episode list, opened by clicking an anime on the Status page:
   (a check, a manual download, the picker, a pasted magnet), when it was added and uploaded, the
   seeders when it was chosen, and chips for what its name says: resolution, source and service,
   codecs, audio and subtitle languages. A value the name doesn't state is assumed (Japanese audio,
-  English subtitles, WEB-DL) and its chip is dashed with a "?". A torrent added before release
+  WEB-DL, and English subtitles for a release from Nyaa's English-translated category) and its chip
+  is dashed with a "?". A release from the Raw or Non-English-translated category starts with a
+  **Raw** or **Non-English-translated** chip and assumes no subtitles. A torrent added before release
   details were kept says so. **Keep Cards of Removed Torrents** (Downloads settings, on by default)
   keeps the card of a torrent that is gone, marked removed
 - Bulk actions on selected episodes: download, delete, release (unpin from retry queue)

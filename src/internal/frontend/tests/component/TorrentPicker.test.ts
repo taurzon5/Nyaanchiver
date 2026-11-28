@@ -287,6 +287,17 @@ describe('TorrentPicker — confirm', () => {
     expect(pop).toHaveBeenCalled()
   })
 
+  it('says a raw row is a raw and sends its category with the add (decisions/181)', async () => {
+    getTorrentCandidates.mockResolvedValue({ query: 'Frieren', media: media(), items: [candidate({ category: 'raw' })] })
+    await mountPicker()
+    expect((await screen.findAllByRole('option'))[0].textContent).toContain('Raw')
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Download this' }))
+    await waitFor(() =>
+      expect(addStandaloneAnime).toHaveBeenCalledWith(21, expect.objectContaining({ nyaa_id: 12345, category: 'raw' })),
+    )
+  })
+
   it('Download this POSTs the selected row even when the magnet field is filled', async () => {
     await mountPicker()
     await screen.findByText('[SubsPlease] Frieren (01-16) [1080p]')

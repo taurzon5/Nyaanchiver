@@ -1,4 +1,4 @@
-import type { NyaaSections } from '../domain/nyaaSections.js'
+import type { NyaaCategory, NyaaSections } from '../domain/nyaaSections.js'
 import { toast } from '../stores/toast.js'
 import { animeIdFromEndpoint, isUnexpectedFailure, reportHref, type ReportContext } from '../report.js'
 import { backendHealth } from '../stores/backendHealth.js'
@@ -857,7 +857,7 @@ export async function replaceEpisodeWithMagnet(
   animeId: number,
   episodeNumber: number,
   magnet: string,
-  pick?: { name?: string; nyaa_id?: number; size_bytes?: number },
+  pick?: { name?: string; nyaa_id?: number; size_bytes?: number; category?: NyaaCategory },
 ): Promise<void> {
   return apiRequest<void>('POST', `/animes/${animeId}/episodes/${episodeNumber}/replace`, { magnet, ...pick })
 }
@@ -869,7 +869,7 @@ export async function replaceEpisodeWithMagnet(
 export async function replaceAnimeWithMagnet(
   animeId: number,
   magnet: string,
-  pick?: { name?: string; nyaa_id?: number; size_bytes?: number; skip_files?: string[] },
+  pick?: { name?: string; nyaa_id?: number; size_bytes?: number; category?: NyaaCategory; skip_files?: string[] },
 ): Promise<void> {
   return apiRequest<void>('POST', `/animes/${animeId}/replace`, { magnet, ...pick })
 }
@@ -912,6 +912,8 @@ export interface AnimeReleaseCard {
   leechers?: number
   trusted?: boolean
   remake?: boolean
+  /** The Nyaa category the release came from; absent for a pasted magnet or a record from before the categories. */
+  category?: NyaaCategory
   release: ReleaseTags
   state: ReleaseState
   progress: number
@@ -1065,6 +1067,8 @@ export interface TorrentCandidate {
   range_start: number
   range_end: number
   nyaa_id: number
+  /** The Nyaa category the release came from (decisions/180); sent back with the add (decisions/181). */
+  category?: NyaaCategory
   /** What the name says about holding several AniList entries; the detail's mapping confirms it. */
   megapack_signals?: string[]
 }
@@ -1180,7 +1184,7 @@ export async function getTorrentCandidateDetail(
  */
 export async function addStandaloneAnime(
   mediaId: number,
-  opts?: { magnet?: string; name?: string; nyaa_id?: number; size_bytes?: number; unblacklist?: boolean; queue?: string; skip_files?: string[] },
+  opts?: { magnet?: string; name?: string; nyaa_id?: number; size_bytes?: number; category?: NyaaCategory; unblacklist?: boolean; queue?: string; skip_files?: string[] },
 ): Promise<{ added: number }> {
   const body: Record<string, unknown> = { media_id: mediaId }
   if (opts?.skip_files?.length) body.skip_files = opts.skip_files

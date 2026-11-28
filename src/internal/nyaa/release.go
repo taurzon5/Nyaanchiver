@@ -36,9 +36,10 @@ type Release struct {
 	Assumed []string `json:"assumed,omitempty"`
 }
 
-// The smart defaults, for a release of Nyaa's English-translated category (c=1_2; the other
-// categories, decisions/180, are read with these defaults too for now): no source marker reads as WEB-DL, as the ranking already does (decisions/107); no
-// audio marker is the Japanese track; no subtitle marker is English subtitles.
+// The smart defaults (decisions/181): no source marker reads as WEB-DL, as the ranking already does
+// (decisions/107), and no audio marker is the Japanese track, in every category. No subtitle marker
+// is English subtitles only in Nyaa's English-translated category: a raw has none, and a
+// non-English release's language is unknown when its name doesn't say it.
 const (
 	defaultSource           = "web-dl"
 	defaultAudioLanguage    = "ja"
@@ -79,16 +80,6 @@ var (
 	reMultiSub   = regexp.MustCompile(`(?i)\bmulti[-\s]?subs?\b`)
 	reEnglishSub = regexp.MustCompile(`(?i)\be-?subs?\b|\beng(?:lish)?[-\s]?subs?\b`)
 	reHardsub    = regexp.MustCompile(`(?i:\bhard[-\s]?sub(?:bed|s)?\b)|\bHC\b`)
-	// The subtitle languages of the subtitle-language spec (decisions are in that spec); en is the
-	// default and reEnglishSub, so it isn't here. No \b on the hyphenated aliases: "[PT-BR]".
-	subtitleAliases = []struct {
-		lang    string
-		aliases []string
-	}{
-		{"pt-br", []string{"pt-br", "ptbr", "pt_br", "legendado", "portuguese", "português", "portugues"}},
-		{"es-la", []string{"es-la", "esla", "castellano", "español", "espanol", "spanish", "subtitulado"}},
-		{"fr", []string{"vostfr", "subfrench"}},
-	}
 
 	reContainer = regexp.MustCompile(`(?i)\.(mkv|mp4)\s*$|\b(MKV|MP4)\b`)
 	reVersion   = regexp.MustCompile(`(?i)(?:\d|\b)v([2-9])\b`)
@@ -128,8 +119,10 @@ func releaseAudioCodec(name string) string {
 	return ""
 }
 
-// ParseRelease reads a release name. It never fails: what it can't read stays empty.
-func ParseRelease(name string) Release {
+// ParseRelease reads a release name from Nyaa's category (CategoryEnglish, CategoryNonEnglish,
+// CategoryRaw; "" is English-translated, where every release came from before the setting and
+// what a pasted magnet is read as). It never fails: what it can't read stays empty.
+func ParseRelease(name, category string) Release {
 	// The tags read the name with underscores as spaces (underscoresAsSpaces); the group keeps the
 	// raw name, since a group name can contain underscores.
 	tags := underscoresAsSpaces(name)
@@ -167,7 +160,7 @@ func ParseRelease(name string) Release {
 	}
 
 	r.AudioLanguages = audioLanguages(name)
-	r.SubtitleLanguages, r.Hardsub = subtitleLanguages(name)
+	r.SubtitleLanguages, r.Hardsub = subtitleLanguages(name, category == CategoryNonEnglish)
 
 	if r.Source == "" {
 		r.Source = defaultSource
@@ -177,7 +170,7 @@ func ParseRelease(name string) Release {
 		r.AudioLanguages = []string{defaultAudioLanguage}
 		r.Assumed = append(r.Assumed, "audio_languages")
 	}
-	if len(r.SubtitleLanguages) == 0 && !r.Hardsub {
+	if len(r.SubtitleLanguages) == 0 && !r.Hardsub && (category == "" || category == CategoryEnglish) {
 		r.SubtitleLanguages = []string{defaultSubtitleLanguage}
 		r.Assumed = append(r.Assumed, "subtitle_languages")
 	}
@@ -213,22 +206,20 @@ func audioLanguages(name string) []string {
 }
 
 // subtitleLanguages reads the subtitle markers: "MultiSub" is English and more ("multi"), an
-// English subtitle marker is English, the subtitle spec's aliases name their language, and a
-// hardsub marker sets hardsub.
-func subtitleLanguages(name string) ([]string, bool) {
+// English subtitle marker is English, every other language's markers name it
+// (subtitleLanguageList), and a hardsub marker sets hardsub. bare reads a language named alone as
+// its subtitles: true in the Non-English-translated category.
+func subtitleLanguages(name string, bare bool) ([]string, bool) {
 	var out []string
 	if reMultiSub.MatchString(name) {
 		out = append(out, "en", "multi")
 	} else if reEnglishSub.MatchString(name) {
 		out = append(out, "en")
 	}
-	lower := strings.ToLower(name)
-	for _, a := range subtitleAliases {
-		for _, alias := range a.aliases {
-			if strings.Contains(lower, alias) {
-				out = append(out, a.lang)
-				break
-			}
+	tags, lower := underscoresAsSpaces(name), strings.ToLower(name)
+	for _, l := range subtitleLanguageMatchers {
+		if l.reads(tags, lower, bare) {
+			out = append(out, l.lang)
 		}
 	}
 	return out, reHardsub.MatchString(name)

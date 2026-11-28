@@ -25,6 +25,7 @@ type TorrentCandidate struct {
 	RangeStart int // ExtractBatchInfo from the NAME only. 0 = unknown. Do not fetch /view.
 	RangeEnd   int
 	NyaaID     int
+	Category   string
 }
 
 const maxTorrentCandidates = 8
@@ -288,6 +289,7 @@ func toCandidates(results []nyaa.TorrentResult) []TorrentCandidate {
 			RangeStart: info.StartEpisode,
 			RangeEnd:   info.EndEpisode,
 			NyaaID:     nyaa.ParseNyaaID(tr.DetailURL),
+			Category:   tr.Category,
 		}
 	}
 	return out
