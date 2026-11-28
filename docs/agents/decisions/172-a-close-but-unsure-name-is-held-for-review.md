@@ -38,10 +38,8 @@ named without a season marker ("[HorribleSubs] Tokyo Ghoul re - 05" for Tokyo Gh
 - **Held only while needed:** a row is held for an episode the pass wanted and ended without; a held
   release whose episodes all came from elsewhere is dropped at the next pass (`ReviewStore.Sync`).
   An anime with everything downloaded holds nothing.
-- **The variant loop doesn't stop at unsure rows.** #76 stops at the first variant with a result;
-  before, those rows were dropped and the next variant ran. Stopping at an unsure-only variant would
-  have cost the next variant's real candidates, so it goes on, keeping them. A sure match still ends
-  it exactly where it ended.
+- **Every variant's unsure rows come along** (#76 searches every variant): they are re-judged and
+  held for review, never ranked as candidates.
 - **Re-judged against every name of the anime** (`rejudgeUnsure`): the scraper judges a row against
   the one title it searched; the other titles, the native one and the aliases (#173) may match it
   outright. AniList's **synonyms only hold** (the user's choice): some name another entry ("Meitantei
@@ -71,4 +69,5 @@ upload against every anime, is where they reach that far.
 - Downloading an unsure release when nothing sure exists: the band is half wrong anime by design.
 - Widening the band: measured above; the second band holds a spinoff #18 rejects.
 - Letting a synonym match outright: another entry's synonym would download that entry.
-- Stopping the variant loop on unsure rows (above).
+- Stopping the variant search early (#76): the unsure rows of the later variants would be lost
+  with their sure ones.

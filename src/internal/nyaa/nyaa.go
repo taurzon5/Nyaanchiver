@@ -179,24 +179,23 @@ func GenerateSearchTitleVariants(romaji, english, native string) []string {
 
 	// Last: romaji series title + English subtitle, the way Erai-raws names OVAs and specials
 	// ("Mushoku Tensei - Isekai Ittara Honki Dasu Part 2 - Eris the Goblin Slayer"). Nyaa ANDs the
-	// words, so each single-language variant carries one the release lacks. Last, so the first
-	// variant that already returned something keeps winning (decisions/076).
+	// words, so each single-language variant carries one the release lacks. Every variant is searched
+	// and the results ranked together (decisions/076): the order only decides which copy of a
+	// release two variants both bring is kept.
 	if mixed, ok := romajiBaseEnglishSubtitle(romaji, english); ok {
 		addVariant(removeSpecialCharacters(mixed))
 	}
 
 	// After everything: the title with its "x" joiner dropped ("SPY×FAMILY" → "spy family"), for a
-	// group that writes it without one. Last, like the mixed variant, so a title the "x" forms
-	// already find keeps the same result (decisions/076).
+	// group that writes it without one (decisions/166).
 	for _, title := range []string{romaji, english} {
 		if bare, ok := withoutXJoiner(removeSpecialCharacters(title)); ok {
 			addVariant(bare)
 		}
 	}
 
-	// Very last: the native title, which raw releases carry ("鬼滅の刃 (BD 1080P x264 FLACx2)").
-	// After every other variant, so a title the romaji or English already find keeps its result
-	// (decisions/076); a native title with no native script ("ONE PIECE", "SPY×FAMILY") is the romaji
+	// Very last: the native title, which raw releases carry ("鬼滅の刃 (BD 1080P x264 FLACx2)",
+	// decisions/170). A native title with no native script ("ONE PIECE", "SPY×FAMILY") is the romaji
 	// again and adds nothing.
 	if clean, ok := cleanNativeTitle(native); ok {
 		addVariant(clean)
@@ -1253,8 +1252,8 @@ const minUnlabeledPackBytes = 1 << 30
 // partitions them (partitionSearchResults), which is where the pack and episode size ceilings
 // differ.
 //
-// It returns ONE list on purpose: searchNyaaWithVariants stops at the first title variant with a
-// result, and "result" is a non-empty slice — a pair signature would require generalizing it.
+// It returns ONE list on purpose: searchNyaaWithVariants merges every title variant's list and ranks
+// the union (decisions/076), which a pair signature would have to do twice.
 func ScrapNyaaForAnime(animeName string, episodes []int, requestedSeason, requestedPart *int) ([]TorrentResult, error) {
 	query := strings.TrimSpace(extractSeasonFromName(animeName))
 

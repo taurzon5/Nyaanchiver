@@ -57,3 +57,7 @@ episode is its own change to the episode patterns.
 
 **Amendment (see #173):** the native title is the last of the AniList titles; an anime's aliases
 come after it.
+
+**Amendment (see #76):** every variant is searched now, so "searched last" no longer protects an
+earlier variant's result, and the cost paragraph above understates it: the native title costs one
+more search on every pass, not only when the others found nothing.

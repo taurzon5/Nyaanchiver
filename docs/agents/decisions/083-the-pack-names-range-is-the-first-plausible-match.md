@@ -21,8 +21,10 @@ A season range is rejected by what comes **right before** the match — `S`, `Se
 (`reSeasonRangePrefix`, anchored at the end of the preceding text), so `S2 01-12` and `S01E01-12`
 keep their episode range. Read as episodes, Trix's `S01-05` (63 files, seasons restarting) won only
 episodes 1-5 of the season-1 entry, and a second pack was downloaded for 6-12; with the range
-unknown, `PackFileRange` reads the file list and the one pack covers the window. Pinned by the
-golden case `kimetsu-season-range-pack` (`daemon/testdata/golden/`). **Known gap:** only the
+unknown, `PackFileRange` reads the file list and the one pack covers the window. Pinned by
+`TestProcessAnimeEpisodes_SeasonRangePackCoversTheWindowFromItsFileList` (`daemon/batches_test.go`;
+the golden case `kimetsu-season-range-pack` pinned it until searching every title variant, #76,
+ranked another pack first there). **Known gap:** only the
 season-1 entry benefits — `ExtractSeason` still reads `S01-05` as season 1, so under a season 2-5
 entry the pack path drops the pack before any range is read
 (the backlog note, deleted with #163's fix).

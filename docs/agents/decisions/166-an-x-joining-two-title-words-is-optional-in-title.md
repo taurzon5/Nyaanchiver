@@ -29,8 +29,7 @@ named with the "x" and 3 without; before, none.
   "Sonic". A plain one-word query ("Hunter") never takes "Hunter x Hunter".
 - **Search titles:** "×" becomes " x ", the form groups write. The x-less variant is added only
   when at least two **distinct** words are left ("hunter x hunter" would become "hunter hunter", a
-  one-word title), and it goes **last**, so every title the earlier variants find keeps its result
-  (#76).
+  one-word title), and it goes after the "x" forms.
 
 **Accepted trade-off:** a joiner title whose words repeat ("Hunter×Hunter") also matches a
 release named only "Hunter" on the retry; no such anime has turned up, and the alternative was
@@ -43,9 +42,13 @@ never finding the joiner title at all.
 - Counting words instead of distinct words in `withoutXJoiner`: "hunter hunter" passes and searches
   Nyaa for a title that only an anime named "Hunter" carries.
 - Turning every special character into a space in `removeSpecialCharacters`: "Kaguya-sama" and
-  apostrophes would change their search titles, and #76's results with them. Only "×" stands for a
-  word.
+  apostrophes would change their search titles, and what each search brings with them. Only "×"
+  stands for a word.
 - Lowering the Jaccard bar for "x" titles: #18.
 
 **Amendment (see #170):** the x-less variant is no longer the very last one: the native title
 comes after it.
+
+**Amendment (see #76):** every variant is searched and the results ranked together now, so a
+variant's place no longer protects an earlier one's result; the x-less variant's order only decides
+which copy of a release both bring is kept.

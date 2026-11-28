@@ -38,11 +38,11 @@ Search [nyaa.si](https://nyaa.si) by hand with each variant. If none works: the 
 Nyaa, or the fansub community uses another title — compare against what's actually posted, and
 consider a better variant (strip the subtitle after `:`, shorter prefixes).
 
-`searchNyaaWithVariants` (`daemon/search.go`) **stops at the first variant that returns anything**,
-romaji first. That was measured and stays
-([decisions/076](../../../docs/agents/decisions/076-searchnyaawithvariants-stops-at-the-first-variant.md)):
-after #75 there is no anime where a later variant finds a pack romaji didn't. A real case is the
-evidence that reopens it — bring it, don't change the loop on a hunch.
+`searchNyaaWithVariants` (`daemon/search.go`) **searches every variant** (aliases last) and ranks the
+union ([decisions/076](../../../docs/agents/decisions/076-searchnyaawithvariants-stops-at-the-first-variant.md),
+which replaced #76's stop at the first answer). A name one word off the title is not dropped but held
+for review: look in `reviews.json` or the To review page before calling an episode "not found"
+([decisions/172](../../../docs/agents/decisions/172-a-close-but-unsure-name-is-held-for-review.md)).
 
 ## 6. Result filtering
 

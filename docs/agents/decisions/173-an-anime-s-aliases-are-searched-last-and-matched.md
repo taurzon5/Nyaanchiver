@@ -19,13 +19,13 @@ default". Some anime are released under a name no AniList title carries: "Shion 
 "Shion no Ou: The Flowers of Hard Blood", "Glass Fleet (Garasu no Kantai)" for "Glass no Kantai: La
 legende du vent de l'univers" (measured on 2026-11-27, decisions/171).
 
-- **Searched last:** after the native title (#170), so every title that already finds something keeps
-  its result (#76). An alias search runs only when nothing before it found a sure match; what it adds
-  in every search is the re-judging of unsure rows (#172).
+- **Searched last:** after the native title (#170). Every variant is searched (#76), so an alias
+  search runs on every pass, and its rows are ranked with the others.
 - **Typed ones count only while the option is on;** learned ones always do. Turning the option off
   keeps the typed names stored, unused.
 - **Kept as typed or learned, not as tokens:** the anime's page shows them as names, and the matcher
   tokenizes them like a title.
 
-**Don't "fix" by:** putting aliases before the AniList titles (#76's results move), or matching
+**Don't "fix" by:** dropping aliases from the search (a release named only by an alias is never
+brought back by a title search, as Nyaa returns names holding every searched word), or matching
 against the tokens of a whole release name (the episode, the tags and the group come along).

@@ -84,7 +84,7 @@ func previewWholeTitle(configs *files.Config, mediaID int, query string, ranking
 		if used == "" {
 			used, results, err = previewSearchWithVariants(anime.Media.Title, matchNames{aliases: aliases}, func(title string) ([]nyaa.TorrentResult, error) {
 				return nyaa.ScrapNyaaForMovie(title, true)
-			})
+			}, nyaa.SortMovieResults)
 		} else {
 			results, err = nyaa.ScrapNyaaForMovie(used, true)
 			results, _ = splitUnsure(results)
@@ -98,7 +98,7 @@ func previewWholeTitle(configs *files.Config, mediaID int, query string, ranking
 		if used == "" {
 			used, results, err = previewSearchWithVariants(anime.Media.Title, matchNames{aliases: aliases, synonyms: anime.Media.OwnSynonyms()}, func(title string) ([]nyaa.TorrentResult, error) {
 				return nyaa.ScrapNyaaForAnime(title, nil, season, part)
-			})
+			}, nyaa.SortTorrentResults)
 		} else {
 			results, err = nyaa.ScrapNyaaForAnime(used, nil, nil, nil)
 			results, _ = splitUnsure(results)
@@ -146,7 +146,7 @@ func PreviewEpisodeTorrents(configs *files.Config, mediaID, episode int, query s
 			// "no release" (previewSearchWithVariants exists for the same reason).
 			if _, _, err := previewSearchWithVariants(anime.Media.Title, matchNames{aliases: aliases}, func(title string) ([]nyaa.TorrentResult, error) {
 				return nyaa.ScrapNyaa(title, episode, season, part, total)
-			}); err != nil {
+			}, nil); err != nil {
 				return WholeTitlePreview{Media: media}, wrapNyaaSearchError(err)
 			}
 		}
@@ -173,31 +173,33 @@ func wrapNyaaSearchError(err error) error {
 	return fmt.Errorf("failed to search nyaa: %w: %v", nyaa.ErrNyaaUnavailable, err)
 }
 
-// previewSearchWithVariants is the title-variant loop for the picker. Unlike
-// searchNyaaWithVariants it surfaces a total Nyaa failure (every variant errored) so the
-// picker can show "Nyaa down" instead of an empty list. An empty result still continues to
-// the next variant, same as the pass, and so does one with only unsure rows, which a picker never
-// lists: they wait for review (decisions/172).
-func previewSearchWithVariants(titles anilist.Title, names matchNames, searchFn nyaaSearchFunc) (string, []nyaa.TorrentResult, error) {
+// previewSearchWithVariants is the title-variant search for the picker: every variant, aliases last,
+// the sure rows of all of them ranked together by rank, like the pass (decisions/076). Unlike
+// searchNyaaWithVariants it surfaces a total Nyaa failure (every variant errored), so the picker can
+// show "Nyaa down" instead of an empty list. Unsure rows are left out: a picker never lists them,
+// they wait for review (decisions/172). The query it reports is the first variant, the one the
+// picker shows to edit.
+func previewSearchWithVariants(titles anilist.Title, names matchNames, searchFn nyaaSearchFunc, rank func([]nyaa.TorrentResult) []nyaa.TorrentResult) (string, []nyaa.TorrentResult, error) {
 	variants := buildTitleVariants(titles)
 	for _, alias := range names.aliases {
 		if !slices.Contains(variants, alias) {
 			variants = append(variants, alias)
 		}
 	}
-	set := names.titleSet(titles)
 	if len(variants) == 0 {
 		return "", nil, nil
 	}
+	set := names.titleSet(titles)
 
 	var lastErr error
 	errored := 0
+	var all []nyaa.TorrentResult
 	for i, variant := range variants {
 		logger.Logger.Debug().
 			Str("title", variant).
 			Int("attempt", i+1).
 			Int("total_attempts", len(variants)).
-			Msg("Attempting preview search with title variant")
+			Msg("Preview search with title variant")
 
 		result, err := searchFn(variant)
 		if err != nil {
@@ -210,19 +212,17 @@ func previewSearchWithVariants(titles anilist.Title, names matchNames, searchFn 
 			errored++
 			continue
 		}
-		if result, _ = splitUnsure(rejudgeUnsure(result, set)); result != nil {
-			logger.Logger.Info().
-				Str("title", variant).
-				Int("torrents_found", len(result)).
-				Int("attempt", i+1).
-				Msg("Found preview torrents on Nyaa")
-			return variant, result, nil
-		}
+		sure, _ := splitUnsure(rejudgeUnsure(result, set))
+		all = append(all, sure...)
 	}
 	if errored == len(variants) {
 		return variants[0], nil, lastErr
 	}
-	return variants[0], nil, nil
+	all = withoutSeenMagnets(all)
+	if len(all) > 0 && rank != nil {
+		all = rank(all)
+	}
+	return variants[0], all, nil
 }
 
 func toCandidates(results []nyaa.TorrentResult) []TorrentCandidate {

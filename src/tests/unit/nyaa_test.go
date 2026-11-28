@@ -2622,8 +2622,8 @@ func TestGenerateSearchTitleVariants_RomanSeasonBaseFirst(t *testing.T) {
 // Erai-raws names an OVA with the romaji series title and the ENGLISH subtitle: "Mushoku Tensei -
 // Isekai Ittara Honki Dasu Part 2 - Eris the Goblin Slayer". Nyaa ANDs the query words, so the
 // all-romaji variant (…"Toubatsu") and the all-English one (…"Jobless") both missed it (141534,
-// 2026-11-07). The mixed variant comes LAST: every anime the old variants already found keeps the
-// same result (decisions/076 stops at the first variant that returns anything).
+// 2026-11-07). The mixed variant comes after the single-language ones; every variant is searched
+// (decisions/076), so the order only decides which copy of a shared release is kept.
 func TestGenerateSearchTitleVariants_RomajiBaseEnglishSubtitleLast(t *testing.T) {
 	got := nyaa.GenerateSearchTitleVariants(
 		"Mushoku Tensei: Isekai Ittara Honki Dasu Part 2 - Eris no Goblin Toubatsu",
@@ -2685,8 +2685,7 @@ func TestTitleMatchesQuery_XJoinerWithAndWithoutX(t *testing.T) {
 }
 
 // The cleaned variant keeps the "×" as an "x" word ("spyfamily" found nothing on Nyaa), and the
-// title without its "x" comes last, so a title the earlier forms already find keeps its result
-// (decisions/076).
+// title without its "x" comes after them (decisions/166).
 func TestGenerateSearchTitleVariants_XJoiner(t *testing.T) {
 	got := nyaa.GenerateSearchTitleVariants("SPY×FAMILY", "SPY x FAMILY", "SPY×FAMILY")
 	want := []string{"spy x family", "SPY×FAMILY", "SPY x FAMILY", "spy family"}
@@ -2770,7 +2769,7 @@ func TestTitleMatchesQuery_NativeTitle(t *testing.T) {
 }
 
 // The native title is the last search variant, punctuation turned into spaces, and only when it
-// holds native script: "SPY×FAMILY" adds nothing (decisions/076 keeps the earlier variants first).
+// holds native script: "SPY×FAMILY" adds nothing (decisions/170).
 func TestGenerateSearchTitleVariants_NativeLast(t *testing.T) {
 	got := nyaa.GenerateSearchTitleVariants("[Oshi no Ko]", "OSHI NO KO", "【推しの子】")
 	if got[len(got)-1] != "推しの子" {

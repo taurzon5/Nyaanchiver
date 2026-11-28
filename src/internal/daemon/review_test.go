@@ -43,47 +43,54 @@ func TestProcessAnimeEpisodes_HoldsUnsureRowsInsteadOfDownloading(t *testing.T) 
 	}
 }
 
-// The variant loop moves past a title that found only unsure rows (they used to be dropped, and
-// the next variant ran), keeps them, and stops at the first sure match (decisions/076).
-func TestSearchNyaaWithVariants_PastOnlyUnsure(t *testing.T) {
-	romaji, english := "Dungeon Meshi", "Delicious in Dungeon"
+// Every title variant is searched and the union is ranked together (decisions/076): a dead sure
+// match under the romaji no longer hides the live release under the English title.
+func TestSearchNyaaWithVariants_SearchesEveryVariant(t *testing.T) {
+	romaji, english := "Kousetsu Hyaku Monogatari", "Requiem from the Darkness"
 	var asked []string
 	results := searchNyaaWithVariants(anilist.Title{Romaji: &romaji, English: &english}, matchNames{}, func(title string) ([]nyaa.TorrentResult, error) {
 		asked = append(asked, title)
-		if len(asked) == 1 {
-			return []nyaa.TorrentResult{{Name: "[X] Dungeon Meshi Food - 01", MagnetLink: "m1", Unsure: true}}, nil
+		if title == "kousetsu hyaku monogatari" {
+			return []nyaa.TorrentResult{
+				{Name: "[evilbean] Kousetsu Hyaku Monogatari DVDRip", MagnetLink: "dead", Seeders: "0"},
+				{Name: "[X] Kousetsu Hyaku Monogatari Gaiden - 01", MagnetLink: "u1", Seeders: "5", Unsure: true},
+			}, nil
 		}
-		return []nyaa.TorrentResult{{Name: "[Y] Delicious in Dungeon - 01", MagnetLink: "m2"}}, nil
-	}, "test")
-	if len(asked) != 2 {
-		t.Fatalf("asked %v, want two variants", asked)
+		if title == "requiem from the darkness" {
+			return []nyaa.TorrentResult{{Name: "Requiem from the Darkness / Kyougoku Natsuhiko: Kousetsu Hyaku Monogatari", MagnetLink: "live", Seeders: "80"}}, nil
+		}
+		return []nyaa.TorrentResult{{Name: "[evilbean] Kousetsu Hyaku Monogatari DVDRip", MagnetLink: "dead", Seeders: "0"}}, nil
+	}, nyaa.SortTorrentResults, "test")
+	if want := buildTitleVariants(anilist.Title{Romaji: &romaji, English: &english}); !slices.Equal(asked, want) {
+		t.Fatalf("asked %v, want every variant %v", asked, want)
 	}
-	if len(results) != 2 || results[0].MagnetLink != "m2" || !results[1].Unsure {
-		t.Fatalf("results = %+v, want the sure row first and the unsure one kept", results)
+	if len(results) != 3 {
+		t.Fatalf("results = %+v, want the three releases once each", results)
+	}
+	if results[0].MagnetLink != "live" {
+		t.Errorf("first = %q, want the live release ranked first", results[0].MagnetLink)
+	}
+	if !slices.ContainsFunc(results, func(r nyaa.TorrentResult) bool { return r.MagnetLink == "u1" && r.Unsure }) {
+		t.Error("the unsure row must come along, flagged")
 	}
 }
 
-// An alias makes an unsure row sure, and the loop stops there; the alias is also searched last.
+// An alias makes an unsure row sure, and it is searched after every other variant.
 func TestSearchNyaaWithVariants_AliasMatchesOutright(t *testing.T) {
 	romaji := "Dungeon Meshi"
 	var asked []string
 	results := searchNyaaWithVariants(anilist.Title{Romaji: &romaji}, matchNames{aliases: []string{"Dungeon Meshi Food"}}, func(title string) ([]nyaa.TorrentResult, error) {
 		asked = append(asked, title)
 		return []nyaa.TorrentResult{{Name: "[X] Dungeon Meshi Food - 01", MagnetLink: "m1", Unsure: true}}, nil
-	}, "test")
-	if len(asked) != 1 || len(results) != 1 || results[0].Unsure {
-		t.Fatalf("asked %v, results %+v: the alias should make the row sure on the first variant", asked, results)
+	}, nil, "test")
+	if len(results) != 1 || results[0].Unsure {
+		t.Fatalf("results %+v: the alias should make the row sure", results)
 	}
-	if v := buildTitleVariants(anilist.Title{Romaji: &romaji}); slices.Contains(v, "Dunmeshi") {
-		t.Fatal("aliases are not title variants of their own")
-	}
-	asked = nil
-	searchNyaaWithVariants(anilist.Title{Romaji: &romaji}, matchNames{aliases: []string{"Dunmeshi"}}, func(title string) ([]nyaa.TorrentResult, error) {
-		asked = append(asked, title)
-		return nil, nil
-	}, "test")
-	if len(asked) == 0 || asked[len(asked)-1] != "Dunmeshi" {
+	if len(asked) == 0 || asked[len(asked)-1] != "Dungeon Meshi Food" {
 		t.Fatalf("asked %v, want the alias searched last", asked)
+	}
+	if v := buildTitleVariants(anilist.Title{Romaji: &romaji}); slices.Contains(v, "Dungeon Meshi Food") {
+		t.Fatal("aliases are not title variants of their own")
 	}
 }
 

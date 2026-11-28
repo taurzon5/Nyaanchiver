@@ -381,3 +381,33 @@ func TestOneEpisodeEntryPacks_KeepsOnlyUnlabeled(t *testing.T) {
 		t.Errorf("two pending episodes: want every pack, got ok=%v %v", ok, got)
 	}
 }
+
+// decisions/083: "S01-05" is a season range, not episodes 1..5. The name leaves the range unknown,
+// the file list gives it, and the ONE multi-season pack covers the season 1 window: read as
+// episodes, it won only 1-5 and a second pack was downloaded for 6-12. (Pinned by the golden case
+// kimetsu-season-range-pack until searching every title variant, decisions/076, ranked another
+// pack first there.)
+func TestProcessAnimeEpisodes_SeasonRangePackCoversTheWindowFromItsFileList(t *testing.T) {
+	anime := animeWithEpisodes(12, anilist.MediaStatusFinished, true, "")
+	trix := nyaa.TorrentResult{Name: "[Trix] Kimetsu no Yaiba S01-05 [Dual Audio] [Multi Subs] (BD 1080p AV1) - Demon Slayer VOSTFR (Batch)", MagnetLink: fakeMagnet(4), DetailURL: "/view/1"}
+	other := nyaa.TorrentResult{Name: "[Y] Kimetsu no Yaiba 06-12 (Batch)", MagnetLink: fakeMagnet(5)}
+	searcher := searcherFor([]nyaa.TorrentResult{trix, other}, nil, nil, nil)
+	searcher.packRange = func(tr nyaa.TorrentResult, _ int) (nyaa.BatchInfo, bool) {
+		if tr.MagnetLink != trix.MagnetLink {
+			return nyaa.BatchInfo{}, false
+		}
+		return nyaa.BatchInfo{StartEpisode: 1, EndEpisode: 63}, true
+	}
+
+	result := processAnimeEpisodes(limitsConfig(), torrents.NewFakeBackend(), anime, nil, nil, nil, map[files.EpisodeKey]bool{}, searcher, nil, shokoOwned{})
+
+	if len(result.newEpisodes) != 12 {
+		t.Fatalf("want the 12 episodes recorded, got %d", len(result.newEpisodes))
+	}
+	hash := result.newEpisodes[0].EpisodeHash
+	for _, ep := range result.newEpisodes {
+		if ep.EpisodeHash != hash {
+			t.Fatalf("episode %d came from another torrent: one pack must cover the window", ep.EpisodeNumber)
+		}
+	}
+}

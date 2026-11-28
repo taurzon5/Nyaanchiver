@@ -232,8 +232,10 @@ All three go through the `min_seeders` floor (`filterSearchResults`).
 
 **Unsure rows never download.** The scrapers keep a name one word off the searched title as
 `TorrentResult.Unsure` ([decisions/172](decisions/172-a-close-but-unsure-name-is-held-for-review.md));
-`searchNyaaWithVariants` judges those again against every name of the anime (other titles, native,
-aliases outright; synonyms only hold) and goes on past a variant that found nothing sure. Every
+`searchNyaaWithVariants` searches every title variant, ranks the union
+([decisions/076](decisions/076-searchnyaawithvariants-stops-at-the-first-variant.md)), and judges the
+unsure rows again against every name of the anime (other titles, native, aliases outright; synonyms
+only hold). Every
 consumer splits them off (`splitUnsure`) before ranking: the pass holds the ones for still-missing
 episodes (`heldRows` → `animeProcessResult.held` → `syncHeld` into `reviews.json`), the pickers, the
 manual episode download and `RunAnimeDebug` drop them. A new consumer of the search functions must

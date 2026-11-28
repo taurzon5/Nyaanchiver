@@ -87,7 +87,7 @@ do not edit by hand.
 - [**#73** — The frontend doesn't query AniList directly, even though it could](073-the-frontend-doesnt-query-anilist-directly-even.md)
 - [**#74** — The pack-exclusion guard's unit is the torrent's contents, not the list of records](074-the-pack-exclusion-guards-unit-is-the-torrents.md)
 - [**#75** — Truncation at the marker is the first attempt of the title match, not the only one](075-truncation-at-the-marker-is-the-first-attempt-of.md)
-- [**#76** — `searchNyaaWithVariants` stops at the first variant that returns any result — measured, and it stays that way](076-searchnyaawithvariants-stops-at-the-first-variant.md)
+- [**#76** — Every title variant is searched and the results are ranked together](076-searchnyaawithvariants-stops-at-the-first-variant.md)
 - [**#77** — The per-series absolute axis is a BFS two generations at a time, and the cut level goes back to the queue](077-the-per-series-absolute-axis-is-a-bfs-two.md)
 - [**#78** — A torrent's unit of ownership is coverage on the absolute axis, not the `(anime_id, episode)` key](078-a-torrents-unit-of-ownership-is-coverage-on-the.md)
 - [**#79** — Pack choice asks "does it cover the window?", not "is it part N?" — and pack numbering is a guess among three hypotheses](079-pack-choice-asks-does-it-cover-the-window-not-is.md)
