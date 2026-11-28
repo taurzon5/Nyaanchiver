@@ -43,6 +43,10 @@ var titleTechnicalTokens = map[string]bool{
 	"repack": true,
 	// Misc unambiguous tags
 	"uncensored": true,
+	// Old releases, which often name no episode (decisions/171): DVD sources, the container as a word
+	// ("_DVDrip_x264_AAC", "(R2DVD x264 AAC MKV)"), "HD" and the plural of season ("(Seasons 1-2 + OVA)").
+	"dvd": true, "dvdrip": true, "r2dvd": true, "bd": true, "bdmv": true,
+	"mkv": true, "mp4": true, "avi": true, "hd": true, "seasons": true, "12bit": true,
 }
 
 var (
@@ -56,9 +60,17 @@ var (
 	reMatchResToken   = regexp.MustCompile(`^\d{3,4}p$`)           // 1080p, 720p
 	reMatchOrdinal    = regexp.MustCompile(`^\d+(?:st|nd|rd|th)$`) // 1st, 2nd
 	reMatchHexHash    = regexp.MustCompile(`^[0-9a-f]{6,10}$`)
-	reLeadingBracket  = regexp.MustCompile(`^\s*(?:\[[^\]]*\]|\([^)]*\))\s*`)
-	reBracketGroup    = regexp.MustCompile(`\[[^\]]*\]`)
-	reParenGroup      = regexp.MustCompile(`\(([^)]*)\)`)
+	reMatchVersion    = regexp.MustCompile(`^v\d{1,2}$`)        // v2
+	reMatchFrameSize  = regexp.MustCompile(`^\d{3,4}x\d{3,4}$`) // 1024x576
+	// reCodecSplit and reBitSplit glue the codec and bit-depth tags a name spells with a separator
+	// ("H.264", "x 265", "10-bit") into the one word titleTechnicalTokens knows; split, "h" and "bit"
+	// were left as title words (decisions/018 met the "h").
+	reCodecSplit     = regexp.MustCompile(`\b([hx])[ .]?(26[45])\b`)
+	reBitSplit       = regexp.MustCompile(`\b(8|10|12)[ .-]?bits?\b`)
+	reCurlyGroup     = regexp.MustCompile(`\{([^}]*)\}`)
+	reLeadingBracket = regexp.MustCompile(`^\s*(?:\[[^\]]*\]|\([^)]*\))\s*`)
+	reBracketGroup   = regexp.MustCompile(`\[[^\]]*\]`)
+	reParenGroup     = regexp.MustCompile(`\(([^)]*)\)`)
 )
 
 // firstMarkerIndex returns the index of the earliest season/episode marker in the name
@@ -175,6 +187,7 @@ func titleTokens(name string) []string {
 	// since it sits before the marker; strip it so it doesn't count as a title token.
 	name = reLeadingBracket.ReplaceAllString(name, "")
 	lower := strings.ToLower(name)
+	lower = reBitSplit.ReplaceAllString(reCodecSplit.ReplaceAllString(lower, "$1$2"), "${1}bit")
 	cleaned := reMatchNonAlpha.ReplaceAllString(lower, " ")
 	parts := strings.Fields(cleaned)
 
@@ -222,6 +235,9 @@ func isTitleTechnicalToken(s string) bool {
 		return true
 	}
 	if reMatchHexHash.MatchString(s) {
+		return true
+	}
+	if reMatchVersion.MatchString(s) || reMatchFrameSize.MatchString(s) {
 		return true
 	}
 	return false
@@ -299,16 +315,55 @@ func titleMatchesQuery(torrentName, query string) bool {
 	// fails is what keeps today's behavior intact: the cut at the marker is what protects a short
 	// query from sinking in the Jaccard, and EMBER's Kimetsu no Yaiba pack (3-token query) matches on
 	// the cut and never gets here.
-	marker := firstMarkerIndex(torrentName)
-	if marker <= 0 {
-		return false
-	}
-	for _, alt := range altTitleCandidates(torrentName[marker:]) {
+	for _, alt := range secondAttemptCandidates(torrentName) {
 		if tokensMatchQueryX(titleTokens(alt), queryTokens, xOptional) {
 			return true
 		}
 	}
 	return false
+}
+
+// secondAttemptCandidates are the titles titleMatchesQuery tries one at a time after the cut name
+// failed: the alternative titles after the marker (decisions/075), or, for a name with no marker,
+// unmarkedCandidates. A name whose marker opens it (index 0) has none.
+func secondAttemptCandidates(name string) []string {
+	switch marker := firstMarkerIndex(name); {
+	case marker > 0:
+		return altTitleCandidates(name[marker:])
+	case marker < 0:
+		return unmarkedCandidates(name)
+	}
+	return nil
+}
+
+// unmarkedCandidates are the second attempt for a name with NO episode marker — a whole-series
+// release, mostly old anime ("[BBT-RMX] Shingetsutan Tsukihime | Lunar Legend Tsukihime (DVD x264
+// 10-bit 1024x576 FLAC 2.0)"). The cut has nothing to cut there, so #75's alternative titles were
+// never tried (decisions/171). The candidates:
+//
+//   - each "|" segment of the name, its tag-only "(…)"/"{…}" groups left out first: a group with
+//     title words stays in its segment, so "Kimetsu no Yaiba (Hashira Geiko-hen) | …" never yields a
+//     bare "Kimetsu no Yaiba";
+//   - each group holding title words, on its own ("{Mahou Tsukai Tai!}", "(Garasu no Kantai)").
+//
+// The leading "[Group]" stays on the first segment: titleTokens strips it, and only it.
+func unmarkedCandidates(name string) []string {
+	var groups []string
+	for _, re := range []*regexp.Regexp{reParenGroup, reCurlyGroup} {
+		name = re.ReplaceAllStringFunc(name, func(g string) string {
+			inner := re.FindStringSubmatch(g)[1]
+			if len(titleTokens(inner)) == 0 {
+				return " "
+			}
+			groups = append(groups, strings.Split(inner, "|")...)
+			return g
+		})
+	}
+	var out []string
+	if parts := strings.Split(name, "|"); len(parts) > 1 {
+		out = parts
+	}
+	return append(out, groups...)
 }
 
 // xJoinerOptional says whether a standalone "x" may be left out on either side (decisions/166).

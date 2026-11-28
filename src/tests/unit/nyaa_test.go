@@ -2782,3 +2782,39 @@ func TestGenerateSearchTitleVariants_NativeLast(t *testing.T) {
 		t.Fatalf("a Latin native title adds no variant, got %v", got)
 	}
 }
+
+// Old whole-series releases name no episode: the cut has nothing to cut, so their "(…)" groups and
+// "|" titles get a second attempt of their own, and the old tags (DVD, DVDrip, BD, MKV, v2,
+// 1024x576, "H.264", "10-bit") are no title words (decisions/171). Real Nyaa names (2026-11-27,
+// measured by the TokyoTosho session: live releases the app rejected), against AniList's titles.
+func TestTitleMatchesQuery_OldUnmarkedReleases(t *testing.T) {
+	match := []struct{ name, romaji, english string }{
+		{"[G_P] Blue Gender (Dual Audio, H.264)", "BLUE GENDER", "Blue Gender"},
+		{"[Judas] Mahoromatic (Automatic Maiden) (Seasons 1-2 + OVA) [BD 1080p][HEVC x265 10bit][Dual-Audio][Eng-Subs]", "Mahoromatic", "Mahoromatic: Automatic Maiden"},
+		{"[BBT-RMX] Shingetsutan Tsukihime | Lunar Legend Tsukihime (DVD x264 10-bit 1024x576 FLAC 2.0)", "Shingetsutan Tsukihime", "Lunar Legend Tsukihime"},
+		{"[Kirion] Shingetsutan Tsukihime (R2DVD x264 AAC MKV) [10bit]", "Shingetsutan Tsukihime", "Lunar Legend Tsukihime"},
+		{"[Anime-HEVC] Shingetsutan Tsukihime (DVD + BDRip)", "Shingetsutan Tsukihime", "Lunar Legend Tsukihime"},
+		{"[Xanth]_Gilgamesh_DVDrip_x264_AAC", "Gilgamesh", ""},
+		{"[Dekinai] Figure 17: Tsubasa & Hikaru | フィギュア17 つばさ&ヒカル (DVD x264 10-bit 1024x576 AC3 2.0)", "Figure 17: Tsubasa & Hikaru", ""},
+		{"[Exiled-Destiny] Magic Users' Club {Mahou Tsukai Tai!} OVA", "Mahou Tsukai Tai!", "Magic User's Club!"},
+		{"Gakuen Alice [GrimRipper] (Hi10p) v2", "Gakuen Alice", ""},
+		{"[ReDone] Saint October 01-26 (DVD)", "Saint October", ""},
+	}
+	for _, c := range match {
+		if !nyaa.TitleMatchesQuery(c.name, c.romaji) && (c.english == "" || !nyaa.TitleMatchesQuery(c.name, c.english)) {
+			t.Errorf("%q should match %q or %q", c.name, c.romaji, c.english)
+		}
+	}
+	reject := []struct{ name, query string }{
+		// A group with title words stays in: an arc in parentheses is not the bare title.
+		{"[Group] Kimetsu no Yaiba (Hashira Geiko-hen) [BD 1080p]", "Kimetsu no Yaiba"},
+		{"[Kametsu] Blue Gender - The Warrior (2002) (DVD 540p Hi10 AC3x2) [Dual-Audio]", "Blue Gender"},
+		{"[Exiled-Destiny] Mahoromatic Something More Beautiful [Dual Audio]", "Mahoromatic"},
+		{"[Erai-raws] Sword Art Online Alternative - Gun Gale Online - 01 [1080p]", "Sword Art Online"},
+	}
+	for _, c := range reject {
+		if nyaa.TitleMatchesQuery(c.name, c.query) {
+			t.Errorf("%q should not match %q", c.name, c.query)
+		}
+	}
+}

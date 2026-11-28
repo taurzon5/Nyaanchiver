@@ -179,3 +179,4 @@ do not edit by hand.
 - [**#165** — A torrent's files are chosen with qBittorrent's file priorities, and an episode left with no file has no record](165-a-torrents-files-are-chosen-with-qbittorrents-file.md)
 - [**#166** — An x joining two title words is optional in title matching and in the search titles](166-an-x-joining-two-title-words-is-optional-in-title.md)
 - [**#170** — The native title is matched on its own script's words, and searched last](170-the-native-title-is-matched-on-its-own-script.md)
+- [**#171** — A name with no episode marker gets a second attempt of its own, and old release tags are no title words](171-a-name-with-no-episode-marker-gets-a-second.md)

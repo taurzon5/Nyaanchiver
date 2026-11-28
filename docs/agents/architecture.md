@@ -691,6 +691,10 @@ A query in Japanese, Chinese or Korean script (the native title, searched **last
 `GenerateSearchTitleVariants`) compares only the name's words in that script (`cjkTitleTokens`, cut
 at a Latin or a Japanese marker such as `第01話`/`#547`); a Latin query still ignores them, so no
 existing match moves ([decisions/170](decisions/170-the-native-title-is-matched-on-its-own-script.md)).
+A name with **no** marker (a whole-series release, old anime mostly) gets a second attempt of its
+own, `unmarkedCandidates`: its `|` segments and each `(…)`/`{…}` group with title words, one at a
+time; DVD-era tags (and "H.264", "10-bit" glued) are no title words, in every attempt and query
+([decisions/171](decisions/171-a-name-with-no-episode-marker-gets-a-second.md)).
 
 **`nyaa_regex.go`** is package-level precompiled regex, so it is not recompiled inside a
 per-torrent loop. `videoExtEpisodeRegexp` is the one builder (from `videoExtensions` at init).

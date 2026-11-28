@@ -12,3 +12,7 @@
 
 **Amendment (see #170):** a native-script query is cut by `cjkTitleTokens`, which also stops at
 Japanese markers (`第01話`, `#547`); this Latin cut is unchanged and doesn't use them.
+
+**Amendment (see #171):** the "stray split tokens like `h` from `H 264`" example no longer holds:
+`titleTokens` glues "H.264", "x 265" and "10-bit" into the known tag. The cut stays justified by the
+other examples.

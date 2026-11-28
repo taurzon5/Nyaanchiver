@@ -54,3 +54,6 @@ both sides, behind #166's gate. The thresholds are unchanged and the retry has n
 **Amendment (see #170):** a query in native script (Japanese, Chinese, Korean) takes its own
 tokenizer, `cjkTitleTokens`, and returns from `titleMatchesQuery` before the cut, the alternative
 titles and the x retry: those attempts are for Latin names. A Latin query goes through them as above.
+
+**Amendment (see #171):** a name with no marker now gets a second attempt too
+(`unmarkedCandidates`, through `secondAttemptCandidates`); it still runs only after the cut failed.
