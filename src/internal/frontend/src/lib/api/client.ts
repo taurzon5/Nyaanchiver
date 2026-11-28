@@ -307,9 +307,12 @@ export interface Config {
   /** Also open KasmVNC on the LAN (TLS, own password only), at browser_lan_port. */
   browser_lan?: boolean
   browser_lan_port?: number
+  /** The picture the Browser page asks KasmVNC for; "high" by default. */
+  browser_quality?: BrowserQuality
 }
 
-export type BrowserAccess = 'random' | 'password' | 'none' 
+export type BrowserAccess = 'random' | 'password' | 'none'
+export type BrowserQuality = 'medium' | 'high' | 'extreme' | 'lossless' 
 
 export interface PathMapping {
   app: string
@@ -1424,6 +1427,10 @@ export interface BrowserStatus {
   lan: boolean
   lan_port?: number
   idle_stop_minutes: number
+  /** The pixel ratio Firefox draws at (absent or 1 = 1x). */
+  scale?: number
+  /** browser_quality, for the frame's address. */
+  quality: BrowserQuality
   last_error?: string
 }
 
@@ -1488,8 +1495,12 @@ export async function getBrowserStatus(opts: { silent?: boolean } = {}): Promise
   return apiRequest<BrowserStatus>('GET', '/browser', null, { silent: opts.silent })
 }
 
-export async function startBrowser(): Promise<BrowserStatus> {
-  return apiRequest<BrowserStatus>('POST', '/browser/start')
+/**
+ * Starts the browser, or adjusts a running one: Firefox draws at `pixelRatio` (the screen's
+ * devicePixelRatio), and one drawing at another restarts at it, its tabs restored.
+ */
+export async function startBrowser(pixelRatio = 1, opts: { silent?: boolean } = {}): Promise<BrowserStatus> {
+  return apiRequest<BrowserStatus>('POST', '/browser/start', { pixel_ratio: pixelRatio }, { silent: opts.silent })
 }
 
 export async function stopBrowser(): Promise<BrowserStatus> {

@@ -4,7 +4,10 @@
 `internal/browser/process_linux.go` — `launchInstance` (`-interface`, `-KasmPasswordFile`,
 `-DisableBasicAuth`, `-cert`, `-auth`), `writeKasmPassword`; `internal/browser/secrets.go` —
 `writeXauthority`, `writeSelfSignedCert`; `internal/api/server.go` — `BrowserProxyPrefix`
-(`/browser/vnc/`). Pinned by `TestProxy_ServesTheClient`, `TestProxy_TunnelsTheWebSocket`,
+(`/browser/vnc/`); and, for the picture (amendment below), `internal/browser/manager.go` — `Start`,
+`rescale`; `internal/browser/profile.go` — `userJS`, `NormalizeScale`;
+`frontend/src/lib/domain/browserFrame.ts` — `browserFrameURL`, `frameNeedsResize`, `viewerScale`;
+`frontend/src/routes/Browser.svelte` — `keepFrameSized`, `loadStatus`. Pinned by `TestProxy_ServesTheClient`, `TestProxy_TunnelsTheWebSocket`,
 `TestStart_LANNeedsOwnPassword` (`internal/browser/manager_test.go`).
 
 **What it looks like:** a password nobody types — made at each start and kept in memory — for a
@@ -37,3 +40,19 @@ nothing else should know about.
 - Letting the LAN switch run with `random` or `none`.
 - Replacing the tunnel with `ReverseProxy` without another way to count viewers: the browser would
   stop under a user looking at it, or never stop.
+
+**Amendment (2026-11-28, "a little blurry"):** the frame's address also carries the picture.
+KasmVNC's client defaults to its medium preset (quality 4–9), which while the page moves sends at most 960×540
+and stretches it, and renders at CSS pixels on a scaled screen. The user chose High by default with
+a setting (`browser_quality`, `browserFrameURL`) and HiDPI on automatically when
+`devicePixelRatio` > 1. With HiDPI the display has the screen's real pixels, so Firefox must draw at
+the same scale or everything is half size: the page sends its ratio with `POST /browser/start`,
+`user.js` gets `layout.css.devPixelsPerPx`, and a Firefox running at another scale restarts
+(`Manager.rescale`), since Firefox reads it only at start. Measured on 2026-11-28 at 2×: a few
+seconds after a fresh start the client's display dropped to 735×426 in an 882×678 frame until a
+resize event made it ask again; the Browser page checks every 3 s (`frameNeedsResize`) and sends
+one. Don't "fix" by dropping that check because the size was right at first, or by sending the
+scale only at a fresh start (a second screen with another ratio gets the wrong size). Pinned by
+`TestStart_Scale` (`internal/browser/manager_test.go`) and the browserFrame assertions in
+`frontend/tests/unit/gathered.test.ts`. A restart for a new scale doesn't count toward the watcher's
+"five closes within a minute" (`instance.rescaling`), and the page's automatic restart is silent.

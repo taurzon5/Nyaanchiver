@@ -383,7 +383,7 @@ func main() {
 		}
 		return browser.Settings{
 			IdleStopMinutes: cfg.BrowserIdleStopMinutes, Access: cfg.BrowserAccess, Password: cfg.BrowserPassword,
-			LAN: cfg.BrowserLAN, LANPort: cfg.BrowserLANPort,
+			LAN: cfg.BrowserLAN, LANPort: cfg.BrowserLANPort, Quality: cfg.BrowserQuality,
 		}
 	})
 	apiServer.Browser.SetOnChange(func(st browser.Status) { apiServer.WSManager.Broadcast("browser_status", st) })

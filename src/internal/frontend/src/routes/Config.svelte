@@ -315,6 +315,7 @@
     browser_password: "",
     browser_lan: false,
     browser_lan_port: 6901,
+    browser_quality: "high",
   };
 
   // The Shoko group: the sign-in (the password is sent once and kept nowhere, not even here once
@@ -1354,6 +1355,20 @@
                 <option value="random">{$locale && m.config_browser_access_random()}</option>
                 <option value="password">{$locale && m.config_browser_access_password()}</option>
                 <option value="none">{$locale && m.config_browser_access_none()}</option>
+              </select>
+            </div>
+            <div class="space-y-1.5 p-4.5">
+              <label for="browser_quality" class="text-[14.5px] font-bold text-heading">{$locale && m.config_label_browser_quality()}</label>
+              <p class="text-caption text-subtle">{$locale && m.config_hint_browser_quality()}</p>
+              <select
+                id="browser_quality"
+                class="w-full rounded-field border border-default bg-control px-3 py-2 text-copy text-body"
+                bind:value={config.browser_quality}
+              >
+                <option value="medium">{$locale && m.config_browser_quality_medium()}</option>
+                <option value="high">{$locale && m.config_browser_quality_high()}</option>
+                <option value="extreme">{$locale && m.config_browser_quality_extreme()}</option>
+                <option value="lossless">{$locale && m.config_browser_quality_lossless()}</option>
               </select>
             </div>
             {#if config.browser_access === "password"}

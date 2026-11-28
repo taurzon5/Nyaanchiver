@@ -12,9 +12,11 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"math"
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -24,7 +26,7 @@ import (
 // A .xpi in <profile>/extensions/ named after the add-on id is installed at start; the prefs below
 // keep it enabled, make Firefox notice a new or replaced file, and let ESR load the unsigned
 // gathering add-on (decisions/186).
-const userJS = `// Written by AutoAnimeDownloader at every start of its browser; edits here are lost.
+const userJSBase = `// Written by AutoAnimeDownloader at every start of its browser; edits here are lost.
 user_pref("extensions.autoDisableScopes", 0);
 user_pref("extensions.enabledScopes", 15);
 user_pref("extensions.startupScanScopes", 1);
@@ -44,6 +46,35 @@ user_pref("browser.newtabpage.activity-stream.showSponsoredTopSites", false);
 user_pref("browser.urlbar.suggest.quicksuggest.sponsored", false);
 user_pref("extensions.pocket.enabled", false);
 `
+
+// userJS is the prefs file for a viewer screen of the given pixel ratio. Above 1, Firefox draws at
+// that scale: the page's frame then renders at the screen's real pixels (HiDPI, the user's choice
+// on 2026-11-28), and Firefox at 1x would show everything at half size or less.
+func userJS(scale float64) string {
+	return userJSBase + fmt.Sprintf("user_pref(\"layout.css.devPixelsPerPx\", %q);\n", scalePref(scale))
+}
+
+// scalePref is devPixelsPerPx's value: "-1.0" (Firefox's own default) at 1x.
+func scalePref(scale float64) string {
+	if scale <= 1 {
+		return "-1.0"
+	}
+	return strconv.FormatFloat(scale, 'f', 2, 64)
+}
+
+// NormalizeScale keeps a viewer's pixel ratio between 1 and 4, to two decimals; anything else
+// (missing, NaN) is 1.
+func NormalizeScale(ratio float64) float64 {
+	if !(ratio > 1) {
+		return 1
+	}
+	return math.Round(min(ratio, 4)*100) / 100
+}
+
+// writeUserJS rewrites the prefs file; Firefox reads it at its next start.
+func writeUserJS(profile string, scale float64) error {
+	return os.WriteFile(filepath.Join(profile, "user.js"), []byte(userJS(scale)), 0o600)
+}
 
 // firstPage is what the first start opens; later starts restore the last session.
 const firstPage = "https://nyaa.si/"
@@ -77,11 +108,11 @@ var addonFS embed.FS
 // writeProfile prepares the profile folder for a start: user.js, the gathering add-on pointed at
 // appURL, and uBlock Origin when it isn't there yet. A failed uBlock download doesn't stop the
 // start: it is returned for the status, and the next start tries again.
-func writeProfile(ctx context.Context, profile, appURL string) (ublockErr error, err error) {
+func writeProfile(ctx context.Context, profile, appURL string, scale float64) (ublockErr error, err error) {
 	if err := os.MkdirAll(filepath.Join(profile, "extensions"), 0o700); err != nil {
 		return nil, err
 	}
-	if err := os.WriteFile(filepath.Join(profile, "user.js"), []byte(userJS), 0o600); err != nil {
+	if err := writeUserJS(profile, scale); err != nil {
 		return nil, err
 	}
 	xpi, err := buildGatherAddon(appURL)

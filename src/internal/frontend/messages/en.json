@@ -1504,5 +1504,11 @@
   "config_label_browser_lan": "Also open the browser on the LAN",
   "config_hint_browser_lan": "KasmVNC answers on this machine's network addresses too, over HTTPS with a self-signed certificate, so another device can open it full screen without the app. Needs your own password.",
   "config_label_browser_lan_port": "LAN port",
-  "browser_load_error": "Couldn't read the browser's state from the app."
+  "browser_load_error": "Couldn't read the browser's state from the app.",
+  "config_label_browser_quality": "Picture quality",
+  "config_hint_browser_quality": "How sharp the browser looks in the page, against the network it takes while a page moves. On a scaled screen the picture also uses the screen's real pixels. Applies when the Browser page opens.",
+  "config_browser_quality_medium": "Medium: least network, blurry while scrolling",
+  "config_browser_quality_high": "High: sharp, light on the network",
+  "config_browser_quality_extreme": "Extreme: sharper while scrolling",
+  "config_browser_quality_lossless": "Lossless: exact pixels, most network (wired LAN)"
 }

@@ -254,8 +254,14 @@ func watchFirefox(m *Manager, inst *instance, start func() (*process, error)) {
 		if inst.isStopping() {
 			return
 		}
+		inst.mu.Lock()
+		rescaled := inst.rescaling
+		inst.rescaling = false
+		inst.mu.Unlock()
 		now := time.Now()
-		exits = append(exits, now)
+		if !rescaled {
+			exits = append(exits, now)
+		}
 		for len(exits) > 0 && now.Sub(exits[0]) > time.Minute {
 			exits = exits[1:]
 		}

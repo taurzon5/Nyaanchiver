@@ -8,6 +8,8 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -31,7 +33,7 @@ func TestStart_MissingParts(t *testing.T) {
 		t.Skip("the browser runs on Linux only")
 	}
 	m := testManager(t, Settings{Access: AccessRandom}, install{firefox: "/f"})
-	_, err := m.Start(context.Background())
+	_, err := m.Start(context.Background(), 1)
 	var missing *MissingError
 	if !errors.As(err, &missing) || len(missing.Parts) != 1 || missing.Parts[0] != PartKasmVNC {
 		t.Fatalf("err = %v, want KasmVNC missing (the window manager is optional)", err)
@@ -52,7 +54,7 @@ func TestStart_LANNeedsOwnPassword(t *testing.T) {
 	} {
 		m := testManager(t, s, fullInstall)
 		m.find = func() install { return fullInstall }
-		if _, err := m.Start(context.Background()); !errors.Is(err, ErrLANNeedsPassword) {
+		if _, err := m.Start(context.Background(), 1); !errors.Is(err, ErrLANNeedsPassword) {
 			t.Errorf("%+v: err = %v", s, err)
 		}
 	}
@@ -70,7 +72,7 @@ func TestIdleStop(t *testing.T) {
 	defer done()
 
 	m := testManager(t, Settings{Access: AccessRandom, IdleStopMinutes: 1}, fullInstall)
-	if _, err := m.Start(context.Background()); err != nil {
+	if _, err := m.Start(context.Background(), 1); err != nil {
 		t.Fatal(err)
 	}
 	m.ViewerJoined()
@@ -177,5 +179,47 @@ func TestProxy_TunnelsTheWebSocket(t *testing.T) {
 	}
 	if v := m.Status().Viewers; v != 0 {
 		t.Errorf("viewers after close = %d", v)
+	}
+}
+
+// Firefox draws at the viewer's pixel ratio: user.js carries it from the first start, and a
+// running Firefox at another scale is restarted with the new user.js.
+func TestStart_Scale(t *testing.T) {
+	if !supported {
+		t.Skip("the browser runs on Linux only")
+	}
+	_, done := fakeAMO(t, []byte("x"), sha([]byte("x")))
+	defer done()
+	m := testManager(t, Settings{Access: AccessRandom}, fullInstall)
+	st, err := m.Start(context.Background(), 2)
+	if err != nil || st.Scale != 2 {
+		t.Fatalf("start: %v, scale %v", err, st.Scale)
+	}
+	js, _ := os.ReadFile(filepath.Join(m.profileDir(), "user.js"))
+	if !strings.Contains(string(js), `"layout.css.devPixelsPerPx", "2.00"`) {
+		t.Errorf("user.js = %s", js)
+	}
+	st, err = m.Start(context.Background(), 1.25)
+	if err != nil || st.Scale != 1.25 || !st.Running {
+		t.Fatalf("rescale: %v, %+v", err, st)
+	}
+	js, _ = os.ReadFile(filepath.Join(m.profileDir(), "user.js"))
+	if !strings.Contains(string(js), `"layout.css.devPixelsPerPx", "1.25"`) {
+		t.Errorf("user.js after rescale = %s", js)
+	}
+	if st, _ := m.Start(context.Background(), 0); st.Scale != 1 {
+		t.Errorf("no ratio = 1x, got %v", st.Scale)
+	}
+	js, _ = os.ReadFile(filepath.Join(m.profileDir(), "user.js"))
+	if !strings.Contains(string(js), `"layout.css.devPixelsPerPx", "-1.0"`) {
+		t.Errorf("user.js at 1x = %s", js)
+	}
+}
+
+func TestNormalizeScale(t *testing.T) {
+	for in, want := range map[float64]float64{0: 1, 1: 1, 1.333333: 1.33, 2: 2, 9: 4, -3: 1} {
+		if got := NormalizeScale(in); got != want {
+			t.Errorf("NormalizeScale(%v) = %v, want %v", in, got, want)
+		}
 	}
 }

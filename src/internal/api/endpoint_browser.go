@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"strconv"
 
@@ -29,6 +30,12 @@ type BrowserReleasePatch struct {
 	SentTo int `json:"sent_to,omitempty"`
 }
 
+// BrowserStartRequest is the optional body of POST /api/v1/browser/start.
+type BrowserStartRequest struct {
+	// PixelRatio is the viewing screen's devicePixelRatio: Firefox draws at it (1 when absent).
+	PixelRatio float64 `json:"pixel_ratio,omitempty"`
+}
+
 // maxPagePost bounds what the add-on may post for one page (3000 links and their text).
 const maxPagePost = 8 << 20
 
@@ -52,7 +59,8 @@ func handleBrowser(server *Server) http.HandlerFunc {
 }
 
 // handleBrowserStart serves POST /api/v1/browser/start. It answers once Firefox was started; a
-// running browser is left as it is.
+// running browser is left as it is, unless its Firefox draws at another pixel ratio than the
+// body's, when only Firefox restarts at the new one.
 func handleBrowserStart(server *Server) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
@@ -63,7 +71,14 @@ func handleBrowserStart(server *Server) http.HandlerFunc {
 			browserUnavailable(w)
 			return
 		}
-		status, err := server.Browser.Start(r.Context())
+		var body BrowserStartRequest
+		if r.Body != nil && r.ContentLength != 0 {
+			if err := json.NewDecoder(io.LimitReader(r.Body, 1<<10)).Decode(&body); err != nil && err != io.EOF {
+				JSONError(w, http.StatusBadRequest, "INVALID_REQUEST", "Invalid body: "+err.Error())
+				return
+			}
+		}
+		status, err := server.Browser.Start(r.Context(), body.PixelRatio)
 		var missing *browser.MissingError
 		switch {
 		case err == nil:

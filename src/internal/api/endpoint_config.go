@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -512,6 +513,11 @@ func validateBrowser(c *files.Config) string {
 	case files.BrowserAccessRandom, files.BrowserAccessPassword, files.BrowserAccessNone:
 	default:
 		return `Browser access must be "random", "password" or "none"`
+	}
+	if c.BrowserQuality == "" {
+		c.BrowserQuality = "high"
+	} else if !slices.Contains(files.BrowserQualities, c.BrowserQuality) {
+		return `Browser picture quality must be "medium", "high", "extreme" or "lossless"`
 	}
 	if c.BrowserIdleStopMinutes < 0 {
 		return "The browser's idle stop must be 0 (never) or more minutes"

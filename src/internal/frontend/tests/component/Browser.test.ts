@@ -25,7 +25,7 @@ vi.mock('../../src/lib/websocket/shared.js', () => ({
 function status(over: Partial<BrowserStatus> = {}): BrowserStatus {
   return {
     supported: true, installed: true, missing: [], firefox_esr: true, running: false, starting: false,
-    viewers: 0, sandboxed: false, access: 'random', lan: false, idle_stop_minutes: 15, ...over,
+    viewers: 0, sandboxed: false, access: 'random', lan: false, idle_stop_minutes: 15, quality: 'high', ...over,
   }
 }
 
@@ -56,7 +56,7 @@ describe('Browser page (the in-app browser spec)', () => {
     vi.mocked(client.startBrowser).mockResolvedValue(status({ running: true, gpu: '/dev/dri/renderD128', ublock: '1.77.4', sandbox_note: 'refused' }))
     render(Browser)
     await fireEvent.click(await screen.findByRole('button', { name: 'Start the browser' }))
-    expect(client.startBrowser).toHaveBeenCalled()
+    expect(client.startBrowser).toHaveBeenCalledWith(1)
     const frame = await screen.findByTestId('browser-frame')
     expect(frame.getAttribute('src')).toMatch(/^\/browser\/vnc\/index\.html\?path=browser%2Fvnc%2Fwebsockify/)
     expect(screen.getByText('uBlock Origin 1.77.4')).toBeTruthy()
@@ -83,5 +83,19 @@ describe('Browser page (the in-app browser spec)', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Send to anime…' }))
     await screen.findByRole('dialog')
     await waitFor(() => expect(client.searchAniList).toHaveBeenCalledWith('Frieren', false, expect.anything()))
+  })
+
+  it('asks a running browser at another scale to draw at this screen\'s', async () => {
+    Object.defineProperty(window, 'devicePixelRatio', { value: 2, configurable: true })
+    try {
+      vi.mocked(client.getBrowserStatus).mockResolvedValue(status({ running: true, scale: 1 }))
+      vi.mocked(client.startBrowser).mockResolvedValue(status({ running: true, scale: 2 }))
+      render(Browser)
+      await waitFor(() => expect(client.startBrowser).toHaveBeenCalledWith(2, { silent: true }))
+      const frame = await screen.findByTestId('browser-frame')
+      expect(frame.getAttribute('src')).toContain('enable_hidpi=1')
+    } finally {
+      Object.defineProperty(window, 'devicePixelRatio', { value: 1, configurable: true })
+    }
   })
 })

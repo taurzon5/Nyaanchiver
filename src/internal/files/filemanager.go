@@ -311,6 +311,10 @@ type Config struct {
 	// typed, and none would leave the browser open to the whole LAN.
 	BrowserLAN     bool `json:"browser_lan"`
 	BrowserLANPort int  `json:"browser_lan_port"`
+	// BrowserQuality is the picture KasmVNC's web client asks for: "medium" (KasmVNC's own default,
+	// which shrinks to 960x540 while the page moves), "high" (the default), "extreme" or
+	// "lossless". The Browser page passes it in the frame's address; read at each page load.
+	BrowserQuality string `json:"browser_quality"`
 }
 
 // In-app browser access modes (config.json's browser_access); internal/browser has the same.
@@ -319,6 +323,9 @@ const (
 	BrowserAccessPassword = "password"
 	BrowserAccessNone     = "none"
 )
+
+// BrowserQualities are browser_quality's values, in KasmVNC's preset order.
+var BrowserQualities = []string{"medium", "high", "extreme", "lossless"}
 
 // ShokoPathMapping is one folder as each side sees it: the app at App, Shoko at Shoko.
 type ShokoPathMapping struct {
@@ -758,6 +765,7 @@ func DefaultConfig() *Config {
 		BrowserGatheredDays:                30,
 		BrowserAccess:                      BrowserAccessRandom,
 		BrowserLANPort:                     6901,
+		BrowserQuality:                     "high",
 	}
 }
 

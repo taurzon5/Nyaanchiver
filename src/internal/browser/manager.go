@@ -39,6 +39,9 @@ type Settings struct {
 	Password        string
 	LAN             bool
 	LANPort         int
+	// Quality is browser_quality, for the page's frame (KasmVNC's client reads it from the
+	// address).
+	Quality string
 }
 
 // Status is what GET /api/v1/browser answers.
@@ -71,6 +74,10 @@ type Status struct {
 	LAN             bool   `json:"lan"`
 	LANPort         int    `json:"lan_port,omitempty"`
 	IdleStopMinutes int    `json:"idle_stop_minutes"`
+	// Scale is the pixel ratio Firefox draws at, set by the viewer that started it (1 = 1x).
+	Scale float64 `json:"scale,omitempty"`
+	// Quality is browser_quality: the picture the page's frame asks KasmVNC for.
+	Quality string `json:"quality"`
 	// LastError is why the last start failed or the browser stopped on its own.
 	LastError string `json:"last_error,omitempty"`
 }
@@ -153,6 +160,7 @@ func (m *Manager) statusLocked(in install) Status {
 		Access:          s.Access,
 		LAN:             s.LAN,
 		IdleStopMinutes: s.IdleStopMinutes,
+		Quality:         s.Quality,
 		LastError:       m.lastErr,
 		UBlock:          installedUBlockVersion(m.profileDir()),
 	}
@@ -169,6 +177,9 @@ func (m *Manager) statusLocked(in install) Status {
 		st.GPU = m.inst.gpu
 		st.Sandboxed = m.inst.sandboxed
 		st.SandboxNote = m.inst.sandboxNote
+		m.inst.mu.Lock()
+		st.Scale = m.inst.scale
+		m.inst.mu.Unlock()
 	}
 	return st
 }
@@ -184,8 +195,11 @@ func (m *Manager) notify() {
 }
 
 // Start starts the browser, or does nothing when it runs. It returns once Firefox was started
-// (about a second; the first start also downloads uBlock Origin).
-func (m *Manager) Start(ctx context.Context) (Status, error) {
+// (about a second; the first start also downloads uBlock Origin). scale is the viewer screen's
+// pixel ratio: Firefox draws at it, and a running Firefox at another scale is restarted at this one
+// (its tabs come back), since it reads the scale only when it starts.
+func (m *Manager) Start(ctx context.Context, scale float64) (Status, error) {
+	scale = NormalizeScale(scale)
 	if !supported {
 		return m.Status(), ErrUnsupported
 	}
@@ -204,7 +218,14 @@ func (m *Manager) Start(ctx context.Context) (Status, error) {
 		return m.Status(), ErrLANNeedsPassword
 	}
 	m.mu.Lock()
-	if m.inst != nil || m.starting {
+	if inst := m.inst; inst != nil {
+		m.mu.Unlock()
+		if err := m.rescale(inst, scale); err != nil {
+			return m.Status(), err
+		}
+		return m.Status(), nil
+	}
+	if m.starting {
 		m.mu.Unlock()
 		return m.Status(), nil
 	}
@@ -217,7 +238,7 @@ func (m *Manager) Start(ctx context.Context) (Status, error) {
 			return m.failStart(fmt.Errorf("creating %s: %w", d, err))
 		}
 	}
-	ublockErr, err := writeProfile(ctx, m.profileDir(), m.appURL)
+	ublockErr, err := writeProfile(ctx, m.profileDir(), m.appURL, scale)
 	if err != nil {
 		return m.failStart(fmt.Errorf("preparing the Firefox profile: %w", err))
 	}
@@ -228,6 +249,7 @@ func (m *Manager) Start(ctx context.Context) (Status, error) {
 	if err != nil {
 		return m.failStart(err)
 	}
+	inst.scale = scale
 
 	m.mu.Lock()
 	m.starting = false
@@ -243,6 +265,29 @@ func (m *Manager) Start(ctx context.Context) (Status, error) {
 		Msg("Browser started")
 	m.notify()
 	return m.Status(), nil
+}
+
+// rescale restarts a running Firefox at another scale (decisions/187): user.js gets the new devPixelsPerPx and the
+// watcher starts Firefox again once it closed, as it does after any close.
+func (m *Manager) rescale(inst *instance, scale float64) error {
+	inst.mu.Lock()
+	same := inst.scale == scale
+	ff := inst.firefox
+	inst.mu.Unlock()
+	if same {
+		return nil
+	}
+	if err := writeUserJS(m.profileDir(), scale); err != nil {
+		return err
+	}
+	inst.mu.Lock()
+	inst.scale = scale
+	inst.rescaling = true
+	inst.mu.Unlock()
+	logger.Logger.Info().Float64("scale", scale).Msg("Browser: restarting Firefox at the viewer's scale")
+	ff.end(10 * time.Second)
+	m.notify()
+	return nil
 }
 
 func (m *Manager) failStart(err error) (Status, error) {

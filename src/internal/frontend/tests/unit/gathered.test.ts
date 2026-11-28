@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { asCandidate, canSend, guessTitle, pageHost, sendRoute, shorterSearches, withGathered } from '../../src/lib/domain/gathered.js'
-import { browserFrameURL, isRequiredPart } from '../../src/lib/domain/browserFrame.js'
+import { browserFrameURL, frameNeedsResize, isRequiredPart, viewerScale } from '../../src/lib/domain/browserFrame.js'
 import type { GatheredRelease, TorrentCandidate } from '../../src/lib/api/client.js'
 
 function release(over: Partial<GatheredRelease> = {}): GatheredRelease {
@@ -59,6 +59,21 @@ describe('gathered domain (the in-app browser spec, step 4)', () => {
     expect(url.pathname).toBe('/browser/vnc/index.html')
     expect(url.searchParams.get('path')).toBe('browser/vnc/websockify')
     expect(url.searchParams.get('resize')).toBe('remote')
+    // High by default, never KasmVNC's own blurry medium; HiDPI only on a scaled screen.
+    expect(url.searchParams.get('video_quality')).toBe('3')
+    expect(url.searchParams.get('enable_hidpi')).toBeNull()
+    const lossless = new URL(browserFrameURL('lossless', 2), 'http://app')
+    expect(lossless.searchParams.get('video_quality')).toBe('5')
+    expect(lossless.searchParams.get('enable_hidpi')).toBe('1')
+    expect(new URL(browserFrameURL('medium', 1.25), 'http://app').searchParams.get('video_quality')).toBe('2')
+    // The measured bad case: 735x426 in an 882x678 frame at 2x.
+    expect(frameNeedsResize({ width: 735, height: 426 }, { width: 882, height: 678 }, 2)).toBe(true)
+    expect(frameNeedsResize({ width: 1764, height: 1356 }, { width: 882, height: 678 }, 2)).toBe(false)
+    expect(frameNeedsResize({ width: 883, height: 678 }, { width: 882, height: 678 }, 1)).toBe(false)
+    expect(frameNeedsResize({ width: 0, height: 0 }, { width: 882, height: 678 }, 1)).toBe(false)
+    expect(viewerScale(1)).toBe(1)
+    expect(viewerScale(1.3333)).toBe(1.33)
+    expect(viewerScale(9)).toBe(4)
     expect(isRequiredPart('kasmvnc')).toBe(true)
     expect(isRequiredPart('window_manager')).toBe(false)
   })

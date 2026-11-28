@@ -62,7 +62,7 @@ var keyClasses = map[string]keyClass{
 	"time_until_airing": keep, "torrents_found": keep, "total_attempts": keep, "held": keep, "unsure": keep, "variants": keep,
 	"total_time": keep, "type": keep, "webhook": keep,
 	// The in-app browser (internal/browser): the display number, the GPU render node, why it stopped.
-	"display": keep, "gpu": keep, "minutes": keep, "reason": keep, "sandboxed": keep,
+	"display": keep, "gpu": keep, "minutes": keep, "reason": keep, "sandboxed": keep, "scale": keep,
 }
 
 // The hosts the app itself talks to. Any other URL in the text is replaced: a webhook that was

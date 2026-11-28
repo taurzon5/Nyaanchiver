@@ -209,3 +209,14 @@ Measured in the build, Debian 13 containers on the dev machine (Intel Arc B580 p
   namespaces), as step 5 expects.
 - Not measured: an LXC itself (none on the dev machine), so bubblewrap and `/dev/dri` passthrough in
   the user's container are untested.
+
+## Picture quality — decided 2026-11-28
+
+**Asked:** "a little blurry". KasmVNC's client defaults to its medium preset: quality 4–9, and after 5 s with more than 65% of the screen changing it sends at most
+960×540 and stretches it; and with HiDPI off a scaled screen stretches the picture again.
+
+**Decided:** **High by default, with a setting** (`browser_quality`: medium, high, extreme,
+lossless), and **HiDPI on automatically** on a scaled screen. Firefox then draws at the screen's
+pixel ratio (`devPixelsPerPx`), else it would be half size; measured at 2×: the display matches the
+frame pixel for pixel (1764×1356 for 882×678) and the page reads at normal size, after a fresh start
+and after a change of screen.

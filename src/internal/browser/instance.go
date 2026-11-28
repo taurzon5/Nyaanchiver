@@ -14,6 +14,11 @@ type instance struct {
 	sandboxed   bool
 	sandboxNote string
 	target      Target
+	// scale is the pixel ratio Firefox was started at (user.js's devPixelsPerPx); under mu.
+	scale float64
+	// rescaling marks Firefox's next close as a restart for a new scale, which the watcher doesn't
+	// count as a crash; under mu.
+	rescaling bool
 
 	mu       sync.Mutex
 	stopping bool

@@ -130,7 +130,7 @@ func TestWriteProfile_WithoutUBlock(t *testing.T) {
 	_, done := fakeAMO(t, []byte("x"), "md5:nope")
 	defer done()
 	profile := t.TempDir()
-	ublockErr, err := writeProfile(context.Background(), profile, "http://127.0.0.1:8091")
+	ublockErr, err := writeProfile(context.Background(), profile, "http://127.0.0.1:8091", 1)
 	if err != nil || ublockErr == nil {
 		t.Fatalf("err %v, ublockErr %v", err, ublockErr)
 	}

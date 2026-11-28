@@ -15,7 +15,7 @@
     type GatheredRelease,
   } from "../lib/api/client.js";
   import { onWsMessage } from "../lib/websocket/shared.js";
-  import { browserFrameURL, isRequiredPart } from "../lib/domain/browserFrame.js";
+  import { browserFrameURL, frameNeedsResize, isRequiredPart, viewerScale } from "../lib/domain/browserFrame.js";
   import GatheredReleaseRow from "../components/GatheredReleaseRow.svelte";
   import SendToAnimeDialog from "../components/SendToAnimeDialog.svelte";
   import Button from "../components/ui/Button.svelte";
@@ -37,7 +37,32 @@
   let panelOpen = readPanel();
   let refreshTimer: ReturnType<typeof setTimeout> | undefined;
 
-  const frameURL = browserFrameURL();
+  // The quality from the settings; HiDPI when this screen is scaled (the user's choice: auto), with
+  // Firefox drawing at the same scale so the page isn't shown at half size.
+  const pixelRatio = typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1;
+  $: frameURL = browserFrameURL(status?.quality, pixelRatio);
+
+  // KasmVNC's client sometimes settles on a smaller display than its frame (see
+  // frameNeedsResize); while the browser shows, a check every few seconds sends it a resize event,
+  // which makes it ask for the frame's size again (decisions/187). The frame is the app's own
+  // origin.
+  let frameEl: HTMLIFrameElement | undefined;
+  function keepFrameSized(): void {
+    try {
+      const doc = frameEl?.contentDocument;
+      if (!frameEl || !doc) return;
+      const canvas = [...doc.querySelectorAll("canvas")].reduce<HTMLCanvasElement | null>(
+        (big, c) => (!big || c.width * c.height > big.width * big.height ? c : big),
+        null,
+      );
+      if (canvas && frameNeedsResize(canvas, { width: frameEl.clientWidth, height: frameEl.clientHeight }, pixelRatio)) {
+        frameEl.contentWindow?.dispatchEvent(new Event("resize"));
+      }
+    } catch {
+      // A frame not loaded yet, or not the client: the next tick tries again.
+    }
+  }
+  const sizeTimer = setInterval(keepFrameSized, 3000);
 
   function readPanel(): boolean {
     try {
@@ -69,6 +94,12 @@
     try {
       status = await getBrowserStatus({ silent: true });
       loadFailed = false;
+      // Running at another screen's scale (opened from a laptop, then a desktop): Firefox
+      // restarts at this one (decisions/187). Not something the user asked for, so a failure
+      // stays quiet and leaves the page as it was.
+      if (status.running && (status.scale ?? 1) !== viewerScale(pixelRatio)) {
+        status = await startBrowser(pixelRatio, { silent: true }).catch(() => status!);
+      }
     } catch {
       loadFailed = true;
     }
@@ -85,7 +116,7 @@
   async function start(): Promise<void> {
     starting = true;
     try {
-      status = await startBrowser();
+      status = await startBrowser(pixelRatio);
     } catch (e) {
       toast.error(m.browser_start_failed({ error: e instanceof Error ? e.message : String(e) }));
       await loadStatus();
@@ -126,6 +157,7 @@
   onDestroy(() => {
     offStatus();
     offGathered();
+    clearInterval(sizeTimer);
     clearTimeout(refreshTimer);
   });
 </script>
@@ -220,6 +252,7 @@
       </div>
       <div class="flex min-h-0 flex-col gap-3 lg:flex-row">
         <iframe
+          bind:this={frameEl}
           src={frameURL}
           title={$locale && m.browser_frame_title()}
           class="h-[calc(100vh-220px)] min-h-[420px] w-full min-w-0 flex-1 rounded-card border border-default bg-window"

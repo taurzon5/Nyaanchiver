@@ -175,7 +175,7 @@ Key endpoints:
 | `POST` | `/api/v1/torrents/prioritize` | `handleTorrentsPrioritize` | `endpoint_torrents.go` — batch, body `{"hashes":[...]}`, applied in the order received; unknown/completed hashes ignored |
 | `DELETE` | `/api/v1/torrents/{hash}?keep_data=<bool>&block=<bool>` | `handleTorrentDelete` | `endpoint_torrents.go` |
 | `GET` | `/api/v1/browser` | `handleBrowser` | `endpoint_browser.go` — `browser.Status`: whether KasmVNC, Firefox (ESR or not) and the window manager were found (`missing`, looked for again on every call), running, viewers, GPU render node, `sandboxed`/`sandbox_note`, uBlock Origin's version or why it's missing, the settings it starts with, `last_error`. No CLI (decisions/185), as every `/browser` endpoint |
-| `POST` | `/api/v1/browser/start` | `handleBrowserStart` | `endpoint_browser.go` — starts KasmVNC, the window manager and Firefox and answers the status once Firefox was started (~1.6 s, the first start downloads uBlock Origin); running already: the status. 409 `BROWSER_NOT_INSTALLED` / `BROWSER_UNSUPPORTED` (not Linux), 400 `VALIDATION_ERROR` for the LAN switch without an own password, 500 `BROWSER_START_FAILED` with the reason (see `browser/run/kasmvnc.log`) |
+| `POST` | `/api/v1/browser/start` | `handleBrowserStart` | `endpoint_browser.go` — optional body `{"pixel_ratio": 2}`, the viewer screen's devicePixelRatio (1 when absent; kept 1–4, `browser.NormalizeScale`): Firefox draws at it (`layout.css.devPixelsPerPx` in `user.js`), and the status says it (`scale`). Starts KasmVNC, the window manager and Firefox and answers the status once Firefox was started (~1.6 s, the first start downloads uBlock Origin); running already: the status, after restarting **only Firefox** when it draws at another scale (`Manager.rescale`; the watcher starts it again, tabs restored). The Browser page calls it on open when the running scale differs from its screen's. 409 `BROWSER_NOT_INSTALLED` / `BROWSER_UNSUPPORTED` (not Linux), 400 `VALIDATION_ERROR` for the LAN switch without an own password, 500 `BROWSER_START_FAILED` with the reason (see `browser/run/kasmvnc.log`) |
 | `POST` | `/api/v1/browser/stop` | `handleBrowserStop` | `endpoint_browser.go` — the profile stays |
 | `POST` | `/api/v1/browser/pages` | `handleBrowserPages` | `endpoint_browser.go` — the gathering add-on posts each page here (`browser.PagePost`: title, every link, a Nyaa page's release rows, a clicked magnet), up to 8 MiB. Answers `browser.AddResult` and broadcasts `browser_gathered` |
 | `GET/DELETE` | `/api/v1/browser/gathered?q=&limit=` | `handleBrowserGathered` | `endpoint_browser.go` — releases (clicked first, then last seen) and pages (latest first) whose text holds every word of `q`; `limit` caps each, `total_*` count before it. `DELETE` clears every page and every unstarred release |
@@ -1013,6 +1013,12 @@ list. Nothing here runs at boot: the Browser page's `POST /browser/start` starts
   (`ViewerJoined`/`ViewerLeft`); with none, the browser stops after `browser_idle_stop_minutes`.
   The page's frame is one viewer, a LAN client another.
 - **Access** (decisions/187) and **bubblewrap** (decisions/188).
+- **Sharpness** (decisions/187, 2026-11-28 amendment): the page's frame asks KasmVNC's client for
+  `browser_quality`'s preset and, on a scaled screen, `enable_hidpi`, so the display has the
+  screen's real pixels; Firefox then draws at the same scale (`pixel_ratio` on start), or it would
+  be half size. A few seconds after a fresh start the client can shrink its display; the page
+  checks every 3 s and sends the frame a resize event (`frameNeedsResize`). A restart for a new
+  scale isn't counted as a close by `watchFirefox` (`instance.rescaling`).
 - **The gathered list** (`gathered.go`): the add-on (`addon/`, embedded and zipped into the profile
   with the app's address in `config.js`) posts each page; `Store.Add` keeps the page's links and
   lifts the releases — a Nyaa row (named, sized, with seeders and its magnet) or any magnet or

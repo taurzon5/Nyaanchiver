@@ -127,6 +127,8 @@ func TestValidateBrowser(t *testing.T) {
 		{"LAN on a low port", files.Config{BrowserAccess: "password", BrowserPassword: "pw", BrowserLAN: true, BrowserLANPort: 80}, false},
 		{"negative idle", files.Config{BrowserAccess: "random", BrowserIdleStopMinutes: -1}, false},
 		{"negative days", files.Config{BrowserAccess: "random", BrowserGatheredDays: -1}, false},
+		{"lossless", files.Config{BrowserAccess: "random", BrowserQuality: "lossless"}, true},
+		{"unknown quality", files.Config{BrowserAccess: "random", BrowserQuality: "ultra"}, false},
 	} {
 		c := tc.c
 		if msg := validateBrowser(&c); (msg == "") != tc.valid {
