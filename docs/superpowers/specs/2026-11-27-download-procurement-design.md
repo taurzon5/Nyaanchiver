@@ -46,6 +46,9 @@ Erai-raws: airing shows only); a paid second path (Debrid, Usenet).
   manga, light novels), **pictures** (`5_x`), **OST** (Audio, `2_x`) and **live action** (`4_x`)
   each get a section of the app of their own, not a setting of the anime search. Each needs its
   own design pass after this one (the manga and novel note in `docs/backlog/` is the first of them).
+  **Live action comes from Nyaa too**, not from Sonarr or Radarr (asked the same day; the user:
+  "i want live action sourced from nyaa, we'll build it later"):
+  [live-action-from-nyaa.md](../../backlog/live-action-from-nyaa.md).
 
 ## Step 2. When to look — decided 2026-11-27
 
