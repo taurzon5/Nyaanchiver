@@ -55,4 +55,4 @@ Not tied to a release yet.
   manga and novel synonyms out of anime searches; this needs the reverse.
 - **CLI parity** for every endpoint ([conventions.md](../agents/conventions.md)).
 - **Related:** links gathered from pages in the in-app browser could feed this section too
-  ([in-app-browser.md](in-app-browser.md)).
+  ([the in-app browser](../superpowers/specs/2026-11-27-in-app-browser-design.md): its Gathered page keeps every link, and "Send" goes to an anime for now).

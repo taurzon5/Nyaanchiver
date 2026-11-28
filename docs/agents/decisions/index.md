@@ -189,3 +189,4 @@ do not edit by hand.
 - [**#186** — The app's Firefox gets its extensions through its own profile, never a policies.json](186-the-apps-firefox-gets-its-extensions-through-its-own.md)
 - [**#187** — KasmVNC is reached through the app's proxy, which holds its password; the display has a cookie](187-kasmvnc-is-reached-through-the-apps-proxy-which.md)
 - [**#188** — Firefox runs inside bubblewrap only where the system allows it, and says so when it doesn't](188-firefox-runs-inside-bubblewrap-only-where-the-system.md)
+- [**#189** — The Docker image's browser variant is a Debian stage placed before the Alpine one](189-the-docker-images-browser-variant-is-a-debian-stage.md)

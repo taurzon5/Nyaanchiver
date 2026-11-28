@@ -10,6 +10,13 @@
 #
 #   curl -fsSL https://raw.githubusercontent.com/taurzon5/Nyaanchiver/master/install.sh | sudo bash -s -- --system
 #
+# --with-browser (as root, Debian only) also installs the in-app browser's parts: Firefox ESR, a
+# window manager, bubblewrap and CJK fonts with apt, and KasmVNC's .deb from its GitHub release,
+# checked against the sha256 GitHub publishes for it; with --system it adds the service user to group
+# render when a GPU is passed in. Alone it only installs or updates those parts:
+#
+#   curl -fsSL https://raw.githubusercontent.com/taurzon5/Nyaanchiver/master/install.sh | sudo bash -s -- --system --with-browser
+#
 # Running it again updates: install-user stops the service, replaces the binaries and starts it.
 # The app downloads through the user's own qBittorrent and installs none: the script only says so,
 # and warns when it finds no qBittorrent here (it may run on another machine).
@@ -25,20 +32,83 @@ die() {
 }
 
 TARGET=install-user
-case "${1:-}" in
-"") ;;
---system) TARGET=install-system ;;
-*) die "unknown option: $1 (the only option is --system)" ;;
-esac
+WITH_BROWSER=0
+APP_INSTALL=1
+for arg in "$@"; do
+	case "$arg" in
+	--system) TARGET=install-system ;;
+	--with-browser) WITH_BROWSER=1 ;;
+	*) die "unknown option: $arg (the options are --system and --with-browser)" ;;
+	esac
+done
+# --with-browser alone installs or updates the browser's parts and leaves the app as it is.
+if [ "$WITH_BROWSER" = 1 ] && [ "$TARGET" = install-user ]; then
+	APP_INSTALL=0
+fi
 
 [ "$(uname -s)" = "Linux" ] || die "only Linux is supported by this script (Windows: download the .exe from the releases page)"
-if [ "$TARGET" = install-system ] && [ "$(id -u)" != "0" ]; then
-	die "--system needs root: run it with sudo"
+if { [ "$TARGET" = install-system ] || [ "$WITH_BROWSER" = 1 ]; } && [ "$(id -u)" != "0" ]; then
+	die "--system and --with-browser need root: run it with sudo"
 fi
+
+# install_browser installs the in-app browser's parts (docs/superpowers/specs/2026-11-27-in-app-
+# browser-design.md, step 2): Debian's firefox-esr (only ESR loads the app's unsigned gathering
+# add-on), matchbox-window-manager (keeps Firefox the size of the page), bubblewrap (Firefox's
+# sandbox where the container allows it), fonts-noto-cjk (Japanese release names), and KasmVNC, which
+# no distribution packages: its .deb for this Debian release from GitHub, sha256-checked.
+install_browser() {
+	command -v apt-get >/dev/null 2>&1 || die "--with-browser needs apt (Debian): install KasmVNC and firefox-esr by hand"
+	# shellcheck disable=SC1091
+	. /etc/os-release
+	[ "${ID:-}" = debian ] || die "--with-browser supports Debian only (this is ${ID:-unknown}): install KasmVNC and firefox-esr by hand"
+	local codename="${VERSION_CODENAME:-}" deb_arch
+	deb_arch=$(dpkg --print-architecture)
+	[ -n "$codename" ] || die "can't tell this Debian release's codename"
+
+	echo "Installing Firefox ESR, matchbox-window-manager, bubblewrap and CJK fonts..."
+	apt-get update -q
+	DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends \
+		firefox-esr matchbox-window-manager bubblewrap fonts-noto-cjk ca-certificates
+
+	local kasm_json kasm_url kasm_sum kasm_deb
+	kasm_json=$(curl -fsSL "https://api.github.com/repos/kasmtech/KasmVNC/releases/latest") ||
+		die "failed to query KasmVNC's latest release from GitHub"
+	kasm_url=$(printf '%s\n' "$kasm_json" |
+		sed -n 's/.*"browser_download_url": *"\([^"]*kasmvncserver_debian_'"$codename"'_[^"]*_'"$deb_arch"'\.deb\)".*/\1/p' | head -n 1)
+	[ -n "$kasm_url" ] || die "KasmVNC's latest release has no .deb for Debian $codename ($deb_arch)"
+	kasm_deb="$TMP/$(basename "$kasm_url")"
+	# The asset's sha256, from the "digest" field next to its name in the release JSON.
+	# One field per line; the asset's "name" comes first, its "digest" a few fields later (after the
+	# uploader object).
+	kasm_sum=$(printf '%s\n' "$kasm_json" | tr ',' '\n' |
+		awk -v n="\"$(basename "$kasm_url")\"" 'index($0, "\"name\"") && index($0, n) {f=1} f && /"digest"/ {print; exit}' |
+		sed -n 's/.*"digest": *"sha256:\([0-9a-f]\{64\}\)".*/\1/p')
+	[ -n "$kasm_sum" ] || die "GitHub gave no sha256 for $(basename "$kasm_url"), aborting"
+	echo "Downloading $(basename "$kasm_url")..."
+	curl -fsSL -o "$kasm_deb" "$kasm_url" || die "failed to download $kasm_url"
+	echo "$kasm_sum  $kasm_deb" | sha256sum -c --quiet - || die "checksum mismatch for $(basename "$kasm_url"), aborting"
+	DEBIAN_FRONTEND=noninteractive apt-get install -y -q "$kasm_deb"
+
+	# A GPU passed into the container: the service user may draw on it.
+	local user="${SERVICE_USER:-autoanimedownloader}"
+	if id -u "$user" >/dev/null 2>&1 && getent group render >/dev/null 2>&1 && ls /dev/dri/renderD* >/dev/null 2>&1; then
+		usermod -aG render "$user"
+		echo "Added $user to group render (GPU drawing for the browser)"
+		systemctl try-restart autoanimedownloader.service 2>/dev/null || true
+	fi
+	echo "In-app browser installed: open the web UI's Browser page."
+}
 
 for bin in curl unzip sha256sum make; do
 	command -v "$bin" >/dev/null 2>&1 || die "'$bin' is required but not installed"
 done
+
+if [ "$APP_INSTALL" = 0 ]; then
+	TMP=$(mktemp -d)
+	trap 'rm -rf "$TMP"' EXIT
+	install_browser
+	exit 0
+fi
 
 case "$(uname -m)" in
 x86_64 | amd64) ARCH=Linux_x86 ;;
@@ -71,6 +141,10 @@ if [ "$TARGET" = install-system ] && [ ! -f "$PKG_DIR/autoanimedownloader-system
 	die "the latest release has no system service yet; install without --system, or wait for the next release"
 fi
 make --no-print-directory -C "$PKG_DIR" "$TARGET"
+
+if [ "$WITH_BROWSER" = 1 ]; then
+	install_browser
+fi
 
 if [ "$TARGET" = install-user ]; then
 	case ":$PATH:" in

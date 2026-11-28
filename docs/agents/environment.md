@@ -62,6 +62,8 @@ integration-test stack with the mocks.
 |----------|---------|-------------|
 | `AAD_DOCKER_DIR` | `../runtime/docker` (relative to `docker/`) | Host folder holding `data/` (mounted at `/app/data`) and `library/` (mounted at `/library`, the `completed_anime_path`). Both must already exist: the mounts use `create_host_path: false`, so a missing folder fails the start instead of being created owned by root, or on the system disk when a drive is not mounted |
 | `AAD_WEB_PORT` | `8091` | Host port of the web UI, bound to `127.0.0.1` only |
+| `AAD_IMAGE_TARGET` | `runtime` | The image the compose file builds: `runtime` (Alpine) or `runtime-browser` (Debian, with Firefox ESR and KasmVNC for the in-app browser). The Alpine stage stays last in `docker/Dockerfile`: CI and a plain `docker build` build the last stage |
+| `AAD_RENDER_GID` | — | The host's `render` group id, for the commented-out `group_add` that lets the in-app browser draw on `/dev/dri` |
 | `AAD_UID`, `AAD_GID` | `1000` | User the daemon runs as. It must own both folders |
 | `TZ` | `UTC` | Timezone of the log timestamps |
 | `AAD_QBITTORRENT_URL` | `""` | Passed to the entrypoint's `QBITTORRENT_URL`: required on the first start, and fills in an existing config that has no address. `host.docker.internal` reaches a qBittorrent on the host (the service maps it to `host-gateway`, which Linux needs) |

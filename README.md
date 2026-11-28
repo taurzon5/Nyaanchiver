@@ -181,6 +181,42 @@ unprivileged LXC container the uid is shifted (the idmap), so give the host fold
 uid or map it, and qBittorrent must be able to write there too. Torrents are written into the
 library in place, with no hardlinks, so a network or FUSE mount works as the library.
 
+### In-app browser
+
+The web UI's **Browser** page shows a real Firefox (ESR, with uBlock Origin) running where the app
+runs, to browse Nyaa and other sites without leaving the app. Every title and link of the pages you
+open there is gathered (the **Gathered** page, kept 30 days), and a release can be sent to an anime
+through the torrent picker. Clicking a magnet link in it offers the same. Linux only.
+
+It needs Firefox ESR and [KasmVNC](https://github.com/kasmtech/KasmVNC), which shows Firefox in the
+page; the app starts them when you open the Browser page and stops them 15 minutes after you leave
+(Configuration → Browser). It takes about 0.8 GB of RAM while it runs.
+
+- **Server or LXC container (Debian):** add `--with-browser` to the system install (or run it alone
+  later to install or update the browser's parts):
+
+  ```bash
+  curl -fsSL https://raw.githubusercontent.com/taurzon5/Nyaanchiver/master/install.sh | sudo bash -s -- --system --with-browser
+  ```
+
+  It installs `firefox-esr`, `matchbox-window-manager`, `bubblewrap` and `fonts-noto-cjk` with apt,
+  and KasmVNC's `.deb` for your Debian release from its GitHub release (checked against its
+  published sha256). For Firefox to draw on the GPU (an Intel iGPU, say), pass the render node into
+  the container — on Proxmox, `dev0: /dev/dri/renderD128,gid=<the container's render gid>` in
+  `/etc/pve/lxc/<id>.conf` — and run `--with-browser` again so the service user joins group
+  `render`. Firefox runs inside bubblewrap when the container allows user namespaces (Proxmox:
+  `nesting=1`); otherwise it runs without it, and the Browser page says so.
+- **Docker:** build the image's Debian variant, which carries both: `AAD_IMAGE_TARGET=runtime-browser`
+  in `docker/.env` (see the top of `docker/docker-compose.yml`, which also has the lines for a GPU).
+- **Desktop:** install `firefox-esr`, `matchbox-window-manager` and KasmVNC's package for your
+  distribution; the Browser page says what is missing.
+
+The browser is reached through the app's own port: KasmVNC listens on 127.0.0.1 with a password
+only the app knows. Whoever can open the web UI can use this browser and the sites it is signed in
+to, as they can already use the rest of the app (it has no login). Configuration → Browser can set
+your own password and also open the browser on the LAN, over HTTPS, to use it full screen from
+another device.
+
 ### Windows
 
 Download `AutoAnimeDownloader_Windows_v*.exe` from the [latest release](https://github.com/taurzon5/Nyaanchiver/releases/latest) and run it — no installation needed.

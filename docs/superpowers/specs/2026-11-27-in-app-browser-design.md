@@ -1,8 +1,8 @@
 # In-app browser: Firefox with uBlock Origin in a page of the app, decided step by step
 
 **Date:** 2026-11-27
-**Status:** being decided with the user, one step at a time; nothing built yet
-**Origin:** [docs/backlog/in-app-browser.md](../../backlog/in-app-browser.md) — "a browser reached
+**Status:** all six steps decided with the user on 2026-11-27 and built on branch `claude/in-app-browser-a4d333` (not merged): the browser manager and proxy, the gathering add-on and list, the Browser and Gathered pages with "Send to anime", `install.sh --with-browser` and the Docker image's `runtime-browser` variant
+**Origin:** the backlog note `in-app-browser.md` (deleted when this was built) — "a browser reached
 from the app's web UI, to browse sites such as nyaa.si without leaving the app. Preferably Firefox
 with uBlock Origin", and the app "gathers every title and link on the pages the user opens in that
 browser". Decided on 2026-11-26: **it has to work in LXC**, where the app runs as a system service
@@ -195,3 +195,17 @@ their CLI commands.
 3. The web UI: the Browser page (KasmVNC's client, start/stop, what's missing), the live side
    panel, the Gathered page, "Send to anime…" into the picker, the settings.
 4. Installs: `install.sh --with-browser`, the Debian variant of the Docker image, the docs.
+
+## Built (2026-11-28)
+
+Measured in the build, Debian 13 containers on the dev machine (Intel Arc B580 passed in):
+
+- `POST /browser/start` answers in about 1.6 s on the first start (uBlock Origin downloaded from
+  AMO and checked) and 0.2 s after; Firefox restores the last session.
+- One Nyaa search page gave 75 releases (name, size, seeders, magnet, category) and its 277 links.
+- The idle stop, set to 1 minute, stopped it 60 s after the viewer left.
+- `install.sh --with-browser` on a fresh `debian:trixie-slim` installed every part; the
+  `runtime-browser` image is 911 MB, and in it Firefox runs without bubblewrap (Docker refuses user
+  namespaces), as step 5 expects.
+- Not measured: an LXC itself (none on the dev machine), so bubblewrap and `/dev/dri` passthrough in
+  the user's container are untested.
