@@ -1,22 +1,43 @@
-# 26. The hardlink probe runs on every verification pass, not just on config save
+# 26. Every verification pass probes that the library is writable, not just the config save, and a full disk passes
 
-**Location:** `internal/daemon/verification.go` — the `librarian.ProbePath` gate right after `isConfigComplete`; also `internal/api/endpoint_config.go` (`PUT /config`).
+**Location:** `internal/daemon/verification.go` — the `files.ProbeWritable` gate right after
+the incomplete-config check, which also creates a missing library folder (cause `errCauseLibraryUnwritable`, pass error `library_unwritable`), and the
+`files.ProbeIncompleteFolder` gate after it; `internal/files/probe.go` — `ProbeWritable`,
+`ProbeIncompleteFolder`, the `isDiskFull` case in both; `internal/api/endpoint_config.go` —
+`PUT /config` probes the library and each download root with `ProbeWritable`. Pinned by
+`TestProbeIncompleteFolder`, `TestIsDiskFull`, `TestPassErrorCode`.
 
-**What it looks like:** Every pass writes a probe file to `save_path`, hardlinks it into `completed_anime_path` and deletes both — real disk I/O on a hot loop, duplicating a validation the config endpoint already performs.
+**Reverses** what this entry said until 2026-11-27: the gate was a hardlink probe
+(`Librarian.ProbePath`, a file written under `<library>/.torrents` and linked in place), because
+hardlink mode needed the download folder and the library on one filesystem that supports
+hardlinks. Hardlink mode is gone ([#21](021-embedded-torrent-client-hardlink-into-library.md)):
+qBittorrent writes every torrent straight into the library, so the only thing left to check is
+that the library can be written to. exFAT, FAT32 and SMB/NFS shares without hardlinks all work
+now, and the pass error `library` (no hardlink support) is gone.
 
-**Why it's right:** `isConfigComplete` only checks that the fields are non-empty, and the endpoint probe only covers configs saved **through the API after** the embedded-client upgrade. Two populations bypass it entirely: users who configured a `completed_anime_path` on a different volume back when the app *moved* files (perfectly legal then — `rename` crosses devices, `link` does not), and any deployment where `docker/entrypoint.sh` writes `config.json` straight from env vars. For them the daemon would download happily while every `JobOrganize` failed with `EXDEV`, retried 20 times over ~2.5h, and was dropped — with `LastCheckError` never set, so the WebUI showed a healthy daemon and an empty library.
+**What it looks like:** every pass writes and removes a probe file in the library, duplicating a
+validation `PUT /config` already does.
 
-The probe aborts the pass instead of merely warning: downloading episodes that provably cannot be organized only fills the disk. It reuses the same probe the config endpoint calls (`Librarian.ProbePath`, see the amendment at the end of this entry), so the message the user sees in the UI is identical to the one `PUT /config` returns. Cost is one small file write, one link and two unlinks per `check_interval` (default 10 min) — negligible next to the Anilist and Nyaa requests in the same pass.
+**Why it's right:** the endpoint only covers configs saved through the API. `docker/entrypoint.sh`
+writes `config.json` straight from environment variables, and a library can turn read-only after
+the save (a remount, a permission change, a NAS share gone read-only). Without the gate the pass
+would add torrents that qBittorrent can't write, and the web UI would show a healthy daemon and an
+empty library. The probe aborts the pass instead of warning: downloading what can't land only
+fails later, torrent by torrent. Cost: one small file written and removed per `check_interval`,
+nothing next to the AniList and Nyaa requests in the same pass. The message is the one
+`PUT /config` returns.
 
-**Amendment (see [#136](136-direct-mode-places-a-torrent-before-the-add-and.md)):** in direct mode the same gate runs `files.ProbeWritable` instead:
-direct mode needs no hardlinks, only a library it can write to. Same position, same abort.
+**A full disk passes.** A probe write refused because the disk is full is a reachable library:
+`checkRootBudgetSpace` already refuses the downloads, and aborting the pass would skip the cleanup
+that frees space ([#48](048-max-episodes-per-anime-never-limited-batches-the.md)). Every other
+failure aborts. The incomplete folder's probe follows the same rule
+([#141](141-staged-downloads-are-copied-into-the-library-while.md)).
 
-**Amendment (see [#141](141-staged-downloads-are-copied-into-the-library-while.md)):** one result is a pass on purpose: a probe write refused because the
-disk is full. The folder is reachable, `checkRootBudgetSpace` already refuses the downloads, and
-aborting the pass would skip the cleanup that frees space
-([#48](048-max-episodes-per-anime-never-limited-batches-the.md)). Every other probe failure still
-aborts the pass. The incomplete folder's probe (`files.ProbeIncompleteFolder`) follows the same rule.
-
-**Don't "fix" by:** removing the gate because "the endpoint already validates it" (it does not, for pre-upgrade and entrypoint-written configs), or downgrading it to a warning that lets the pass continue. Caching the result per path pair is a legitimate optimization if the I/O ever shows up in a profile — but it must be invalidated on config change, and the current cost does not justify the extra state.
-
-**Amendment (see #31):** the probe is now single-path. `Librarian.ProbePaths(save, completed)` was replaced by `Librarian.ProbePath(completedPath)`, which writes a probe file directly under `<completedPath>/.torrents` and hardlinks it in place — there is no second user-supplied path to compare against, since the download directory is derived, not configured. The check still exists for the same reason: exFAT/FAT32 and some SMB shares don't support hardlinks at all, so the invariant "the download dir and the library share a filesystem" is guaranteed by construction, but "the filesystem supports hardlinks" is not.
+**Don't "fix" by:**
+- Removing the gate because "the endpoint already validates it" (it does not, for configs written
+  by the entrypoint or a library that changed since).
+- Downgrading it to a warning that lets the pass continue.
+- Treating a full disk as unwritable: the pass that frees space would never run.
+- Bringing back a hardlink probe: nothing links any more.
+- Caching the result: legitimate only if the I/O ever shows up in a profile, and then it must be
+  invalidated on a config change.

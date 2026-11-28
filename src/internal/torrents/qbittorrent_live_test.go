@@ -73,7 +73,7 @@ func TestQBitLive(t *testing.T) {
 	b.SetCallbacks(func(hash string) { completed <- hash }, func(hash string, err error) { failed <- err })
 	b.SetMaxActiveDownloads(2)
 	b.SetUploadDisabled(true)
-	if _, err := b.Ensure(filepath.Join(library, ".torrents")); err != nil {
+	if _, err := b.Ensure(library); err != nil {
 		t.Fatalf("Ensure: %v", err)
 	}
 	if prefs, err := admin.managedPrefs(ctx); err != nil || prefs.qbitQueuePrefs != qbitWantedQueue(2) || prefs.IncompleteFilesExt ||

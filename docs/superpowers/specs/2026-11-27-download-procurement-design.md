@@ -240,6 +240,9 @@ approval setting; not built.
 chooses files (decisions/165) and keeps a seeding queue of its own; seeding is one switch,
 `disable_seeding`.
 
+> **Done since:** dropping rain (below) is built on branch `claude/qbittorrent-only-7f912c` (not
+> merged yet); seeding to a ratio or time limit is not.
+
 **Decided:**
 
 - **qBittorrent only.** Rain is dropped, as decided on 2026-11-23 in the megapack spec; that spec's

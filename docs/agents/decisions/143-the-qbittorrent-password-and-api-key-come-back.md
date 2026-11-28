@@ -46,3 +46,10 @@ Shoko returns at sign-in. `MaskSecrets` masks it, and `KeepSecrets` keeps it onl
 be retyped, so the user signs in again. An emptied `shoko_url` is the one exception: it signs out,
 and the saved key is cleared with it, with no error (no secret leaves the app that way). Bug reports redact it (`diagnostics/bundle.go`). Pinned by
 `TestShokoKeyIsMaskedAndKeptOnlyForTheSameAddress` and `TestBuildRedactsTheQBittorrentCredentials`.
+
+**Amendment (see [#159](159-direct-is-the-default-library-mode-and-an-empty.md), 2026-11-27):** an empty `qbittorrent_url` means qBittorrent's
+default address (`files.DefaultQBittorrentURL`, `http://127.0.0.1:8080`): `LoadConfigs` reads it
+so, and `PUT /config` and the connection test (when a form is sent) fill it in **before**
+`KeepSecrets`. The comparison above then sees the same address on both sides, and a form with the
+field left empty keeps the saved password of a config saved with the default. Filled in after, it
+would compare `""` with the default and refuse every such save.

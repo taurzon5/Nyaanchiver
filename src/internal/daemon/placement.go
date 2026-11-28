@@ -562,7 +562,7 @@ func isInfoHash(name string) bool {
 var statFile = os.Stat
 
 // PlacedFilesMissing reports whether a finished placement is missing any of its files — video,
-// subtitle, anything: exactly the files placedStorage.Open refuses to recreate (decisions/139).
+// subtitle, anything: the files qBittorrent reports missing (decisions/139).
 // The torrents list flags its torrent with it, and the failure handler and organize leave such a
 // torrent alone.
 func PlacedFilesMissing(p torrents.Placement) bool {

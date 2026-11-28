@@ -17,8 +17,8 @@ writes no record because guessing one fed ownership-by-coverage with invented da
 episode 1. Measured on 2026-11-07 with Mushoku Tensei "Eris the Goblin Slayer" (141534, SPECIAL, one
 episode): the Erai-raws release names no number, is a single file (so `PackFileRange` has nothing
 either), and the add wrote zero records. The torrent downloaded, the organize job had no record to
-place, and the anime stayed "1 behind" with the file only under `.torrents` until a manual
-`replace-episode`.
+place, and the anime stayed "1 behind" with the file only in the download folder (hardlink mode's
+`.torrents`, at the time) until a manual `replace-episode`.
 
 The `dn` fallback covers the other half of that case: the CLI used to send only the magnet, so even
 a release whose name does declare a range reached `ExtractBatchInfo` with `""`. The CLI now sends the

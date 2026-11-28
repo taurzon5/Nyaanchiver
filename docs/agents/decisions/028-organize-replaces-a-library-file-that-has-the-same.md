@@ -1,15 +1,39 @@
-# 28. `Organize` replaces a library file that has the same name but different bytes
+# 28. A placement never takes over a library file that is already there: it gets the torrent's short hash
 
-**Location:** `internal/files/librarian.go` — the `os.SameFile` branch in `Organize`; the `*req.EpisodeNumber > 0` term in the `useJellyfin` condition.
+**Location:** `internal/torrents/placement.go` — `planFiles` (the `taken(dest) || exists(dest) ||
+exists(dest+partSuffix)` branch, `withSuffix`, `shortHash`); `internal/daemon/placement.go` —
+`placementRequest` (the `target.episode > 0` term before `episodeFileName`). Pinned by
+`TestPlanFiles_ExistingOrClaimedDestinationGetsTheHash` and
+`TestPlanFiles_SameFlatNameInOneTorrentStaysUnique` (`internal/torrents/placement_test.go`).
 
-**What it looks like:** When the destination path already exists, `Organize` deletes it and creates a fresh hardlink. Destroying a file that is already in the user's library looks reckless — the safe-looking options are to skip it (as the code originally did, on a bare `Stat(dest) == nil`) or to fail loudly.
+**What it looks like:** when a torrent's destination in the library already exists (or another
+torrent's placement claims it), the new file is named `ep [01234567].mkv` instead of `ep.mkv`. Two
+files of one episode side by side, one with a hash in its name, look like a bug; replacing the old
+file, or reusing it, looks cleaner.
 
-**Why it's right:** A bare existence check cannot tell "our hardlink, already created" from "a different file that happens to collide on name", and treating the second as the first is silent data loss: the caller is told the episode was organized, `LibraryPaths` is written pointing at someone else's bytes, and the `download_completed` webhook fires. `os.SameFile` (inode on Unix, file index on Windows — both `Stat` calls go through the injectable `FileSystem`, so fakes still work) splits the two cases. Same file is a true no-op, which is what reconciliation and job retries need. Different file only arises from redownload and replace-episode, where the user explicitly asked for the swap, so the new release wins; the replacement is logged at `Info` with source and destination so it stays auditable. Failing instead would deadlock those flows in `JobOrganize` retries. The seeded file is never touched — only the library name is recycled — so seeding is unaffected.
+**Why it's right:** the library file IS the torrent's data: qBittorrent writes the torrent straight
+to its placed path and seeds from it ([#136](136-direct-mode-places-a-torrent-before-the-add-and.md)).
+Pointing a new torrent at a path that already holds a file makes qBittorrent check that file as
+this torrent's data and overwrite every piece that doesn't match — someone else's episode (the
+user's, or another torrent's) silently destroyed. Replacing it first is no better: it deletes a
+file the app may not own and breaks the torrent that seeds it. A unique name keeps both, and the
+file map is frozen once made, so the name never changes under a running torrent. The flows where
+the user asked for a swap (redownload, replace episode) remove the old torrent and its files first,
+so the new release gets the plain name.
 
-The related `*req.EpisodeNumber > 0` guard is defence in depth for the same failure: AniList has no episode 0, so a zero unambiguously means *missing data* rather than a real episode. Falling back to the raw filename (unique per release) is strictly better than emitting `Anime - E00.mkv`, which collides across every episode of the anime and, before the `SameFile` fix, made them all resolve to the same destination. Decision 27 fixes the cause; this guard makes sure no future path reintroduces it.
+The `target.episode > 0` guard is defence in depth for a related failure: AniList has no episode 0,
+so a zero unambiguously means *missing data* rather than a real episode. Keeping the raw filename
+(unique per release) is strictly better than emitting `Series - S01E00.mkv`, which would collide
+across every episode of the anime. [#27](027-saveepisodestofile-merges-by-hand-it-uses-neither.md)
+fixes the cause; this guard makes sure no future path reintroduces it.
 
-**Amendment (see [#136](136-direct-mode-places-a-torrent-before-the-add-and.md)):** holds for `Organize` (hardlink mode). Direct mode never replaces a
-file: a destination already on disk, or claimed by another torrent's placement, gets the torrent's
-short hash appended, because rain would open the existing file as this torrent's data.
+This entry replaced the hardlink-mode rule, where `Librarian.Organize` made a fresh library
+hardlink over a same-named file with different bytes (`os.SameFile` told "our link" from "a
+collision"). Hardlink mode and `Organize` were removed on 2026-11-27
+([#21](021-embedded-torrent-client-hardlink-into-library.md)): there is no library name separate
+from the torrent's data any more, so nothing can be "relinked".
 
-**Don't "fix" by:** restoring the bare `Stat`-and-skip, turning the different-inode case into an error, or dropping the `> 0` term because "the persistence layer guarantees a real episode number now" — the guard exists precisely because that guarantee is not enforceable at this layer.
+**Don't "fix" by:** dropping the hash suffix and adopting an existing file as the torrent's data
+(qBittorrent overwrites it); deleting the existing file to free the name; dropping the `> 0` term
+because "the persistence layer guarantees a real episode number now" — the guard exists precisely
+because that guarantee is not enforceable at this layer.

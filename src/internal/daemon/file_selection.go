@@ -371,7 +371,7 @@ type skippedInPack func(hash string, seriesOffset, totalEpisodes int, season *in
 
 // packSkips is the coverage adoption's view of the skipped files (decisions/165): a pack whose
 // declared range covers an episode doesn't hold it when the user unticked its file, so the episode
-// is not adopted. A file maps to an episode the way organize and the Shoko removal map a pack
+// is not adopted. A file maps to an episode the way the Shoko removal maps a pack
 // (nyaa.FilesInPackWindow, decisions/116), else by the number in its name. A placement is read
 // once per hash.
 func packSkips(backend torrents.TorrentBackend) skippedInPack {

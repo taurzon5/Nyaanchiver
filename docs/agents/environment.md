@@ -6,7 +6,6 @@
 |----------|---------|-------|-------------|
 | `ENVIRONMENT` | `"dev"` | `cmd/daemon/main.go` | Set to `dev` for formatted console logs. Any other value = production JSON logs |
 | `PORT` | `":8091"` | `cmd/daemon/main.go`, `daemon/helpers.go` | HTTP listen address. Prefix `:` auto-added if missing |
-| `AAD_DISABLE_DHT` | — | `torrents/sessionmanager.go` (`NewSessionManager`) | `1` = the embedded torrent client runs without DHT. DHT binds the fixed `7246/udp`, so two daemons on one machine fight over it and the second loses its torrent session. Never needed in production (`make sandbox` runs on the mock qBittorrent and no longer needs it) — without DHT a magnet whose trackers are down finds no peers. Any other value leaves DHT on |
 | `DISPLAY` | — | `cmd/daemon/main.go` | Linux only. System tray icon shown only when non-empty (graphical session) |
 
 ## Service Overrides
@@ -19,7 +18,7 @@ These override values from `config.json`. Useful for Docker/CI:
 | `ANILIST_API_URL` | `"https://graphql.anilist.co"` | `anilist/anilist.go` | Override Anilist GraphQL endpoint |
 | `GITHUB_API_URL` | `"https://api.github.com"` | `updates/updates.go` | Override the GitHub API base the update check asks for the latest release (the sandbox points it at `tests/mocks/github`) |
 
-> The former `QBITTORRENT_URL` override of the running daemon was removed along with the external qBittorrent dependency. The name is back only as an entrypoint variable for the first `config.json` (below), with the optional qBittorrent backend.
+> There is no `QBITTORRENT_URL` override of the running daemon (the original one went with the first external qBittorrent dependency). The name is only an entrypoint variable for the first `config.json` (below). `AAD_DISABLE_DHT` went with the built-in client: DHT is qBittorrent's business.
 
 > `docker/entrypoint.sh` no longer reads a `SAVE_PATH` env var to template the initial `config.json` — the download directory is derived from `COMPLETED_ANIME_PATH` (see `docs/agents/config.md` — Download Path). If `SAVE_PATH` is still set in a Docker Compose file or `.env`, the entrypoint simply ignores it; it no longer appears in the generated config.
 
@@ -27,7 +26,8 @@ These override values from `config.json`. Useful for Docker/CI:
 
 Read **only** by `docker/entrypoint.sh`, which templates the first `config.json` on container
 start. They are not read by the Go code, and they do nothing after the file exists unless
-`FORCE_CONFIG_UPDATE` is set (which rewrites the whole file — see the caveat below).
+`FORCE_CONFIG_UPDATE` is set (which rewrites the whole file — see the caveat below). The one
+exception is `QBITTORRENT_URL`, below.
 
 | Variable | Default | Config key written | Notes |
 |----------|---------|--------------------|-------|
@@ -41,11 +41,13 @@ start. They are not read by the Go code, and they do nothing after the file exis
 | `MAX_EPISODES_PER_ANIME` | `0` | `max_episodes_per_anime` | `0` = no limit, the app's own default |
 | `EPISODE_RETRY_LIMIT` | `5` | `episode_retry_limit` | |
 | `DELETE_WATCHED_EPISODES` | `true` | `delete_watched_episodes` | `true`/`1` → `true`, anything else → `false` |
-| `QBITTORRENT_URL` | `""` | `library_mode`, `torrent_client`, `qbittorrent_url`, `qbittorrent_manage_settings` | Set (the compose file's `qbittorrent` profile passes `AAD_QBITTORRENT_URL`): `"direct"`, `"qbittorrent"`, the URL and `true`. That qBittorrent is the app's alone, so the app manages its settings (decisions/144). Empty writes none of the four: the built-in client |
+| `QBITTORRENT_URL` | `""` | `qbittorrent_url` | The user's qBittorrent WebUI as the container reaches it (`http://host.docker.internal:8080`, or a qBittorrent container's name on a shared network). **Required** to write a config: without it a first start (or `FORCE_CONFIG_UPDATE`) exits with an error saying the app needs the user's own qBittorrent — it ships and starts none ([decisions/021](decisions/021-embedded-torrent-client-hardlink-into-library.md)). With a `config.json` already there whose `qbittorrent_url` is missing or empty (an install from the built-in client's days), it fills that key in and leaves the rest alone; a set one is kept. `qbittorrent_manage_settings` is never written: it stays off, the qBittorrent is the user's |
+| `QBITTORRENT_USERNAME`, `QBITTORRENT_PASSWORD` | `""` | `qbittorrent_username`, `qbittorrent_password` | Optional, written only with `QBITTORRENT_URL` and only when set. Otherwise the defaults (`admin`, no password) until the user types them, or an API key, in Settings → Torrent Client |
 | `FORCE_CONFIG_UPDATE` | — (unset) | — | When non-empty, overwrites an existing `config.json` |
 
-> The generated file carries **8 of `Config`'s fields** (12 with `QBITTORRENT_URL`); every other
-> key comes from the defaults. That is safe on creation —
+> The generated file carries **9 of `Config`'s fields** (11 with the qBittorrent user and
+> password); every other key comes from the defaults. No `torrent_client` or `library_mode` is
+> written: they are gone. That is safe on creation —
 > `LoadConfigs` unmarshals over `DefaultConfig()`, so the absent fields keep their defaults —
 > but `FORCE_CONFIG_UPDATE` rewrites the *whole* file, discarding everything the user set
 > through the UI or CLI.
@@ -60,17 +62,19 @@ integration-test stack with the mocks.
 |----------|---------|-------------|
 | `AAD_DOCKER_DIR` | `../runtime/docker` (relative to `docker/`) | Host folder holding `data/` (mounted at `/app/data`) and `library/` (mounted at `/library`, the `completed_anime_path`). Both must already exist: the mounts use `create_host_path: false`, so a missing folder fails the start instead of being created owned by root, or on the system disk when a drive is not mounted |
 | `AAD_WEB_PORT` | `8091` | Host port of the web UI, bound to `127.0.0.1` only |
-| `AAD_UID`, `AAD_GID` | `1000` | User the daemon runs as. It must own both folders (and `qbittorrent/`, with the profile below; qBittorrent runs as the same user) |
+| `AAD_UID`, `AAD_GID` | `1000` | User the daemon runs as. It must own both folders |
 | `TZ` | `UTC` | Timezone of the log timestamps |
-| `COMPOSE_PROFILES` | — | `qbittorrent` adds the `qbittorrent` service (`qbittorrentofficial/qbittorrent-nox:5.3.0-2`, the version the live test ran against). It mounts `qbittorrent/` (must exist) at `/config` and the library at the **same** `/library`, so no `qbittorrent_path_map` is needed. Without the profile the stack is the daemon alone, as before |
-| `AAD_QBIT_PORT` | `8093` | qBittorrent's WebUI port, published on `127.0.0.1` and the same inside the container: qBittorrent answers 401 to a Host header whose port differs from its own. The daemon reaches it as `http://qbittorrent:<port>` on the compose network |
-| `AAD_QBITTORRENT_URL` | `""` | Passed to the entrypoint's `QBITTORRENT_URL`, so a first start writes a config on qBittorrent (`http://qbittorrent:8093`). Read only when there is no `config.json` yet; an existing install switches from the Torrent client settings instead |
+| `AAD_QBITTORRENT_URL` | `""` | Passed to the entrypoint's `QBITTORRENT_URL`: required on the first start, and fills in an existing config that has no address. `host.docker.internal` reaches a qBittorrent on the host (the service maps it to `host-gateway`, which Linux needs) |
+| `AAD_QBITTORRENT_USERNAME`, `AAD_QBITTORRENT_PASSWORD` | `""` | Passed to `QBITTORRENT_USERNAME` / `QBITTORRENT_PASSWORD` |
 
-qBittorrent's first start prints a temporary WebUI password (`docker compose -f
-docker/docker-compose.yml logs qbittorrent`). Sign in at `http://localhost:8093` and set a
-password of your own, then type it in the app's Torrent client settings. The compose file does not
-turn on qBittorrent's "bypass authentication for whitelisted subnets": the host reaches the
-published port through the bridge network too, so anything on the machine would get in.
+The compose file starts **no** qBittorrent: there is no `qbittorrent` profile or service. The
+user's qBittorrent must see the library: either its container mounts the same host folder at the
+same `/library`, or Settings → Torrent Client → Folder Mapping (`qbittorrent_path_map`) maps the
+app's `/library` to qBittorrent's path for it (the host path, for a qBittorrent installed on the
+host). How to run one next to the app, its temporary first password included:
+[options.md](../guides/options.md#qbittorrent-next-to-it). Don't turn on qBittorrent's "bypass
+authentication for whitelisted subnets" for the Docker network: the host reaches a published port
+through the bridge network too, so anything on the machine would get in.
 
 ## OS / Path
 
@@ -86,6 +90,7 @@ published port through the bridge network too, so anything on the machine would 
 |----------|---------|-------|-------------|
 | `DAEMON_URL` | — (unset = skip) | `tests/integration/integration_test.go` | Daemon base URL for integration tests. **Must be set explicitly or every integration test skips** — the suite overwrites the config of whatever daemon answers, so it must never find a developer's daemon by accident. Set to `http://daemon:8091` by `docker-compose.test.yml`. When set but empty/unreachable, tests also skip. The `http://localhost:8091` fallback is only used to build the URL once the gate has passed |
 | `TEST_COMPLETED_PATH` | `~/aad-test/library` | `tests/integration/integration_test.go` | `completed_anime_path` the integration tests write. Docker overrides it to `/app/data/aad-test/library` |
+| `TEST_QBITTORRENT_URL`, `TEST_QBITTORRENT_PASSWORD` | — (unset = skip) | `tests/integration/integration_test.go` | The qBittorrent the integration suite points the daemon at (`PUT /config`). No default on purpose: unset, every integration test skips, so the suite never drives a real qBittorrent. `docker-compose.test.yml` sets `http://mock-qbittorrent:8080` and the mock's password |
 | `SCENARIO` | — | `tests/mocks/anilist/`, `tests/mocks/nyaa/` | `"empty"` = mock returns empty data |
 | `PORT` | `8080`/`8081`/`8082`/`8080` | `tests/mocks/*/mock_server.go` | Listen port for each mock server (Anilist, Nyaa, GitHub, qBittorrent) |
 | `QBIT_USERNAME`, `QBIT_PASSWORD`, `QBIT_API_KEY` | `admin`, `adminadmin`, — | `tests/mocks/qbittorrent/` | The mock qBittorrent's WebUI login, and an API key it also accepts when set |

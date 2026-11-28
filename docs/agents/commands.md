@@ -100,7 +100,7 @@ Variables: `SANDBOX_PORT` (8092), `SANDBOX_ANILIST_PORT` (18080), `SANDBOX_NYAA_
 
 ## Debugging a specific anime
 
-`--debug-anime <anilistId>` on the daemon binary runs a one-shot pass that fetches the anime from AniList, runs the real search/match pipeline against Nyaa, and logs everything (raw Nyaa rows, matched torrents, per-episode results). No download happens, and no running daemon is needed (the torrent client is embedded — there is nothing external to start). `<anilistId>` is the AniList **media** ID (same ID used in `/api/v1/animes/{id}/episodes` and in `anilist.co/anime/{id}`).
+`--debug-anime <anilistId>` on the daemon binary runs a one-shot pass that fetches the anime from AniList, runs the real search/match pipeline against Nyaa, and logs everything (raw Nyaa rows, matched torrents, per-episode results). No download happens, and neither a running daemon nor a qBittorrent is needed: the debug pass has no torrent backend. `<anilistId>` is the AniList **media** ID (same ID used in `/api/v1/animes/{id}/episodes` and in `anilist.co/anime/{id}`).
 
 ```bash
 make debug-anime ID=123

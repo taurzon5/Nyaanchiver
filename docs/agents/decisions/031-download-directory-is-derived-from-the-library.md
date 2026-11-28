@@ -1,35 +1,49 @@
-# 31. Download directory is derived from the library
+# 31. There is no download directory: torrents are written into the library, and `<library>/.torrents` is a legacy folder the app never creates, never deletes and sweeps around
 
-**Location:** `internal/files/filemanager.go` (`Config.DownloadPath`), `internal/files/librarian.go` (`ProbePath`), `internal/daemon/migration.go`.
+**Location:** `internal/files/filemanager.go` — `LegacyDownloadDirName`, the skip in
+`deleteEmptyFolders` (`DeleteEmptyFolders`); `internal/daemon/retire_rain.go` —
+`removeLinkedSeedingCopies`; `internal/torrents/qbittorrent.go` — `checkRootMarkers`'s read of the
+old marker (`legacyMarkerDir`, [#34](034-a-download-folder-swap-is-detected-by-a-dual.md)). The
+backend is `Ensure`d with the library itself (`completed_anime_path`). Pinned by
+`TestDeleteEmptyFolders` (its `.torrents` case), `TestRemoveLinkedSeedingCopies`,
+`TestRootMarkerInTheOldTorrentsFolderIsNotASwap`.
 
-**What it looks like:** `save_path` disappeared from the config; the download directory is `<completed_anime_path>/.torrents`, computed on every use.
+**Reverses** what this entry said until 2026-11-27: the download directory was derived from the
+library, `Config.DownloadPath()` = `<completed_anime_path>/.torrents`, where the built-in client
+downloaded and seeded in hardlink mode and from where it hardlinked into the library. With
+hardlink mode removed ([#21](021-embedded-torrent-client-hardlink-into-library.md)) every torrent
+is written at its library path, so there is no download directory to derive: `DownloadPath` is
+gone, and the backend gets the library root. `save_path` (a configured download directory, before
+it was derived) stays gone too; an old `config.json` carrying it loads and ignores it.
 
-**Why it's right:** the same-filesystem constraint from `#21` was a trap that only showed up as an error on save; deriving the path turns it into an invariant. Two required fields with no clear difference confused the user, for whom only the library matters. `ProbePath` still exists because exFAT/FAT32/some SMB have no hardlinks at all. The `.ignore` + the leading-dot prefix keep Jellyfin out of the download folder.
+**What it looks like:** a `.torrents` constant and a sweep exception for a folder nothing writes,
+and a one-off removal of some of its files at the first start without rain.
 
-**Amendment (see [#136](136-direct-mode-places-a-torrent-before-the-add-and.md)):** still holds. `DownloadPath()` stays rain's `DataDir`; in direct mode
-only torrents without a placement (added in hardlink mode) use it. Direct-mode validation and the
-per-pass gate probe that the library is writable instead of probing hardlinks.
+**Why it's right:** an install from the hardlink era still has `<library>/.torrents`. It holds the
+seeding copies of its episodes, and files that were never linked into the library: a pack's other
+seasons, extras, unfinished downloads. That is the user's data, so:
 
-**Amendment (see [#141](141-staged-downloads-are-copied-into-the-library-while.md)):** `incomplete_path` is not `save_path` back. It is optional, direct mode
-only, and only holds downloads until they finish; the seeding copy still lives where this entry
-says (the library in direct mode). `DownloadPath()` is unchanged.
+- **The app never creates it and never deletes it.** It is not a download directory any more.
+- **The library sweep skips it.** `DeleteEmptyFolders` would otherwise remove its folders that only
+  hold `.nfo` leftovers, or walk a tree that is not the library's.
+- **Only lossless removals.** At the first start without rain, `RetireRain` removes from it only
+  the files that are another name (`os.SameFile`) of a released record's library file: the library
+  keeps the data, and deleting the episode later frees its space
+  ([#32](032-delete-torrentshash-default-is-delete-block-keep.md)). The rest stays; the user can
+  delete the folder by hand, and that frees the space of what the library doesn't hold.
+- **The old root marker is read from it.** The marker moved from `<library>/.torrents/.aad_root`
+  to `<library>/.aad_root`; the first connect after the upgrade reads the old one when the new one
+  is missing, so the move is not read as a folder swap ([#34](034-a-download-folder-swap-is-detected-by-a-dual.md)).
 
-**Don't "fix" by:** reintroducing `save_path` as a config field or environment variable; removing the guard that makes `DeleteEmptyFolders` skip `.torrents`.
+With `download_roots`, a torrent is written in the root it went to
+([#154](154-several-download-roots-each-placement-records-its.md)); with `incomplete_path`, it
+downloads there first and qBittorrent moves it in ([#141](141-staged-downloads-are-copied-into-the-library-while.md)).
+Neither is a download directory in the old sense: both are where the placement says.
 
-**Amendment (2026-08-24): the migration was REMOVED.** `daemon.MigrateSavePath`, the
-`Config.SavePath` field, zeroing it on `PUT /config`, and the six migration tests no longer exist.
-What remains of the decision is only the derived path (`Config.DownloadPath`).
-
-A consequence that needs to stay explicit: an installation that **has not migrated yet** (a
-`config.json` with `save_path` filled in, from an earlier version) loses the link to the data.
-The field is now unknown, JSON ignores it, rain opens the derived path, finds it empty and
-**re-downloads the entire library**. Moving `<save_path>/*` to `<completed_anime_path>/.torrents`
-before upgrading became a manual step, documented in the README.
-
-The three things the migration guaranteed and now nobody does: the rename preserves the inode (seed
-and hardlinks survive), the root marker (`torrents.RootMarkerName`) travels with the data —
-without that the next `Ensure` sees a folder swap and zeros `LibraryPaths` (see #34) — and the
-operation was idempotent with a retry every pass. Anyone reintroducing the migration needs all
-three, not just the rename.
-
-**Amendment (see [#154](154-several-download-roots-each-placement-records-its.md)):** in direct mode with `download_roots`, the seeding copy lives in the root the torrent went to, not necessarily under `completed_anime_path`; a placement outside the library stores that root (`RootPath`).
+**Don't "fix" by:**
+- Bringing back `save_path` or `DownloadPath` as a config field or environment variable.
+- Creating `.torrents` "for compatibility", or deleting it "because nothing uses it": it is the
+  user's data.
+- Removing the guard that makes `DeleteEmptyFolders` skip `.torrents`.
+- Removing more of `.torrents` at the retirement than the files `os.SameFile` with a library file.
+- Dropping the old marker's fallback read: every upgraded install would see a folder swap.

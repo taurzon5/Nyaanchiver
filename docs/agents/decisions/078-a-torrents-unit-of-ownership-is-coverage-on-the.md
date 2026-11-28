@@ -18,10 +18,11 @@ any `anime_id`**, whose declared range contains the episode **on the series' abs
 converting is comparing different rulers.
 
 **Adopting is writing the record pointing at the hash that already exists**, exactly what would
-happen if the search found the same torrent again (`Session.Add` reuses the infohash). That is
-what makes the rest of the machine work with no new exception: #74 starts seeing the siblings of
-the other cour, and `organizeTorrent` hardlinks the files that never had an owner — it already
-treats a partially organized group without re-notifying. The range is **copied as the owner
+happen if the search found the same torrent again (`TorrentBackend.Add` of a magnet already in
+qBittorrent returns its infohash). That is what makes the rest of the machine work with no new
+exception: #74 starts seeing the siblings of the other cour, and `organizeTorrent` points the new
+record at the pack's files already in the library — it already treats a partially organized group
+without re-notifying. The range is **copied as the owner
 declares it** (it is the torrent name's) and **converted to the adopter's local numbering** —
 `findCoveringPack` returns the owner's offset with the record exactly for that. Every record
 stores the range on its own entry's ruler (#79) and that is how it is read back; copying `1..23`
@@ -41,7 +42,7 @@ pass's animes.
 | Gate | Without it |
 |---|---|
 | Declared range (`BatchStart > 0`) | a pack with no range in the name stores `0`, and unknown would become "covers everything" — same ceiling as #74 |
-| Torrent still in the session | a record with a dead hash: episode with an owner and no file, invisible to the re-descent |
+| Torrent still in qBittorrent | a record with a dead hash: episode with an owner and no file, invisible to the re-descent |
 | Same `Series.Key` | "absolute 12" would match any other anime's pack |
 | Not a movie | `prequelOf` only follows `TV`/`TV_SHORT`, so a post-season movie inherits its offset and its "episode 1" falls inside the pack's range. Coverage by range does not distinguish the two |
 
@@ -61,13 +62,13 @@ the lookup shows up as a **measured** cost — and then it becomes a derived cac
 **Amendment (see [#165](165-a-torrents-files-are-chosen-with-qbittorrents-file.md)):** a pack's
 declared range no longer covers an episode whose file the user unticked: `adoptCoveredEpisodes`
 asks `packSkips`, which reads the pack's placement and maps its skipped files to the adopter's
-episodes like organize does (`nyaa.FilesInPackWindow`), else by the file name's number. Without
+episodes like the Shoko removal does (`nyaa.FilesInPackWindow`), else by the file name's number. Without
 it the next pass would write back the record a file choice removed, pointing at a file that was
 never downloaded.
 
 **Don't "fix" by:** comparing `BatchStart`/`BatchEnd` of different media ids without converting;
 converting the stored range to the adopter's local numbering (breaks `declaredSpan`); adopting
-with an unknown range, with the torrent out of the session or without checking `Series.Key`;
+with an unknown range, with the torrent gone from qBittorrent or without checking `Series.Key`;
 moving adoption inside `selectEpisodes` (it runs twice — would duplicate the records); notifying
 `NewEpisode`/`DownloadCompleted` on an adoption (nothing was downloaded, and the completion
 webhook already went out when the pack landed).

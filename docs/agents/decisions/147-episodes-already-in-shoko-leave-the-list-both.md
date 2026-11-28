@@ -52,7 +52,7 @@ Pinned by:
   ids need.
 - **What it doesn't do yet:**
   - A pack chosen to cover the pending window is one torrent. A 01–24 pack chosen for 7–18 still
-    brings the files of 1–6, with no record of them, so in direct mode they land in the library
+    brings the files of 1–6, with no record of them, so they land in the library
     beside Shoko's copies. **Amendment (see #149):** with `shoko_full_packs` on, the default,
     those the pack covers get records like the rest of the pack
     ([#149](149-a-pack-chosen-for-the-missing-episodes-records-the.md)). Off (or an anime set to

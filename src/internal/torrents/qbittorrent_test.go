@@ -70,7 +70,7 @@ func TestQBit_EnsureRefusesOldWebAPI(t *testing.T) {
 		return QBitSettings{URL: fake.server.URL, Username: "admin", Password: "secret"}, nil
 	})
 	defer b.Close()
-	_, err := b.Ensure(filepath.Join(t.TempDir(), ".torrents"))
+	_, err := b.Ensure(t.TempDir())
 	if err == nil || !strings.Contains(err.Error(), "5.0 or later") {
 		t.Fatalf("Ensure against Web API 2.8.3 = %v, want a 5.0+ error", err)
 	}
@@ -82,7 +82,7 @@ func TestQBit_EnsureFailsWithWrongPassword(t *testing.T) {
 		return QBitSettings{URL: fake.server.URL, Username: "admin", Password: "wrong"}, nil
 	})
 	defer b.Close()
-	if _, err := b.Ensure(filepath.Join(t.TempDir(), ".torrents")); !errors.Is(err, errQBitUnauthorized) {
+	if _, err := b.Ensure(t.TempDir()); !errors.Is(err, errQBitUnauthorized) {
 		t.Fatalf("Ensure with a wrong password = %v, want errQBitUnauthorized", err)
 	}
 }
@@ -94,7 +94,7 @@ func TestQBit_APIKeyNeedsNoLogin(t *testing.T) {
 		return QBitSettings{URL: fake.server.URL, APIKey: "k3y", Category: "aad"}, nil
 	})
 	defer b.Close()
-	if _, err := b.Ensure(filepath.Join(t.TempDir(), ".torrents")); err != nil {
+	if _, err := b.Ensure(t.TempDir()); err != nil {
 		t.Fatalf("Ensure with an API key: %v", err)
 	}
 	if len(fake.sessions) != 0 {
@@ -202,7 +202,7 @@ func TestQBit_TorrentFirstSeenCompleteFiresNothing(t *testing.T) {
 	defer b.Close()
 	fired := 0
 	b.SetCallbacks(func(string) { fired++ }, func(string, error) { fired++ })
-	if _, err := b.Ensure(filepath.Join(t.TempDir(), ".torrents")); err != nil {
+	if _, err := b.Ensure(t.TempDir()); err != nil {
 		t.Fatal(err)
 	}
 	b.poll()
@@ -306,7 +306,7 @@ func TestQBit_OnlyTheAppsCategoryIsListed(t *testing.T) {
 	})
 	b.pollInterval = time.Hour
 	defer b.Close()
-	if _, err := b.Ensure(filepath.Join(t.TempDir(), ".torrents")); err != nil {
+	if _, err := b.Ensure(t.TempDir()); err != nil {
 		t.Fatal(err)
 	}
 	list := b.List()
@@ -690,7 +690,7 @@ func TestQBit_ModernResponseFormats(t *testing.T) {
 	b := NewQBitBackend(t.TempDir(), func() (QBitSettings, error) { return settings, nil })
 	b.pollInterval = time.Hour
 	defer b.Close()
-	if _, err := b.Ensure(filepath.Join(root, ".torrents")); err != nil {
+	if _, err := b.Ensure(root); err != nil {
 		t.Fatalf("Ensure against a 204 login: %v", err)
 	}
 	_ = b.SetPlacement(PlacementRequest{Hash: qbHashA, SeriesDir: "Frieren", Kind: PlacementEpisode, Season: 1, PartFiles: true})
@@ -709,7 +709,7 @@ func TestQBit_ModernResponseFormats(t *testing.T) {
 	settings.Password = "wrong"
 	b2 := NewQBitBackend(t.TempDir(), func() (QBitSettings, error) { return settings, nil })
 	defer b2.Close()
-	_, err := b2.Ensure(filepath.Join(root, ".torrents"))
+	_, err := b2.Ensure(root)
 	if !errors.Is(err, errQBitUnauthorized) || !strings.Contains(err.Error(), "same port") {
 		t.Fatalf("a 401 login = %v, want errQBitUnauthorized naming the Docker port cause", err)
 	}

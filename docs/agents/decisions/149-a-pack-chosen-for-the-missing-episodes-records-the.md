@@ -27,9 +27,9 @@ Pinned by:
 
 **Why it's right:**
 
-- **The files come anyway.** A torrent downloads whole unless its files are skipped, which only
-  removing them does, and only qBittorrent can ([#153](153-a-packs-episodes-already-in-shoko-are-removed-for.md)). A pack chosen for the missing episodes brings the
-  episodes in Shoko it covers. In direct mode they land in the library beside Shoko's copies
+- **The files come anyway.** A torrent downloads whole unless its files are skipped, which
+  removing them does ([#153](153-a-packs-episodes-already-in-shoko-are-removed-for.md)). A pack chosen for the missing episodes brings the
+  episodes in Shoko it covers. They land in the library beside Shoko's copies
   whatever the setting. On, they get records like the rest of the pack: they show as downloaded on
   the anime page and follow the app's rules, and the user can delete them there. Removed instead,
   they are skipped or deleted ([#153](153-a-packs-episodes-already-in-shoko-are-removed-for.md)). In a download folder inside one of Shoko's import folders
@@ -37,8 +37,8 @@ Pinned by:
   the app keeps its records: the user's "wait for shoko to add it and track on our side too".
 - **On by default, for the whole list, with a per-anime override.** The user asked for "download
   full megapack" as "a global override for the list", then for "a per anime override to download
-  or remove the unneeded episodes" (2026-11-24). The app is built for direct mode, where keeping
-  them costs nothing while `auto_delete_downloads` is off: `LiftsEpisodeLimit` ignores
+  or remove the unneeded episodes" (2026-11-24). The app writes every torrent straight into the library,
+  where keeping them costs nothing while `auto_delete_downloads` is off: `LiftsEpisodeLimit` ignores
   `max_episodes_per_anime`, and nothing is deleted automatically. An anime set to remove them, or
   the switch off, removes them instead
   ([#153](153-a-packs-episodes-already-in-shoko-are-removed-for.md)).

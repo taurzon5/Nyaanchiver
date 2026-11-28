@@ -71,11 +71,11 @@ type EpisodeStruct struct {
 	// into a per-entry folder for a record from hardlink mode, before it was removed). Empty means "not yet organized" — the marker JobOrganize uses to fire
 	// the completion webhook and write-back exactly once (idempotent across restarts).
 	LibraryPaths []string `json:"library_paths,omitempty"`
-	// TorrentReleased marks that disable_seeding removed this record's torrent (and its download
-	// copy) right after organize. The episode lives only in the library from then on, so the
-	// torrent missing from the session is not a loss: without the flag the pass reads it as one
-	// and downloads the episode again. Stays true if disable_seeding is turned off later — the
-	// file is still in the library.
+	// TorrentReleased marks a record whose torrent left the client on purpose with its files kept:
+	// disable_seeding right after organize, Shoko moving the files, or the first start without the
+	// built-in client (daemon.RetireRain). The episode lives in the library, so the torrent missing
+	// from qBittorrent is not a loss: without the flag the pass reads it as one and downloads the
+	// episode again. Stays true if disable_seeding is turned off later.
 	TorrentReleased bool `json:"torrent_released,omitempty"`
 	// HandedToShoko marks a record whose files went to Shoko: its download root is one of Shoko's
 	// import folders (ShokoPathMap), so Shoko imports (and may move) them while the torrent keeps
@@ -165,15 +165,16 @@ type Config struct {
 	MinFreeDiskGB     int `json:"min_free_disk_gb"`
 	EpisodeRetryLimit int `json:"episode_retry_limit"`
 	// MaxConcurrentDownloads limits how many INCOMPLETE torrents download at the same time; the excess
-	// waits in the queue (torrents.queue). 0 disables the limit. Seeding never counts.
+	// waits in qBittorrent's queue, which the app sets only with qbittorrent_manage_settings
+	// (decisions/144). 0 disables the limit. Seeding never counts.
 	//
 	// No migration needed: LoadConfigs deserializes ON TOP of DefaultConfig(), so a config.json
 	// older than this field already loads with the default.
 	MaxConcurrentDownloads int `json:"max_concurrent_downloads"`
-	// DisableSeeding stops every upload: the torrent session never unchokes a peer (not even
-	// during the download), and a torrent is removed, download copy included, as soon as it is
-	// organized into the library. Toggling it rebuilds the torrent session. See decisions/119.
-	// With qBittorrent it is "almost no upload": QBittorrentDisableSeedingUploadKiB (decisions/144).
+	// DisableSeeding is "almost no upload": every torrent is held at
+	// QBittorrentDisableSeedingUploadKiB while it downloads (qBittorrent can't refuse uploads,
+	// decisions/144), and leaves qBittorrent as soon as it is organized, its files kept: they are
+	// the library. See decisions/119.
 	DisableSeeding bool `json:"disable_seeding"`
 	// CheckForUpdates lets the daemon ask GitHub once a day for the latest release (the update badge
 	// and update_available). false = no request ever leaves; whoever installs from a container image
@@ -312,7 +313,7 @@ const (
 )
 
 // DefaultQBittorrentURL is qBittorrent's own default WebUI address, on this machine. An empty
-// qbittorrent_url means it, as an empty library_mode means direct (decisions/159).
+// qbittorrent_url means it, on load and on save (decisions/159).
 const DefaultQBittorrentURL = "http://127.0.0.1:8080"
 
 // SecretPlaceholder stands in for a saved secret (the qBittorrent password and API key) in what

@@ -1,79 +1,58 @@
-# 140. Redownloading missing files adds the same torrent back to rain instead of restarting it
+# 140. Redownloading missing files rechecks the same torrent in place and no completion counts until qBittorrent took the recheck
 
-**Location:** `internal/torrents/session.go` — `Session.RedownloadPlacement` (remove with
-keep-data, `placementStore.reopen`, `AddTorrent` with the torrent's own `.torrent` bytes) and the
-`Seeding`/`Stopped` check in `Session.FinalizePlacement`; `internal/torrents/sessionmanager.go` —
-`SessionManager.RedownloadPlacement` (the queue's enforce after each add);
-`internal/daemon/placement.go` — `RedownloadMissingFiles`. Pinned by `TestDirectMode_RedownloadPlacementFetchesTheDeletedFileAgain`
-(real rain session, with a restart before the first piece),
-`TestSessionManager_RedownloadPlacementRespectsTheQueue`,
+**Location:** `internal/torrents/qbittorrent.go` — `QBitBackend.RedownloadPlacement(hash)` (clears
+the torrent's download path, `placementStore.reopen`, marks `recheckFirst` and `reopened`),
+`applyPlacement` (renames the missing files to `.part`, rechecks, starts), `eventsLocked` (the
+`reopened` grace, `qbitRecheckGrace`), the settled check in `FinalizePlacement`;
+`internal/torrents/placement.go` — `placementStore.reopen` (clears `Completed` and
+`IncompleteRoot`); `internal/daemon/placement.go` — `RedownloadMissingFiles`. Pinned by
+`TestQBit_RedownloadRechecksAndStarts`,
 `TestRedownloadMissingFiles_PicksTheTorrentsWithMissingFiles`,
-`TestRedownloadMissingFiles_SkipsWhatDoesNotFit` and `TestHandleTorrentsRedownloadMissing`.
+`TestRedownloadMissingFiles_SkipsWhatDoesNotFit`, `TestHandleTorrentsRedownloadMissing` and
+`TestTorrentsRedownloadMissing` (CLI).
 
-**What it looks like:** to fetch a deleted file again, the torrent is removed from rain and the
-same torrent is added back, losing its added time and upload stats. A plain `Start()` after
-clearing `Completed`, or rain's own `Verify()`, looks like the obvious, cheaper way.
+**What it looks like:** "fetch the deleted files again" is a recheck and a start of the same
+torrent, but the backend then ignores the torrent's complete state for a while, and the finish step
+refuses to rename anything even though qBittorrent says the torrent is complete.
 
 **Why it's right:** the bulk "Redownload missing files" is the user's way out of
 [#139](139-a-direct-mode-file-deleted-outside-the-app-is.md) (POST
 `/api/v1/torrents/redownload-missing`, CLI `torrents redownload-missing`, and a dialog in Downloads
 listing every torrent with missing files, all ticked, where the user unticks the ones to leave
-alone). Both obvious ways go wrong in rain v2.5.1, and a real-session test caught each:
+alone).
 
-- **Restart:** rain keeps the old, complete bitfield in its resume db and its in-memory
-  "completed" state across a stop. The restarted torrent showed **Seeding with 0 pieces** and never
-  downloaded. Even where it does start downloading, a stop before the first piece arrives (no peers
-  yet, a daemon restart) leaves an empty `.part` that the next start finds "existing", so it
-  trusts the stale bitfield and the empty file passes as finished: zeros in the library.
-- **`Verify()`:** it deletes the stored bitfield, but stops the torrent after the check. It also
-  only recreates the completion channel when it is nil, never when it is already closed. That
-  leaves the closed channel in place: the listener would fire organize at once, and rain would
-  close the same channel again when the download finishes.
+- **A recheck, in place.** `RedownloadPlacement` reopens the placement (`Completed` off), and the
+  next poll's `applyPlacement` gives the missing files their `.part` names again (when the
+  placement uses part files; the whole ones keep their final names), rechecks and starts the
+  torrent. qBittorrent's recheck reads the disk again, so it keeps what is there and downloads only
+  what is gone. The added time and upload stats survive.
+- **Always in place, incomplete folder or not.** `reopen` clears `IncompleteRoot` and the backend
+  clears the torrent's download path before the recheck makes it incomplete. qBittorrent keeps a
+  torrent's files in one place: a download path set while it is incomplete would move every file
+  of it, the whole ones too, out of the library and back (measured on 5.3.0,
+  [#145](145-with-qbittorrent-a-staged-torrent-downloads-into.md)).
+- **Settled before it counts.** Right after the reopen, qBittorrent still reports the old complete
+  state until it takes the recheck. Until it shows the torrent incomplete or checking (or
+  `qbitRecheckGrace` passes), that state is not a completion: `eventsLocked` fires no `onComplete`,
+  and `FinalizePlacement` refuses a reopened torrent, as it refuses one that is not complete, is
+  checking or is moving. Otherwise a still-missing `.part` could get its final name and organize
+  would record a file that isn't there. Organize retries.
+- **The queue still holds them.** A replaced library folder can mean hundreds of torrents in one
+  click; each is started through qBittorrent, whose queue makes them wait for its download slots
+  ([#144](144-with-qbittorrent-the-apps-torrents-never-have-a.md)). The app has no queue of its own
+  any more ([#41](041-the-download-queue-holds-every-incomplete-torrent.md)). The CLI command has no
+  `--yes`: nothing is deleted ([#104](104-yes-is-a-cli-gate-the-api-keeps-its-query-defaults.md)).
+- **The disk guard counts what is still to be written**
+  ([#101](101-the-disk-guard-counts-what-the-queue-still-has-to.md)), plus each started torrent's
+  missing bytes, on the torrent's own download root. A torrent that doesn't fit is skipped, keeps
+  its `Completed` placement (nothing fetches its file) and is counted in `skipped_no_space`.
 
-A torrent added fresh has no stored bitfield and a new completion channel. It verifies what is on
-disk, reuses the files still there (the crash fallback in `placedStorage.Open` finds them under
-their final names) and fetches only what is gone. The placement survives the removal because
-`placedStorage.Remove` keeps everything with keep-data. Lost added time and upload stats are the
-price.
+This replaces the built-in client's way (until 2026-11-27): rain trusted its stale bitfield across
+a stop and `Verify()`, so the torrent was removed and added back from its own `.torrent` bytes, and
+the app's queue enforced the limit after each add. Both went with that client.
 
-**The queue still holds them.** rain starts a torrent as it is added, so
-`SessionManager.RedownloadPlacement` runs the queue's enforce afterwards, as `Add` does: a replaced
-library folder can mean hundreds of torrents in one click, and they must wait for
-`max_concurrent_downloads` slots ([#41](041-the-download-queue-holds-every-incomplete-torrent.md)).
-Enforce runs after **each** add, not once after the bulk loop: once at the end would let every
-torrent of the batch allocate and verify at the same time while the loop runs. The price is
-accepted: each enforce lists the session, one `Stats()` per torrent
-([#30](030-progress-data-comes-from-one-stats-per-torrent.md)), so N redownloads in a session of M
-torrents cost about N×M calls — a one-off click, not a poll. The CLI command has no `--yes`:
-nothing is deleted ([#104](104-yes-is-a-cli-gate-the-api-keeps-its-query-defaults.md)).
-
-**Finalize waits for a settled torrent.** Right after a start, rain reports the old bitfield while
-it allocates and verifies. `FinalizePlacement` therefore requires `Seeding` or `Stopped` on top of a
-complete bitfield; otherwise a still-empty `.part` could get its final name. Organize retries.
-
-**The disk guard counts what the session still has to write**
-([#101](101-the-disk-guard-counts-what-the-queue-still-has-to.md)), plus each started torrent's
-missing bytes. A torrent that doesn't fit is skipped, keeps its `Completed` placement (nothing
-recreates its file) and is counted in `skipped_no_space`.
-
-**Amendment (see [#141](141-staged-downloads-are-copied-into-the-library-while.md)):** `reopen` also takes the incomplete folder configured now: files still in
-the library are reused in place, the missing ones stage and move like any download.
-
-**Don't "fix" by:** going back to `Start()` or `Verify()` on the same torrent; dropping the
-queue's enforce after the add; dropping the
-`Seeding`/`Stopped` check in `FinalizePlacement`; letting the bulk action run on its own (a pass,
-the swap check). It is the user's click, and #139's "nothing else" still holds otherwise.
-
-**Amendment (see [#142](142-qbittorrent-stops-each-placed-torrent-at-its.md)):** the rules above are rain's: rain trusts its stale bitfield, so
-`Start`/`Verify` can't make it look again. qBittorrent's recheck does look again, so
-`QBitBackend.RedownloadPlacement` reopens the placement and the poll loop renames the missing files
-to `.part`, rechecks and starts — no remove and re-add. What carries over is the "settled" rule:
-until qBittorrent shows it took the recheck (`reopened`), the torrent's old complete state neither
-fires `onComplete` nor lets `FinalizePlacement` rename anything; `FinalizePlacement` also waits for
-a complete torrent that isn't checking or moving.
-
-**Amendment (see [#145](145-with-qbittorrent-a-staged-torrent-downloads-into.md)):** with qBittorrent the redownload ignores the
-incomplete folder configured now ("`reopen` also takes the incomplete folder" above is rain's).
-It clears the torrent's download path and downloads the missing files in place. A download path
-set while the recheck makes the torrent incomplete would move every file of it out of the library
-and back.
+**Don't "fix" by:** removing and re-adding the torrent (loses its stats, and qBittorrent's recheck
+does the job); keeping the incomplete folder for a redownload (moves the whole torrent out of the
+library and back); dropping the `reopened` mark or the settled check in `FinalizePlacement`;
+letting the bulk action run on its own (a pass, the swap check). It is the user's click, and
+#139's "nothing else" still holds otherwise.

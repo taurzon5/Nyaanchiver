@@ -54,10 +54,7 @@ autoanimedownloader check
 `status` prints the full payload: daemon state, last check, disk, AniList health, pending crash,
 and the newer version the daemon's update check found (`latest_version`, `latest_version_url`;
 empty when there is none or `check_for_updates` is off). When there is one, the table is followed
-by `Update available: v2.11.0 (<release page>)`; `--json` carries just the two fields. It also
-names the torrent client the daemon runs (`torrent_client`): the client is picked when the daemon
-starts, so after `config set torrent_client …` `torrent_client_restart` is true and the table is
-followed by `Restart needed: the daemon still runs the builtin client; restart it to switch`.
+by `Update available: v2.11.0 (<release page>)`; `--json` carries just the two fields.
 `last-check` is why the last automatic pass did not download. `check` triggers a pass now.
 
 ## Configuration
@@ -161,7 +158,7 @@ by an `On lists:` table — every configured account that has the anime, in any 
 progress and score (the anime page's panel). `add --magnet` skips auto-pick and looks the magnet up among the
 candidates (pass the same `--query` you used with `candidates`), so it sends the release name, Nyaa id
 and size the web picker sends — the daemon reads the episode range from them. A magnet that is not
-among them is added with the magnet alone. With qBittorrent, `--skip-file PATH` (repeatable, on
+among them is added with the magnet alone. `--skip-file PATH` (repeatable, on
 `add --magnet` and `replace`) leaves a file of the torrent out, by its path in `animes candidate`:
 qBittorrent never downloads it, and an episode left with no file is not recorded. Flags may follow the id (`animes add 154587 --magnet "…"` is
 the same as flags-first). `add` is a standalone anime; on a blacklisted one it fails with
@@ -255,13 +252,13 @@ autoanimedownloader torrents redownload-missing HASH1 HASH2
 autoanimedownloader torrents test
 ```
 
-`files` numbers the torrent's files and marks the ones not downloaded (`skipped`). With qBittorrent,
+`files` numbers the torrent's files and marks the ones not downloaded (`skipped`).
 `skip` stops downloading files, by those numbers or by their paths: a file already downloaded is
 deleted, unless it is finished in one of Shoko's import folders, and the rest keeps seeding. An
 episode left with no file loses its record, so the app may download it from another torrent;
 `--block` stops that. `want` downloads skipped files again, and their episodes get their records
-back. Both hit `PUT /torrents/{hash}/files` and refuse with the built-in client, which downloads
-every file.
+back. Both hit `PUT /torrents/{hash}/files`; a torrent whose file list is not placed yet (no
+metadata) is refused with `FILES_NOT_PLACED`.
 
 `test` hits `POST /torrent-client/test` with the saved settings: it signs in to qBittorrent,
 prints its version and Web API version, and says whether qBittorrent sees the library folder (or
@@ -270,11 +267,11 @@ in (API key or password), whether qBittorrent sees the incomplete folder when on
 qBittorrent's own download queue (how many downloads run at a time, "no limit", or "off"), which is
 what applies unless `qbittorrent_manage_settings` lets the app set it, and a hint when qBittorrent
 uses memory-mapped disk I/O. A failed sign-in or an unreachable
-qBittorrent is an error. It saves and changes nothing. With the built-in client there is nothing to
-test; set `torrent_client`, `qbittorrent_url` and the login with `config set` first, e.g.
-`autoanimedownloader config set qbittorrent_url http://127.0.0.1:8080`.
+qBittorrent is an error. It saves and changes nothing. Set the address and the login with
+`config set` first when they are not qBittorrent's defaults, e.g.
+`autoanimedownloader config set qbittorrent_url http://192.168.1.20:8080`.
 
-`redownload-missing` hits `POST /torrents/redownload-missing`: every finished direct-mode torrent
+`redownload-missing` hits `POST /torrents/redownload-missing`: every finished torrent
 whose library files were deleted outside the app (or whose library folder was replaced) downloads
 them again into the same paths — or only the hashes given, sent as `{"hashes":[…]}`. A torrent whose missing files don't fit on disk is skipped and
 counted.
@@ -303,9 +300,9 @@ syncs first, and `--full` reads all of Shoko again, so files deleted or moved th
 A match that needs checking by hand is set with `animes settings <id> shoko …`, above. A pack chosen
 for the missing episodes downloads whole, so it also brings the episodes Shoko has. With
 `shoko_full_packs` on (the default) the app keeps them as its own; `config set shoko_full_packs
-false` removes them instead (skipped with qBittorrent, deleted once downloaded otherwise), and
+false` removes them instead (never downloaded, or deleted once the pack finished; the pack keeps seeding the rest), and
 `animes settings <id> shoko-packs download|remove|default` chooses for one anime. To download into
-Shoko, list one of Shoko's import folders among the download folders (direct mode only). `shoko
+Shoko, list one of Shoko's import folders among the download folders. `shoko
 status` lists Shoko's folders, as Shoko sees them and, through `shoko_path_map`, as the app does,
 and says for each download folder whether it is in Shoko. When the two see a folder at different
 paths (Docker), map it: `config set shoko_path_map '[{"app":"/mnt/shoko-drop","shoko":"/import"}]'`.

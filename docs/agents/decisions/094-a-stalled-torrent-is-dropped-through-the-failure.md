@@ -5,21 +5,21 @@ called in `daemon/verification.go` right after `backend.List()`.
 
 Negative fact: **there is no** retry policy of its own, blacklist, attempt counter or config for
 the threshold. A torrent at zero peers for more than an hour enters `HandleTorrentFailure`, the
-same function that handles a torrent rain stopped with an error — `download_failed` webhook,
-leaves the session keeping the bytes, and the next pass searches again
+same function that handles a torrent qBittorrent stopped with an error — `download_failed`
+webhook, leaves the client keeping the bytes, and the next pass searches again
 ([#24](024-a-failed-torrent-is-dropped-from-the-session-and.md)).
 
 **What looks wrong, part one:** dropping instead of pausing. Pausing looks gentler and frees the
-same `max_concurrent_downloads` slot. It does not work: for the queue, paused is "paused by the
-user", it occupies no slot and **never rises on its own** (`torrents/queue.go`). The stalled
-download would become stalled, silent and permanent — which is exactly the state this function
-exists to end.
+same `max_concurrent_downloads` slot. It does not work: qBittorrent's queue never starts a
+stopped torrent on its own (`TorrentBackend.Pause`; the app has no queue of its own,
+[#41](041-the-download-queue-holds-every-incomplete-torrent.md)). The stalled download would
+become stalled, silent and permanent — which is exactly the state this function exists to end.
 
 **What looks wrong, part two:** the status filter. Only `downloading` and `downloading_metadata`
 are candidates. It looks like an oversight not to cover `verifying`/`allocating`, but zero peers
 on those two is local work in progress, not a dead swarm. And the three excluded are mandatory,
 not optional: a **queued** torrent is at zero peers because it has not even started
-(`queue.markQueued`), **paused** because the user told it to stop, and **complete** because nobody
+(qBittorrent's queue holds it, `queuedDL` → `queued`), **paused** because the user told it to stop, and **complete** because nobody
 is pulling from it. Without that filter the function would drop the entire queue an hour after
 the app came up.
 

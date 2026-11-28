@@ -1,37 +1,57 @@
-# 41. The download queue holds EVERY incomplete torrent, is persisted, and `queued` is the only slug rain never produces
+# 41. The app has no download queue of its own: qBittorrent's queue decides what runs, and `queued` and its position come from qBittorrent
 
-**Location:** `torrents/queue.go` (`queue`, `enforce`, `markQueued`, `load`/`save`), `torrents/sessionmanager.go`, `torrents/status.go` (`StatusQueued`), `files.Config.MaxConcurrentDownloads`. Frontend: `lib/utils/torrentStatus.ts`, `torrentFilters.ts` (`KNOWN_STATUSES`, `isProblemTorrent`, `prioritizeOrder`), `routes/Downloads.svelte` (`canPause`/`canResume`/`canPrioritize`).
+**Location:** `internal/torrents/qbittorrent.go` — `qbitStatusSlug` (`queuedDL` → `queued`),
+`toInfoLocked` (`QueuePosition` from qBittorrent's `priority`), `Pause`, `Resume`, `Prioritize`,
+`PrioritizeAll` (`topPrio` from the last hash, then `start`), `SetMaxActiveDownloads`,
+`syncManagedSettings`/`qbitWantedQueue`; `internal/torrents/backend.go` — the `TorrentBackend`
+docs of those methods; `internal/daemon/manual_download.go` — `addAndPrioritize`;
+`internal/api/endpoint_torrents.go` — `POST /torrents/prioritize` and
+`POST /torrents/{hash}/prioritize`. Frontend: `lib/utils/torrentStatus.ts`, `torrentFilters.ts`
+(`KNOWN_STATUSES`, `isProblemTorrent`), `routes/Downloads.svelte` (`canPause`/`canResume`/
+`canPrioritize`). Pinned by `TestQBit_ManagedQueueFollowsMaxConcurrentDownloads`,
+`TestQBit_PrioritizeAllKeepsTheOrderReceived`, `TestHandleTorrentsPrioritizeAppliesTheOrderReceived`,
+`TestHandleTorrentsPrioritizeIgnoresUnknownAndCompletedHashes`.
 
-**What it looks like:** a pile of things that look like sloppiness, and all of it is deliberate.
+**Reverses** what this entry said until 2026-11-27: the built-in client had a download queue of
+the app's own (`torrents/queue.go`), which held every incomplete torrent in `queue.json`, paused
+and resumed rain's torrents to keep `max_concurrent_downloads`, and produced the `queued` slug
+itself. It went with rain ([#21](021-embedded-torrent-client-hardlink-into-library.md)):
+qBittorrent has a queue, and two queues deciding what runs would fight.
 
-**(a) The queue is a list of EVERYTHING, not only of what it paused.** `queue.order` holds every incomplete torrent the session knows; the first `limit` that are not in `queue.paused` download. The previous version stored only the hashes the queue had paused, and the three defects that produced were structural: prioritizing with the limit full deprived nobody (there was no excess to demote and no slack to promote, so the prioritized one only started when a slot freed on its own); batch prioritize inverted the order (each `pushFront` jumped ahead of the previous one); and there was no stable position to show on screen. With the queue holding everything, nothing is inserted in the middle — position only changes by user action — and the question "where does this hash go" disappears. That deleted `insertByAddedAt`, `leastProgressed` and the progress tie-break. `AddedAt` survives for one reason only: to give initial order to torrents the queue does not know yet (`enforce` step 2).
+**What it looks like:** `max_concurrent_downloads` is a setting the app may ignore, the queue
+position on screen is a number the app never computes, and "Resume" on a queued torrent does not
+start it.
 
-**(b) `enforce` is reconciliation, not event reaction — and step 0 is what stops the queue from dying on every boot.** `SessionManager.list()` returns `nil` while there is no session and a **non-nil** empty slice for a session with no torrents. `nil` means "I know nothing", not "there is nothing": without the guard, step 1 would prune `order`/`paused` wholesale and step 5 would write the empty file over the top — on **every** boot, because `verification.go` calls `SetMaxActiveDownloads` (which runs `enforce`) **before** `Ensure`. It is also what guarantees a failure fixes itself: every verification pass runs `SetMaxActiveDownloads`, so a `pause` rain refused or a `stopping` left mid-way resolves on the next cycle, with no new ticker.
+**Why it's right:**
 
-**(c) Step 4 iterates `order`, NEVER the session.** A complete torrent does not enter `order` (seeding does not occupy a slot), so walking the session would mark every seeder as "should not be active" and **pause the entire library**. `order` is the list of incompletes and is exactly the set the queue has authority over; what is outside it the queue does not touch, neither to pause nor to resume. That is why `Pause`/`Resume` of a complete torrent **bypass the queue in both directions**, delegating straight to rain — without the bypass, and with step 4 restricted to `order` (as it must be), pausing a seeder would stop nothing. Consequence: `paused` holds only incomplete hashes.
+- **qBittorrent's queue is the only one.** A torrent qBittorrent holds back is `queuedDL`, shown as
+  `queued`; its `priority` is the 1-based `QueuePosition`. `QueuePosition` 0 means not queued:
+  every running, completed and stopped torrent. The app reaches qBittorrent's queue only when
+  `qbittorrent_manage_settings` is on: then `max_concurrent_downloads` becomes qBittorrent's
+  `max_active_downloads`, with the seeding and total caps lifted
+  ([#144](144-with-qbittorrent-the-apps-torrents-never-have-a.md)). Off, it is the user's
+  qBittorrent and its own queue settings apply; the app's setting is ignored.
+- **Resume does not mean "start now".** `Resume` starts the torrent and qBittorrent's queue
+  decides when it runs; a resume that skipped the queue would punch through the limit the UI shows.
+  "Start now" is `Prioritize`: front of the queue, then start. That is why a queued row has both
+  Prioritize and Play, and a stopped torrent stays stopped until one of them: qBittorrent's queue
+  never starts a stopped torrent on its own.
+- **The batch keeps the order received and skips what it can't do.** `PrioritizeAll` gives
+  qBittorrent `topPrio` from the last hash to the first, since each call goes in front of the
+  previous ones, so the batch ends up in the order the user clicked. N single calls would reverse
+  it. Unknown and already-completed hashes are skipped: a list of 12 episodes must not fail whole
+  because one finished between the render and the click. The single endpoint keeps its errors
+  (`Prioritize` checks before delegating). It is one request, so the result message has no
+  `{success} of {total}`.
+- **`queued` is not a problem.** `isProblemTorrent` leaves `queued` out with `stopped`: 0 peers is
+  what being queued means, and the problems pill would go red every time the limit worked.
 
-**(d) `stopping` is a target of nothing.** rain's pause is asynchronous (`Torrent.Stop()` returns immediately, the status only reaches `stopped` up to ~5s later). Treating it as stopped would make `enforce` send `resume` over a stop in progress; treating it as running would make step 4 pause it again. It stays out of both sides and the next pass decides on a stable state.
-
-**(e) Preemption picks by POSITION, not by progress.** The last of the actives in queue order leaves — a download at 95% can be paused if it sits later in the queue, which the old `leastProgressed` avoided. Accepted: position is the axis the user controls, and the alternative is resurrecting the piece (a) deleted. Nothing is lost either way: rain zeroes `Bytes.Completed` on stop, but the piece bitfield survives.
-
-**(f) `Resume` puts it at the END of the queue, it does not start immediately.** With a concurrent-download limit, a resume that started unconditionally would silently punch through the limit — and a limit the UI shows being violated is a limit nobody trusts. Whoever wants "start now" calls `Prioritize`, which goes to the front and preempts. That is why a queued row has **three** buttons, each in one direction: Prioritize goes up, Play goes down to the end, Pause takes it out of rotation. Manual downloads use `daemon.addAndPrioritize` — they punch through the queue, not the limit.
-
-**(g) `queued` is a status slug, not a boolean field — and the position comes from the same map.** It is the only `TorrentInfo.Status` value that does not come from `statusSlug()`: for rain a queued torrent is just another stopped torrent. The source is `q.queued`, the map step 3 just computed, **not** `order` — marking by belonging to `order` would paint the whole screen `queued`, since it now holds the actives too. Whoever is in `paused` shows `stopped` (what rain reports), and `queued` means only "the queue will get to it". `QueuePosition` 0 = not queued, which includes every paused one: it has a position in `order`, but that position predicts nothing, and publishing a number that will not happen is worse than publishing none. When a `pause` fails, the hash **leaves `q.queued`** keeping its position in `order` — the screen shows what is happening, at the cost of a hole in the numbering that lasts until the next pass.
-
-**(h) The queue is persisted in `queue.json`, next to the resume db.** Same place and same reason as `download_root.id`: it is torrent-client state, not user configuration, and it needs to follow the resume db. That kills the ceiling the previous version marked with `ponytail:` — a manual pause now survives restart. The "boot adoption", which ran on every session created and resumed by mistake what the user had paused, shrank to a **one-shot latch**: when `queue.json` does not exist, the read arms `seedPaused` and the first `enforce` **with a session** marks as `paused` the incompletes rain reports stopped. It cannot seed on the read — in `NewSessionManager` there is still no session to query. The cost, real and unavoidable: on that upgrade boot the torrents the old queue (memory only) paused are indistinguishable from the ones the user paused, so both groups freeze and need a click on Play or Prioritize. That is the right trade — freezing is visible on screen and costs a click; resuming on its own is invisible and undoes a user decision while spending bandwidth. It happens once in the life of the install, and boot logs how many hashes were seeded.
-
-**(i) The batch ignores what the individual rejects.** `POST /torrents/prioritize` applies **in the order received** (the frontend decides, it knows what the user clicked) and ignores an unknown or already-complete hash: a list of 12 episodes cannot fail entirely because one of them finished downloading between the render and the click. `POST /torrents/{hash}/prioritize` keeps the usual errors — validation lives in `SessionManager.Prioritize(hash)`, which checks **before** delegating to `PrioritizeAll`. That is not the same as N calls to the individual endpoint: those would race each other and invert the batch. The frontend result message also leaves the `{success} of {total}` of the other batch actions — it is **one** request, so there is no partial success to count, and the denominator is not even verifiable on the client.
-
-**Amendment (see [#141](141-staged-downloads-are-copied-into-the-library-while.md)):** `queued` is no longer the only slug rain never produces:
-`SessionManager` also overlays `moving` (`torrents.StatusMoving`, with `MoveProgress`) on a finished
-torrent being copied from the incomplete folder into the library. Same pattern: written in
-`List`/`Get`, never in `list()`, so `enforce` never sees it.
-
-**Don't "fix" by:** iterating the session instead of `order` at step 4 (pauses **every seeder** — see (c)); calling `m.Get`/`m.List` from inside `PrioritizeAll` (they go through `markQueued`, which takes `queue.mu`: **deadlock**, the same the line below describes for `enforce`); making `enforce` read via `SessionManager.List()` instead of `list()` (same — that is how the first version hung `TestSessionManagerDetectsRootSwap`); making the queue call the public `Pause`/`Resume` instead of `pause`/`resume` (that really is infinite recursion); updating `lastSaved` without the `Rename` having succeeded (a transient disk failure would freeze the file on the old version forever, because "only write when it changed" would never fire again); inverting the `paused`-before-`pause` order in `SessionManager.Pause` (an `enforce` fired by a completion would promote exactly the torrent the user is stopping); treating `all == nil` as an empty session at step 0 (wipes the persisted queue on every boot, silently); taking `queued` out of `isProblemTorrent` (0 peers is the definition of being queued, and the problems pill would go red every time the limit worked); letting a complete torrent count against the limit (seeding costs no download bandwidth and stopping seeding is the opposite of what you want); putting the queue position inside `statusLabel()` (the same function builds the toolbar status filter, where "In queue #7" means nothing); reordering or renumbering the rows by group so the numbers become contiguous (the non-contiguity is exactly what communicates that the queue is global).
-
-**Amendment (see [#142](142-qbittorrent-stops-each-placed-torrent-at-its.md)):** this queue belongs to the built-in client. With
-`torrent_client: "qbittorrent"`, qBittorrent's own queue decides what runs (`queuedDL` maps to the
-`queued` slug, its `priority` to `QueuePosition`). `max_concurrent_downloads` sets qBittorrent's
-`max_active_downloads` only when `qbittorrent_manage_settings` is on, with seeding and total caps
-lifted ([#144](144-with-qbittorrent-the-apps-torrents-never-have-a.md)); otherwise qBittorrent's
-own queue applies and the setting is ignored. Everything above still holds for rain.
+**Don't "fix" by:**
+- Bringing back a queue in the app (pausing and resuming qBittorrent's torrents to keep a limit):
+  it fights qBittorrent's queue, which starts and stops the same torrents.
+- Sending `max_concurrent_downloads` to a qBittorrent the app doesn't manage: it is the user's.
+- Making `Resume` jump the queue, or `PrioritizeAll` a loop of `Prioritize` (reverses the batch).
+- Taking `queued` out of `isProblemTorrent`.
+- Putting the queue position inside `statusLabel()` (the same function builds the toolbar status
+  filter, where "In queue #7" means nothing), or renumbering rows by group so the numbers become
+  contiguous (the gaps say the queue is global).

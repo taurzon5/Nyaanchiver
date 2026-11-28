@@ -40,10 +40,12 @@ rejected in `appendStandaloneAnimes`' comment.
 The protection is per episode, not per anime. A blacklisted anime with some hand-downloaded
 episodes and some downloaded by the daemon loses only the daemon's.
 
-**Amendment (see [#137](137-direct-mode-deletes-through-the-torrent-and-keep.md)):** with `auto_delete_downloads` off ("keep forever"), the blacklist
-deletes nothing of a torrent added in direct mode either: `withoutKeptForever` drops those keys
-before `removeEpisodesAndLinks`, whatever the current `library_mode`. Stopping still holds — the
-blacklisted anime downloads nothing new — and the files stay, like a hand download's.
+**Amendment (see [#137](137-direct-mode-deletes-through-the-torrent-and-keep.md)):** with
+`auto_delete_downloads` off ("keep forever"), the blacklist deletes nothing of a placed torrent
+(every torrent the app adds) either: `withoutKeptForever` drops those keys before
+`removeEpisodesAndLinks`. Records from the hardlink era (no placement; that mode was removed on
+2026-11-27) keep the rule above. Stopping still holds — the blacklisted anime downloads nothing
+new — and the files stay, like a hand download's.
 
 **Not the app's blacklist (see [#155](155-the-apps-blacklist-stops-checking-and-downloading.md)):**
 everything here is about `excluded_lists`. The blacklist set from an anime's Delete dialog takes the

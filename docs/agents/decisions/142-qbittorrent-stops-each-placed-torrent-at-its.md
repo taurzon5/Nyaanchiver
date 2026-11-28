@@ -9,6 +9,10 @@ root as `savepath`, `awaitingStart`), `applyPlacement` (`planFiles` over qBittor
 `TestQBit_RemoveDeletesPlacedFilesItself`, `TestQBit_TorrentFirstSeenCompleteFiresNothing`,
 `TestQBit_MissingFilesOfAFinishedPlacement`, `TestQBit_RedownloadRechecksAndStarts`.
 
+qBittorrent is the only torrent client since 2026-11-27 (the user's own, which the app connects to
+and never starts, [#21](021-embedded-torrent-client-hardlink-into-library.md)), so this is how
+every torrent the app adds is placed.
+
 **What it looks like:** qBittorrent has its own save paths, content layouts and categories with
 folders. Adding each torrent with `savepath` set to its `Season NN/` folder and
 `contentLayout=NoSubfolder` looks like the natural way to get direct mode's layout. Instead the
@@ -19,12 +23,13 @@ its files: the app deletes them itself.
 
 **Why it's right:**
 
-- **One placement rule for both clients.** Direct mode's layout, the Jellyfin rename, the collision
+- **The placement rule is the app's.** The library layout, the Jellyfin rename, the collision
   suffix, the frozen file map and `placements.json` are the app's (#136). With the library root as
   the save path, qBittorrent's file paths are library-relative paths, and a rename per file applies
-  the exact map rain's storage applies. Recreating the layout through save paths and content
-  layouts would be a second, diverging implementation of the same rule (and cannot express a
-  renamed single file in a pack, or the `[hash8]` suffix).
+  the map exactly. Recreating the layout through save paths and content layouts would be a second,
+  diverging implementation of the same rule (and cannot express a renamed single file in a pack,
+  or the `[hash8]` suffix). The rule was first built for the built-in client's storage; the renames
+  kept it unchanged when that client went.
 - **Nothing is written under the torrent's own names.** Started right away, qBittorrent would begin
   writing pieces under the raw names before the renames land. Stopping at the metadata makes the
   renames happen on empty files. A torrent the user pauses meanwhile is not started afterwards;
@@ -34,10 +39,10 @@ its files: the app deletes them itself.
   (#137). qBittorrent's `deleteFiles` knows none of that.
 - **Completion and failure come from one poll of `sync/maindata`** (qBittorrent has no push to the
   app). A torrent first seen already complete fires nothing: the verification pass's reconcile
-  handles it, as with rain. `missingFiles` on a finished placement is reported as
-  `ErrPlacedFileMissing`, the same error rain gives for files deleted outside the app (#139).
+  handles it. `missingFiles` on a finished placement is reported as `ErrPlacedFileMissing`, the
+  error for files deleted outside the app ([#139](139-a-direct-mode-file-deleted-outside-the-app-is.md)).
 
-**What the daemon reads, kept rain's way.** `torrents/info` has no piece counts, so progress on
+**What the daemon reads.** `torrents/info` has no piece counts, so progress on
 a fixed scale stands in for `PiecesHave`/`PiecesTotal` (`qbitProgressScale`): the failure handler
 keeps a torrent's data when it has any ([#24](024-a-failed-torrent-is-dropped-from-the-session-and.md)),
 and a failed pack at 90% must not lose it. A torrent removed before qBittorrent had its metadata

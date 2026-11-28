@@ -199,7 +199,7 @@ func (f *fakeShokoImports) counts() (int, int) {
 }
 
 // Downloads that finish close together share one import request; a refused one is shown and sent
-// again by the next pass; nothing is asked with Shoko off or in hardlink mode (decisions/152).
+// again by the next pass; nothing is asked with Shoko off (decisions/152).
 func TestRequestImport(t *testing.T) {
 	shk := &fakeShokoImports{}
 	srv := httptest.NewServer(shk.handler())

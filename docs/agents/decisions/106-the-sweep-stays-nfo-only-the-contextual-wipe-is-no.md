@@ -17,8 +17,8 @@ folder when we delete the last episode".
   signature does not change; every caller inherits it. The batch guard still skips the call, so
   the sidecar stays while the pack sibling survives.
 - **Contextual wipe (`RemoveFolderIfNoVideo`):** `removeEpisodesAndLinks` is the single deletion
-  chokepoint. After the hardlink loop it asks the unique `filepath.Dir` of the paths it actually
-  passed: if the disk has no video left (same extension list as Organize), the folder and
+  chokepoint. After the removal loop it asks the unique `filepath.Dir` of the paths it actually
+  passed: if the disk has no video left (the same video extension list, `isVideoFile`), the folder and
   everything in it go — `tvshow.nfo`, leftover episode nfos, Jellyfin artwork. API deletes then
   free the folder immediately, instead of waiting for the next verification pass. "No video" is
   the disk, not `episodes.json`.
@@ -28,19 +28,22 @@ folder when we delete the last episode".
   (#110). A `poster.jpg` or any other subdirectory keeps the folder. Widening it
   to "no video files" would delete a hand-made folder of artwork. Existing nfo-only orphans
   have no records left, so the contextual wipe never sees them — that is what the sweep is
-  for. It still skips `.torrents`.
+  for. It still skips `.torrents`, the hardlink era's seeding folder
+  ([#31](031-download-directory-is-derived-from-the-library.md)).
 
 Accepted limit: an orphan with `poster.jpg` and no records stays on disk. Cleaning those is a
 manual delete.
 
-**Amendment (see [#137](137-direct-mode-deletes-through-the-torrent-and-keep.md)):** two things follow from direct mode. `RemoveFolderIfNoVideo` counts a
-`<name>.<video ext>.part` file as a video: a hardlink-mode entry folder and a direct-mode series
-folder of the same title are the same folder, and a download in progress there must survive.
-And a deleted direct-mode torrent prunes its own folders (`torrents.RemovePlacedFiles`) with the
-sweep's rule — the episode `.nfo` sidecar goes with the video, and a folder left with only `.nfo`
-files and a `.chapters` folder is removed, up to the library root.
+**Amendment (see [#137](137-direct-mode-deletes-through-the-torrent-and-keep.md)):** two things
+follow from writing torrents straight into the library (the only way since hardlink mode went,
+2026-11-27). `RemoveFolderIfNoVideo` counts a `<name>.<video ext>.part` file as a video: it is a
+download in progress that qBittorrent is writing, and a series folder may hold one beside the
+episode being deleted (a hardlink-era entry folder of the same title is the same folder, too).
+And a deleted torrent prunes its own folders (`torrents.RemovePlacedFiles`) with the sweep's
+rule — the episode `.nfo` sidecar goes with the video, and a folder left with only `.nfo` files
+and a `.chapters` folder is removed, up to the library root.
 
 **Don't "fix" by:** writing episode nfos ourselves; widening the sweep to "no video"; dropping the
 sweep now that the contextual wipe exists; adding `RemoveAll` to `FileSystem`; calling this from
-`DownloadStandaloneAnime` (#49); changing `writeShowNFO` / `cleanupIfEmpty` / the
-"nfo after hardlinks" order (#44).
+`DownloadStandaloneAnime` (#49); changing `writeShowNFO` / the "nfo after the files" order (#44);
+dropping the `.part` check from `RemoveFolderIfNoVideo` (deletes a download in progress).

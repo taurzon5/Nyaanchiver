@@ -83,8 +83,8 @@ Pinned by:
 - **Seeding goes on.** Shoko imports a file where it lies unless its renamer moves it
   (`Plugins.Renamer.MoveOnImport`, off on a fresh v5.3.3), so most of the time nothing breaks.
 - **A torrent Shoko moved leaves.** When Shoko does move the files, the torrent can't seed them.
-  rain finds them missing and stops with `ErrPlacedFileMissing`, and qBittorrent reports missing
-  files, so the torrent would sit in Downloads as "File not found"
+  qBittorrent finds them missing and the torrent stops with `ErrPlacedFileMissing`, so it would
+  sit in Downloads as "File not found"
   ([#139](139-a-direct-mode-file-deleted-outside-the-app-is.md)), offering a redownload that would
   only bring Shoko a duplicate. `releaseMovedByShoko` releases it instead: removed with its files
   kept (`releaseTorrent`, as `disable_seeding` releases,
@@ -92,12 +92,13 @@ Pinned by:
   placement forgotten. It acts only when Shoko has one of the torrent's episodes: a file missing
   while Shoko has none of them was deleted by the user, and #139 applies as for any torrent.
 - **Shoko never sees a half-written file.** Shoko imports only its `Import.VideoExtensions` (MKV,
-  MP4…; measured on v5.3.3), so `.part` names are invisible to it, and rain's staged download
-  reaches the library only finished ([#141](141-staged-downloads-are-copied-into-the-library-while.md)).
-  While a download folder is in Shoko (as last read), `validateShoko` refuses
-  `incomplete_files: "in_place"` without an `incomplete_path`. With qBittorrent it refuses an
-  `incomplete_path` too: qBittorrent moves a staged torrent in itself, under the final names, a file
-  partly there while it copies ([#145](145-with-qbittorrent-a-staged-torrent-downloads-into.md)).
+  MP4…; measured on v5.3.3), so `.part` names are invisible to it. While a download folder is in
+  Shoko (as last read), `validateShoko` refuses `incomplete_files: "in_place"`, and refuses an
+  `incomplete_path` at all: qBittorrent moves a staged torrent in itself, under the final names, a
+  file partly there while it copies ([#145](145-with-qbittorrent-a-staged-torrent-downloads-into.md)).
+  (The built-in client copied a staged download in under a temporary name, so a staging folder
+  used to be safe there; that went with the client on 2026-11-27,
+  [#141](141-staged-downloads-are-copied-into-the-library-while.md).)
 - **Known limits:** `incomplete_files` is fixed per torrent when it is added, so a torrent added
   under `"in_place"` before its folder was in Shoko still writes its final names. The save check
   knows only the folders last read: a folder Shoko gains later is checked on the next save. And a
@@ -151,6 +152,6 @@ Pinned by:
 - Deleting a handed-off episode's files, or forgetting a seeding one's placement (the orphan sweep
   deletes the files).
 - Checking the hand-off after the placement lookup: a pack's second record would find the
-  placement forgotten and delete its files as library hardlinks.
+  placement forgotten and delete its library files, as for a record with no torrent left.
 - Calling Shoko from `organizeTorrent` itself, synchronously: a slow Shoko would hold the job queue.
-- Allowing `"in_place"` writes into one of Shoko's folders, or qBittorrent's staging.
+- Allowing `"in_place"` writes, or an `incomplete_path`, with a download folder in Shoko.

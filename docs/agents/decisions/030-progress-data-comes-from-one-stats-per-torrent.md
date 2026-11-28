@@ -1,42 +1,58 @@
-# 30. Progress data comes from one `Stats()` per torrent, pulled only while a screen is open
+# 30. Progress data comes from one qBittorrent `sync/maindata` snapshot the backend keeps, and the web UI pulls it only while a screen is open
 
-**Location:** `internal/torrents/session.go` (`toInfo`); `internal/api/endpoint_torrents.go`; `frontend/src/routes/Downloads.svelte`; `frontend/src/routes/Status.svelte`; `frontend/src/routes/AnimeDetail.svelte`.
+**Location:** `internal/torrents/qbittorrent.go` — `loop`/`poll` (`sync/maindata` every
+`pollInterval`, 2 s, merged by `mergeLocked`), `List`/`Get` (read the merged snapshot through
+`toInfoLocked`, no request to qBittorrent), `qbitIsComplete`, `qbitStatusSlug`, `Files` (its own
+request, per torrent); `internal/api/endpoint_torrents.go` — `buildTorrentResponse`;
+`frontend/src/routes/Downloads.svelte`, `Status.svelte`, `AnimeDetail.svelte`. Pinned by
+`TestHandleTorrentsSortsUnfinishedFirstThenAlphabetical` (a stopped, finished torrent is still
+`completed`) and `TestQBit_CompletionFiresOnceThenFinalizeRenamesPartFiles`.
 
-**What it looks like:** `TorrentInfo` carries a dozen progress fields filled from a single
-`t.Stats()` call, and the WebUI polls `GET /api/v1/torrents` on a plain client-side timer
-while a screen that needs it is mounted — instead of the more familiar "push updates over
-the existing WebSocket". Three screens poll it independently, at different rates:
-`Downloads.svelte` every 2s (`POLL_MS`) while the downloads screen is open, `Status.svelte`
-every 5s (`TORRENTS_POLL_MS`) for the global speed card, since Status is the default `#/`
-landing route, and `AnimeDetail.svelte` adaptively — 2s while that anime has an active torrent,
-15s otherwise, re-scheduled with `setTimeout` instead of `setInterval` so the delay can change
-between ticks without ever running two timers at once. All of them are cleared on unmount, so
-the endpoint is only hit while at least one of those three screens is on screen.
+Until 2026-11-27 this entry was about the built-in client, whose `Stats()` was a blocking
+round-trip into each torrent's goroutine; it now describes qBittorrent, the only client
+([#21](021-embedded-torrent-client-hardlink-into-library.md)). The shape of the rule held: one
+read per torrent from one source, and the web UI pulls on demand.
 
-**Why it's right:** rain's `Stats()` is not a getter — it is a blocking round-trip into that
-torrent's goroutine (`torrent/torrent_commands.go:141`), and so are `Peers()`, `Trackers()`
-and `Webseeds()`. Reading fields one at a time, or on a server-side ticker, would hammer
-every torrent's goroutine forever, including when nobody is looking. Pulling on demand costs
-exactly zero when no screen is open. The same reasoning keeps `Peers()`/`Trackers()` out of
-the list route entirely.
+**What it looks like:** `TorrentInfo` carries a dozen progress fields filled from one
+`sync/maindata` row, and the web UI polls `GET /api/v1/torrents` on a plain client-side timer
+while a screen that needs it is mounted, instead of the familiar "push updates over the
+existing WebSocket". Three screens poll it independently: `Downloads.svelte` every 2 s
+(`POLL_MS`), `Status.svelte` every 5 s (`TORRENTS_POLL_MS`) for the global speed card, since
+Status is the default `#/` route, and `AnimeDetail.svelte` adaptively, 2 s while that anime has an
+active torrent and 15 s otherwise, re-scheduled with `setTimeout` so the delay can change between
+ticks without two timers. All are cleared on unmount.
 
-**Don't "fix" by:** adding a parallel `Stats()`-per-field accessor; moving the poll to a
-server-side ticker or the WebSocket without gating it on `len(wsm.clients) > 0`; or calling
-`Peers()`/`Trackers()`/`FileStats()` from the list endpoint.
+**Why it's right:**
 
-**Related:** the API exposes a hand-written status slug (`statusSlug`) rather than rain's
-`Status.String()`, which returns display text with a space (`"Downloading Metadata"`) and
-can be reworded by any library upgrade. And `Session.Resume` re-arms the per-torrent listener,
-because pausing makes the one-shot `NotifyStop` fire and kills the goroutine — without the
-re-arm a resumed torrent would complete without ever enqueuing `JobOrganize`. Finally,
-`Completed` is computed by `completedFromStats` from piece counts (`st.Pieces.Have >=
-st.Pieces.Total`), not from `Status`: pausing a fully-downloaded torrent takes it out of
-`Seeding`, and both `jobs.go`'s retry gate and `verification.go`'s reconciliation gate on
-`Completed`, so deriving it from `Status` would make a paused-but-finished torrent invisible
-to organization — the plan originally specified `Completed: st.Status == torrent.Seeding`,
-and this was corrected during review specifically because `Pause` made the bug reachable.
-The same lesson applies one layer up, to bytes rather than pieces: `Torrent.Stop()` frees
-rain's piece data (`closeData` nils `t.pieces`), which zeroes `Bytes.Completed` while
-`Bytes.Total` survives, so `buildTorrentResponse` falls back to the piece ratio
-(`PiecesHave`/`PiecesTotal`) whenever `BytesCompleted` reads 0 — otherwise a torrent paused
-mid-download renders an empty progress bar for its whole paused lifetime.
+- **The backend polls anyway, so a request costs nothing.** Completions and failures reach the
+  daemon from the same `sync/maindata` poll (`eventsLocked`), so the backend runs it whether or
+  not a screen is open. `sync/maindata` is incremental (`rid`): qBittorrent sends only what
+  changed. `List`/`Get` read the merged snapshot under the backend's lock, so a screen polling
+  every 2 s sends nothing to qBittorrent. Asking qBittorrent per request, or per field, would
+  multiply its load by the open tabs.
+- **The UI pulls on demand.** No server-side push, no ticker of its own: the endpoint is only hit
+  while one of those screens is open.
+- **Per-file data stays out of the list.** `Files` is a request to qBittorrent for one torrent
+  (`torrents/files`); the list route never calls it. Peers and trackers are not read at all.
+- **`Completed` comes from progress, not from the state.** `qbitIsComplete` is "metadata known and
+  progress 1": a finished torrent the user stopped is `stoppedUP`, not seeding, and both the
+  organize retry and the startup reconciliation gate on `Completed`, so deriving it from the state
+  would hide a stopped, finished torrent from organizing.
+- **The status is a hand-written slug.** `qbitStatusSlug` maps qBittorrent's states onto the
+  app's slugs, the same contract the frontend keeps in `torrentStatus.ts`/`KNOWN_STATUSES`, so a
+  new qBittorrent state can't leak raw into the UI. `moving` exists because the app only gives
+  qBittorrent a download path for staging ([#145](145-with-qbittorrent-a-staged-torrent-downloads-into.md)).
+- **Progress falls back to the piece ratio.** `buildTorrentResponse` uses bytes first and
+  `PiecesHave`/`PiecesTotal` (qBittorrent's progress, scaled) when the byte figure is missing. The
+  fallback came from the built-in client, which zeroed the bytes of a stopped torrent; it costs
+  nothing and keeps a torrent from rendering an empty bar it doesn't have.
+
+The one disk read in `List`/`Get` is `withMoveProgress`, and only for a torrent qBittorrent is
+moving into the library; it runs outside the lock.
+
+**Don't "fix" by:**
+- Asking qBittorrent from `List`/`Get`, or calling `Files` from the list endpoint.
+- Moving the poll to the WebSocket without gating it on connected clients.
+- Deriving `Completed` from qBittorrent's state.
+- Exposing qBittorrent's state string instead of the slug.
+- Dropping the piece-ratio fallback.

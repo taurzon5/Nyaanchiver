@@ -26,9 +26,11 @@ the same snapshot so it cannot delete the hash S2 just adopted. Sequel ids are s
 stored (#116 / #71). Empty vs nil is the gate: the automatic pass always passes a non-nil
 map (`make` even when `animes` is empty).
 
-**Amendment (see [#137](137-direct-mode-deletes-through-the-torrent-and-keep.md)):** with direct mode's keep forever, the off-list bypass deletes nothing
-of a direct-mode torrent: `withoutKeptForever` filters those keys out before `removeEpisodesAndLinks`.
-With `auto_delete_downloads`, and for torrents added in hardlink mode, it applies as described.
+**Amendment (see [#137](137-direct-mode-deletes-through-the-torrent-and-keep.md)):** with keep
+forever (`auto_delete_downloads` off), the off-list bypass deletes nothing of a placed torrent
+(every torrent the app adds): `withoutKeptForever` filters those keys out before
+`removeEpisodesAndLinks`. With `auto_delete_downloads` on, and for records from the hardlink era
+(no placement; hardlink mode was removed on 2026-11-27), it applies as described.
 
 **Don't "fix" by:** dropping `hasUnclaimedContent` (watched pruning of S1 would then delete
 S2's files while S1 is still CURRENT); walking SEQUEL at deletion; treating a nil watching

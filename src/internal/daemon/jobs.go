@@ -539,7 +539,7 @@ func releaseTorrent(hash string, backend torrents.TorrentBackend, fm FileManager
 	if movedByShoko {
 		logger.Logger.Info().Str("hash", hash).Str("anime", matched[0].AnimeName).Msg("Shoko moved this torrent's files: removed it from the client, as it can't seed them")
 	} else {
-		logger.Logger.Info().Str("hash", hash).Str("anime", matched[0].AnimeName).Msg("Disable seeding: removed the organized torrent and its download copy")
+		logger.Logger.Info().Str("hash", hash).Str("anime", matched[0].AnimeName).Msg("Disable seeding: removed the organized torrent from qBittorrent, its files kept")
 	}
 	return true
 }

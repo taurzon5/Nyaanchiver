@@ -42,6 +42,9 @@ code the user wants to change. The user wants the daemon to drive a qBittorrent 
 
 ## Since this was written: rain is being dropped
 
+> **Done since:** rain was dropped on branch `claude/qbittorrent-only-7f912c` (not merged yet):
+> qBittorrent is the only client, `torrent_client`, `library_mode` and hardlink mode are gone.
+
 On 2026-11-23 the user decided the built-in client goes and qBittorrent is the only one (the
 megapack spec needs per-file selection, which rain lacks). Other clients were weighed the same day
 (Deluge, rTorrent, Transmission, Porla, `anacrolix/torrent`); the user stuck with qBittorrent. This

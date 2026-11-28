@@ -18,7 +18,7 @@
 3. **Description is on demand.** `/view/<id>` is fetched only for the selected row
    (`GET …/torrent-candidates/{nyaaId}`). The candidates list does not scrape it; range on that
    list comes from the name (`ExtractBatchInfo`).
-4. **Add-with-magnet writes the id after the torrent.** The magnet enters the session first,
+4. **Add-with-magnet writes the id after the torrent.** The magnet enters qBittorrent first,
    then the standalone id, then coverage records. If `backend.Add` (or the disk guard) refuses,
    the id is never written. If the id is written and a later step fails, `RemoveStandaloneAnime`
    runs before the error returns. Coverage is only the aired episodes the chosen torrent covers
@@ -30,7 +30,7 @@
 
 **Why:** the ranking is still the right default; the picker is a confirm step, not a Nyaa
 browser. Fetching eight `/view/<id>` pages up front is the cost [sources.md](../sources.md) called
-out. Writing the id before the torrent leaves a tracked anime with nothing in the session.
+out. Writing the id before the torrent leaves a tracked anime with nothing in qBittorrent.
 
 **Amendment (2026-11-26):** the single-episode picker (`PreviewEpisodeTorrents`) keeps the anime's season and part on a typed `q`: `nyaa.ScrapNyaa` reads a missing season as season 1 and drops other seasons' rows, so without them a sequel's episode could never be listed from a typed query. No title-variant loop there either.
 

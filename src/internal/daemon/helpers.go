@@ -178,12 +178,13 @@ func checkVolumeSpace(path string, minFreeGB int, torrentSizeBytes, reservedByte
 func HandleTorrentFailure(hash string, cause error, backend torrents.TorrentBackend, fileManager FileManagerInterface) {
 	logger.Logger.Warn().Err(cause).Str("hash", hash).Msg("Torrent stopped with error")
 
-	// A finished direct-mode torrent whose library file was deleted outside the app stops with an
-	// error, because the placement storage refuses to recreate the file. That is the warning and
-	// nothing else (decisions/139): no drop, no re-add, no download_failed.
+	// A finished torrent whose library file was deleted outside the app stops with missing files
+	// (ErrPlacedFileMissing). That is the warning and nothing else (decisions/139): no drop, no
+	// re-add, no download_failed.
 	// The incomplete folder is gone (its drive unmounted): dropping and re-adding would only fail
-	// the same way. The download queue starts the torrent again on every pass, which works as soon
-	// as the folder is back; until then the pass reports the folder (decisions/141).
+	// the same way. Once the folder is back the backend restarts the unfinished torrents it stopped
+	// (QBitBackend.guardStaging) and the pass the finished ones (resumeTorrentsWaitingForStaging);
+	// until then the pass reports the folder (decisions/141).
 	if errors.Is(cause, torrents.ErrIncompleteFolderUnavailable) {
 		logger.Logger.Warn().Str("hash", hash).Msg("The incomplete downloads folder is unavailable; the torrent waits for it")
 		return

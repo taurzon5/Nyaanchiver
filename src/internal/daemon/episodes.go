@@ -1444,10 +1444,10 @@ func removeEpisodesAndLinks(fm FileManagerInterface, backend torrents.TorrentBac
 				}
 				continue
 			}
-			// A direct-mode record's library paths are the torrent's own files. While the torrent is
-			// in the session, removing it below deletes them through the placement storage; deleting
-			// them here first would only race it. A released one (disable_seeding) left the session
-			// with its files kept, so they are deleted here, with its placement (decisions/137).
+			// A placed record's library paths are the torrent's own files. While the torrent is in
+			// qBittorrent, removing it below deletes them (QBitBackend.Remove, RemovePlacedFiles);
+			// deleting them here first would only race it. A released one (disable_seeding) left the
+			// client with its files kept, so they are deleted here, with its placement (decisions/137).
 			if placement, placed := backend.Placement(ep.EpisodeHash); placed && ep.EpisodeHash != "" {
 				if ep.TorrentReleased && removingTorrent && !releasedPlaced[ep.EpisodeHash] {
 					releasedPlaced[ep.EpisodeHash] = true
@@ -1475,7 +1475,7 @@ func removeEpisodesAndLinks(fm FileManagerInterface, backend torrents.TorrentBac
 		}
 	}
 
-	// Remove torrents (seeding copy) with no surviving siblings.
+	// Remove torrents with no surviving siblings.
 	removedHashes := make(map[string]bool)
 	notKept := make(map[string]bool)
 	for _, ep := range savedEpisodes {
@@ -1501,7 +1501,7 @@ func removeEpisodesAndLinks(fm FileManagerInterface, backend torrents.TorrentBac
 			if err := backend.Remove(ep.EpisodeHash, keep); err != nil {
 				logger.Logger.Warn().Err(err).Str("hash", ep.EpisodeHash).Msg("Failed to remove torrent")
 			} else {
-				logger.Logger.Info().Str("hash", ep.EpisodeHash).Msg("Removed torrent (seeding copy)")
+				logger.Logger.Info().Str("hash", ep.EpisodeHash).Msg("Removed torrent")
 			}
 		}
 	}
@@ -1741,7 +1741,7 @@ func saveEpisodesToFile(fileManager FileManagerInterface, newEpisodes []files.Ep
 
 // mergeSavedEpisode merges a freshly downloaded record over the existing saved one (zero value
 // when the episode is new). Every download field comes from the new record; only LibraryPaths
-// (reset — the old hardlinks point at the previous release) and ManuallyManaged (a user flag the
+// (reset — the old paths are the previous release's files) and ManuallyManaged (a user flag the
 // automatic loop must never clear) get special treatment.
 func mergeSavedEpisode(existing, updated files.EpisodeStruct) files.EpisodeStruct {
 	merged := updated

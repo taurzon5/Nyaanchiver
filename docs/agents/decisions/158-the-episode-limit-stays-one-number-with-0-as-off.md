@@ -25,7 +25,7 @@ Off by default changes new installs only: `LoadConfigs` unmarshals over the defa
 covers all of them in one pass. The brakes left are `max_batch_torrent_size_gb` and the disk guard
 (`checkRootBudgetSpace`); the limit never bounded packs anyway
 ([#48](048-max-episodes-per-anime-never-limited-batches-the.md),
-[#61](061-a-pack-episode-is-immune-to-the-limit-prune-and-to.md)). In direct mode with keep forever
+[#61](061-a-pack-episode-is-immune-to-the-limit-prune-and-to.md)). With keep forever
 the daemon ignores the limit already
 ([#137](137-direct-mode-deletes-through-the-torrent-and-keep.md)), so there the switch is greyed
 out with a line saying why.

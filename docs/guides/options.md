@@ -31,16 +31,15 @@ A key missing from `config.json` takes its default.
 
 ### Two things to know first
 
-**Downloads are kept forever by default.** A new install writes downloads straight into the
-library ([direct mode](#write-downloads-straight-to-the-library)) with
-[Delete Downloads Automatically](#delete-downloads-automatically) off. In that setup watched or
-dropped episodes are never deleted: the watched-episode cleanup, List Statuses to Delete and the
-episode limit are dimmed and don't touch new downloads. Turn on Delete Downloads Automatically if
-you want watched episodes cleaned up.
+**Downloads are kept forever by default.** Downloads are written straight into the
+[library](#library-folder) with [Delete Downloads Automatically](#delete-downloads-automatically)
+off. In that setup watched or dropped episodes are never deleted: the watched-episode cleanup, List
+Statuses to Delete and the episode limit are dimmed and don't touch downloads. Turn on Delete
+Downloads Automatically if you want watched episodes cleaned up.
 
-**Two torrent clients.** The built-in client is the default. You can switch to your own
-qBittorrent 5.0 or later ([Torrent Client](#torrent-client)). A few options work differently with
-qBittorrent; each one says so.
+**Downloads go through your own qBittorrent.** The app ships no torrent client: it drives a
+qBittorrent 5.0 or later through its WebUI ([Torrent Client](#torrent-client)), which must see the
+library at the same path as the app, or through [Folder Mapping](#folder-mapping).
 
 ## In the app today
 
@@ -54,23 +53,9 @@ anime page, Docker and environment variables follow.
 
 `completed_anime_path` · default `~/Animes` · the only required setting
 
-Your media-server library. In direct mode each torrent is written straight into it, one folder per
-series. With [Download Folders](#download-folders) set, new torrents go to the library only if it
-is in that list, and its path is then edited there.
-
-Example: your library is on a second drive.
-
-```bash
-autoanimedownloader config set completed_anime_path /mnt/media/Anime
-```
-
-#### Write Downloads Straight to the Library
-
-`library_mode` · `direct` (default) or `hardlink`
-
-**On (`direct`)**: each torrent is written once, in its final place, and seeds from there. No
-second copy and no hardlinks, so it also works on drives without hardlink support (exFAT, some
-network shares).
+Your media-server library. qBittorrent writes each torrent straight into it, in its final place,
+and seeds it from there: no second copy and no hardlinks, so it also works on drives without
+hardlink support (exFAT, some network shares).
 
 | Torrent | Goes to |
 |---|---|
@@ -78,18 +63,14 @@ network shares).
 | A movie | `<Library>/<Series>/Specials/<file>` |
 | A pack | `<Library>/<Series>/<the torrent's own folders>` |
 
-`<Series>` is the first season's title, so every season of a show lands in one folder.
+`<Series>` is the first season's title, so every season of a show lands in one folder. With
+[Download Folders](#download-folders) set, new torrents go to the library only if it is in that
+list, and its path is then edited there.
 
-**Off (`hardlink`)**: torrents download and seed in `<Library>/.torrents`, and finished episodes
-are hardlinked into `<Library>/<Anime Name>/`, one folder per AniList entry. This mode is kept for
-installs that already use it. A new install should leave direct mode on, and qBittorrent needs it.
-
-Changing it only affects torrents added afterwards: what is already downloaded stays where it is.
-
-Example: an older install that still uses hardlinks wants new downloads written in place.
+Example: your library is on a second drive.
 
 ```bash
-autoanimedownloader config set library_mode direct
+autoanimedownloader config set completed_anime_path /mnt/media/Anime
 ```
 
 A file you delete by hand (from Jellyfin, a file manager) is not downloaded again on its own: its
@@ -104,9 +85,8 @@ autoanimedownloader torrents redownload-missing
 
 `rename_files_for_jellyfin` · default off
 
-In direct mode, names each downloaded episode `Series - S02E05.mkv` inside its series and season
-folders; packs and movies keep the names they came with. In hardlink mode, names the library link
-`Anime Name - E05.mkv`, the files inside packs included.
+Names each downloaded episode `Series - S02E05.mkv` inside its series and season folders; packs
+and movies keep the names they came with.
 
 Example: Jellyfin keeps matching episodes to the wrong numbers.
 
@@ -118,7 +98,7 @@ autoanimedownloader config set rename_files_for_jellyfin true
 
 `episode_numbering` · `season` (default, the switch on) or `entry`
 
-Shown in direct mode with renaming on. Some seasons come as two AniList entries (Part 1 and
+Shown with renaming on. Some seasons come as two AniList entries (Part 1 and
 Part 2), each numbered from 1. On, Part 2's first episode becomes `S02E13`, the way TVDB and TMDB
 number it. Off keeps AniList's numbers and adds a part tag: `S02E01 (Part 2)`.
 
@@ -132,10 +112,11 @@ autoanimedownloader config set episode_numbering entry
 
 `auto_delete_downloads` · default off
 
-For torrents added in direct mode, even after you switch back to hardlink mode. **Off** keeps them
-forever and keeps seeding them: watched or dropped episodes are never deleted, and the
-[episode limit](#limit-episodes-per-anime) is ignored. **On** applies the three settings below and
-the episode limit, and deleting a file also stops seeding it. Deleting by hand works either way.
+**Off** keeps every download forever and keeps seeding it: watched or dropped episodes are never
+deleted, and the [episode limit](#limit-episodes-per-anime) is ignored. **On** applies the three
+settings below and the episode limit, and deleting a file also stops seeding it. Deleting by hand
+works either way. An install upgraded from the old hardlink mode starts with it on, so it keeps the
+deletion rules it had.
 
 Example: your disk is small and you want watched episodes gone.
 
@@ -189,7 +170,7 @@ autoanimedownloader config set delete_statuses DROPPED
 
 `incomplete_files` · `part` (default, the switch on) or `in_place`
 
-Direct mode only. On, a file is written as `name.part` while it downloads and gets its real name
+On, a file is written as `name.part` while it downloads and gets its real name
 when the torrent finishes, so the media server never picks up a half-downloaded episode. Off
 writes the real name from the start. No effect while an
 [Incomplete Downloads Folder](#incomplete-downloads-folder) is set.
@@ -204,11 +185,11 @@ autoanimedownloader config set incomplete_files in_place
 
 `incomplete_path` · default empty (off)
 
-Direct mode only. Torrents download here and move into the library when they finish, so the
-library disk takes one sequential write per file. Use a folder on an SSD or NVMe drive, especially
-with a USB or SMR hard disk library. The folder must already exist, sit inside the drive (not its
-mount point) and be outside the library. With qBittorrent it is qBittorrent's download folder, and
-qBittorrent moves the finished files itself.
+Torrents download here and move into the library when they finish, so the library disk takes one
+sequential write per file. Use a folder on an SSD or NVMe drive, especially with a USB or SMR hard
+disk library. The folder must already exist, sit inside the drive (not its mount point) and be
+outside the library. It is qBittorrent's download folder for the app's torrents, and qBittorrent
+moves the finished files into the library itself.
 
 Example: the library is on a slow USB disk and you have an NVMe drive.
 
@@ -233,7 +214,7 @@ autoanimedownloader config set incomplete_min_free_disk_gb 50
 
 `download_roots` · default empty (the Library Folder alone)
 
-Direct mode only. Several folders to download into, each with a **Name**, a **Folder** and
+Several folders to download into, each with a **Name**, a **Folder** and
 **Keep Free (GiB)**. A new torrent goes to the anime's own folder (picked on its page,
 [Download folder](#download-folder)), else the folder its series already lives in, else the first
 folder in the list with room. Each folder fills until its drive would keep less than its Keep Free
@@ -370,9 +351,9 @@ autoanimedownloader config set check_interval 30
 
 `max_concurrent_downloads` · default `3`
 
-How many unfinished torrents download at the same time; the others wait their turn (shown as
-queued on the Downloads page). Seeding is never limited. `0` means no limit. With qBittorrent it
-applies only when
+How many unfinished torrents download at the same time; the others wait their turn in
+qBittorrent's queue (shown as queued on the Downloads page). Seeding is never limited. `0` means no
+limit. It applies only when
 [the app manages qBittorrent's settings](#let-the-app-manage-this-qbittorrents-settings);
 otherwise qBittorrent's own queue does.
 
@@ -386,11 +367,10 @@ autoanimedownloader config set max_concurrent_downloads 1
 
 `disable_seeding` · default off
 
-With the built-in client: never uploads to other peers, not even while downloading, and removes
-each torrent once its episodes are in the library (in direct mode the files stay: they are the
-library). Downloads may be slower, since peers favor those who upload back. With qBittorrent it
-means almost no upload: each torrent is held to the
-[upload limit](#upload-limit-with-qbittorrent) until its episode is in the library, then removed.
+Almost no upload: qBittorrent can't refuse uploads altogether, so each torrent is held to the
+[upload limit](#upload-limit-with-qbittorrent) until its episode is in the library, then removed
+from qBittorrent. Its files stay where they are: they are the library. Downloads may be slower,
+since peers favor those who upload back.
 
 Example: your network must not upload.
 
@@ -402,7 +382,7 @@ autoanimedownloader config set disable_seeding true
 
 `qbittorrent_disable_seeding_upload_kib` · default `16` (KiB/s)
 
-Shown with qBittorrent and Disable Seeding on. qBittorrent can't refuse uploads, so this is the
+Shown with Disable Seeding on. qBittorrent can't refuse uploads, so this is the
 per-torrent upload limit while it downloads. The download's own requests go through it too: a
 download runs at most a few hundred times this (16 KiB/s allows roughly 5 to 16 MB/s). At least
 `1`.
@@ -422,8 +402,8 @@ episodes of one anime at the same time, and a pack search covers only that many 
 Off (`0`), every aired episode downloads, and a pack search covers all of them at once; the brakes
 left are [Max Batch Torrent Size](#max-batch-torrent-size) and
 [Min Free Disk Space](#min-free-disk-space). It never splits a pack: a pack is one torrent, so it
-downloads whole. Greyed out while downloads are kept forever (direct mode with Delete Downloads
-Automatically off). The **Anime hit the episode limit** notification says when one is held back.
+downloads whole. Greyed out while downloads are kept forever (Delete Downloads Automatically
+off). The **Anime hit the episode limit** notification says when one is held back.
 
 Example: a small disk, at most 6 episodes of each show (with Delete Downloads Automatically on).
 
@@ -433,50 +413,41 @@ autoanimedownloader config set max_episodes_per_anime 6
 
 ### Torrent Client
 
-#### Use qBittorrent Instead of the Built-in Client
-
-`torrent_client` · `builtin` (default) or `qbittorrent`
-
-Drives your own qBittorrent 5.0 or later through its WebUI instead of the client built into the
-app. It writes straight into the library, so it needs
-[Write Downloads Straight to the Library](#write-downloads-straight-to-the-library) on. The client
-is picked when the app starts: restart it after changing this. Until then, the Status page and
-`autoanimedownloader status` say a restart is needed.
-
-Example: you already run qBittorrent and want the app's torrents there.
-
-```bash
-autoanimedownloader config set torrent_client qbittorrent
-autoanimedownloader stop && autoanimedownloader start
-```
+The app downloads through your own qBittorrent, 5.0 or later, which it drives through its WebUI:
+it ships no torrent client and starts none. qBittorrent writes straight into the library, so it
+must see the library at the same path as the app, or through [Folder Mapping](#folder-mapping).
+Turn on its WebUI (Tools → Options → WebUI in the desktop app; `qbittorrent-nox` has it on by
+default) and fill in the fields below. A change applies on the next check, with no restart. How to
+run one: [You need qBittorrent](../../README.md#you-need-qbittorrent).
 
 #### qBittorrent WebUI Address
 
-`qbittorrent_url` · default empty
+`qbittorrent_url` · default `http://127.0.0.1:8080`
 
-Where qBittorrent's WebUI answers. A base path behind a reverse proxy is kept. With qBittorrent in
-Docker, publish its WebUI on the same port inside and outside the container (`-p 8080:8080`):
-qBittorrent answers a port mismatch with 401, which looks like a wrong password.
+Where qBittorrent's WebUI answers; empty means the default, qBittorrent's own on this machine. A
+base path behind a reverse proxy is kept. With qBittorrent in Docker, publish its WebUI on the same
+port inside and outside the container (`-p 8080:8080`): qBittorrent answers a port mismatch with
+401, which looks like a wrong password.
 
-Example: qBittorrent runs on the same machine, on its default port.
+Example: qBittorrent runs on another machine of your network.
 
 ```bash
-autoanimedownloader config set qbittorrent_url http://127.0.0.1:8080
+autoanimedownloader config set qbittorrent_url http://192.168.1.20:8080
 ```
 
 #### qBittorrent Username and qBittorrent Password
 
-`qbittorrent_username`, `qbittorrent_password` · default empty
+`qbittorrent_username`, `qbittorrent_password` · default `admin` and empty
 
-The WebUI login, used when there is no API key. The password is kept by the app and never shown
+The WebUI login, used when there is no API key. `admin` is qBittorrent's own default user. The password is kept by the app and never shown
 again: `config get` shows `__saved__` in its place, and saving the rest of the settings keeps it.
 Type it again when you change the address. Prefer the web UI field for the password: `config set`
 prints the value it saved back to the terminal.
 
-Example: the WebUI user is `admin`.
+Example: the WebUI user is `anime`.
 
 ```bash
-autoanimedownloader config set qbittorrent_username admin
+autoanimedownloader config set qbittorrent_username anime
 autoanimedownloader config set qbittorrent_password "$QBIT_PASSWORD"
 ```
 
@@ -621,9 +592,9 @@ autoanimedownloader shoko sync --full   # the Full resync button
 `shoko_full_packs` · default on
 
 A pack picked for your missing episodes downloads whole, so it also brings episodes you already
-have in Shoko. On, the app keeps all of them as its own downloads. Off, it removes those: with
-qBittorrent they are never downloaded; with the built-in client they are deleted once the pack
-finishes, and the pack stops seeding. Each anime can choose for itself on its page
+have in Shoko. On, the app keeps all of them as its own downloads. Off, it removes those:
+qBittorrent never downloads them, and one already written is deleted once the pack finishes, while
+the pack keeps seeding the rest. Each anime can choose for itself on its page
 ([Episodes in Shoko that a pack brings](#episodes-in-shoko-that-a-pack-brings)).
 
 Example: you don't want two copies of episodes Shoko already has.
@@ -636,8 +607,7 @@ autoanimedownloader config set shoko_full_packs false
 
 `shoko_path_map` · default empty (same paths)
 
-The group lists Shoko's import folders as Shoko reads them. To download into Shoko (direct mode),
-add one of them as a [download folder](#download-folders): when a download there finishes, the
+The group lists Shoko's import folders as Shoko reads them. To download into Shoko, add one of them as a [download folder](#download-folders): when a download there finishes, the
 app asks Shoko to import it at once, and the torrent keeps seeding. The app never deletes a file
 it handed to Shoko. When Shoko or the app runs in Docker or on another machine, the Path Map lists
 each folder as the app sees it and as Shoko sees it.
@@ -1077,7 +1047,7 @@ autoanimedownloader animes queue 154587 default     # back to Default
 
 #### Download folder
 
-`root` · shown in direct mode with two download folders or more
+`root` · shown with two download folders or more
 
 The [download folder](#download-folders) this anime's new torrents go to first; when it is full
 they go to the next one. **Fill order (default)** removes the choice.
@@ -1123,8 +1093,8 @@ autoanimedownloader animes settings 154587 shoko-packs default
 
 **Replace torrent** (the page header) opens the torrent picker with the whole-title releases,
 best first. A row whose name holds several seasons or the movies carries a **Megapack** chip, and
-its **What goes where** table shows which season, movie or OVA each file belongs to; the whole
-torrent still downloads. Picking one deletes the anime's downloaded episodes and downloads it in
+its **What goes where** table shows which season, movie or OVA each file belongs to, with a box
+on each entry and file: what you untick is never downloaded. Picking one deletes the anime's downloaded episodes and downloads it in
 their place. **Choose torrent** (an episode's menu) does the same for one episode, with all its
 releases, the ones above the size and seeder limits included.
 
@@ -1178,11 +1148,16 @@ autoanimedownloader blacklist remove 154587
 
 ### Docker
 
+The image is the app alone: it ships no qBittorrent and the compose file starts none. Point it at
+yours with `AAD_QBITTORRENT_URL` before the first start, or the container stops with an error
+saying so.
+
 #### First-start variables
 
 Read only by the container's entrypoint, which writes the first `config.json`. Once that file
 exists they do nothing, unless `FORCE_CONFIG_UPDATE` is set, which rewrites the **whole** file and
-loses everything set in the web UI or the CLI.
+loses everything set in the web UI or the CLI. One exception: an existing `config.json` with no
+qBittorrent address (from a version with the built-in client) gets `QBITTORRENT_URL` filled in.
 
 | Variable | Default | Writes |
 |---|---|---|
@@ -1194,11 +1169,13 @@ loses everything set in the web UI or the CLI.
 | `MAX_EPISODES_PER_ANIME` | `0` (no limit) | `max_episodes_per_anime` |
 | `EPISODE_RETRY_LIMIT` | `5` | `episode_retry_limit` |
 | `DELETE_WATCHED_EPISODES` | `true` | `delete_watched_episodes` |
-| `QBITTORRENT_URL` | empty | when set: `torrent_client` qBittorrent, direct mode, `qbittorrent_url`, and the app manages that qBittorrent's settings |
+| `QBITTORRENT_URL` | empty, **required** on the first start | `qbittorrent_url`: your qBittorrent's WebUI as the container reaches it |
+| `QBITTORRENT_USERNAME`, `QBITTORRENT_PASSWORD` | empty | `qbittorrent_username`, `qbittorrent_password`; or type them, or an API key, in Settings → Torrent Client |
 | `FORCE_CONFIG_UPDATE` | unset | rewrites an existing `config.json` |
 
-`MAX_EPISODES_PER_ANIME` defaults to `0` (no limit), like the app. In direct mode a limit only
-acts once Delete Downloads Automatically is on. `ANILIST_USERNAME` and `EXCLUDED_LIST`
+`MAX_EPISODES_PER_ANIME` defaults to `0` (no limit), like the app. A limit only acts once Delete
+Downloads Automatically is on. [Let the App Manage This qBittorrent's
+Settings](#let-the-app-manage-this-qbittorrents-settings) stays off: it is your qBittorrent. `ANILIST_USERNAME` and `EXCLUDED_LIST`
 (singular) are still read as fallbacks. The compose file already sets `COMPLETED_ANIME_PATH` to
 `/library`, its mounted library.
 
@@ -1222,21 +1199,47 @@ services:
 | `AAD_WEB_PORT` | `8091` | the host port of the web UI, on `127.0.0.1` only |
 | `AAD_UID`, `AAD_GID` | `1000` | the user the app runs as; it must own both folders |
 | `TZ` | `UTC` | the timezone of the log timestamps |
-| `COMPOSE_PROFILES` | unset | `qbittorrent` adds a qBittorrent service next to the app |
-| `AAD_QBIT_PORT` | `8093` | that qBittorrent's WebUI port, the same inside and outside |
-| `AAD_QBITTORRENT_URL` | empty | passed as `QBITTORRENT_URL` on the first start (`http://qbittorrent:8093`) |
+| `AAD_QBITTORRENT_URL` | empty | passed as `QBITTORRENT_URL`: required on the first start |
+| `AAD_QBITTORRENT_USERNAME`, `AAD_QBITTORRENT_PASSWORD` | empty | passed as `QBITTORRENT_USERNAME`, `QBITTORRENT_PASSWORD` |
 
-Example: run on port 8100 with the data on a big drive, with qBittorrent.
+`host.docker.internal` is the machine Docker runs on, so a qBittorrent installed there is
+`http://host.docker.internal:8080`.
+
+Example: run on port 8100 with the data on a big drive, with the qBittorrent of this machine.
 
 ```bash
 # docker/.env
 AAD_DOCKER_DIR=/mnt/big/aad
 AAD_WEB_PORT=8100
-COMPOSE_PROFILES=qbittorrent
-AAD_QBITTORRENT_URL=http://qbittorrent:8093
+AAD_QBITTORRENT_URL=http://host.docker.internal:8080
 ```
 
-Details, including qBittorrent's first password: [Environment Variables](../agents/environment.md).
+#### qBittorrent next to it
+
+qBittorrent writes into the library, so it must see the folder the app sees as `/library`. Either
+mount the same host folder at `/library` in qBittorrent's container too, or tell the app where
+qBittorrent sees it with [Folder Mapping](#folder-mapping) (app `/library`, qBittorrent the path
+it uses, for example the host path for a qBittorrent installed on this machine).
+
+Example: the official image (`qbittorrentofficial/qbittorrent-nox`), on a network the app's
+container joins, with the library at the same path:
+
+```bash
+docker network create aad
+docker run -d --name qbittorrent --network aad -p 127.0.0.1:8080:8080 \
+  -e QBT_LEGAL_NOTICE=confirm -e QBT_WEBUI_PORT=8080 -e PUID=1000 -e PGID=1000 \
+  -v /mnt/big/aad/qbittorrent:/config -v /mnt/big/aad/library:/library \
+  qbittorrentofficial/qbittorrent-nox:5.3.0-2
+docker logs qbittorrent 2>&1 | grep -i password   # its temporary WebUI password
+```
+
+Then `AAD_QBITTORRENT_URL=http://qbittorrent:8080`, and add the network to the daemon service in
+`docker/docker-compose.yml` (`networks: [aad]`, with `aad` declared `external: true`). Sign in at
+`http://localhost:8080` with the temporary password and set your own (Tools → Options → WebUI),
+then type it in the app's Settings → Torrent Client. Keep qBittorrent's WebUI port the same inside
+and outside its container: it answers a port mismatch with 401.
+
+Details: [Environment Variables](../agents/environment.md).
 
 ### Advanced: environment variables
 
@@ -1246,7 +1249,6 @@ Read by the app itself, inside or outside Docker:
 |---|---|---|
 | `PORT` | `:8091` | the address the web UI and API listen on |
 | `ENVIRONMENT` | `dev` | `dev` writes readable console logs; any other value writes JSON logs |
-| `AAD_DISABLE_DHT` | unset | `1` runs the built-in client without DHT, for two daemons on one machine; a magnet whose trackers are down then finds no peers |
 | `NYAA_URL` | `https://nyaa.si` | another Nyaa address, such as a mirror |
 | `ANILIST_API_URL` | `https://graphql.anilist.co` | another AniList API address |
 | `GITHUB_API_URL` | `https://api.github.com` | where the update check asks for the latest release |
@@ -1265,8 +1267,8 @@ autoanimedownloader --endpoint http://localhost:9000 status
 - **Download queues** are in `queues.json`; per-anime settings in the data folder.
 - Old keys move on their own: `anilist_username` and `excluded_list` (singular) become
   `anilist_usernames` and `excluded_lists` when the config loads. `anime_ids_are_media_ids` is an
-  internal marker: don't edit it. `save_path` and `min_free_disk_percent` no longer exist and are
-  dropped.
+  internal marker: don't edit it. `save_path`, `min_free_disk_percent`, `torrent_client` and
+  `library_mode` no longer exist and are ignored.
 
 ## Planned (designed, not built)
 
@@ -1375,7 +1377,7 @@ name ("Dual-Audio" with one audio track).
 A megapack is one torrent holding several seasons, often with the movies and OVAs. Today the
 picker shows **What goes where** and the whole torrent downloads. Planned:
 
-- **File selection** (qBittorrent only): tick and untick files and whole entries before and after
+- **File selection**: tick and untick files and whole entries before and after
   the download. Everything the mapping places is ticked by default; creditless openings and
   unplaced files are not. Ticking more later downloads only the new files.
 - **Download related seasons**, on by default: off, only the entries you track are ticked.
@@ -1390,14 +1392,6 @@ picker shows **What goes where** and the whole torrent downloads. Planned:
 
 Example: you track Kimetsu no Yaiba season 3 and the best release is a `S01-05` pack. You tick
 seasons 3 to 5 and only those download.
-
-### qBittorrent as the only client
-
-The plan is for qBittorrent to replace the built-in client. When that ships, hardlink mode goes
-(direct mode becomes the only [library mode](#write-downloads-straight-to-the-library)), Disable
-Seeding is rewritten around qBittorrent, and the Incomplete Downloads Folder becomes qBittorrent's
-own folder for unfinished torrents, as it already is with qBittorrent today. Until then both
-clients are supported.
 
 ## See Also
 

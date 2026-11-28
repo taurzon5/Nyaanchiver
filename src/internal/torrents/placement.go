@@ -173,7 +173,7 @@ func (p Placement) Resolve(root string) Placement {
 
 // DiskPath is where a placed file is on disk right now: its final path once the placement is
 // finalized; before that, its staging path when the placement stages, else its .part name when it
-// writes part files. (placedStorage.Open also takes a whole file already at the final path.)
+// writes part files.
 func (p Placement) DiskPath(f PlacedFile) string {
 	switch {
 	case p.Completed:

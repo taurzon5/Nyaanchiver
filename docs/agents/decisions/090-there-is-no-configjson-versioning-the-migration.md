@@ -1,12 +1,19 @@
 # 90. There is no `config.json` versioning: the migration checks SHAPE, in one place
 
-**Location:** `files/filemanager.go` — `LoadConfigs` (the two legacy-field migrations and the
-`episode_retry_limit` floor, ~30 lines). Negative fact: **there is no** `config_version` field, migration chain, or lock that
-blocks the app with an old config. And the migration lives in **one** place —
-`api/endpoint_config.go` deliberately does not repeat it on `PUT`. One exception: an empty
-`library_mode` becomes `"direct"` in both `LoadConfigs` and `handleUpdateConfig`
-([#159](159-direct-is-the-default-library-mode-and-an-empty.md)), because the handler validates and applies the decoded body before
-anything reloads it.
+**Location:** `files/filemanager.go` — `LoadConfigs` (the two legacy-field migrations, the
+`episode_retry_limit` floor, the `library_mode: "hardlink"` carry-over and the empty
+`qbittorrent_url` default, ~40 lines); `FileManager.LegacyTorrentClient`. Negative fact: **there
+is no** `config_version` field, migration chain, or lock that blocks the app with an old config.
+And the migration lives in **one** place — `api/endpoint_config.go` deliberately does not repeat
+it on `PUT`. One exception: an empty `qbittorrent_url` becomes `files.DefaultQBittorrentURL`
+(`http://127.0.0.1:8080`) in both `LoadConfigs` and `handleUpdateConfig`
+([#159](159-direct-is-the-default-library-mode-and-an-empty.md)), because the handler validates
+and applies the decoded body before anything reloads it. The handler applies it **before**
+`KeepSecrets`, which compares the address with the saved one (loaded with the same default): an
+empty field must read as the saved default address, not as a new server that drops the password.
+Pinned by `TestSaveConfig_EmptyQBittorrentURLSavesTheDefault` (`api/endpoint_config_test.go`)
+and, for the `library_mode` carry-over, `TestHardlinkConfigLoadsAsDirectWithAutoDelete`
+(`files/config_test.go`).
 
 **What it looks like:** a lack of robustness. The project is distributed (GitHub releases) and an
 old-version `config.json` loading wrong is a silent failure. The natural way out looks like
@@ -19,7 +26,7 @@ migration does not go through.
 | Change on `Config` | Needs a migration? |
 |---|---|
 | **New** field | No — the default holds, an old config loads right |
-| **Removed** field | No — JSON ignores an unknown key |
+| **Removed** field | No — JSON ignores an unknown key. Unless its value meant something another field must now carry: `library_mode: "hardlink"` (removed 2026-11-27) turns `auto_delete_downloads` on, saved once, which drops the key |
 | **Renamed** field | **Yes** — the only case |
 | **Range made stricter** | **Yes**, when the old value would make every save fail: `episode_retry_limit` 0 → 1 (2026-11-26), in `LoadConfigs` too |
 
@@ -40,8 +47,8 @@ on everyone at debut. And for a rename, migrating is never *impossible* — if y
 user on screen, you can do it.
 
 **The precedent that closes the subject:** `save_path` (#31, amendment of 24 Aug 2026) was exactly
-this question with a **worse** consequence — without migrating, rain finds the derived path empty
-and re-downloads the entire library. The decision was to remove the migration and document a
+this question with a **worse** consequence — without migrating, the built-in client (gone since
+2026-11-27) found the derived path empty and re-downloaded the entire library. The decision was to remove the migration and document a
 manual step. And what locked there was not a missing version field: the operation preserves the
 inode, carries `torrents.RootMarkerName` with it and there is no way to know whether the user
 already moved the folder by hand. No chain makes that safe.
@@ -55,6 +62,12 @@ old→new mapping is not mechanical. Today it is 2 in ~2 years, both mechanical.
 
 **Don't "fix" by:**
 - Adding `config_version` + a chain: see above; shape already answers, and the number can lie.
+- Moving the empty `qbittorrent_url` default after `KeepSecrets` in the handler, or out of
+  `LoadConfigs`: either side alone makes an unchanged form read as a new server.
+- Dropping the `library_mode: "hardlink"` check "because the key is gone": a former hardlink
+  install would load with keep forever, lose its episode limit and stop deleting anything.
+- Treating `torrent_client` as a migration: `LegacyTorrentClient` only reads it raw at boot for
+  `daemon.RetireRain` ([#21](021-embedded-torrent-client-hardlink-into-library.md)); nothing rewrites it, and JSON drops it on the next save.
 - Locking the app when the config looks old: every config that exists today fires that lock.
 - Repeating the migration on `PUT /config` "for the old client": that is what `endpoint_config.go`
   used to do, and the comment was wrong — no CLI version sent the singular key (the old switch's

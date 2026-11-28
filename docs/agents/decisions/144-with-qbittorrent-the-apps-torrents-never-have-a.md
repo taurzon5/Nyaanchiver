@@ -1,4 +1,4 @@
-# 144. With qBittorrent the app's torrents never have a share limit, disable_seeding is an upload limit of a few KiB/s, and the queue is set only when the app manages qBittorrent
+# 144. The app's torrents never have a share limit in qBittorrent, disable_seeding is an upload limit of a few KiB/s, and the queue is set only when the app manages qBittorrent
 
 **Location:** `internal/torrents/qbittorrent.go`: `enforceLimits` (called by `poll`), `syncManagedSettings`
 and `qbitWantedQueue` (called by `Ensure` and by `poll` when `queueDirty`), `SetMaxActiveDownloads`,
@@ -6,29 +6,27 @@ and `qbitWantedQueue` (called by `Ensure` and by `poll` when `queueDirty`), `Set
 `internal/torrents/qbit_client.go`: the share limits in `add`'s form, `setNoShareLimit`,
 `setUploadLimit`, `qbitTorrent.hasShareLimit`, `qbitDefaultUploadFloorKiB`. Config:
 `qbittorrent_manage_settings`, `qbittorrent_disable_seeding_upload_kib`
-(`validateTorrentClient`). Pinned by
+(`validateQBittorrent`). Pinned by
 `TestQBit_AddGivesNoShareLimitAndTheUploadFloorOnlyWithDisableSeeding`,
 `TestQBit_ShareLimitsAreTakenOffTheAppsTorrents`,
 `TestQBit_ALimitQBittorrentIgnoresIsResentOnceAMinute`,
 `TestQBit_DisableSeedingHoldsEveryTorrentAtTheUploadFloor`,
 `TestQBit_AChangedUploadFloorAppliesAndIsLiftedLater`,
-`TestQBit_ManagedQueueFollowsMaxConcurrentDownloads`, `TestQBit_UnmanagedQueueIsLeftAlone`,
-`TestQBit_ManagedDiskIOIsSentOncePerConnection`, `TestQBit_RemoveDeletesTheIncompleteExtension`, and
-`TestQBitLive` against a real qBittorrent ([testing.md](../testing.md#qbittorrent-live-test)).
+`TestQBit_ManagedQueueFollowsMaxConcurrentDownloads` (the queue, the `.!qB` extension and the disk
+I/O type), `TestQBit_UnmanagedQueueIsLeftAlone`, and `TestQBitLive` against a real qBittorrent ([testing.md](../testing.md#qbittorrent-live-test)).
 
 **What it looks like:**
 - The poll loop overwrites limits on the app's torrents that the user may have set by hand in
   qBittorrent.
 - `disable_seeding`, a "no upload" switch, lets 16 KiB/s out by default instead of the smallest
   limit qBittorrent takes.
-- `max_concurrent_downloads`, a plain app setting, does nothing with qBittorrent unless a second
-  switch is on.
+- `max_concurrent_downloads`, a plain app setting, does nothing unless a second switch is on.
 
 **Why it's right:**
 
 - **No share limit, ever, on the app's torrents.** By default a torrent follows qBittorrent's
   global share limit (`-2`), and that limit's action can be "stop", "remove" or "remove with
-  content". In direct mode a torrent's content *is* the library, so the last action deletes
+  content". A torrent's content *is* the library, so the last action deletes
   episodes the user keeps. Measured on qBittorrent 5.3.0 with a global ratio limit of 0: the
   torrent left on the global limit stopped within 2 s of finishing, and the one added with `-1`
   kept seeding. Every add therefore sends `ratioLimit`, `seedingTimeLimit` and
@@ -73,12 +71,14 @@ and `qbitWantedQueue` (called by `Ensure` and by `poll` when `queueDirty`), `Set
   switch "Let the app manage this qBittorrent's settings" (`qbittorrent_manage_settings`, off by
   default for a shared qBittorrent). With the switch on, `max_concurrent_downloads` becomes
   `max_active_downloads` (0 → `-1`, no limit). `max_active_uploads` and `max_active_torrents` become
-  `-1`: qBittorrent's defaults are 3 and 5, and those would queue seeding torrents (rain never
-  limits seeding, [#41](041-the-download-queue-holds-every-incomplete-torrent.md)). Worse, with five
-  torrents seeding, the total cap would hold the downloads back. The preferences are read on every
+  `-1`: qBittorrent's defaults are 3 and 5, and those would queue seeding torrents (seeding never
+  takes a download slot). Worse, with five torrents seeding, the total cap would hold the downloads
+  back. The preferences are read on every
   `Ensure` and written only when they differ, so a queue changed in the WebUI goes back to the app's
   on the next pass. With the switch off, the connection test reports qBittorrent's own queue, and the
-  settings page says which queue applies.
+  settings page says so. qBittorrent's queue is the only one: the app's own download queue went with
+  the built-in client ([#41](041-the-download-queue-holds-every-incomplete-torrent.md)), so with the
+  switch off `max_concurrent_downloads` is ignored.
 - **The switch also governs the rest of qBittorrent's global settings the app relies on.** These
   are answer 2's list, and only the keys that differ are sent:
   - **The ".!qB" extension is turned off.** The app names incomplete files itself

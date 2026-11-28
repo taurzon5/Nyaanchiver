@@ -1,4 +1,4 @@
-# 145. With qBittorrent a staged torrent downloads into its incomplete folder as qBittorrent's download path, qBittorrent moves it into the library, and the app then clears the path
+# 145. A staged torrent downloads into its incomplete folder as qBittorrent's download path, qBittorrent moves it into the library, and the app then clears the path
 
 **Location:** `internal/torrents/qbittorrent.go`:
 - `Add`: `DownloadPath` from `Placement.StagingDir`.
@@ -23,10 +23,14 @@ Pinned by:
 - `TestUpdateConfig_IncompleteFolderIsAllowedWithQBittorrent`
 - `TestQBitLive`, whose single episode stages
 
-**What it looks like:** with rain, a staged torrent is copied into the library while it keeps
-seeding and switched over in a short stop ([#141](141-staged-downloads-are-copied-into-the-library-while.md)).
-With qBittorrent, the app does none of that: qBittorrent moves the files itself, and the torrent
-doesn't seed while it moves.
+qBittorrent is the only torrent client since 2026-11-27, so this is how every staged torrent
+works. The built-in client's way, copying the files into the library while the torrent kept
+seeding and switching over in a short stop, went with it
+([#141](141-staged-downloads-are-copied-into-the-library-while.md) now holds the staging rule as a
+whole).
+
+**What it looks like:** the app copies nothing: qBittorrent moves the files itself, and the
+torrent doesn't seed while it moves.
 
 Three other things look odd:
 - A redownload ignores `incomplete_path` and writes the missing files straight into the library.
@@ -37,15 +41,15 @@ Three other things look odd:
 **Why it's right:**
 
 - **qBittorrent keeps all of a torrent's files in one place.** That place is the save path, or
-  while incomplete, the per-torrent download path. The app can't put each file where it wants, as
-  rain's placed storage does. With the download path set to `<incomplete_path>/<hash>`, qBittorrent
+  while incomplete, the per-torrent download path. The app can't put each file where it wants.
+  With the download path set to `<incomplete_path>/<hash>`, qBittorrent
   writes the torrent exactly where `Placement.StagingPath` says, under the names the app renamed
   the files to. When the torrent finishes, it moves the files into the save path, the library
   root, by itself.
 
   Measured on qBittorrent 5.3.0. The move is a sequential copy across drives, which is the point of
-  #141 for an SMR library disk. The cost is that the torrent doesn't seed during the move, which is
-  accepted. As in #141, staged files have no `.part`: the incomplete folder is out of Jellyfin's
+  staging for an SMR library disk (#141). The cost is that the torrent doesn't seed during the move,
+  which is accepted. Staged files have no `.part`: the incomplete folder is out of Jellyfin's
   sight.
 - **Finishing waits for qBittorrent's move.** `FinalizePlacement` accepts only a settled torrent,
   and `moving` is not settled. Then it waits `moveWait` for every file at its final path, because
@@ -68,9 +72,9 @@ Three other things look odd:
 - **A moved incomplete folder is followed with `setDownloadPath`.** Measured: pointing the download
   path at a folder the user had already moved keeps the files there, and a recheck found the data
   (57% of a pack). Without the recheck, qBittorrent showed 0%.
-- **A staged torrent never runs while its incomplete folder is gone.** Rain refuses to create the
-  folder ([#141](141-staged-downloads-are-copied-into-the-library-while.md)). qBittorrent creates a
-  missing download folder whenever its user can write the parent, so with an unmounted drive it
+- **A staged torrent never runs while its incomplete folder is gone.** The folder is never created
+  (#141): on an unmounted drive that would write the download onto the system disk under the mount
+  point. qBittorrent creates a missing download folder whenever its user can write the parent, so with an unmounted drive it
   would recreate `<incomplete_path>` on the system disk. Measured on 5.3.0: under a writable parent
   it created the folder and downloaded; under a root-owned mount point the torrent went to `error`.
   So the app holds staged torrents back itself:
@@ -80,8 +84,9 @@ Three other things look odd:
   - A torrent that fails gets `ErrIncompleteFolderUnavailable` from `stopError`, so
     `HandleTorrentFailure` waits instead of dropping and re-adding it.
   - Once the folder is back, `guardStaging` rechecks and starts the torrents it stopped, held back
-    or saw fail. With rain, the download queue restarts those on every pass; nothing does that for
-    qBittorrent. A torrent the user stopped stays stopped.
+    or saw fail; nothing else would (qBittorrent never restarts a stopped torrent, and the app has
+    no queue of its own, [#41](041-the-download-queue-holds-every-incomplete-torrent.md)). A
+    torrent the user stopped stays stopped.
 
   The limit: a torrent writing at the moment the drive goes away can recreate the folder before
   the next poll, at most 2 s later.
