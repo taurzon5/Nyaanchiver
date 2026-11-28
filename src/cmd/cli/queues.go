@@ -20,8 +20,9 @@ func queuesCommand() *cli.Command {
 			"Downloads share max_concurrent_downloads, whatever their queue. Each queue ranks releases\n" +
 			"with its own priorities (the ignore list is shared). Every anime is in one queue: the\n" +
 			"default one until it is moved (`animes queue`, or `animes add --queue`). The default\n" +
-			"queue can't be deleted; its priorities are the ones `priorities get` shows. With no\n" +
-			"subcommand, lists the queues.",
+			"queue can't be deleted; its priorities are the ones `priorities get` shows. A queue\n" +
+			"searches the global Nyaa categories until `queues categories set` gives it its own. With\n" +
+			"no subcommand, lists the queues.",
 		Action: handleQueuesList,
 		Subcommands: []*cli.Command{
 			{Name: "list", Usage: "List the queues in their order", Action: handleQueuesList},
@@ -67,6 +68,7 @@ func queuesCommand() *cli.Command {
 					},
 				},
 			},
+			queueCategoriesCommand(),
 		},
 	}
 }

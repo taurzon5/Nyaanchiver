@@ -7,7 +7,9 @@ fill `TorrentResult.Category`; `internal/daemon/search.go` — `categoryFallback
 `internal/daemon/preview.go` — `previewInSections`, `previewQueryInSections`;
 `internal/daemon/queues.go` — `searchSections`, `queueSearcher`, `animeSearcher`,
 `animeFallback`; `internal/files` — `Config.NyaaSections`, `DownloadQueue.NyaaSections`;
-`internal/api/endpoint_config.go` — the `PUT /config` check. Tests:
+`internal/api/endpoint_config.go` — the `PUT /config` check; `internal/api/endpoint_queue_sections.go`
+— `PUT`/`DELETE /queues/{id}/nyaa-sections`; `cmd/cli/queues_categories.go` — `queues categories`;
+the Config page's and the Priorities page's `NyaaSectionsEditor`. Tests:
 `TestCategoryFallback_OnlyWhenEarlierCategoriesFoundNothing`,
 `TestCategoryFallback_StopsWhenNyaaDidNotAnswer`,
 `TestCategoryFallback_DeadOrOversizedReleasesAreNothing`,
@@ -15,7 +17,8 @@ fill `TorrentResult.Category`; `internal/daemon/search.go` — `categoryFallback
 `TestSearchSections_QueueOwnOrGlobal`,
 `TestQueueSearcher_SearchesTheQueuesCategoriesInOrder`,
 `TestScrapNyaa_ScopeSetsCategoryAndUploaderFilter`, `TestSections_*`,
-`TestUpdateConfig_NyaaSections`, the `NyaaSectionsEditor` component test.
+`TestUpdateConfig_NyaaSections`, `TestQueues_NyaaSections`, `TestQueuesCommandsHitTheirEndpoints`,
+the `NyaaSectionsEditor` and `Priorities` component tests.
 
 **What it looks like:**
 - the categories are a list in `config.json`, but its order means nothing: the search always tries
@@ -74,7 +77,10 @@ order**: a later category searched only when the earlier ones found nothing.
   and OST, rather than an option of the anime search.
 - **The default queue is the global setting**, as its ranking is config.json's priorities
   ([#164](164-download-queues-search-in-their-order-and-rank.md)). A queue with
-  `nyaa_sections` set in `queues.json` searches those; a queue without follows `config.json`.
+  `nyaa_sections` set in `queues.json` (the Priorities page's **Its own Nyaa categories**, `PUT
+  /queues/{id}/nyaa-sections`, `queues categories set`) searches those; a queue without follows
+  `config.json`. The API refuses the default queue rather than writing the global setting through
+  it, so the global one has one writer per path (`PUT /config`, `config set`).
   `Scopes` drops a name it doesn't know, so a hand edit can't break a search.
 - **An empty list is English.** `PUT /config` decodes into a zero `Config`, so a tab older than the
   field sends no categories; refusing that would break its save. `Normalized` reads none as

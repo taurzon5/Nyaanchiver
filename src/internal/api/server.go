@@ -121,6 +121,7 @@ func (s *Server) SetupRoutes() *http.ServeMux {
 	apiMux.HandleFunc("/api/v1/queues/order", handleQueueOrder(s))
 	apiMux.HandleFunc("/api/v1/queues/{id}", handleQueue(s))
 	apiMux.HandleFunc("/api/v1/queues/{id}/priorities", handleQueuePriorities(s))
+	apiMux.HandleFunc("/api/v1/queues/{id}/nyaa-sections", handleQueueNyaaSections(s))
 	apiMux.HandleFunc("/api/v1/animes/{id}/releases", handleAnimeReleases(s))
 	apiMux.HandleFunc("/api/v1/animes/{id}/debug", handleAnimeDebug(s))
 	apiMux.HandleFunc("/api/v1/animes/{id}/torrent-candidates", handleTorrentCandidates(s))

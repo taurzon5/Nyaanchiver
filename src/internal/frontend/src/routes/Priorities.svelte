@@ -10,6 +10,8 @@
     orderQueues,
     deleteQueue,
     updateQueuePriorities,
+    setQueueNyaaSections,
+    clearQueueNyaaSections,
     type Config,
     type Priorities,
     type Queue,
@@ -19,6 +21,9 @@
   import { DEFAULT_QUEUE_ID } from "../lib/domain/queues.js";
   import Loading from "../components/Loading.svelte";
   import Checkbox from "../components/ui/Checkbox.svelte";
+  import Toggle from "../components/ui/Toggle.svelte";
+  import NyaaSectionsEditor from "../components/NyaaSectionsEditor.svelte";
+  import { normalizeSections, summarizeSections, type NyaaCategory, type NyaaSections } from "../lib/domain/nyaaSections.js";
   import { toast } from "../lib/stores/toast.js";
   import { applyPreset } from "../lib/domain/priorityPresets.js";
   import * as m from "../lib/i18n/messages.js";
@@ -66,7 +71,54 @@
   // queue's. Another queue's copy is never read (decisions/164), and Default may sit below it.
   $: shown = current && editingIds.includes(DEFAULT_QUEUE_ID) ? { ...current, ignore_list: rankings[DEFAULT_QUEUE_ID].ignore_list } : current;
   $: differs = listsThatDiffer(editingIds, rankings);
-  $: changed = Object.keys(rankings).filter((id) => snapshot(rankings[id]) !== baselines[id]);
+  $: changedRankings = Object.keys(rankings).filter((id) => snapshot(rankings[id]) !== baselines[id]);
+
+  // Each queue's own Nyaa categories (decisions/180): null follows the global setting, and the
+  // default queue always does, so it has no entry. Saved with the rankings, per queue.
+  let sections: Record<string, NyaaSections | null> = {};
+  let sectionBaselines: Record<string, string> = {};
+  $: changedSections = Object.keys(sections).filter((id) => snapshot(sections[id]) !== sectionBaselines[id]);
+  $: changed = [...new Set([...changedRankings, ...changedSections])];
+  $: globalSections = normalizeSections(config?.nyaa_sections);
+  $: globalSummary = ($locale && summarizeSections(globalSections, categoryLabel, m.nyaa_trusted_only())) || "";
+  // The queues edited that can have their own; the first one's show.
+  $: sectionIds = editingIds.filter((id) => id !== DEFAULT_QUEUE_ID && id in sections);
+  $: shownSections = sectionIds.length > 0 ? sections[sectionIds[0]] : null;
+  $: sectionsDiffer = sectionIds.some((id) => snapshot(sections[id]) !== snapshot(sections[sectionIds[0]]));
+  $: sectionsSummary =
+    ($locale &&
+      (shownSections
+        ? summarizeSections(shownSections, categoryLabel, m.nyaa_trusted_only())
+        : `${m.queues_sections_global()}: ${globalSummary}`)) ||
+    "";
+
+  const categoryLabel = (c: NyaaCategory) =>
+    ({ english: m.nyaa_category_english(), "non-english": m.nyaa_category_non_english(), raw: m.nyaa_category_raw() })[c];
+
+  /**
+   * Turned on, a queue edited that follows the global categories starts from them; one that has
+   * its own keeps them. Turned off, every queue edited follows the global ones again.
+   */
+  function setOwn(on: boolean) {
+    for (const id of sectionIds) sections[id] = on ? (sections[id] ?? { ...globalSections }) : null;
+    sections = sections;
+  }
+
+  /**
+   * A change gives only the part changed (the categories, or trusted-only) to every queue edited;
+   * the other part stays each queue's own, as with the ranking lists (decisions/164).
+   */
+  function setSections(next: NyaaSections) {
+    const first = shownSections ?? globalSections;
+    const categoriesChanged = snapshot(next.categories) !== snapshot(first.categories);
+    for (const id of sectionIds) {
+      const own = sections[id] ?? { ...globalSections };
+      sections[id] = categoriesChanged
+        ? { ...own, categories: [...next.categories] }
+        : { ...own, trusted_only: next.trusted_only };
+    }
+    sections = sections;
+  }
   $: setUnsaved("priorities", changed.length > 0);
   onDestroy(() => setUnsaved("priorities", false));
 
@@ -86,7 +138,9 @@
       }
       for (const q of queues) {
         if (!q.default) rankings[q.id] = clone(q.priorities);
+        if (!q.default) sections[q.id] = q.nyaa_sections ? normalizeSections(q.nyaa_sections) : null;
       }
+      sectionBaselines = Object.fromEntries(Object.entries(sections).map(([id, s]) => [id, snapshot(s)]));
       baselines = Object.fromEntries(Object.entries(rankings).map(([id, p]) => [id, snapshot(p)]));
       selection = queues.length > 1 ? [] : [DEFAULT_QUEUE_ID];
     } catch (err) {
@@ -154,6 +208,9 @@
       rankings[q.id] = clone(q.priorities);
       baselines[q.id] = snapshot(rankings[q.id]);
       rankings = rankings;
+      sections[q.id] = null;
+      sectionBaselines[q.id] = snapshot(null);
+      sections = sections;
       newQueueName = "";
       selection = [q.id];
       toast.success(m.queues_toast_created({ name: q.name }));
@@ -202,6 +259,9 @@
       delete rankings[q.id];
       delete baselines[q.id];
       rankings = rankings;
+      delete sections[q.id];
+      delete sectionBaselines[q.id];
+      sections = sections;
       selection = queues.length > 1 ? selection.filter((x) => x !== q.id) : [DEFAULT_QUEUE_ID];
       toast.success(m.queues_toast_deleted({ name: q.name, count: moved_to_default }));
     } catch (err) {
@@ -223,12 +283,19 @@
       saving = true;
       // Only the lists: a full save would also run the folder and client checks (an unplugged
       // drive elsewhere would refuse a reorder). Every queue with a change is saved.
-      for (const id of changed) {
+      for (const id of changedRankings) {
         if (id === DEFAULT_QUEUE_ID) await updatePriorities(rankings[id]);
         else await updateQueuePriorities(id, rankings[id]);
         baselines[id] = snapshot(rankings[id]);
       }
       baselines = baselines;
+      for (const id of changedSections) {
+        const own = sections[id];
+        if (own) await setQueueNyaaSections(id, own);
+        else await clearQueueNyaaSections(id);
+        sectionBaselines[id] = snapshot(own);
+      }
+      sectionBaselines = sectionBaselines;
       toast.success(m.priorities_toast_saved());
     } catch (err) {
       toast.error(err instanceof Error ? err.message : m.priorities_toast_save_error());
@@ -395,6 +462,42 @@
           <p role="status" class="rounded-card border border-warn-tint/28 bg-warn-tint/12 px-4 py-3 text-sm text-warn" data-testid="several-queues-note">
             {$locale && m.queues_several_note({ count: names.length, names: names.join(", ") })}
           </p>
+        {/if}
+        {#if several}
+          <!-- Closed by default: most queues follow the global categories (decisions/180). -->
+          <details class="group rounded-card border border-default bg-sunken p-4" data-testid="queue-nyaa-sections">
+            <summary class="flex cursor-pointer list-none items-center justify-between gap-3">
+              <span class="text-sm font-semibold text-heading">{$locale && m.queues_sections_title()}</span>
+              <span class="flex min-w-0 items-center gap-2 text-xs text-subtle">
+                <span class="truncate">{sectionsSummary}</span>
+                <span aria-hidden="true" class="transition-transform group-open:rotate-90">▸</span>
+              </span>
+            </summary>
+            <div class="space-y-3 pt-3">
+              {#if editingIds.includes(DEFAULT_QUEUE_ID)}
+                <p class="text-xs text-subtle">{$locale && m.queues_sections_default_note({ summary: globalSummary })}</p>
+              {/if}
+              {#if sectionIds.length > 0}
+                <div class="space-y-0.5">
+                  <Toggle
+                    id="queue-sections-own"
+                    describedBy="queue-sections-own-hint"
+                    checked={shownSections !== null}
+                    label={$locale && m.queues_sections_own()}
+                    inline={true}
+                    on:change={(e) => setOwn((e.target as HTMLInputElement).checked)}
+                  />
+                  <p id="queue-sections-own-hint" class="text-xs text-subtle">{$locale && m.queues_sections_own_hint({ summary: globalSummary })}</p>
+                </div>
+                {#if sectionsDiffer}
+                  <p class="text-xs text-warn">{$locale && m.queues_sections_differs({ name: names[0] ?? "" })}</p>
+                {/if}
+                {#if shownSections}
+                  <NyaaSectionsEditor idPrefix="queue-sections" sections={shownSections} on:change={(e) => setSections(e.detail)} />
+                {/if}
+              {/if}
+            </div>
+          </details>
         {/if}
         {#if !editingIds.includes(DEFAULT_QUEUE_ID)}
           <p class="text-xs text-subtle">{$locale && m.queues_ignore_shared()}</p>

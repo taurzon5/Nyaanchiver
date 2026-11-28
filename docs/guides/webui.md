@@ -147,7 +147,10 @@ queue's is shown). A queue with changes not saved yet says **Unsaved**, and Save
 you changed. The ignore list (**Block list**) is one list shared by all queues: it shows only when
 Default is being edited, always Default's own, and a change to it changes that one list. A preset
 (**I prefer compatibility**, **I prefer smaller files**) reorders each ticked queue's own codec
-list. An anime is put in a queue on
+list. With more than one queue, a closed **Nyaa categories** block in a queue's criteria says
+which categories it searches: the global ones (set in Configuration under Torrent Search) until
+**Its own Nyaa categories** is turned on, which gives the queues being edited their own set (a
+"Raws" queue, say). Default always follows the global setting. An anime is put in a queue on
 the Add screen or on its page (**Download queue**).
 
 ### Notifications (`/notifications`)

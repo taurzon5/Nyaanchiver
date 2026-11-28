@@ -604,6 +604,16 @@ func (c *Client) UpdateQueuePriorities(id string, priorities json.RawMessage) er
 	return c.send(http.MethodPut, "/api/v1/queues/"+url.PathEscape(id)+"/priorities", priorities, nil)
 }
 
+// SetQueueNyaaSections gives a queue its own Nyaa categories (decisions/180).
+func (c *Client) SetQueueNyaaSections(id string, sections nyaa.Sections) error {
+	return c.send(http.MethodPut, "/api/v1/queues/"+url.PathEscape(id)+"/nyaa-sections", sections, nil)
+}
+
+// ClearQueueNyaaSections makes a queue follow the global Nyaa categories again.
+func (c *Client) ClearQueueNyaaSections(id string) error {
+	return c.send(http.MethodDelete, "/api/v1/queues/"+url.PathEscape(id)+"/nyaa-sections", nil, nil)
+}
+
 // MoveAnimeToQueue puts an anime in a queue ("default" for the default queue).
 func (c *Client) MoveAnimeToQueue(id int, queue string) error {
 	return c.send(http.MethodPut, "/api/v1/animes/"+strconv.Itoa(id)+"/queue", map[string]string{"queue": queue}, nil)

@@ -586,6 +586,8 @@ export interface Queue {
   default: boolean
   animes: number[]
   priorities: Priorities
+  /** The queue's own Nyaa categories; null follows the global setting, always on the default queue (decisions/180). */
+  nyaa_sections?: NyaaSections | null
 }
 
 export async function getQueues(): Promise<Queue[]> {
@@ -612,6 +614,16 @@ export async function deleteQueue(id: string): Promise<{ moved_to_default: numbe
 /** Saves a queue's ranking; the default queue's is config.json's priorities. */
 export async function updateQueuePriorities(id: string, priorities: Priorities): Promise<void> {
   await apiRequest<unknown>('PUT', `/queues/${encodeURIComponent(id)}/priorities`, priorities)
+}
+
+/** Gives a queue its own Nyaa categories (decisions/180). */
+export async function setQueueNyaaSections(id: string, sections: NyaaSections): Promise<void> {
+  await apiRequest<unknown>('PUT', `/queues/${encodeURIComponent(id)}/nyaa-sections`, sections)
+}
+
+/** Makes a queue follow the global Nyaa categories again. */
+export async function clearQueueNyaaSections(id: string): Promise<void> {
+  await apiRequest<unknown>('DELETE', `/queues/${encodeURIComponent(id)}/nyaa-sections`)
 }
 
 export async function moveAnimeToQueue(animeId: number, queue: string): Promise<void> {

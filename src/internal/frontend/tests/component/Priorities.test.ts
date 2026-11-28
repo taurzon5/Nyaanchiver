@@ -14,6 +14,8 @@ vi.mock('../../src/lib/api/client.js', () => ({
   orderQueues: vi.fn(),
   deleteQueue: vi.fn(),
   updateQueuePriorities: vi.fn(),
+  setQueueNyaaSections: vi.fn(),
+  clearQueueNyaaSections: vi.fn(),
 }))
 
 const getConfig = vi.mocked(client.getConfig)
@@ -132,6 +134,65 @@ describe('Priorities — download queues (decisions/164)', () => {
     queue(),
     queue({ id: 'judas', name: 'Judas first', default: false, animes: [21, 22], priorities: priorities({ codecs: ['hevc', 'h.264'], ignore_list: [] }) }),
   ]
+
+  // A queue follows the global Nyaa categories until it gets its own; the default queue only says
+  // where the global ones are set (decisions/180).
+  it("gives a queue its own Nyaa categories and saves them with the queue", async () => {
+    const setQueueNyaaSections = vi.mocked(client.setQueueNyaaSections)
+    getQueues.mockResolvedValue(twoQueues())
+    await setup(priorities(), 'Judas first')
+    await fireEvent.click(screen.getByRole('button', { name: 'Change the criteria of Judas first' }))
+    const block = screen.getByTestId('queue-nyaa-sections')
+    expect(block.textContent).toContain('Global setting: English-translated')
+
+    await fireEvent.click(screen.getByRole('switch', { name: 'Its own Nyaa categories' }))
+    await fireEvent.click(screen.getByRole('checkbox', { name: 'Raw' }))
+    expect(screen.getAllByText('Unsaved')).toHaveLength(2)
+    await fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(setQueueNyaaSections).toHaveBeenCalledWith('judas', { categories: ['english', 'raw'], trusted_only: false }))
+    expect(updateQueuePriorities).not.toHaveBeenCalled()
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Change the criteria of Default' }))
+    expect(screen.getByTestId('queue-nyaa-sections').textContent).toContain('Default searches the global Nyaa categories')
+    expect(screen.queryByRole('switch', { name: 'Its own Nyaa categories' })).toBeNull()
+  })
+
+  // Ticked together, a change gives only the part changed to each queue (decisions/164): turning
+  // "own" on keeps a queue's own set, and a category tick leaves each queue's trusted-only alone.
+  it('edits the categories of the queues ticked together part by part', async () => {
+    const setQueueNyaaSections = vi.mocked(client.setQueueNyaaSections)
+    const queues = [
+      queue(),
+      queue({ id: 'a', name: 'Alpha', default: false, animes: [], priorities: priorities() }),
+      queue({ id: 'b', name: 'Beta', default: false, animes: [], priorities: priorities(), nyaa_sections: { categories: ['raw'], trusted_only: true } }),
+    ]
+    getQueues.mockResolvedValue(queues)
+    await setup(priorities(), 'Alpha')
+    await fireEvent.click(screen.getByRole('checkbox', { name: 'Edit Alpha together with the other queues ticked' }))
+    await fireEvent.click(screen.getByRole('checkbox', { name: 'Edit Beta together with the other queues ticked' }))
+    expect(screen.getByText(/don't search the same categories/)).toBeTruthy()
+
+    await fireEvent.click(screen.getByRole('switch', { name: 'Its own Nyaa categories' }))
+    await fireEvent.click(screen.getByRole('checkbox', { name: 'Non-English-translated' }))
+    await fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(setQueueNyaaSections).toHaveBeenCalledTimes(2))
+    expect(setQueueNyaaSections).toHaveBeenCalledWith('a', { categories: ['english', 'non-english'], trusted_only: false })
+    expect(setQueueNyaaSections).toHaveBeenCalledWith('b', { categories: ['english', 'non-english'], trusted_only: true })
+  })
+
+  it('makes a queue with its own categories follow the global ones again', async () => {
+    const clearQueueNyaaSections = vi.mocked(client.clearQueueNyaaSections)
+    const queues = twoQueues()
+    queues[1].nyaa_sections = { categories: ['raw'], trusted_only: true }
+    getQueues.mockResolvedValue(queues)
+    await setup(priorities(), 'Judas first')
+    await fireEvent.click(screen.getByRole('button', { name: 'Change the criteria of Judas first' }))
+    expect(screen.getByTestId('queue-nyaa-sections').textContent).toContain('Raw · Trusted uploaders only')
+
+    await fireEvent.click(screen.getByRole('switch', { name: 'Its own Nyaa categories' }))
+    await fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(clearQueueNyaaSections).toHaveBeenCalledWith('judas'))
+  })
 
   // The queues come first; a queue's criteria open on a click on it, and a second click closes them.
   it('lists the queues first and opens the criteria of the one clicked', async () => {

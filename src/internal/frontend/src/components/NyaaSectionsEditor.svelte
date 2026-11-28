@@ -1,8 +1,8 @@
 <script lang="ts">
   // Which of Nyaa's anime categories a search reads, and trusted-only (decisions/180): the global
-  // setting on the Config page. The categories are a fallback in a fixed order, so the list is a
-  // set; at least one stays on (the last can't be unticked). Each option says what it brings and
-  // what it costs.
+  // setting on the Config page and a queue's own on the Priorities page. The categories are a
+  // fallback in a fixed order, so the list is a set; at least one stays on (the last can't be
+  // unticked). Each option says what it brings and what it costs.
   import { createEventDispatcher } from "svelte";
   import Checkbox from "./ui/Checkbox.svelte";
   import Toggle from "./ui/Toggle.svelte";

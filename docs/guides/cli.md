@@ -192,6 +192,9 @@ autoanimedownloader queues priorities get watch-first --json > top.json
 autoanimedownloader queues priorities set watch-first top.json
 autoanimedownloader queues priorities set watch-first default top.json
 autoanimedownloader queues priorities set --all top.json
+autoanimedownloader queues categories get raws
+autoanimedownloader queues categories set raws raw --trusted-only
+autoanimedownloader queues categories global raws
 autoanimedownloader queues delete watch-first --yes
 autoanimedownloader animes queue 154587 watch-first
 autoanimedownloader animes add 154587 --queue watch-first
@@ -211,6 +214,13 @@ queue's alone (every queue shares it): only `queues priorities set default <file
 with several ids or `--all` the file's is sent to no queue. A null list in the file is skipped
 (`[]` empties one), and a mistyped id changes no queue. `animes queue <id> default` moves an
 anime back.
+
+`queues categories` is which Nyaa categories a queue searches: `english`, `non-english` and `raw`,
+tried in that order, a later one only when the earlier ones found nothing the app could download.
+A queue follows the global setting (`config set nyaa_sections.categories …`) until `set` gives it
+its own (`--trusted-only` keeps only Nyaa's trusted uploaders); `global` makes it follow the global
+setting again. Both take several ids, or `--all` for every queue but the default one, which always
+follows the global setting. `get` says which set the queue uses and where it comes from.
 
 ## Blacklist
 

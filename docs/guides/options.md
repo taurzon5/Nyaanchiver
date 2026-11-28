@@ -827,6 +827,10 @@ wait: they share [Max Concurrent Downloads](#max-concurrent-downloads), whatever
 queue ranks releases with its own lists (below); the Block list is shared by all queues. Deleting
 a queue sends its anime back to Default, which can't be deleted.
 
+A queue searches the global [Nyaa Categories](#nyaa-categories) until it gets its own: in its
+criteria, open **Nyaa categories** and turn on **Its own Nyaa categories** (a "Raws" queue, say).
+Default always follows the global setting.
+
 An anime is put in a queue on the Add anime screen (**Queue**) or on its page
 ([Download queue](#download-queue)).
 
@@ -838,6 +842,7 @@ autoanimedownloader queues order watch-first default
 autoanimedownloader queues priorities get watch-first --json > top.json   # edit resolutions
 autoanimedownloader queues priorities set watch-first top.json
 autoanimedownloader animes queue 154587 watch-first
+autoanimedownloader queues categories set watch-first english,raw
 ```
 
 #### The ranking lists
