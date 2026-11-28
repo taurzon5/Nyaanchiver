@@ -608,3 +608,75 @@ func (c *Client) UpdateQueuePriorities(id string, priorities json.RawMessage) er
 func (c *Client) MoveAnimeToQueue(id int, queue string) error {
 	return c.send(http.MethodPut, "/api/v1/animes/"+strconv.Itoa(id)+"/queue", map[string]string{"queue": queue}, nil)
 }
+
+// GetReviews lists the releases held for review, newest first; animeID 0 lists every anime's, and
+// one anime's also carries its remembered rejections (decisions/172).
+func (c *Client) GetReviews(animeID int) (*ReviewsResponse, error) {
+	path := "/api/v1/reviews"
+	if animeID > 0 {
+		path += "?anime=" + strconv.Itoa(animeID)
+	}
+	var out ReviewsResponse
+	if err := c.get(path, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// AcceptReview downloads a held release and keeps its title as an alias of the anime.
+func (c *Client) AcceptReview(id string) (*ReviewAcceptResponse, error) {
+	var out ReviewAcceptResponse
+	if err := c.sendSlow(http.MethodPost, "/api/v1/reviews/"+url.PathEscape(id)+"/accept", nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// RejectReview takes a held release off the list, remembering the release, its title, both or
+// neither.
+func (c *Client) RejectReview(id string, req ReviewRejectRequest) (*ReviewRejectResponse, error) {
+	var out ReviewRejectResponse
+	if err := c.send(http.MethodPost, "/api/v1/reviews/"+url.PathEscape(id)+"/reject", req, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// ForgetRejection undoes a remembered rejection of a release name or a title for an anime.
+func (c *Client) ForgetRejection(animeID int, name, title string) error {
+	q := url.Values{"anime": {strconv.Itoa(animeID)}}
+	if name != "" {
+		q.Set("name", name)
+	}
+	if title != "" {
+		q.Set("title", title)
+	}
+	return c.send(http.MethodDelete, "/api/v1/reviews/rejections?"+q.Encode(), nil, nil)
+}
+
+// GetAnimeAliases lists an anime's aliases, learned and typed, and whether typed ones are on.
+func (c *Client) GetAnimeAliases(id int) (*AnimeAliasesResponse, error) {
+	var out AnimeAliasesResponse
+	if err := c.get("/api/v1/animes/"+strconv.Itoa(id)+"/aliases", &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// AddAnimeAlias adds a typed alias; refused while typed_aliases is off.
+func (c *Client) AddAnimeAlias(id int, name string) (*AnimeAliasesResponse, error) {
+	var out AnimeAliasesResponse
+	if err := c.send(http.MethodPost, "/api/v1/animes/"+strconv.Itoa(id)+"/aliases", AnimeAliasRequest{Name: name}, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// RemoveAnimeAlias removes an alias, learned or typed.
+func (c *Client) RemoveAnimeAlias(id int, name string) (*AnimeAliasesResponse, error) {
+	var out AnimeAliasesResponse
+	if err := c.send(http.MethodDelete, "/api/v1/animes/"+strconv.Itoa(id)+"/aliases?name="+url.QueryEscape(name), nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}

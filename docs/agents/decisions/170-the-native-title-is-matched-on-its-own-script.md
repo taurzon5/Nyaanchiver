@@ -54,3 +54,6 @@ episode is its own change to the episode patterns.
 - Splitting a native run into characters or bigrams (the bar, above).
 - Adding the Japanese markers to `firstMarkerIndex`: that moves the Latin cut of every name that
   carries one, which #18 and #75 were measured without.
+
+**Amendment (see #173):** the native title is the last of the AniList titles; an anime's aliases
+come after it.

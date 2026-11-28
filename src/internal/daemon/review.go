@@ -1,0 +1,269 @@
+package daemon
+
+import (
+	"AutoAnimeDownloader/src/internal/anilist"
+	"AutoAnimeDownloader/src/internal/files"
+	"AutoAnimeDownloader/src/internal/logger"
+	"AutoAnimeDownloader/src/internal/nyaa"
+	"AutoAnimeDownloader/src/internal/torrents"
+	"errors"
+	"fmt"
+	"hash/fnv"
+	"slices"
+	"strconv"
+	"sync/atomic"
+	"time"
+)
+
+// ReviewsFileName is the review store's file in the data dir.
+const ReviewsFileName = "reviews.json"
+
+// reviewStore is reviews.json, set once at start (SetReviewStore). Unset (tests, debug): a pass
+// holds nothing.
+var reviewStore atomic.Pointer[files.ReviewStore]
+
+// SetReviewStore is called once by the daemon's main.
+func SetReviewStore(s *files.ReviewStore) { reviewStore.Store(s) }
+
+// ReviewStore is the store the API lists and decides held releases through; nil when unset.
+func ReviewStore() *files.ReviewStore { return reviewStore.Load() }
+
+// NewReviewStore builds reviews.json's store with the matcher's way of comparing two titles.
+func NewReviewStore(path string) *files.ReviewStore {
+	return files.NewReviewStore(path, nyaa.TitleKey)
+}
+
+// heldRow is an unsure row a pass found and the anime's episodes it was found for.
+type heldRow struct {
+	tr       nyaa.TorrentResult
+	episodes []int
+}
+
+// heldFor keeps an anime's unsure rows for the episodes still missing at the end of its pass, as
+// held releases (decisions/172). An episode the pass downloaded from a sure release needs no review.
+func heldFor(anime anilist.MediaList, rows []heldRow, missing []int) []files.HeldRelease {
+	now := time.Now().UTC()
+	var out []files.HeldRelease
+	for _, row := range rows {
+		eps := slices.DeleteFunc(slices.Clone(row.episodes), func(e int) bool { return !slices.Contains(missing, e) })
+		if len(eps) == 0 || row.tr.MagnetLink == "" {
+			continue
+		}
+		id := strconv.Itoa(anime.Media.Id) + "-"
+		if n := nyaa.ParseNyaaID(row.tr.DetailURL); n > 0 {
+			id += strconv.Itoa(n)
+		} else {
+			id += "h" + magnetHash(row.tr.MagnetLink)
+		}
+		out = append(out, files.HeldRelease{
+			ID:         id,
+			AnimeID:    anime.Media.Id,
+			AnimeName:  getAnimeTitleSafe(anime),
+			Cover:      anime.Media.CoverImage.Large,
+			Name:       row.tr.Name,
+			Title:      nyaa.ReleaseTitle(row.tr.Name),
+			Magnet:     row.tr.MagnetLink,
+			DetailURL:  row.tr.DetailURL,
+			Size:       row.tr.Size,
+			Seeders:    nyaa.ParseSeeders(row.tr.Seeders),
+			UploadedAt: row.tr.Date,
+			IsBatch:    row.tr.IsBatch,
+			Unlabeled:  row.tr.UnlabeledPack,
+			Episodes:   eps,
+			HeldAt:     now,
+		})
+	}
+	return out
+}
+
+// syncHeld writes one anime's held releases at the end of the pass, and drops the ones whose
+// episodes came from elsewhere. A store error is logged: review is never a reason to fail a pass.
+func syncHeld(res animeProcessResult) {
+	s := reviewStore.Load()
+	if s == nil || res.animeID == 0 {
+		return
+	}
+	added, err := s.Sync(res.animeID, res.held, res.missing)
+	if err != nil {
+		logger.Logger.Warn().Err(err).Int("anime_id", res.animeID).Msg("Failed to save the releases held for review")
+		return
+	}
+	if added > 0 {
+		logger.Logger.Info().Int("anime_id", res.animeID).Int("held", added).Msg("Releases held for review: close to the title but not a sure match")
+	}
+}
+
+// ErrReviewsUnavailable: the daemon runs without a review store.
+var ErrReviewsUnavailable = errors.New("the review store is not available")
+
+// AcceptHeld downloads a held release and keeps its title as an alias of the anime, so the next
+// release named that way matches outright (decisions/172). The other held releases of the same
+// title leave the list with it: they match outright now, and the next pass takes them. Returns the
+// episode records written and the alias kept ("" when the anime already had it).
+func AcceptHeld(fm FileManagerInterface, backend torrents.TorrentBackend, configs *files.Config, id string) ([]files.EpisodeStruct, string, error) {
+	s := reviewStore.Load()
+	if s == nil {
+		return nil, "", ErrReviewsUnavailable
+	}
+	h, err := s.Get(id)
+	if err != nil {
+		return nil, "", err
+	}
+	picked := PickedRelease{Name: h.Name, NyaaID: nyaa.ParseNyaaID(h.DetailURL), SizeBytes: h.Size, Origin: files.ReleaseOriginReview}
+
+	var records []files.EpisodeStruct
+	details, err := resolveAnimeDetails(fm, h.AnimeID, configs)
+	if err != nil {
+		return nil, "", err
+	}
+	if !h.IsBatch && len(h.Episodes) == 1 && !isAnimeMovie(details.mediaList) {
+		ep, err := ManualDownloadEpisodeWithMagnet(fm, backend, h.AnimeID, h.Episodes[0], h.Magnet, configs, picked)
+		if err != nil {
+			return nil, "", err
+		}
+		records = []files.EpisodeStruct{ep}
+	} else if records, err = acceptPack(fm, backend, configs, h, picked); err != nil {
+		return nil, "", err
+	}
+	if len(records) > 0 {
+		if err := fm.UpsertEpisodes(records); err != nil {
+			return nil, "", fmt.Errorf("failed to save episodes: %w", err)
+		}
+	}
+
+	alias := ""
+	settings := files.AnimeSettings{}
+	if existing, err := fm.LoadAnimeSettings(h.AnimeID); err == nil && existing != nil {
+		settings = *existing
+	}
+	if h.Title != "" && settings.AddAlias(h.Title, false, time.Now().UTC()) {
+		if err := fm.SaveAnimeSettings(h.AnimeID, settings); err != nil {
+			logger.Logger.Warn().Err(err).Int("anime_id", h.AnimeID).Msg("Failed to keep the accepted release's title as an alias")
+		} else {
+			alias = h.Title
+		}
+	}
+	if _, err := s.Accepted(id); err != nil {
+		logger.Logger.Warn().Err(err).Str("id", id).Msg("Failed to take the accepted release off the review list")
+	}
+	return records, alias, nil
+}
+
+// packCovers is which of the episodes a pack covers, on the entry's numbering axis, the way the
+// pass maps a chosen pack (packSet.covering, decisions/079). detail nil reads the name's range only;
+// a pack whose range stays unknown counts as covering, as in the pass.
+func packCovers(axis packAxis, pack nyaa.TorrentResult, detail func(nyaa.TorrentResult) (nyaa.BatchInfo, bool), episodes []int) []int {
+	set := newPackSet([]nyaa.TorrentResult{pack}, detail)
+	var out []int
+	for _, e := range episodes {
+		if batch, _ := set.covering(axis, e); batch != nil {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// acceptPack adds a held pack (or movie) and records only the missing episodes it was held for
+// that it covers, mapped like the pass maps a pack: an episode already downloaded keeps its own
+// torrent.
+func acceptPack(fm FileManagerInterface, backend torrents.TorrentBackend, configs *files.Config, h files.HeldRelease, picked PickedRelease) ([]files.EpisodeStruct, error) {
+	if _, err := backend.Ensure(configs.DownloadPath()); err != nil {
+		return nil, err
+	}
+	details, err := resolveAnimeDetails(fm, h.AnimeID, configs)
+	if err != nil {
+		return nil, err
+	}
+	target := manualTarget(configs, details.mediaList, 0, true)
+	target.root = animeRoot(fm, h.AnimeID)
+	hash, err := addAndPrioritize(backend, h.Magnet, h.Size, configs, target)
+	if err != nil || hash == "" {
+		return nil, fmt.Errorf("failed to add torrent: %w", err)
+	}
+	ml := details.mediaList
+	now := time.Now()
+	var records []files.EpisodeStruct
+	if isAnimeMovie(ml) {
+		records = movieMagnetRecords(ml, h.AnimeID, details.title, hash, now)
+	} else {
+		total := mediaTotalEpisodes(ml)
+		_, part := seasonPartOf(ml.Media)
+		axis := newPackAxis(ml, part, resolveSeriesIndex([]int{h.AnimeID}, nil), total)
+		pack := nyaa.TorrentResult{Name: h.Name, MagnetLink: h.Magnet, DetailURL: h.DetailURL, Size: h.Size, IsBatch: true, UnlabeledPack: h.Unlabeled}
+		set := newPackSet([]nyaa.TorrentResult{pack}, func(tr nyaa.TorrentResult) (nyaa.BatchInfo, bool) {
+			return nyaa.PackFileRange(tr.DetailURL, total)
+		})
+		for _, e := range h.Episodes {
+			batch, info := set.covering(axis, e)
+			if batch == nil {
+				continue
+			}
+			rec := magnetEpisodeRecord(h.AnimeID, details.title, hash, e, now, true, info.StartEpisode, info.EndEpisode)
+			if info.EndEpisode > 0 {
+				rec.EpisodeName = packDisplayName(details.title, info.StartEpisode, info.EndEpisode)
+			}
+			rec.TorrentSize = h.Size
+			records = append(records, rec)
+		}
+	}
+	picked.record(hash, h.Magnet, h.AnimeID, recordNumbers(records)...)
+	return records, nil
+}
+
+// magnetHash names a held row that has no Nyaa page (only tests and pasted rows have none).
+func magnetHash(magnet string) string {
+	h := fnv.New64a()
+	_, _ = h.Write([]byte(magnet))
+	return strconv.FormatUint(h.Sum64(), 16)
+}
+
+// AnimeAliases are an anime's alias names as the search uses them now: typed ones only while
+// typed_aliases is on (decisions/173). The pickers' handlers pass them to the previews.
+func AnimeAliases(fm FileManagerInterface, configs *files.Config, mediaID int) []string {
+	settings, err := fm.LoadAnimeSettings(mediaID)
+	if err != nil || settings == nil {
+		return nil
+	}
+	return settings.MatchAliases(configs.TypedAliases)
+}
+
+// heldFromAnimeSearch keeps the anime search's unsure rows that pass the pass's own pack and
+// episode filters (partitionSearchResults): each pack for the wanted episodes it covers on the
+// pass's numbering axis (decisions/079), each episode the pass wants.
+func heldFromAnimeSearch(configs *files.Config, anime anilist.MediaList, season *int, axis packAxis, unsure []nyaa.TorrentResult, want []int) []heldRow {
+	if len(unsure) == 0 {
+		return nil
+	}
+	packs, singles, _ := partitionSearchResults(configs, anime, season, unsure)
+	var rows []heldRow
+	for _, p := range packs {
+		if covered := packCovers(axis, p, nil, want); len(covered) > 0 {
+			rows = append(rows, heldRow{tr: p, episodes: covered})
+		}
+	}
+	for _, s := range singles {
+		if s.Episode != nil && slices.Contains(want, *s.Episode) {
+			rows = append(rows, heldRow{tr: s, episodes: []int{*s.Episode}})
+		}
+	}
+	return rows
+}
+
+// movieEpisodes is what a movie release stands for: the pending episodes, or 1.
+func movieEpisodes(pending []anilist.AiringNode) []int {
+	if eps := episodeNumbers(pending); len(eps) > 0 {
+		return eps
+	}
+	return []int{1}
+}
+
+// stillMissing are the episodes the pass wanted and did not add.
+func stillMissing(wanted []anilist.AiringNode, added []files.EpisodeStruct) []int {
+	var out []int
+	for _, ep := range wanted {
+		if !slices.ContainsFunc(added, func(e files.EpisodeStruct) bool { return e.EpisodeNumber == ep.Episode }) {
+			out = append(out, ep.Episode)
+		}
+	}
+	return out
+}

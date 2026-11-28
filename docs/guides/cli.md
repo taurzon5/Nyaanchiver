@@ -225,6 +225,37 @@ torrents are paused, and its files stay; no automatic delete rule touches them. 
 off and resumes the torrents the blacklist paused (not one you had paused yourself). It is not
 `excluded_lists`, which names AniList custom lists. `animes --type blacklisted` shows both kinds.
 
+## Reviews
+
+```bash
+autoanimedownloader reviews                         # every release held for review, newest first
+autoanimedownloader reviews list --anime 20605      # one anime's, with its remembered rejections
+autoanimedownloader reviews accept 20605-1234567    # download it and keep its title as an alias
+autoanimedownloader reviews reject 20605-1234567 --title   # and every release with that title
+autoanimedownloader reviews unreject 20605 --title "Tokyo Ghoul re"
+```
+
+A release whose name is one word off an anime's title (every title word there plus one more, or
+one missing) is **held for review** instead of downloaded, and only while the episode it was found
+for is still missing. `accept` downloads it (an episode, or the episodes of a pack it was held for)
+and keeps its title as an alias of the anime, so the next release named that way downloads on its
+own. `reject` takes it off the list: `--release` never holds that release again, `--title` never
+holds a release with its title again (and takes the other held ones with it), neither lets the next
+search hold it again. `unreject` undoes one (`--name` for a release, `--title` for a title, as
+`list --anime` shows them).
+
+## Aliases
+
+```bash
+autoanimedownloader animes aliases 153518                 # learned and typed
+autoanimedownloader animes aliases add 153518 Dunmeshi    # needs typed_aliases on
+autoanimedownloader animes aliases remove 153518 Dunmeshi
+```
+
+An alias is searched after the AniList titles and matched like them. Accepting a review adds one;
+typing one is an option, off by default (`config set typed_aliases true`). `remove` takes off any
+alias, which is how a wrong accept is undone.
+
 ## Torrents
 
 ```bash

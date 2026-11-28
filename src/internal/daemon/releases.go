@@ -57,6 +57,9 @@ type PickedRelease struct {
 	NyaaID    int
 	SizeBytes int64
 	Skip      []string
+	// Origin overrides the "picker" origin of a pick with a Nyaa id: an accepted review records
+	// files.ReleaseOriginReview.
+	Origin string
 }
 
 // record writes the release: a pick, with its Nyaa page, when it came with a Nyaa id; else a pasted
@@ -70,7 +73,11 @@ func (p PickedRelease) record(hash, magnet string, animeID int, episodes ...int)
 	if name == "" {
 		name = magnetDisplayName(magnet)
 	}
-	recordRelease(hash, nyaa.TorrentResult{Name: name, Size: p.SizeBytes, DetailURL: nyaa.ViewURL(p.NyaaID)}, files.ReleaseOriginPicker, animeID, episodes...)
+	origin := files.ReleaseOriginPicker
+	if p.Origin != "" {
+		origin = p.Origin
+	}
+	recordRelease(hash, nyaa.TorrentResult{Name: name, Size: p.SizeBytes, DetailURL: nyaa.ViewURL(p.NyaaID)}, origin, animeID, episodes...)
 }
 
 // recordMagnet is recordRelease for a magnet the user pasted: its name is the magnet's dn, and

@@ -8,6 +8,7 @@ import (
 
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -53,19 +54,20 @@ func pickerMediaFrom(anime *anilist.MediaList) PickerMedia {
 	}
 }
 
-func PreviewWholeTitleTorrents(configs *files.Config, mediaID int, query string) (WholeTitlePreview, error) {
-	return previewWholeTitle(configs, mediaID, query, queueRanking(mediaID))
+// aliases are the anime's (AnimeAliases, decisions/173): searched after its titles and matched like them.
+func PreviewWholeTitleTorrents(configs *files.Config, mediaID int, query string, aliases ...string) (WholeTitlePreview, error) {
+	return previewWholeTitle(configs, mediaID, query, queueRanking(mediaID), aliases)
 }
 
 // PreviewWholeTitleTorrentsInQueue is PreviewWholeTitleTorrents ranked by queue's priorities instead
 // of the anime's own queue's: Add anime searches before the anime is in the queue it chose
 // (decisions/164). An unknown queue ranks as the default one.
-func PreviewWholeTitleTorrentsInQueue(configs *files.Config, mediaID int, query, queue string) (WholeTitlePreview, error) {
+func PreviewWholeTitleTorrentsInQueue(configs *files.Config, mediaID int, query, queue string, aliases ...string) (WholeTitlePreview, error) {
 	q, _ := files.FindQueue(loadQueues(), queue)
-	return previewWholeTitle(configs, mediaID, query, q.Priorities)
+	return previewWholeTitle(configs, mediaID, query, q.Priorities, aliases)
 }
 
-func previewWholeTitle(configs *files.Config, mediaID int, query string, ranking *nyaa.Priorities) (WholeTitlePreview, error) {
+func previewWholeTitle(configs *files.Config, mediaID int, query string, ranking *nyaa.Priorities, aliases []string) (WholeTitlePreview, error) {
 	empty := WholeTitlePreview{}
 	anime, err := anilist.GetMediaByID(mediaID, anilist.PriorityCritical)
 	if err != nil && !errors.Is(err, anilist.ErrFromCache) {
@@ -80,11 +82,12 @@ func previewWholeTitle(configs *files.Config, mediaID int, query string, ranking
 	var results []nyaa.TorrentResult
 	if isAnimeMovie(*anime) {
 		if used == "" {
-			used, results, err = previewSearchWithVariants(anime.Media.Title, func(title string) ([]nyaa.TorrentResult, error) {
+			used, results, err = previewSearchWithVariants(anime.Media.Title, matchNames{aliases: aliases}, func(title string) ([]nyaa.TorrentResult, error) {
 				return nyaa.ScrapNyaaForMovie(title, true)
 			})
 		} else {
 			results, err = nyaa.ScrapNyaaForMovie(used, true)
+			results, _ = splitUnsure(results)
 		}
 		if err != nil {
 			return WholeTitlePreview{Query: used, Media: media}, wrapNyaaSearchError(err)
@@ -93,11 +96,12 @@ func previewWholeTitle(configs *files.Config, mediaID int, query string, ranking
 	} else {
 		season, part := seasonPartOf(anime.Media)
 		if used == "" {
-			used, results, err = previewSearchWithVariants(anime.Media.Title, func(title string) ([]nyaa.TorrentResult, error) {
+			used, results, err = previewSearchWithVariants(anime.Media.Title, matchNames{aliases: aliases, synonyms: anime.Media.OwnSynonyms()}, func(title string) ([]nyaa.TorrentResult, error) {
 				return nyaa.ScrapNyaaForAnime(title, nil, season, part)
 			})
 		} else {
 			results, err = nyaa.ScrapNyaaForAnime(used, nil, nil, nil)
+			results, _ = splitUnsure(results)
 		}
 		if err != nil {
 			return WholeTitlePreview{Query: used, Media: media}, wrapNyaaSearchError(err)
@@ -120,7 +124,7 @@ func previewWholeTitle(configs *files.Config, mediaID int, query string, ranking
 // included) ranked as the pass ranks; with a query, Nyaa searched for it and filtered to the
 // episode. Every result is listed, the size and seeder limits included: a hand pick ignores them
 // (decisions/160).
-func PreviewEpisodeTorrents(configs *files.Config, mediaID, episode int, query string) (WholeTitlePreview, error) {
+func PreviewEpisodeTorrents(configs *files.Config, mediaID, episode int, query string, aliases ...string) (WholeTitlePreview, error) {
 	empty := WholeTitlePreview{}
 	anime, err := anilist.GetMediaByID(mediaID, anilist.PriorityCritical)
 	if err != nil && !errors.Is(err, anilist.ErrFromCache) {
@@ -136,11 +140,11 @@ func PreviewEpisodeTorrents(configs *files.Config, mediaID, episode int, query s
 	season, part := seasonPartOf(anime.Media)
 	var results []nyaa.TorrentResult
 	if used == "" {
-		results = searchNyaaForSingleEpisode(anilist.AiringNode{Episode: episode}, anime.Media, total)
+		results, _ = splitUnsure(searchNyaaForSingleEpisode(anilist.AiringNode{Episode: episode}, anime.Media, aliases, total))
 		if len(results) == 0 {
 			// The pass's search swallows Nyaa's errors: an empty list must still tell an outage from
 			// "no release" (previewSearchWithVariants exists for the same reason).
-			if _, _, err := previewSearchWithVariants(anime.Media.Title, func(title string) ([]nyaa.TorrentResult, error) {
+			if _, _, err := previewSearchWithVariants(anime.Media.Title, matchNames{aliases: aliases}, func(title string) ([]nyaa.TorrentResult, error) {
 				return nyaa.ScrapNyaa(title, episode, season, part, total)
 			}); err != nil {
 				return WholeTitlePreview{Media: media}, wrapNyaaSearchError(err)
@@ -153,6 +157,7 @@ func PreviewEpisodeTorrents(configs *files.Config, mediaID, episode int, query s
 		if err != nil {
 			return WholeTitlePreview{Query: used, Media: media}, wrapNyaaSearchError(err)
 		}
+		results, _ = splitUnsure(results)
 	}
 	results = rankSeriesResults(results, finished, queueRanking(mediaID))
 	if len(results) > maxTorrentCandidates {
@@ -171,9 +176,16 @@ func wrapNyaaSearchError(err error) error {
 // previewSearchWithVariants is the title-variant loop for the picker. Unlike
 // searchNyaaWithVariants it surfaces a total Nyaa failure (every variant errored) so the
 // picker can show "Nyaa down" instead of an empty list. An empty result still continues to
-// the next variant, same as the pass.
-func previewSearchWithVariants(titles anilist.Title, searchFn nyaaSearchFunc) (string, []nyaa.TorrentResult, error) {
+// the next variant, same as the pass, and so does one with only unsure rows, which a picker never
+// lists: they wait for review (decisions/172).
+func previewSearchWithVariants(titles anilist.Title, names matchNames, searchFn nyaaSearchFunc) (string, []nyaa.TorrentResult, error) {
 	variants := buildTitleVariants(titles)
+	for _, alias := range names.aliases {
+		if !slices.Contains(variants, alias) {
+			variants = append(variants, alias)
+		}
+	}
+	set := names.titleSet(titles)
 	if len(variants) == 0 {
 		return "", nil, nil
 	}
@@ -198,7 +210,7 @@ func previewSearchWithVariants(titles anilist.Title, searchFn nyaaSearchFunc) (s
 			errored++
 			continue
 		}
-		if result != nil {
+		if result, _ = splitUnsure(rejudgeUnsure(result, set)); result != nil {
 			logger.Logger.Info().
 				Str("title", variant).
 				Int("torrents_found", len(result)).

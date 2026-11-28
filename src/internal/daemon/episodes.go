@@ -214,17 +214,26 @@ func processAnimeEpisodes(
 	result.newEpisodes = append(result.newEpisodes, adopted...)
 
 	var magnetsForEpisodes map[int]resolvedMagnets
+	// heldRows are the unsure rows of this anime's searches that passed every other filter; the ones
+	// for an episode still missing at the end are held for review (decisions/172).
+	var heldRows []heldRow
 	// batchSkipped is why max_episodes_per_anime is in force for this anime. It lives outside the if
 	// because the report publishes it further down, after sel may have been redone.
 	batchSkipped := ""
 	finished := anime.Media.Status == anilist.MediaStatusFinished
 
 	if isAnimeMovie(anime) {
-		sel.toDownload, magnetsForEpisodes = resolveMovie(configs, anime, animeTitle, sel.toDownload, searcher)
+		var movieHeld []nyaa.TorrentResult
+		sel.toDownload, magnetsForEpisodes, movieHeld = resolveMovie(configs, anime, animeTitle, sel.toDownload, searcher)
+		for _, tr := range movieHeld {
+			heldRows = append(heldRows, heldRow{tr: tr, episodes: movieEpisodes(sel.toDownload)})
+		}
 	}
 
 	if magnetsForEpisodes == nil && len(sel.toDownload) > 0 {
-		packs, singles, packStats := partitionSearchResults(configs, anime, animeSeason, rankSeriesResults(searcher.searchAnime(anime.Media.Title, synonyms, episodeNumbers(sel.toDownload)), finished, searcher.ranking))
+		found, unsure := splitUnsure(searcher.searchAnime(anime.Media.Title, synonyms, episodeNumbers(sel.toDownload)))
+		packs, singles, packStats := partitionSearchResults(configs, anime, animeSeason, rankSeriesResults(found, finished, searcher.ranking))
+		heldRows = append(heldRows, heldFromAnimeSearch(configs, anime, animeSeason, newPackAxis(anime, animePart, seriesIndex, totalEpisodes), unsure, episodeNumbers(sel.toDownload))...)
 
 		// Pack eligibility: not a movie, more than one pending episode, and the FILTERED search returned
 		// a pack covering the window. None of this is AniList metadata — the torrent that's there decides
@@ -366,7 +375,12 @@ func processAnimeEpisodes(
 					Bool("earlier_episode_missing", stuck).
 					Msg("Skipping per-episode search: a recent search came back empty")
 			} else {
-				candidates, searchStats = filterSearchResults(rankSeriesResults(searcher.searchSingleEpisode(ep, anime.Media, seriesLength), finished, searcher.ranking), configs.MaxEpisodeTorrentSizeGB, configs.MinSeeders)
+				sureRows, unsureRows := splitUnsure(searcher.searchSingleEpisode(ep, anime.Media, seriesLength))
+				candidates, searchStats = filterSearchResults(rankSeriesResults(sureRows, finished, searcher.ranking), configs.MaxEpisodeTorrentSizeGB, configs.MinSeeders)
+				unsureRows, _ = filterSearchResults(unsureRows, configs.MaxEpisodeTorrentSizeGB, configs.MinSeeders)
+				for _, tr := range unsureRows {
+					heldRows = append(heldRows, heldRow{tr: tr, episodes: []int{ep.Episode}})
+				}
 				found := len(candidates)
 				candidates = withoutUntickedRepicks(backend, candidates, target)
 				untickedRepicks += found - len(candidates)
@@ -483,6 +497,14 @@ func processAnimeEpisodes(
 		}
 	}
 
+	result.animeID = anime.Media.Id
+	result.missing = stillMissing(episodesToDownload, result.newEpisodes)
+	if isAnimeMovie(anime) && len(episodesToDownload) == 0 && len(result.newEpisodes) == 0 && !savedEpisodesMap[files.EpisodeKey{AnimeID: anime.Media.Id, Episode: 1}] {
+		// A movie with no airing node has no episode to want; its one "episode" is 1 (resolveMovie).
+		result.missing = []int{1}
+	}
+	result.held = heldFor(anime, heldRows, result.missing)
+
 	return result
 }
 
@@ -502,14 +524,17 @@ type resolvedMagnets struct {
 // resolveMovie is the movie path, unchanged: when the movie is found, every pending episode (or a
 // synthetic one, if there was none) gets its magnet. It returns (episodes, nil) when there's no
 // movie, and the flow falls into the anime search — the fallback that always existed.
-func resolveMovie(configs *files.Config, anime anilist.MediaList, animeTitle string, episodes []anilist.AiringNode, searcher nyaaSearcher) ([]anilist.AiringNode, map[int]resolvedMagnets) {
+// Its third result is the unsure movie rows that passed the size and seeder floors, for review.
+func resolveMovie(configs *files.Config, anime anilist.MediaList, animeTitle string, episodes []anilist.AiringNode, searcher nyaaSearcher) ([]anilist.AiringNode, map[int]resolvedMagnets, []nyaa.TorrentResult) {
 	logger.Logger.Info().
 		Str("anime", animeTitle).
 		Msg("Detected movie - searching for movie torrent")
 
-	movieResult, _ := filterSearchResults(rankMovieResults(searcher.searchMovie(anime.Media.Title, true), searcher.ranking), configs.MaxEpisodeTorrentSizeGB, configs.MinSeeders)
+	found, unsure := splitUnsure(searcher.searchMovie(anime.Media.Title, true))
+	movieResult, _ := filterSearchResults(rankMovieResults(found, searcher.ranking), configs.MaxEpisodeTorrentSizeGB, configs.MinSeeders)
+	held, _ := filterSearchResults(unsure, configs.MaxEpisodeTorrentSizeGB, configs.MinSeeders)
 	if len(movieResult) == 0 {
-		return episodes, nil
+		return episodes, nil, held
 	}
 
 	if len(episodes) == 0 {
@@ -531,7 +556,7 @@ func resolveMovie(configs *files.Config, anime anilist.MediaList, animeTitle str
 		Str("anime", animeTitle).
 		Str("torrent", movieResult[0].Name).
 		Msg("Using movie torrent")
-	return episodes, result
+	return episodes, result, nil
 }
 
 // mediaTotalEpisodes is the count AniList declares, 0 when it doesn't exist (an airing series with

@@ -295,6 +295,8 @@ func main() {
 	jobQueue := daemon.NewJobQueue(fileManager, filepath.Join(dataDir, "pending_jobs.json"))
 	// What each added torrent was (the anime page's torrent cards), written at every add.
 	daemon.SetReleaseStore(files.NewReleaseStore(filepath.Join(dataDir, daemon.ReleasesFileName)))
+	// The releases held for review and the remembered rejections (decisions/172).
+	daemon.SetReviewStore(daemon.NewReviewStore(filepath.Join(dataDir, daemon.ReviewsFileName)))
 	// The download queues: their order, rankings and members (decisions/164).
 	daemon.SetQueueStore(files.NewQueueStore(filepath.Join(dataDir, files.QueuesFileName)))
 	// Torrent file lists never change: each is read from Nyaa once and kept (decisions/163).

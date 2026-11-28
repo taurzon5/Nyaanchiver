@@ -465,6 +465,8 @@ func runEpisodeNameTest(opt testOptions, t *testing.T) {
 	if err != nil {
 		t.Fatalf("ScrapNyaa error: %v", err)
 	}
+	// An unsure row is held for review, never a candidate (decisions/172): only sure ones count here.
+	results = slices.DeleteFunc(results, func(r nyaa.TorrentResult) bool { return r.Unsure })
 	if len(results) == 0 {
 		t.Fatalf("no results found")
 	}

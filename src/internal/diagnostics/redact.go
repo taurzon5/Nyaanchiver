@@ -39,7 +39,7 @@ var keyClasses = map[string]keyClass{
 	"path": title, "folder_path": title, "source": title, "destination": title, "series_dir": title, "download_folder": title,
 	"anilist_response": title,
 	// An AniList/MAL id is a title by lookup.
-	"anime_id": title, "media_id": title, "mal_id": title, "anidb_id": title, "owner_anime_id": title, "nyaa_id": title,
+	"anime_id": title, "alias": title, "media_id": title, "mal_id": title, "anidb_id": title, "owner_anime_id": title, "nyaa_id": title,
 	"entries_no_longer_on_anilist": title,
 
 	"absolute_episode": keep, "addr": keep, "animes_checked": keep, "animes_found": keep,
@@ -59,7 +59,7 @@ var keyClasses = map[string]keyClass{
 	"retry_in": keep, "save_path": keep, "saved_at": keep, "season": keep, "seed": keep,
 	"seeders": keep, "series_links": keep, "size_bytes": keep, "standalone_orphans": keep,
 	"start_episode": keep, "status": keep, "status_code": keep, "stalled_for": keep,
-	"time_until_airing": keep, "torrents_found": keep, "total_attempts": keep,
+	"time_until_airing": keep, "torrents_found": keep, "total_attempts": keep, "held": keep, "unsure": keep,
 	"total_time": keep, "type": keep, "webhook": keep,
 }
 

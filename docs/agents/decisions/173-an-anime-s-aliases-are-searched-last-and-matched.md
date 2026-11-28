@@ -1,0 +1,30 @@
+# 173. An anime's aliases are searched after every other title and matched like its titles
+
+**Location:** `files.AnimeSettings.Aliases` (`Alias`, `MatchAliases`, `AddAlias`, `RemoveAlias`);
+`internal/daemon/search.go` — `defaultNyaaSearcherFor`, `matchNames`, the alias variants of
+`searchNyaaWithVariants`; `verification.go` and `debug.go` build each anime's searcher with them;
+the pickers get them from their handlers (`preview.go`, `previewSearchWithVariants`) and the manual
+episode download loads them; `review.go` (`AcceptHeld` learns one, `AnimeAliases`). Pinned by
+`TestSearchNyaaWithVariants_AliasMatchesOutright` and `TestAcceptHeld_DownloadsAndLearnsAlias`.
+
+**What it looks like:** an anime keeps extra names in its settings. Accepting a held release adds its
+title (decisions/172) as a **learned** alias; the anime's page and `animes aliases add` add **typed**
+ones while `typed_aliases` is on. An alias is a search title of its own, after every other variant,
+and a title a row is matched against (a sure match on one downloads).
+
+**Why it's right:** the procurement design, step 3: "Accepting downloads it and keeps its name as an
+alias of that anime, so the next one matches outright", and "typed aliases are an option, off by
+default". Some anime are released under a name no AniList title carries: "Shion no Ou" for AniList's
+"Shion no Ou: The Flowers of Hard Blood", "Glass Fleet (Garasu no Kantai)" for "Glass no Kantai: La
+legende du vent de l'univers" (measured on 2026-11-27, decisions/171).
+
+- **Searched last:** after the native title (#170), so every title that already finds something keeps
+  its result (#76). An alias search runs only when nothing before it found a sure match; what it adds
+  in every search is the re-judging of unsure rows (#172).
+- **Typed ones count only while the option is on;** learned ones always do. Turning the option off
+  keeps the typed names stored, unused.
+- **Kept as typed or learned, not as tokens:** the anime's page shows them as names, and the matcher
+  tokenizes them like a title.
+
+**Don't "fix" by:** putting aliases before the AniList titles (#76's results move), or matching
+against the tokens of a whole release name (the episode, the tags and the group come along).

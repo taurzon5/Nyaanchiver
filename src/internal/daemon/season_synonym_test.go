@@ -46,7 +46,7 @@ func bakiDouRows() string {
 func TestSearchNyaaForAnime_BakiDouPart2KeepsItsPacks(t *testing.T) {
 	defer mockNyaaListing(t, bakiDouRows(), nil)()
 	titles := anilist.Title{Romaji: strPtr("BAKI-DOU Part 2"), English: strPtr("BAKI-DOU: The Invincible Samurai Part 2")}
-	results := searchNyaaForAnime(titles, []string{"BAKI-DOU: The Invincible Samurai Season 2"}, []int{1, 2, 3})
+	results := searchNyaaForAnime(titles, matchNames{synonyms: []string{"BAKI-DOU: The Invincible Samurai Season 2"}}, []int{1, 2, 3})
 	found := false
 	for _, r := range results {
 		if strings.Contains(r.Name, "14 ~ 25") {

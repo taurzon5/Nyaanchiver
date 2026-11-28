@@ -132,6 +132,30 @@ func animesCommand() *cli.Command {
 				Action: handleAnimesQueue,
 			},
 			{
+				Name:      "aliases",
+				Usage:     "List, add or remove an anime's extra names to match",
+				ArgsUsage: "<id>",
+				Description: "An alias is searched after the AniList titles and matched like them. Accepting a\n" +
+					"release held for review (`reviews accept`) keeps its title as one. Typed aliases are an\n" +
+					"option, off by default: `config set typed_aliases true` turns them on; off, the typed ones\n" +
+					"are kept but not used. With no subcommand, lists them.",
+				Action: handleAnimesAliasesList,
+				Subcommands: []*cli.Command{
+					{
+						Name:      "add",
+						Usage:     "Add a typed alias (needs typed_aliases on)",
+						ArgsUsage: "<id> <name>",
+						Action:    handleAnimesAliasesAdd,
+					},
+					{
+						Name:      "remove",
+						Usage:     "Remove an alias, learned or typed",
+						ArgsUsage: "<id> <name>",
+						Action:    handleAnimesAliasesRemove,
+					},
+				},
+			},
+			{
 				Name:      "debug",
 				Usage:     "Run the search/match pipeline for one anime without downloading",
 				ArgsUsage: "<id>",

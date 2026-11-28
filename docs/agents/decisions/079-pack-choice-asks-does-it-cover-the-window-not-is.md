@@ -78,3 +78,7 @@ surviving the filter.
 filter on the **episode** path; treating a range start ≤ 0 as unknown; converting the stored range
 "to make it positive" (breaks #74 and #78); adding a numbering hypothesis without a tie-break that
 distinguishes it from the others; unifying `prequelOf` with `ComputeEpisodeOffset`.
+
+**Amendment (see #172):** a pack held for review is held only for the wanted episodes it covers on
+this axis (`packCovers`), and Accepting it records them through the same `packSet.covering`, so an
+accepted pack is mapped exactly as a chosen one.

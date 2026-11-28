@@ -107,9 +107,9 @@ func handleTorrentCandidates(server *Server) http.HandlerFunc {
 		// queue ranks as the queue Add anime chose, before the anime is in it (decisions/164).
 		var preview daemon.WholeTitlePreview
 		if queue := r.URL.Query().Get("queue"); queue != "" {
-			preview, err = daemon.PreviewWholeTitleTorrentsInQueue(config, id, r.URL.Query().Get("q"), queue)
+			preview, err = daemon.PreviewWholeTitleTorrentsInQueue(config, id, r.URL.Query().Get("q"), queue, daemon.AnimeAliases(server.FileManager, config, id)...)
 		} else {
-			preview, err = daemon.PreviewWholeTitleTorrents(config, id, r.URL.Query().Get("q"))
+			preview, err = daemon.PreviewWholeTitleTorrents(config, id, r.URL.Query().Get("q"), daemon.AnimeAliases(server.FileManager, config, id)...)
 		}
 		if err != nil {
 			if errors.Is(err, nyaa.ErrNyaaUnavailable) {
@@ -162,7 +162,7 @@ func handleEpisodeTorrentCandidates(server *Server) http.HandlerFunc {
 			JSONInternalError(w, err)
 			return
 		}
-		preview, err := daemon.PreviewEpisodeTorrents(config, id, episode, r.URL.Query().Get("q"))
+		preview, err := daemon.PreviewEpisodeTorrents(config, id, episode, r.URL.Query().Get("q"), daemon.AnimeAliases(server.FileManager, config, id)...)
 		if err != nil {
 			if errors.Is(err, nyaa.ErrNyaaUnavailable) {
 				JSONError(w, http.StatusBadGateway, "NYAA_UNAVAILABLE", "Nyaa is unavailable")

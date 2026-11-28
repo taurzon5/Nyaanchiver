@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -152,6 +153,9 @@ type Config struct {
 	// NyaaRequestDelaySeconds is the minimum gap between two Nyaa page requests (search pages and
 	// torrent detail pages), across every search of the pass. 0 disables the wait.
 	NyaaRequestDelaySeconds float64 `json:"nyaa_request_delay_seconds"`
+	// TypedAliases lets the anime page (and `animes aliases add`) take extra names to match an anime
+	// by. Off by default: aliases then come only from accepted reviews (decisions/173).
+	TypedAliases bool `json:"typed_aliases"`
 	// MinFreeDiskGB is the slack the disk guard keeps on the library volume, in GiB (2^30).
 	// Adding a torrent is refused when free - reserved would fall below this. 0 disables the
 	// policy; a torrent bigger than free - reserved is still refused (decisions/093).
@@ -580,6 +584,45 @@ type AnimeSettings struct {
 	// Blacklisted is set while the user has the anime on the app's blacklist (decisions/155); nil =
 	// not blacklisted. Separate from excluded_lists, which is an AniList custom list.
 	Blacklisted *Blacklisting `json:"blacklisted,omitempty"`
+	// Aliases are more names the anime is searched and matched by (decisions/173): learned when a
+	// held release is accepted, or typed while typed_aliases is on.
+	Aliases []Alias `json:"aliases,omitempty"`
+}
+
+// Alias is one more name of an anime. Typed ones count only while typed_aliases is on; learned
+// ones always do.
+type Alias struct {
+	Name  string    `json:"name"`
+	Typed bool      `json:"typed,omitempty"`
+	At    time.Time `json:"at"`
+}
+
+// MatchAliases are the alias names the search and the matcher use now.
+func (s AnimeSettings) MatchAliases(typedOn bool) []string {
+	var out []string
+	for _, a := range s.Aliases {
+		if !a.Typed || typedOn {
+			out = append(out, a.Name)
+		}
+	}
+	return out
+}
+
+// AddAlias adds a name unless the anime already has it (same letters, any case); false when it did.
+func (s *AnimeSettings) AddAlias(name string, typed bool, at time.Time) bool {
+	name = strings.TrimSpace(name)
+	if name == "" || slices.ContainsFunc(s.Aliases, func(a Alias) bool { return strings.EqualFold(a.Name, name) }) {
+		return false
+	}
+	s.Aliases = append(s.Aliases, Alias{Name: name, Typed: typed, At: at})
+	return true
+}
+
+// RemoveAlias drops a name (any case); false when the anime has no such alias.
+func (s *AnimeSettings) RemoveAlias(name string) bool {
+	n := len(s.Aliases)
+	s.Aliases = slices.DeleteFunc(s.Aliases, func(a Alias) bool { return strings.EqualFold(a.Name, strings.TrimSpace(name)) })
+	return len(s.Aliases) != n
 }
 
 // Blacklisting is an anime on the app's blacklist: the pass skips it whole (no AniList lookup, no

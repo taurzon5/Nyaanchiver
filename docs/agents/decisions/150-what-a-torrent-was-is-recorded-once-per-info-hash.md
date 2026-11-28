@@ -95,3 +95,7 @@ nothing. The audio criterion only sorts movies, and the golden set picks the sam
 - Recording from the client's torrent name after the add: the Nyaa row is gone by then.
 - Moving the DTS pattern ahead of AAC to match `ParseRelease`: "DTS + AAC" names would rank as DTS.
 - Deleting records when `keep_removed_release_cards` is off.
+
+**Amendment (see #172):** one more add path records here, `AcceptHeld` (an accepted review: the
+episode path through `ManualDownloadEpisodeWithMagnet`, a pack or movie through `acceptPack`), with
+origin `review` (`PickedRelease.Origin`).

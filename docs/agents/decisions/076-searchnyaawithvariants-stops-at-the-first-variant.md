@@ -43,3 +43,8 @@ anime for the measured gain above, which is zero), nor inverting the variant ord
 
 **Amendment (see #170):** the native title is now the last variant, after the x-less one of #166;
 the stop at the first variant with a result is unchanged.
+
+**Amendment (see #172 and #173):** the loop now stops at the first variant with a **sure** match;
+a variant whose rows are all unsure doesn't stop it (those rows used to be dropped, so the next
+variant ran), and its rows are kept for review. The anime's aliases are variants after all the
+others.

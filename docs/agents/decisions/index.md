@@ -180,3 +180,5 @@ do not edit by hand.
 - [**#166** — An x joining two title words is optional in title matching and in the search titles](166-an-x-joining-two-title-words-is-optional-in-title.md)
 - [**#170** — The native title is matched on its own script's words, and searched last](170-the-native-title-is-matched-on-its-own-script.md)
 - [**#171** — A name with no episode marker gets a second attempt of its own, and old release tags are no title words](171-a-name-with-no-episode-marker-gets-a-second.md)
+- [**#172** — A name one word off the title is held for review, never downloaded on its own](172-a-close-but-unsure-name-is-held-for-review.md)
+- [**#173** — An anime's aliases are searched after every other title and matched like its titles](173-an-anime-s-aliases-are-searched-last-and-matched.md)

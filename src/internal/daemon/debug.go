@@ -113,7 +113,7 @@ func RunAnimeDebug(animeId int, configs *files.Config, fileManager FileManagerIn
 		return summary, nil
 	}
 
-	searcher := defaultNyaaSearcher()
+	searcher := defaultNyaaSearcherFor(AnimeAliases(fileManager, configs, anime.Media.Id))
 	searcher.ranking = queueRanking(anime.Media.Id)
 	synonyms := anime.Media.OwnSynonyms()
 	season, part := ExtractAnimeSeasonPart(anime.Media.Title, synonyms)
@@ -123,10 +123,12 @@ func RunAnimeDebug(animeId int, configs *files.Config, fileManager FileManagerIn
 	// Shoko episodes a chosen pack brings, when the anime keeps them (decisions/149).
 	var magnetsForEpisodes map[int]resolvedMagnets
 	if isAnimeMovie(anime) {
-		episodesToDownload, magnetsForEpisodes = resolveMovie(configs, anime, animeTitle, episodesToDownload, searcher)
+		episodesToDownload, magnetsForEpisodes, _ = resolveMovie(configs, anime, animeTitle, episodesToDownload, searcher)
 	}
 	if magnetsForEpisodes == nil {
-		packs, singles, _ := partitionSearchResults(configs, anime, season, rankSeriesResults(searcher.searchAnime(anime.Media.Title, synonyms, episodeNumbers(episodesToDownload)), details.isFinished, searcher.ranking))
+		// Unsure rows are held for review by the pass, never candidates (decisions/172).
+		found, _ := splitUnsure(searcher.searchAnime(anime.Media.Title, synonyms, episodeNumbers(episodesToDownload)))
+		packs, singles, _ := partitionSearchResults(configs, anime, season, rankSeriesResults(found, details.isFinished, searcher.ranking))
 		if windowPacks, ok := packsForWindow(packs, mediaTotalEpisodes(anime), episodesToDownload); !isAnimeMovie(anime) && ok {
 			firstPending := episodesToDownload[0].Episode
 			// Same numbering axis as production: without it debug would report "no pack covers" for every
@@ -166,7 +168,8 @@ func RunAnimeDebug(animeId int, configs *files.Config, fileManager FileManagerIn
 		// debug reported "0 magnets" on One Piece/Naruto because it hadn't searched, not because Nyaa
 		// didn't have them.
 		if len(magnets) == 0 {
-			magnets, _ = filterSearchResults(rankSeriesResults(searcher.searchSingleEpisode(ep, anime.Media, seriesLength), details.isFinished, searcher.ranking), configs.MaxEpisodeTorrentSizeGB, configs.MinSeeders)
+			found, _ := splitUnsure(searcher.searchSingleEpisode(ep, anime.Media, seriesLength))
+			magnets, _ = filterSearchResults(rankSeriesResults(found, details.isFinished, searcher.ranking), configs.MaxEpisodeTorrentSizeGB, configs.MinSeeders)
 		}
 
 		r := searchResult{found: len(magnets)}

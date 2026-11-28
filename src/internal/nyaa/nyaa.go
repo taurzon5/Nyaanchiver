@@ -48,6 +48,22 @@ type TorrentResult struct {
 	// the release the app adds; nothing ranks by them (the release-filters spec §1).
 	Trusted bool `json:"trusted,omitempty"`
 	Remake  bool `json:"remake,omitempty"`
+	// Unsure marks a row whose name is close to the searched title without matching it (MatchUnsure,
+	// decisions/172): the daemon holds it for review and never downloads it on its own. It passed every
+	// other filter of the search, and doesn't count toward the pagination floor.
+	Unsure bool `json:"unsure,omitempty"`
+}
+
+// sureCount is how many results matched the title outright: the pagination floor counts these
+// only, so a page of unsure rows doesn't end the descent before the real candidates.
+func sureCount(results []TorrentResult) int {
+	n := 0
+	for _, r := range results {
+		if !r.Unsure {
+			n++
+		}
+	}
+	return n
 }
 
 // withRowInfo fills what the row itself says beyond its cells' text: the upload time (the date
@@ -1131,9 +1147,12 @@ func ScrapNyaa(animeName string, episode int, requestedSeason, requestedPart *in
 			fansub = extractFansub(name)
 		}
 
-		// Filter by base title (make sure the torrent belongs to the anime)
-		if query != "" && !titleMatchesQuery(name, query) {
-			return
+		// Filter by base title (make sure the torrent belongs to the anime); a close name stays, unsure
+		verdict := MatchSure
+		if query != "" {
+			if verdict = titleVerdict(name, query, activeUnsureBand); verdict == MatchNone {
+				return
+			}
 		}
 
 		// Filter by season
@@ -1173,6 +1192,7 @@ func ScrapNyaa(animeName string, episode int, requestedSeason, requestedPart *in
 			Size:       size,
 			Fansub:     fansub,
 			DetailURL:  detailURL(cells.Eq(1).Find("a").Not(".comments").AttrOr("href", "")),
+			Unsure:     verdict == MatchUnsure,
 		}, s, cells))
 	}
 
@@ -1187,7 +1207,7 @@ func ScrapNyaa(animeName string, episode int, requestedSeason, requestedPart *in
 			Int("episode", episode).
 			Msg("Searching Nyaa for single episode")
 
-		err := fetchSearchPages(nyaaURL, enoughCandidates, func() int { return len(results) }, parsePagesWith(parseRow))
+		err := fetchSearchPages(nyaaURL, enoughCandidates, func() int { return sureCount(results) }, parsePagesWith(parseRow))
 		if err != nil {
 			if firstErr == nil {
 				firstErr = err
@@ -1267,9 +1287,12 @@ func ScrapNyaaForAnime(animeName string, episodes []int, requestedSeason, reques
 		if ShouldIgnore(name) {
 			return
 		}
-		// Filter by base title (make sure the torrent belongs to the anime)
-		if query != "" && !titleMatchesQuery(name, query) {
-			return
+		// Filter by base title (make sure the torrent belongs to the anime); a close name stays, unsure
+		verdict := MatchSure
+		if query != "" {
+			if verdict = titleVerdict(name, query, activeUnsureBand); verdict == MatchNone {
+				return
+			}
 		}
 
 		season := ExtractSeason(name)
@@ -1329,6 +1352,7 @@ func ScrapNyaaForAnime(animeName string, episodes []int, requestedSeason, reques
 			}
 			row.IsBatch = true
 			row.UnlabeledPack = unlabeled
+			row.Unsure = verdict == MatchUnsure
 			results = append(results, row)
 			return
 		}
@@ -1355,6 +1379,7 @@ func ScrapNyaaForAnime(animeName string, episodes []int, requestedSeason, reques
 			return
 		}
 		row.Episode = episode
+		row.Unsure = verdict == MatchUnsure
 		results = append(results, row)
 	}
 
@@ -1362,7 +1387,7 @@ func ScrapNyaaForAnime(animeName string, episodes []int, requestedSeason, reques
 	// count — that's why the pack ceiling arrives here by push (maxBatchSizeBytes), the same way as
 	// max_search_pages. The seeders filter stays only in the daemon: it doesn't truncate the search
 	// the same way, because Nyaa already returns results sorted by seeders desc.
-	if err := fetchSearchPages(nyaaURL, enoughCandidates, func() int { return len(results) }, parsePagesWith(parseRow)); err != nil {
+	if err := fetchSearchPages(nyaaURL, enoughCandidates, func() int { return sureCount(results) }, parsePagesWith(parseRow)); err != nil {
 		return nil, err
 	}
 	results = deduplicateByMagnet(results)
@@ -1442,9 +1467,12 @@ func ScrapNyaaForMovie(animeName string, isFormatMovie ...bool) ([]TorrentResult
 		resolution := &res
 		fansub := extractFansub(name)
 
-		// Filter by base title
-		if query != "" && !titleMatchesQuery(name, query) {
-			return
+		// Filter by base title; a close name stays, unsure
+		verdict := MatchSure
+		if query != "" {
+			if verdict = titleVerdict(name, query, activeUnsureBand); verdict == MatchNone {
+				return
+			}
 		}
 
 		// Add the result
@@ -1458,10 +1486,11 @@ func ScrapNyaaForMovie(animeName string, isFormatMovie ...bool) ([]TorrentResult
 			Fansub:     fansub,
 			IsBatch:    false,
 			DetailURL:  detailURL(cells.Eq(1).Find("a").Not(".comments").AttrOr("href", "")),
+			Unsure:     verdict == MatchUnsure,
 		}, s, cells))
 	}
 
-	if err := fetchSearchPages(nyaaURL, enoughCandidates, func() int { return len(results) }, parsePagesWith(parseRow)); err != nil {
+	if err := fetchSearchPages(nyaaURL, enoughCandidates, func() int { return sureCount(results) }, parsePagesWith(parseRow)); err != nil {
 		return nil, err
 	}
 

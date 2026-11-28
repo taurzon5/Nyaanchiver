@@ -27,6 +27,12 @@ type animeProcessResult struct {
 	// that already exists on purpose: a *passReport shared between the maxConcurrentAnimes goroutines
 	// would need a mutex, and the fan-in already solves that for free.
 	issues []Issue
+	// animeID, held and missing are this anime's releases held for review and the episodes still
+	// missing after the pass: syncHeld writes them, and drops the held releases whose episodes came
+	// from elsewhere (decisions/172).
+	animeID int
+	held    []files.HeldRelease
+	missing []int
 }
 
 // maxConcurrentAnimes limits simultaneous Nyaa HTTP searches to avoid rate limiting.
@@ -347,7 +353,7 @@ outer:
 				default:
 				}
 
-				searcher := defaultNyaaSearcher()
+				searcher := defaultNyaaSearcherFor(animeSettings[a.Media.Id].MatchAliases(configs.TypedAliases))
 				searcher.ranking = ranking
 				resultCh <- processAnimeEpisodes(configs, backend, a, downloadedTorrents, savedEpisodes, seriesIndex, blockedMap, searcher, disk, shokoOwned{episodes: inShoko[a.Media.Id], trackInPacks: configs.KeepsShokoPackEpisodes(animeSettings[a.Media.Id])})
 			}(anime, queue.Priorities)
@@ -368,6 +374,7 @@ outer:
 		checkedEpisodes = append(checkedEpisodes, r.checkedEpisodes...)
 		keysToDelete = append(keysToDelete, r.keysToDelete...)
 		issues = append(issues, r.issues...)
+		syncHeld(r)
 	}
 
 	select {
