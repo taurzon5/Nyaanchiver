@@ -107,9 +107,11 @@ files and whole entries in the picker before and after the download", decided wi
   is deleted, since Shoko never imports one (measured: its video extensions exclude `.part`). An
   episode whose file is still on disk (kept now or by an earlier change) still has it, so its
   record stays.
-- **Block is optional.** Without it, an episode left with no file is missing again, and the pass
-  may download it from another torrent. With it (`--block`, the confirm's box), it is blocked like
-  deleting a torrent with block. Proposed default; the user hasn't chosen yet.
+- **Block is optional, off by default.** Without it, an episode left with no file is missing
+  again, and the pass may download it from another torrent. With it (`--block`, the confirm's
+  box), it is blocked like deleting a torrent with block. The user chose off by default on
+  2026-11-27. Unticking says "not this file", not "never this episode", and a block nobody asked
+  for would keep every later pass from fetching it.
 
 Trade-offs accepted:
 - The disk guard of a pick counts the size Nyaa gives minus the unticked files; for a torrent the
@@ -124,6 +126,8 @@ Trade-offs accepted:
   unticked episodes as downloaded, and the pass would never fetch them.
 - Dropping the `packSkips` check from the adoption: the next pass would write the records back,
   pointing at files that were never downloaded.
+- Blocking an unticked file's episode by default, or ticking the confirm's block box from the
+  start: the user chose a missing episode the pass can fetch elsewhere (2026-11-27).
 - Skipping in the pass now: the pass still takes whole packs, and the season-range hold
   ([#83](083-the-pack-names-range-is-the-first-plausible-match.md)) stays until the pass chooses
   files itself (spec step 3, with "Download related seasons").
