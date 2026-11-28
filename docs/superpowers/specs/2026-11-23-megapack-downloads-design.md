@@ -6,7 +6,10 @@
 step 2 (file selection, qBittorrent only, for the user's picks and later changes) built on
 2026-11-27 ([decisions/165](../../agents/decisions/165-a-torrents-files-are-chosen-with-qbittorrents-file.md));
 steps 3-4 not started — the user's decisions are recorded at the end; rain stays as the built-in
-client until it is dropped, and with it nothing can be unticked
+client until it is dropped, and with it nothing can be unticked. **Revised 2026-11-27** by the
+[procurement design](2026-11-27-download-procurement-design.md): there is **no megapack queue**
+(§6 is dropped: queues hold back searches, never downloads; very large downloads ask first above
+a size instead), and what a pack brings beyond the tracked anime is a setting with three choices
 **Origin:** "create a spec for megapack downloads, and how to achieve that". It is also the design
 the qBittorrent backend spec (`docs/superpowers/specs/2026-11-23-qbittorrent-backend-design.md` on
 branch `feat/qbittorrent-backend`) and the

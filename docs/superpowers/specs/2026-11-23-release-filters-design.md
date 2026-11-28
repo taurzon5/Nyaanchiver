@@ -4,7 +4,11 @@
 **Status:** step 1 implemented and merged into master (decision 150), except the `.mkv`
 track read, which waits for a choice: the repo already reads `.mkv` headers itself
 (`files/mkv.go`), so extending that reader would need no library. Steps 2–6 not started. The
-user's decisions are recorded at the end; a few proposed defaults wait for a yes
+user's decisions are recorded at the end; a few proposed defaults wait for a yes. **Revised
+2026-11-27** by the [procurement design](2026-11-27-download-procurement-design.md), which
+confirms the sweep, the search queue, the lists, the filters with priorities and the upgrades, and
+settles their numbers; the search queue no longer holds back downloads (decided row 11), and
+following a release is for airing anime by default
 **Origin:** "spec the filters for different audio languages, subtitles, resolution, audio and
 video codec, bitrate, web or br and other conditions i'll tell you later", then "add a section in
 the watched anime show which shows which torrents were downloaded and their metadata, for
