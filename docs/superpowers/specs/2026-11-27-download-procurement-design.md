@@ -241,6 +241,17 @@ chooses files (decisions/165) and keeps a seeding queue of its own; seeding is o
   confirmed): it is missing again and may come from another torrent; the dialog's "block" box and
   `--block` stay for when it shouldn't.
 
+**Dropping rain, decided the same day before building it:**
+
+- **On its own branch**, `feat/qbittorrent-only`, merged when the whole switch works.
+- **Rain's torrents are forgotten, their files kept.** At the first start without rain nothing is
+  re-added: the files stay in the library, the torrents stop seeding, the records keep pointing at
+  the files. (The import of the qBittorrent spec stays unbuilt.)
+- **Every install connects to the user's own qBittorrent**, Docker included: the app ships none
+  and starts none; the docs and `install.sh` say how to run one.
+- **Hardlink mode is removed.** Direct mode is the only library mode; the setting, the code and the
+  `.torrents` copy go; existing hardlinks stay as ordinary files.
+
 ## Step 9. Where files go — decided 2026-11-27
 
 **Today:** direct library mode only: one folder per series under the download folders in their
