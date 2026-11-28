@@ -178,5 +178,6 @@ do not edit by hand.
 - [**#164** — Download queues search in their order and rank with their own priorities, live in their own store, and share the download limit](164-download-queues-search-in-their-order-and-rank.md)
 - [**#165** — A torrent's files are chosen with qBittorrent's file priorities, and an episode left with no file has no record](165-a-torrents-files-are-chosen-with-qbittorrents-file.md)
 - [**#166** — An x joining two title words is optional in title matching and in the search titles](166-an-x-joining-two-title-words-is-optional-in-title.md)
+- [**#167** — The qBittorrent Web API has two fakes: the unit-test fake driven step by step and a mock server on its own clock](167-the-qbittorrent-web-api-has-two-fakes-the-unit.md)
 - [**#180** — Nyaa's categories are a fallback in a fixed order, one search per category](180-nyaas-categories-are-a-fallback-in-a-fixed-order.md)
 - [**#181** — A release's subtitle defaults follow its Nyaa category, and every language's subtitle markers are read](181-a-releases-subtitle-defaults-follow-its-nyaa.md)

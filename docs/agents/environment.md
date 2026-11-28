@@ -6,7 +6,7 @@
 |----------|---------|-------|-------------|
 | `ENVIRONMENT` | `"dev"` | `cmd/daemon/main.go` | Set to `dev` for formatted console logs. Any other value = production JSON logs |
 | `PORT` | `":8091"` | `cmd/daemon/main.go`, `daemon/helpers.go` | HTTP listen address. Prefix `:` auto-added if missing |
-| `AAD_DISABLE_DHT` | — | `torrents/sessionmanager.go` (`NewSessionManager`) | `1` = the embedded torrent client runs without DHT. DHT binds the fixed `7246/udp`, so two daemons on one machine fight over it and the second loses its torrent session. Set by `make sandbox`, never needed in production — without DHT a magnet whose trackers are down finds no peers. Any other value leaves DHT on |
+| `AAD_DISABLE_DHT` | — | `torrents/sessionmanager.go` (`NewSessionManager`) | `1` = the embedded torrent client runs without DHT. DHT binds the fixed `7246/udp`, so two daemons on one machine fight over it and the second loses its torrent session. Never needed in production (`make sandbox` runs on the mock qBittorrent and no longer needs it) — without DHT a magnet whose trackers are down finds no peers. Any other value leaves DHT on |
 | `DISPLAY` | — | `cmd/daemon/main.go` | Linux only. System tray icon shown only when non-empty (graphical session) |
 
 ## Service Overrides
@@ -87,9 +87,12 @@ published port through the bridge network too, so anything on the machine would 
 | `DAEMON_URL` | — (unset = skip) | `tests/integration/integration_test.go` | Daemon base URL for integration tests. **Must be set explicitly or every integration test skips** — the suite overwrites the config of whatever daemon answers, so it must never find a developer's daemon by accident. Set to `http://daemon:8091` by `docker-compose.test.yml`. When set but empty/unreachable, tests also skip. The `http://localhost:8091` fallback is only used to build the URL once the gate has passed |
 | `TEST_COMPLETED_PATH` | `~/aad-test/library` | `tests/integration/integration_test.go` | `completed_anime_path` the integration tests write. Docker overrides it to `/app/data/aad-test/library` |
 | `SCENARIO` | — | `tests/mocks/anilist/`, `tests/mocks/nyaa/` | `"empty"` = mock returns empty data |
-| `PORT` | `8080`/`8081`/`8082` | `tests/mocks/*/mock_server.go` | Listen port for each mock server (Anilist, Nyaa, GitHub) |
+| `PORT` | `8080`/`8081`/`8082`/`8080` | `tests/mocks/*/mock_server.go` | Listen port for each mock server (Anilist, Nyaa, GitHub, qBittorrent) |
+| `QBIT_USERNAME`, `QBIT_PASSWORD`, `QBIT_API_KEY` | `admin`, `adminadmin`, — | `tests/mocks/qbittorrent/` | The mock qBittorrent's WebUI login, and an API key it also accepts when set |
+| `MOCK_DOWNLOAD_SECONDS`, `MOCK_FILE_MB` | `30`, `350` | `tests/mocks/qbittorrent/` | How long a torrent takes to "download" in the mock qBittorrent, and the size of each file it makes up (written sparse) |
+| `MOCK_WEBAPI` | `2.16.2` | `tests/mocks/qbittorrent/` | The Web API version the mock qBittorrent reports and answers like: `2.16.2` is qBittorrent 5.3 (204, 401, JSON add result, the strict `setShareLimits`), `2.11.3` is 5.0 (`Ok.`/`Fails.`) |
 | `LATEST_TAG` | `v99.0.0` | `tests/mocks/github/` | The release tag the GitHub mock answers |
-| `SANDBOX_PORT`, `SANDBOX_ANILIST_PORT`, `SANDBOX_NYAA_PORT`, `SANDBOX_GITHUB_PORT` | `8092`, `18080`, `18081`, `18082` | `scripts/sandbox.sh` | Ports for the `make sandbox` daemon and its three mocks. The default `8092` lets it run next to a real daemon on `8091` |
+| `SANDBOX_PORT`, `SANDBOX_ANILIST_PORT`, `SANDBOX_NYAA_PORT`, `SANDBOX_GITHUB_PORT`, `SANDBOX_QBIT_PORT` | `8092`, `18080`, `18081`, `18082`, `18083` | `scripts/sandbox.sh` | Ports for the `make sandbox` daemon and its four mocks. The default `8092` lets it run next to a real daemon on `8091` |
 | `SANDBOX_VERSION` | `0.0.1` | `scripts/sandbox.sh` | Version the sandbox daemon is built as. Not `dev`: a dev build never runs the update check, and the sandbox wants the badge |
 | `SANDBOX_SKIP_FRONTEND` | — | `scripts/sandbox.sh` | `1` = don't rebuild the frontend, embed the last `dist/` |
 | `TEST_LOGGER_INIT` | — | `logger/logger_test.go` | When empty, auto-inits logger for tests |

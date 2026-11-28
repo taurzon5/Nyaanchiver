@@ -8,8 +8,8 @@ import (
 	"time"
 )
 
-// FakeBackend is an in-memory TorrentBackend for tests. It replaces the qBittorrent mock
-// server: no HTTP, no goroutines, deterministic. Tests drive completion explicitly via
+// FakeBackend is an in-memory TorrentBackend for the daemon's tests: no HTTP, no goroutines,
+// deterministic. Tests drive completion explicitly via
 // CompleteTorrent / FailTorrent.
 type FakeBackend struct {
 	mu         sync.Mutex

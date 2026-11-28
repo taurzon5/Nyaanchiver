@@ -60,7 +60,7 @@ help:
 	@echo ""
 	@echo -e "$(GREEN)Dev targets:$(NC)"
 	@echo -e "  $(YELLOW)make dev$(NC)                           - Run dev server (frontend + backend)"
-	@echo -e "  $(YELLOW)make sandbox$(NC)                       - Throwaway daemon on :8092 with mock AniList/Nyaa (never touches your real data)"
+	@echo -e "  $(YELLOW)make sandbox$(NC)                       - Throwaway daemon on :8092 with mock AniList/Nyaa/qBittorrent (never touches your real data)"
 	@echo -e "  $(YELLOW)make clear-data$(NC)                    - Clear local daemon data files"
 	@echo -e "  $(YELLOW)make debug-anime ID=123$(NC)            - Debug why an anime isn't downloading"
 	@echo -e "  $(YELLOW)make debug-batch$(NC)                   - Debug the curated list (scripts/robustness-animes.txt) → .debug_batch/report.md"
@@ -255,7 +255,7 @@ package-windows:
 dev:
 	@bash scripts/dev.sh
 
-# Isolated daemon for exploring the real web UI: scratch HOME, port 8092, mock AniList/Nyaa.
+# Isolated daemon for exploring the real web UI: scratch HOME, port 8092, mock AniList/Nyaa/qBittorrent.
 sandbox:
 	@bash scripts/sandbox.sh
 

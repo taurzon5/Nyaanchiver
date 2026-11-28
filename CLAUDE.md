@@ -17,7 +17,7 @@ AutoAnimeDownloader = Go daemon. Auto-downloads anime episodes. Integrates Anili
      scope and one line on the intent, not your argument for why the change is fine
    - New decision → use the [record-decision](.claude/skills/record-decision/SKILL.md) skill (next number, file, format, regenerated index). One decision per file, `docs/agents/decisions/NNN-<slug>.md`; the filename never changes once created, even when the title does. Cite it as `decisions/043` in code comments and as a link to the file in docs: `[decisions/043](decisions/043-an-animes-identity-is-mediaid-status-is-a-per.md)` from `docs/agents/`
 3. **CLI parity**: a new API endpoint, or a web-app action that hits the API, ships with its CLI command in the **same change** (client method, nested command, `--help`, `docs/guides/cli.md`). Checklist in [conventions.md](docs/agents/conventions.md). Frontend-only work (layout, i18n, presets that live in the frontend, WebSocket) does not. A new `config.json` field is already settable through `config set`.
-4. **Seeing it in the browser**: to check a change in the running app, use `make sandbox` (scratch data dir, mock AniList/Nyaa, port 8092) — never a plain `go run ./src/cmd/daemon`, which uses the user's real `~/.autoAnimeDownloader`. Details in [testing.md](docs/agents/testing.md#seeing-the-real-app)
+4. **Seeing it in the browser**: to check a change in the running app, use `make sandbox` (scratch data dir, mock AniList/Nyaa/qBittorrent, port 8092) — never a plain `go run ./src/cmd/daemon`, which uses the user's real `~/.autoAnimeDownloader`. Details in [testing.md](docs/agents/testing.md#seeing-the-real-app)
 5. **NEVER COMMIT OR PUSH WITHOUT PERMISSION**: the user will do that themselves
 
 ## Important — Everything in English

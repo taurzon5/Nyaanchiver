@@ -237,7 +237,7 @@ func TestRainConfigNoUploadClosesEveryUploadPath(t *testing.T) {
 	}
 }
 
-// AAD_DISABLE_DHT is how make sandbox keeps off 7246/udp, which the user's real daemon holds.
+// AAD_DISABLE_DHT kept a second daemon on one machine off 7246/udp, which the first one holds.
 // Anything but "1" must leave production alone: DHT is the only way to find peers for a
 // magnet whose trackers are down.
 func TestNewSessionManager_AADDisableDHT(t *testing.T) {

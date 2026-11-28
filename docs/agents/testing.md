@@ -387,14 +387,27 @@ data does not cover: [commands.md](commands.md#running-the-daemon).
 
 ## Docker Mock Servers
 
-`src/tests/mocks/` contains standalone HTTP servers for integration tests:
+`src/tests/mocks/` contains standalone HTTP servers (each its own Go module) for the integration
+stack and the sandbox:
 
 | Mock | Default Port | Env Control |
 |------|-------------|-------------|
 | `anilist/mock_server.go` | 8080 | `SCENARIO=empty` → empty media list |
-| `nyaa/mock_server.go` | 8081 | `SCENARIO=empty` → no results |
+| `nyaa/mock_server.go` | 8081 | `SCENARIO=empty` → no results. Each result's magnet is a real v1 info hash (the SHA-1 of its title) with the title as `dn`, so a client can add it |
+| `github/mock_server.go` | 8082 | `LATEST_TAG` → the latest release it answers |
+| `qbittorrent/mock_server.go` | 8080 | `QBIT_USERNAME`/`QBIT_PASSWORD` (`admin`/`adminadmin`), `QBIT_API_KEY`, `MOCK_DOWNLOAD_SECONDS` (30), `MOCK_FILE_MB` (350), `MOCK_WEBAPI` (`2.16.2`, qBittorrent 5.3's answers; `2.11.3` answers like 5.0) |
 
-There is no qBittorrent mock server anymore — `src/tests/mocks/` contains the Anilist and Nyaa mocks only (the torrent client is embedded). `docker-compose.test.yml` wires daemon env vars `ANILIST_API_URL` and `NYAA_URL` to point at these mocks.
+The **qBittorrent mock** speaks the part of qBittorrent 5.0's Web API (2.11) that
+`torrents/qbit_client.go` calls and fakes a swarm on its own clock: a magnet gets a file list made
+up from its name a second after the add (a range such as `01-12` makes a pack, one file per
+episode inside a folder; anything else is one file), downloads in `MOCK_DOWNLOAD_SECONDS`, writes
+each finished file as a sparse file where qBittorrent would, honours file priorities, renames,
+`setDownloadPath`, rechecks and its download queue, and reports `missingFiles` when a finished
+file is deleted under it. It is **not** the backend's unit-test fake
+(`torrents/qbittorrent_fake_test.go`), which records every call and lets a test drive each step by
+hand; a change to the Web API calls the backend makes needs both
+([decisions/167](decisions/167-the-qbittorrent-web-api-has-two-fakes-the-unit.md)). `docker-compose.test.yml` wires
+daemon env vars `ANILIST_API_URL` and `NYAA_URL` to point at these mocks.
 
 ## Frontend Tests
 
