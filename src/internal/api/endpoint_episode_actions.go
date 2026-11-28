@@ -339,8 +339,8 @@ func handleReplaceEpisodeWithMagnet(server *Server) http.HandlerFunc {
 // provided magnet link, marking all aired episodes as downloaded
 // ReplaceAnimeRequest is POST /animes/{id}/replace. Name, nyaa_id and size_bytes are the torrent
 // picker's row, recorded with the release (decisions/150); absent for a pasted magnet. SkipFiles
-// are the torrent files the user unticked (paths from Nyaa's file list), qBittorrent only:
-// 409 FILE_SELECTION_UNSUPPORTED otherwise, before anything is deleted (decisions/165).
+// are the torrent files the user unticked (paths from Nyaa's file list), which qBittorrent never
+// downloads (decisions/165).
 type ReplaceAnimeRequest struct {
 	Magnet    string   `json:"magnet"`
 	Name      string   `json:"name,omitempty"`
@@ -373,12 +373,6 @@ func handleReplaceAnimeWithMagnet(server *Server) http.HandlerFunc {
 		if err != nil {
 			logger.Logger.Error().Err(err).Msg("Failed to load configs")
 			JSONInternalError(w, err)
-			return
-		}
-
-		// Refused before anything is deleted: replace removes the anime's episodes first.
-		if err := daemon.CheckFileSelection(configs, server.Torrents, body.SkipFiles); err != nil {
-			JSONDownloadError(w, err, "REPLACE_FAILED")
 			return
 		}
 

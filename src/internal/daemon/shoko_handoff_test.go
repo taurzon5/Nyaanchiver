@@ -41,8 +41,8 @@ func (c *countingImporter) RequestImport(*files.Config) {
 	c.mu.Unlock()
 }
 
-// placedCompleted registers a direct-mode torrent for episode 5 of anime 3 whose .part file rain
-// finished writing, and returns the file's final path.
+// placedCompleted registers a direct-mode torrent for episode 5 of anime 3 whose .part file
+// qBittorrent finished writing, and returns the file's final path.
 func placedCompleted(t *testing.T, configs *files.Config, backend *torrents.FakeBackend) string {
 	t.Helper()
 	if err := registerPlacement(configs, backend, directMagnet, torrentTarget{anime: titledAnime(3, "Show", anilist.MediaFormatTV), episode: 5}, files.DownloadRoot{}); err != nil {

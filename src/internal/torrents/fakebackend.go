@@ -133,7 +133,8 @@ func (f *FakeBackend) List() []TorrentInfo {
 	return out
 }
 
-// withStagedLocked sets Staged like SessionManager.markStaged. f.mu is held.
+// withStagedLocked sets Staged like QBitBackend.toInfoLocked: a placement still staging.
+// f.mu is held.
 func (f *FakeBackend) withStagedLocked(t TorrentInfo) TorrentInfo {
 	if f.placements != nil {
 		if p, ok := f.placements.get(t.Hash); ok && p.IncompleteRoot != "" && !p.Completed {
@@ -153,10 +154,9 @@ func (f *FakeBackend) Get(hash string) (TorrentInfo, bool) {
 	return f.withStagedLocked(*t), true
 }
 
-// Remove drops the torrent. Removing a hash that is not in the session is NOT an error,
-// matching the real Session.Remove: rain's Session.RemoveTorrent looks the id up in its
-// map and returns (nil, nil) when it is absent, so the error is nil. Returning an error
-// here would make tests assert on behaviour production never produces.
+// Remove drops the torrent. Removing a hash the client doesn't have is NOT an error, matching
+// QBitBackend.Remove, which ignores qBittorrent's "not found". Returning an error here would make
+// tests assert on behaviour production never produces.
 func (f *FakeBackend) Remove(hash string, keepData bool) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -301,8 +301,8 @@ func (f *FakeBackend) Placement(hash string) (Placement, bool) {
 
 // RedownloadPlacement reopens the placement and marks the torrent downloading again, as the real
 // session does once it has added the torrent back.
-func (f *FakeBackend) RedownloadPlacement(hash, incompleteRoot string) error {
-	if err := f.placementStore().reopen(hash, incompleteRoot); err != nil {
+func (f *FakeBackend) RedownloadPlacement(hash string) error {
+	if err := f.placementStore().reopen(hash); err != nil {
 		return err
 	}
 	f.mu.Lock()
@@ -420,7 +420,7 @@ func (f *FakeBackend) WantPlacedFiles(hash string, torrentPaths []string) error 
 		return err
 	}
 	// A finished torrent downloads again, as qBittorrent's reopens it.
-	return f.placementStore().reopen(hash, "")
+	return f.placementStore().reopen(hash)
 }
 
 func (f *FakeBackend) MovePlacementRoot(hash, root string) error {
@@ -437,8 +437,9 @@ func (f *FakeBackend) SetPlacementKept(hash string, kept bool) error {
 	return f.placementStore().setKept(hash, kept)
 }
 
-// PlaceFiles is the test driver for "rain prepared the torrent": it plans the placement's file
-// map from the given torrent paths (rain's "<name>/<path>" form), as Prepare would.
+// PlaceFiles is the test driver for "the torrent's metadata arrived": it plans the placement's
+// file map from the given torrent paths ("<name>/<path>" for a multi-file torrent), as
+// QBitBackend.applyPlacement would.
 func (f *FakeBackend) PlaceFiles(hash string, torrentPaths []string) (Placement, error) {
 	store := f.placementStore()
 	p, ok := store.get(hash)
@@ -497,10 +498,8 @@ func (f *FakeBackend) AddCompleted(hash, dataDir string) {
 }
 
 // AddPaused injects a torrent already in the paused ("stopped") state, with piece counts and
-// Completed set directly — independent of Status. This is the state real Pause() leaves
-// behind on a finished torrent: rain frees Bytes.Completed on Stop, but Completed is
-// piece-derived and the piece bitfield survives, so a paused-but-complete torrent still
-// reports Completed: true. Tests use this to build that fixture without needing a real
+// Completed set directly — independent of Status: a paused-but-complete torrent still reports
+// Completed: true. Tests use this to build that fixture without needing a real
 // Pause() call (which this fake models only as a status flip, per Pause/Resume's existing
 // semantics — see TestFakeBackendPauseSetsStoppedStatus).
 func (f *FakeBackend) AddPaused(hash, name string, piecesHave, piecesTotal uint32, completed bool) {

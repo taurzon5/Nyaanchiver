@@ -37,9 +37,9 @@ var stalledTorrents = struct {
 // stalling answers whether this torrent is trying and not succeeding.
 //
 // Both statuses matter: outside them zero peers is not a symptom of anything. A QUEUED torrent
-// is at zero peers because it hasn't even started (queue.markQueued), a paused one because the
-// user told it to stop, and a completed one because nobody is pulling from it — dropping any of
-// the three for "no peers" would kill the app's normal operation.
+// is at zero peers because it hasn't even started (qBittorrent's queue holds it), a paused one
+// because the user told it to stop, and a completed one because nobody is pulling from it —
+// dropping any of the three for "no peers" would kill the app's normal operation.
 func stalling(t torrents.TorrentInfo) bool {
 	if t.Completed || t.PeersTotal != 0 {
 		return false
@@ -49,20 +49,20 @@ func stalling(t torrents.TorrentInfo) bool {
 
 // dropStalledTorrents drops torrents that spent stalledTorrentTimeout with no peers.
 //
-// A stalled torrent does not come back on its own: rain keeps announcing to a swarm that does
-// not exist, and meanwhile the torrent occupies a max_concurrent_downloads slot forever — with
+// A stalled torrent does not come back on its own: the client keeps announcing to a swarm that
+// does not exist, and meanwhile the torrent occupies a max_concurrent_downloads slot forever — with
 // old anime that is the common case, not the exception. The pass measures this because it is
 // the one that already has the session snapshot (backend.List), and it runs at check_interval.
 //
 // The action reuses HandleTorrentFailure whole instead of inventing a new path: it is exactly
-// what the app already does with a torrent rain stopped with an error — download_failed webhook,
-// leaves the session (keeping the bytes already downloaded) and the NEXT pass searches Nyaa
+// what the app already does with a torrent qBittorrent stopped with an error — download_failed
+// webhook, leaves the client (keeping the bytes already downloaded) and the NEXT pass searches Nyaa
 // again, possibly finding a more alive release (decisions/024). The received snapshot is not
 // mutated: whoever left the session now is only re-searched on the next pass, not in the middle
 // of this one.
 //
-// Pausing instead of dropping does not work: the queue treats paused as "never climbs on its
-// own" (torrents/queue.go), so the stalled download would become stalled and silent.
+// Pausing instead of dropping does not work: qBittorrent never starts a stopped torrent on its own,
+// so the stalled download would become stalled and silent.
 func dropStalledTorrents(snapshot []torrents.TorrentInfo, backend torrents.TorrentBackend, fileManager FileManagerInterface, now time.Time) {
 	stalledTorrents.mu.Lock()
 	defer stalledTorrents.mu.Unlock()

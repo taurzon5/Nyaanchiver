@@ -43,13 +43,6 @@ func TestUpdateConfig_ValidatesDownloadRoots(t *testing.T) {
 	if w := putConfig(t, server, c); w.Code != http.StatusOK {
 		t.Fatalf("two good roots = %d %s", w.Code, w.Body.String())
 	}
-	// Hardlink mode ignores them, as it ignores every direct-mode field.
-	c.LibraryMode = files.LibraryModeHardlink
-	c.DownloadRoots = []files.DownloadRoot{{Name: "", Path: "relative"}}
-	server.Librarian = nil
-	if w := putConfig(t, server, c); w.Code != http.StatusOK {
-		t.Fatalf("hardlink mode with stale roots = %d %s", w.Code, w.Body.String())
-	}
 }
 
 // An anime's root override names an existing download root; "" drops it, absent keeps it.
@@ -127,7 +120,7 @@ func TestUpdateConfig_DownloadRootsUnderThePathMap(t *testing.T) {
 		c := files.DefaultConfig()
 		c.CompletedAnimePath = lib
 		c.LibraryMode = files.LibraryModeDirect
-		c.TorrentClient, c.QBittorrentURL = files.TorrentClientQBittorrent, "http://qbit:8080"
+		c.QBittorrentURL = "http://qbit:8080"
 		c.QBittorrentPathMap = []files.PathMapping{{App: base, QBittorrent: "/downloads"}}
 		c.DownloadRoots = []files.DownloadRoot{{Name: "lib", Path: lib}, {Name: "other", Path: tc.root}}
 		server := &Server{State: daemon.NewState(), FileManager: &mockFileManager{configs: files.DefaultConfig()}}

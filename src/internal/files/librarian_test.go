@@ -686,7 +686,7 @@ func TestRemoveFolderIfNoVideo(t *testing.T) {
 		if err := lib.RemoveFolderIfNoVideo(dir); err != nil {
 			t.Fatalf("RemoveFolderIfNoVideo: %v", err)
 		}
-		assertPresent(t, partial, "the .part file rain is writing")
+		assertPresent(t, partial, "the .part file qBittorrent is writing")
 	})
 
 	t.Run("a .part that is not a video does not keep the folder", func(t *testing.T) {

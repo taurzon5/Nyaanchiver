@@ -16,7 +16,6 @@
     testTorrentClient,
     shokoLogin,
     getShokoStatus,
-    getStatus,
     shokoSync,
     SECRET_PLACEHOLDER,
     type Config,
@@ -37,7 +36,6 @@
   import * as m from "../lib/i18n/messages.js";
   import { locale } from "../lib/stores/locale.js";
   import { setUnsaved, snapshot } from "../lib/stores/unsavedChanges.js";
-  import { wsConnectionState } from "../lib/stores/wsState.js";
   import {
     ONBOARDING_STEP_IDS,
     onboardingDismissed,
@@ -98,8 +96,7 @@
     labelPartFiles: m.config_label_part_files(),
     hintPartFiles: m.config_hint_part_files(),
     labelIncompletePath: m.config_label_incomplete_path(),
-    labelUseQBittorrent: m.config_label_use_qbittorrent(),
-    hintUseQBittorrent: m.config_hint_use_qbittorrent(),
+    hintClientIntro: m.config_hint_client_intro(),
     labelQBittorrentURL: m.config_label_qbittorrent_url(),
     hintQBittorrentURL: m.config_hint_qbittorrent_url(),
     labelQBittorrentUsername: m.config_label_qbittorrent_username(),
@@ -113,7 +110,6 @@
     hintQBittorrentManage: m.config_hint_qbittorrent_manage_settings(),
     hintMaxConcurrentQBitManaged: m.config_hint_max_concurrent_qbittorrent_managed(),
     hintMaxConcurrentQBitOwn: m.config_hint_max_concurrent_qbittorrent_own(),
-    hintDisableSeedingQBit: m.config_hint_disable_seeding_qbittorrent(),
     labelQBitUploadFloor: m.config_label_qbittorrent_disable_seeding_upload(),
     hintQBitUploadFloor: m.config_hint_qbittorrent_disable_seeding_upload(),
     labelQBittorrentPathMap: m.config_label_qbittorrent_path_map(),
@@ -311,9 +307,8 @@
       audio: [],
       ignore_list: [],
     },
-    torrent_client: "builtin",
-    qbittorrent_url: "",
-    qbittorrent_username: "",
+    qbittorrent_url: "http://127.0.0.1:8080",
+    qbittorrent_username: "admin",
     qbittorrent_password: "",
     qbittorrent_api_key: "",
     qbittorrent_category: "autoanimedownloader",
@@ -720,13 +715,8 @@
     {
       // The server refuses it too, naming the config key; this says it with the switch's label.
       group: "library" as GroupId,
-      ok: config.torrent_client !== "qbittorrent" || config.library_mode === "direct",
+      ok: config.library_mode === "direct",
       message: m.config_qbittorrent_needs_direct,
-    },
-    {
-      group: "client" as GroupId,
-      ok: config.torrent_client !== "qbittorrent" || !!config.qbittorrent_url?.trim(),
-      message: m.config_val_qbittorrent_url,
     },
     // A download custom list needs one of the AniList accounts above and a list name; the server
     // refuses a bare name.
@@ -756,19 +746,19 @@
     {
       // Library: the fields they name (Hide Unfinished Files, the incomplete folder) live there.
       group: "library" as GroupId,
-      ok: !config.shoko_enabled || !anyRootInShoko || config.incomplete_files !== "in_place" || !!config.incomplete_path?.trim(),
+      ok: !config.shoko_enabled || !anyRootInShoko || config.incomplete_files !== "in_place",
       message: m.config_val_shoko_folder_in_place,
     },
     {
       group: "library" as GroupId,
       // qBittorrent moves a staged torrent in under its final names (decisions/145).
-      ok: !config.shoko_enabled || !anyRootInShoko || config.torrent_client !== "qbittorrent" || !config.incomplete_path?.trim(),
+      ok: !config.shoko_enabled || !anyRootInShoko || !config.incomplete_path?.trim(),
       message: m.config_val_shoko_folder_qbit_staging,
     },
     {
       group: "downloads" as GroupId,
       // Only while disable seeding is on, the one time the field shows; missing reads as 0, as on the server.
-      ok: config.torrent_client !== "qbittorrent" || !config.disable_seeding || (config.qbittorrent_disable_seeding_upload_kib ?? 0) >= 1,
+      ok: !config.disable_seeding || (config.qbittorrent_disable_seeding_upload_kib ?? 0) >= 1,
       message: m.config_val_qbittorrent_disable_seeding_upload,
     },
   ];
@@ -792,14 +782,13 @@
       }
 
       config.download_roots = savedRoots(config.download_roots);
-      const result = await updateConfig(config);
+      await updateConfig(config);
       baseline = configSnapshot(config);
       // Which download folders are Shoko's follows the saved folders and path map.
       if (shokoStatus) void loadShokoStatus();
       // Saved and valid: the "missing configurations" banner from the first run has done its job.
       showMissingConfigBanner = false;
-      toast.success(result?.restart_required ? m.config_restart_required() : m.config_saved());
-      loadRunningClient();
+      toast.success(m.config_saved());
     } catch (err) {
       toast.error(err instanceof Error ? err.message : m.config_error_save());
     } finally {
@@ -807,34 +796,9 @@
     }
   }
 
-  // The client the daemon runs: a saved switch takes a restart, and until then the line under the
-  // switch says so (GET /status torrent_client_restart).
-  let clientRestart = false;
-  let runningClient = "";
-  async function loadRunningClient() {
-    try {
-      const s = await getStatus({ silent: true });
-      clientRestart = !!s.torrent_client_restart;
-      runningClient = s.torrent_client ?? "";
-    } catch {
-      // A status that can't be read only hides the line.
-    }
-  }
-
-  // After a daemon restart the socket reconnects: read the running client again, so the line goes
-  // away without a reload (decisions/066).
-  let lastWsState = "";
-  onDestroy(
-    wsConnectionState.subscribe((state) => {
-      if (state === "connected" && lastWsState !== "" && lastWsState !== "connected") loadRunningClient();
-      lastWsState = state;
-    }),
-  );
-
   onMount(() => {
     checkQueryParams();
     loadConfig();
-    loadRunningClient();
   });
 </script>
 
@@ -1328,11 +1292,9 @@
                 inline={true}
               />
               <p class="text-caption text-subtle">{T && T.hintMaxConcurrent}</p>
-              {#if config.torrent_client === "qbittorrent"}
-                <p class="text-caption text-subtle" data-testid="max-concurrent-qbittorrent">
-                  {config.qbittorrent_manage_settings ? (T && T.hintMaxConcurrentQBitManaged) : (T && T.hintMaxConcurrentQBitOwn)}
-                </p>
-              {/if}
+              <p class="text-caption text-subtle" data-testid="max-concurrent-qbittorrent">
+                {config.qbittorrent_manage_settings ? (T && T.hintMaxConcurrentQBitManaged) : (T && T.hintMaxConcurrentQBitOwn)}
+              </p>
             </div>
             <div class="space-y-1.5 p-4.5">
               <Toggle
@@ -1343,20 +1305,17 @@
                 inline={true}
               />
               <p id="disable_seeding-hint" class="text-caption text-subtle">{T && T.hintDisableSeeding}</p>
-              {#if config.torrent_client === "qbittorrent"}
-                <p class="text-caption text-subtle" data-testid="disable-seeding-qbittorrent">{T && T.hintDisableSeedingQBit}</p>
-                {#if config.disable_seeding}
-                  <Input
-                    id="qbittorrent_disable_seeding_upload_kib"
-                    label={(T && T.labelQBitUploadFloor) || ""}
-                    subtitle={(T && T.hintQBitUploadFloor) || ""}
-                    type="number"
-                    bind:value={config.qbittorrent_disable_seeding_upload_kib}
-                    min="1"
-                    inline={true}
-                    suffix="KiB/s"
-                  />
-                {/if}
+              {#if config.disable_seeding}
+                <Input
+                  id="qbittorrent_disable_seeding_upload_kib"
+                  label={(T && T.labelQBitUploadFloor) || ""}
+                  subtitle={(T && T.hintQBitUploadFloor) || ""}
+                  type="number"
+                  bind:value={config.qbittorrent_disable_seeding_upload_kib}
+                  min="1"
+                  inline={true}
+                  suffix="KiB/s"
+                />
               {/if}
             </div>
             <!-- Same shape as Delete watched episodes below: the switch, then its amount. -->
@@ -1732,148 +1691,134 @@
 
           {#if activeGroup === "client"}
             <div class="space-y-1.5 p-4.5">
-              <Toggle
-                id="use_qbittorrent"
-                describedBy="use_qbittorrent-hint"
-                checked={config.torrent_client === "qbittorrent"}
-                on:change={(e) => (config.torrent_client = isOn(e) ? "qbittorrent" : "builtin")}
-                label={(T && T.labelUseQBittorrent) || ""}
-                inline={true}
-              />
-              <p id="use_qbittorrent-hint" class="text-caption text-subtle">{T && T.hintUseQBittorrent}</p>
-              {#if config.torrent_client === "qbittorrent" && config.library_mode !== "direct"}
+              <p class="text-caption text-subtle" data-testid="client-intro">{T && T.hintClientIntro}</p>
+              {#if config.library_mode !== "direct"}
                 <p class="text-caption text-danger">{T && T.qbittorrentNeedsDirect}</p>
-              {/if}
-              {#if clientRestart}
-                <p class="text-caption text-warn" data-testid="client-restart-line">{$locale && m.client_restart_needed({ client: runningClient === "qbittorrent" ? m.client_name_qbittorrent() : m.client_name_builtin() })}</p>
               {/if}
             </div>
 
-            {#if config.torrent_client === "qbittorrent"}
-              <div class="p-4.5">
-                <Input
-                  id="qbittorrent_url"
-                  label={(T && T.labelQBittorrentURL) || ""}
-                  subtitle={(T && T.hintQBittorrentURL) || ""}
-                  bind:value={config.qbittorrent_url}
-                  placeholder="http://127.0.0.1:8080"
-                  required={true}
-                />
-              </div>
-              <div class="p-4.5">
-                <Input
-                  id="qbittorrent_username"
-                  label={(T && T.labelQBittorrentUsername) || ""}
-                  bind:value={config.qbittorrent_username}
-                />
-              </div>
-              <div class="p-4.5">
-                <Input
-                  id="qbittorrent_password"
-                  type="password"
-                  label={(T && T.labelQBittorrentPassword) || ""}
-                  subtitle={(T && T.hintQBittorrentPassword) || ""}
-                  bind:value={config.qbittorrent_password}
-                />
-              </div>
-              <div class="p-4.5">
-                <Input
-                  id="qbittorrent_api_key"
-                  type="password"
-                  label={(T && T.labelQBittorrentAPIKey) || ""}
-                  subtitle={(T && T.hintQBittorrentAPIKey) || ""}
-                  bind:value={config.qbittorrent_api_key}
-                />
-              </div>
-              <div class="p-4.5">
-                <Input
-                  id="qbittorrent_category"
-                  label={(T && T.labelQBittorrentCategory) || ""}
-                  subtitle={(T && T.hintQBittorrentCategory) || ""}
-                  bind:value={config.qbittorrent_category}
-                />
-              </div>
-              <div class="space-y-1.5 p-4.5">
-                <Toggle
-                  id="qbittorrent_manage_settings"
-                  describedBy="qbittorrent_manage_settings-hint"
-                  bind:checked={config.qbittorrent_manage_settings}
-                  label={(T && T.labelQBittorrentManage) || ""}
-                  inline={true}
-                />
-                <p id="qbittorrent_manage_settings-hint" class="text-caption text-subtle">{T && T.hintQBittorrentManage}</p>
-                <!-- What it applies, read-only (decisions/144): the queue from Max Concurrent Downloads (0 =
-                     no limit), no ".!qB" extension, and simple disk I/O. Max Concurrent Downloads lives in
-                     Downloads because the built-in client uses it too (UI review of 2026-11-25). The
-                     disable-seeding upload limit doesn't depend on this switch, so it isn't named here. -->
-                {#if config.qbittorrent_manage_settings}
-                  <p class="text-caption text-body" data-testid="qbittorrent-manage-summary">
-                    {$locale && m.config_qbittorrent_manage_summary({ queue: (config.max_concurrent_downloads ?? 0) > 0 ? m.config_qbittorrent_queue_n({ count: config.max_concurrent_downloads ?? 0 }) : m.config_qbittorrent_queue_unlimited() })}
-                    <button type="button" class="font-semibold text-accent hover:underline" on:click={() => (activeGroup = "downloads")}>{$locale && m.config_qbittorrent_manage_open_downloads()}</button>
-                  </p>
-                {/if}
-              </div>
+            <div class="p-4.5">
+              <Input
+                id="qbittorrent_url"
+                label={(T && T.labelQBittorrentURL) || ""}
+                subtitle={(T && T.hintQBittorrentURL) || ""}
+                bind:value={config.qbittorrent_url}
+                placeholder="http://127.0.0.1:8080"
+              />
+            </div>
+            <div class="p-4.5">
+              <Input
+                id="qbittorrent_username"
+                label={(T && T.labelQBittorrentUsername) || ""}
+                bind:value={config.qbittorrent_username}
+              />
+            </div>
+            <div class="p-4.5">
+              <Input
+                id="qbittorrent_password"
+                type="password"
+                label={(T && T.labelQBittorrentPassword) || ""}
+                subtitle={(T && T.hintQBittorrentPassword) || ""}
+                bind:value={config.qbittorrent_password}
+              />
+            </div>
+            <div class="p-4.5">
+              <Input
+                id="qbittorrent_api_key"
+                type="password"
+                label={(T && T.labelQBittorrentAPIKey) || ""}
+                subtitle={(T && T.hintQBittorrentAPIKey) || ""}
+                bind:value={config.qbittorrent_api_key}
+              />
+            </div>
+            <div class="p-4.5">
+              <Input
+                id="qbittorrent_category"
+                label={(T && T.labelQBittorrentCategory) || ""}
+                subtitle={(T && T.hintQBittorrentCategory) || ""}
+                bind:value={config.qbittorrent_category}
+              />
+            </div>
+            <div class="space-y-1.5 p-4.5">
+              <Toggle
+                id="qbittorrent_manage_settings"
+                describedBy="qbittorrent_manage_settings-hint"
+                bind:checked={config.qbittorrent_manage_settings}
+                label={(T && T.labelQBittorrentManage) || ""}
+                inline={true}
+              />
+              <p id="qbittorrent_manage_settings-hint" class="text-caption text-subtle">{T && T.hintQBittorrentManage}</p>
+              <!-- What it applies, read-only (decisions/144): the queue from Max Concurrent Downloads (0 =
+                   no limit), no ".!qB" extension, and simple disk I/O. Max Concurrent Downloads lives in
+                   Downloads, next to the other download settings (UI review of 2026-11-25). The
+                   disable-seeding upload limit doesn't depend on this switch, so it isn't named here. -->
+              {#if config.qbittorrent_manage_settings}
+                <p class="text-caption text-body" data-testid="qbittorrent-manage-summary">
+                  {$locale && m.config_qbittorrent_manage_summary({ queue: (config.max_concurrent_downloads ?? 0) > 0 ? m.config_qbittorrent_queue_n({ count: config.max_concurrent_downloads ?? 0 }) : m.config_qbittorrent_queue_unlimited() })}
+                  <button type="button" class="font-semibold text-accent hover:underline" on:click={() => (activeGroup = "downloads")}>{$locale && m.config_qbittorrent_manage_open_downloads()}</button>
+                </p>
+              {/if}
+            </div>
 
-              <div class="space-y-3 p-4.5">
-                <div class="space-y-1">
-                  <p class="text-copy text-body">{T && T.labelQBittorrentPathMap}</p>
-                  <p class="text-caption text-subtle">{T && T.hintQBittorrentPathMap}</p>
-                </div>
-                {#each config.qbittorrent_path_map ?? [] as mapping, i (i)}
-                  <div class="flex flex-col gap-2 md:flex-row md:items-end">
-                    <div class="flex-1">
-                      <Input id={`path_map_app_${i}`} label={(T && T.pathMapApp) || ""} bind:value={mapping.app} placeholder="/mnt/anime" />
-                    </div>
-                    <div class="flex-1">
-                      <Input id={`path_map_qbit_${i}`} label={(T && T.pathMapQBittorrent) || ""} bind:value={mapping.qbittorrent} placeholder="/downloads" />
-                    </div>
-                    <Button variant="ghost" ariaLabel={(T && T.pathMapRemove) || ""} on:click={() => removePathMapping(i)}>✕</Button>
+            <div class="space-y-3 p-4.5">
+              <div class="space-y-1">
+                <p class="text-copy text-body">{T && T.labelQBittorrentPathMap}</p>
+                <p class="text-caption text-subtle">{T && T.hintQBittorrentPathMap}</p>
+              </div>
+              {#each config.qbittorrent_path_map ?? [] as mapping, i (i)}
+                <div class="flex flex-col gap-2 md:flex-row md:items-end">
+                  <div class="flex-1">
+                    <Input id={`path_map_app_${i}`} label={(T && T.pathMapApp) || ""} bind:value={mapping.app} placeholder="/mnt/anime" />
                   </div>
-                {/each}
-                <Button variant="ghost" on:click={addPathMapping}>{T && T.pathMapAdd}</Button>
-              </div>
+                  <div class="flex-1">
+                    <Input id={`path_map_qbit_${i}`} label={(T && T.pathMapQBittorrent) || ""} bind:value={mapping.qbittorrent} placeholder="/downloads" />
+                  </div>
+                  <Button variant="ghost" ariaLabel={(T && T.pathMapRemove) || ""} on:click={() => removePathMapping(i)}>✕</Button>
+                </div>
+              {/each}
+              <Button variant="ghost" on:click={addPathMapping}>{T && T.pathMapAdd}</Button>
+            </div>
 
-              <div class="space-y-2 p-4.5">
-                <Button variant="ghost" disabled={qbitTesting || !config.qbittorrent_url?.trim()} on:click={runQBitTest}>
-                  {qbitTesting ? (T && T.qbittorrentTesting) : (T && T.btnTestQBittorrent)}
-                </Button>
-                {#if qbitTestResult}
-                  <p class="text-caption text-body" data-testid="qbittorrent-test-result">
-                    {$locale && m.config_qbittorrent_test_ok({ app: qbitTestResult.app_version, webapi: qbitTestResult.webapi_version })}
-                    {#if qbitTestResult.sign_in === "api_key"}
-                      {$locale && m.config_qbittorrent_test_signin_key()}
-                    {:else if qbitTestResult.sign_in === "password"}
-                      {$locale && m.config_qbittorrent_test_signin_password()}
-                    {/if}
-                    {#if qbitTestResult.library_visible && qbitTestResult.library_path}
-                      {$locale && m.config_qbittorrent_test_library({ path: qbitTestResult.library_path })}
-                    {/if}
-                    {#if qbitTestResult.incomplete_visible && qbitTestResult.incomplete_path}
-                      {$locale && m.config_qbittorrent_test_incomplete({ path: qbitTestResult.incomplete_path })}
-                    {/if}
-                    {#each (qbitTestResult.folders ?? []).filter((f) => f.visible) as folder (folder.name)}
-                      {$locale && m.config_qbittorrent_test_folder({ name: folder.name, path: folder.path })}
-                    {/each}
-                    {#if qbitTestResult.queueing_enabled === false}
-                      {$locale && m.config_qbittorrent_test_queue_off()}
-                    {:else if qbitTestResult.queueing_enabled && (qbitTestResult.max_active_downloads ?? -1) < 0}
-                      {$locale && m.config_qbittorrent_test_queue_unlimited()}
-                    {:else if qbitTestResult.queueing_enabled}
-                      {$locale && m.config_qbittorrent_test_queue({ count: String(qbitTestResult.max_active_downloads) })}
-                    {/if}
-                  </p>
-                  {#if !config.qbittorrent_manage_settings && (qbitTestResult.disk_io_type === 0 || qbitTestResult.disk_io_type === 1)}
-                    <p class="text-caption text-subtle" data-testid="qbittorrent-test-diskio">{$locale && m.config_qbittorrent_test_disk_io()}</p>
+            <div class="space-y-2 p-4.5">
+              <Button variant="ghost" disabled={qbitTesting} on:click={runQBitTest}>
+                {qbitTesting ? (T && T.qbittorrentTesting) : (T && T.btnTestQBittorrent)}
+              </Button>
+              {#if qbitTestResult}
+                <p class="text-caption text-body" data-testid="qbittorrent-test-result">
+                  {$locale && m.config_qbittorrent_test_ok({ app: qbitTestResult.app_version, webapi: qbitTestResult.webapi_version })}
+                  {#if qbitTestResult.sign_in === "api_key"}
+                    {$locale && m.config_qbittorrent_test_signin_key()}
+                  {:else if qbitTestResult.sign_in === "password"}
+                    {$locale && m.config_qbittorrent_test_signin_password()}
                   {/if}
-                  {#if qbitTestResult.problem}
-                    <p class="text-caption text-danger">{$locale && m.config_qbittorrent_test_problem({ problem: qbitTestResult.problem })}</p>
+                  {#if qbitTestResult.library_visible && qbitTestResult.library_path}
+                    {$locale && m.config_qbittorrent_test_library({ path: qbitTestResult.library_path })}
                   {/if}
+                  {#if qbitTestResult.incomplete_visible && qbitTestResult.incomplete_path}
+                    {$locale && m.config_qbittorrent_test_incomplete({ path: qbitTestResult.incomplete_path })}
+                  {/if}
+                  {#each (qbitTestResult.folders ?? []).filter((f) => f.visible) as folder (folder.name)}
+                    {$locale && m.config_qbittorrent_test_folder({ name: folder.name, path: folder.path })}
+                  {/each}
+                  {#if qbitTestResult.queueing_enabled === false}
+                    {$locale && m.config_qbittorrent_test_queue_off()}
+                  {:else if qbitTestResult.queueing_enabled && (qbitTestResult.max_active_downloads ?? -1) < 0}
+                    {$locale && m.config_qbittorrent_test_queue_unlimited()}
+                  {:else if qbitTestResult.queueing_enabled}
+                    {$locale && m.config_qbittorrent_test_queue({ count: String(qbitTestResult.max_active_downloads) })}
+                  {/if}
+                </p>
+                {#if !config.qbittorrent_manage_settings && (qbitTestResult.disk_io_type === 0 || qbitTestResult.disk_io_type === 1)}
+                  <p class="text-caption text-subtle" data-testid="qbittorrent-test-diskio">{$locale && m.config_qbittorrent_test_disk_io()}</p>
                 {/if}
-                {#if qbitTestError}
-                  <p class="text-caption text-danger" data-testid="qbittorrent-test-error">{qbitTestError}</p>
+                {#if qbitTestResult.problem}
+                  <p class="text-caption text-danger">{$locale && m.config_qbittorrent_test_problem({ problem: qbitTestResult.problem })}</p>
                 {/if}
+              {/if}
+              {#if qbitTestError}
+                <p class="text-caption text-danger" data-testid="qbittorrent-test-error">{qbitTestError}</p>
+              {/if}
               </div>
-            {/if}
           {/if}
         </div>
       </div>

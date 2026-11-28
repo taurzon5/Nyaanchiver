@@ -221,7 +221,7 @@ func TestQBit_TorrentFirstSeenCompleteFiresNothing(t *testing.T) {
 }
 
 // Files deleted outside the app: qBittorrent says missingFiles, the daemon must hear the same
-// ErrPlacedFileMissing rain reports (decisions/139).
+// ErrPlacedFileMissing (decisions/139).
 func TestQBit_MissingFilesOfAFinishedPlacement(t *testing.T) {
 	q := newQBitTest(t)
 	b := q.backend
@@ -456,7 +456,7 @@ func TestQBit_RedownloadRechecksAndStarts(t *testing.T) {
 	}
 	var completed []string
 	b.SetCallbacks(func(hash string) { completed = append(completed, hash) }, nil)
-	if err := b.RedownloadPlacement(qbHashA, ""); err != nil {
+	if err := b.RedownloadPlacement(qbHashA); err != nil {
 		t.Fatal(err)
 	}
 	before := len(q.fake.callLog())
@@ -506,7 +506,7 @@ func TestQBit_RedownloadRechecksAndStarts(t *testing.T) {
 		t.Fatal(err)
 	}
 	before = len(q.fake.callLog())
-	if err := b.RedownloadPlacement(qbHashA, "/fast/incomplete"); err != nil {
+	if err := b.RedownloadPlacement(qbHashA); err != nil {
 		t.Fatalf("redownload with an incomplete folder set: %v", err)
 	}
 	if got := q.fake.callLog()[before:]; !reflect.DeepEqual(got, []string{"setDownloadPath " + qbHashA + " "}) {

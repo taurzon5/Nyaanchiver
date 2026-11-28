@@ -31,7 +31,7 @@ const saved = {
   watched_episodes_to_keep: 2, min_free_disk_gb: 10, incomplete_min_free_disk_gb: 10, library_mode: 'direct',
   incomplete_files: 'part', incomplete_path: '', download_roots: [], rename_files_for_jellyfin: false,
   episode_numbering: 'season', auto_delete_downloads: false, check_for_updates: false, recent_shelf_days: 3,
-  keep_removed_release_cards: true, torrent_client: 'builtin', shoko_enabled: false, shoko_url: '',
+  keep_removed_release_cards: true, shoko_enabled: false, shoko_url: '',
   shoko_api_key: '', shoko_refresh_hours: 24, shoko_watch: true, shoko_full_resync_days: 30, shoko_full_packs: true,
   delete_watched_episodes: true, notifications: { webhooks: [], batch_window_seconds: 60 },
 }
@@ -51,7 +51,7 @@ const submit = async () => {
 
 describe('Config — review fixes', () => {
   it('9: qBittorrent without direct mode is stopped before Save, in the switch\'s words', async () => {
-    vi.mocked(client.getConfig).mockResolvedValue({ ...structuredClone(saved), library_mode: 'hardlink', torrent_client: 'qbittorrent', qbittorrent_url: 'http://q:8080' } as never)
+    vi.mocked(client.getConfig).mockResolvedValue({ ...structuredClone(saved), library_mode: 'hardlink', qbittorrent_url: 'http://q:8080' } as never)
     render(Config)
     await flush()
     await submit()

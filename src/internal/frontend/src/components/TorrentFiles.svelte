@@ -2,10 +2,9 @@
   // File panel of a torrent — spec 2026-08-28. Owns the fetch, loading and error, so the two
   // screens that use it don't duplicate all three.
   //
-  // `selectable` (Downloads, with qBittorrent running) adds a box per file: unticked files are
-  // never downloaded, one already on disk is deleted after a confirm (decisions/165). rain v2
-  // has no file selection (its only `Priority` is PEER), so with it the panel stays read-only,
-  // and so does the anime screen's episode cut.
+  // `selectable` (Downloads) adds a box per file: unticked files are never downloaded, one already
+  // on disk is deleted after a confirm (decisions/165). The anime screen's episode cut stays
+  // read-only.
   //
   // One endpoint, one component, TWO render MODES: the two screens want different cuts of
   // the same list, not different lists.
@@ -89,7 +88,7 @@
   // path stays on `title`.
   const baseName = (p: string) => p.slice(p.lastIndexOf("/") + 1);
 
-  /** null = unknown (stopped torrent: rain frees the pieces) — "—", never 0%. */
+  /** null = unknown — "—", never 0%. */
   function progressOf(f: TorrentFile): number | null {
     if (f.bytes_completed === null || f.size <= 0) return null;
     return f.bytes_completed / f.size;
@@ -173,7 +172,7 @@
             {/if}
           </div>
           <span class="truncate font-mono text-[12px] text-subtle" title={details}>{details}</span>
-          <!-- Empty actions column: the panel is read-only (rain does not select files). -->
+          <!-- Empty actions column: this view of the panel is read-only. -->
           <span></span>
         </div>
       {/each}

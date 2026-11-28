@@ -17,8 +17,8 @@ export function formatSpeed(bytesPerSecond: number): string {
 }
 
 /**
- * Formats a remaining time in seconds. null means infinite/unknown — rain only fills ETA
- * while the torrent is downloading at a non-zero speed, so null is the common case.
+ * Formats a remaining time in seconds. null means infinite/unknown — there is only an ETA while
+ * the torrent is downloading at a non-zero speed, so null is the common case.
  */
 export function formatEta(seconds: number | null): string {
   if (seconds === null || seconds === undefined || seconds < 0) return IDLE

@@ -63,40 +63,16 @@ func dirOf(p string) string {
 func exists(p string) bool { _, err := os.Stat(p); return err == nil }
 
 // "Remove the unneeded episodes" (decisions/153): the pack's files of episodes 1–2, which Shoko
-// has, are skipped and deleted; episode 3, the one the pack was chosen for, stays. The built-in
-// client can't seed with files missing, so its torrent leaves the client first; qBittorrent keeps
-// seeding. An anime that keeps them, or an episode the app has a record of, is left alone, and an
+// has, are skipped and deleted; episode 3, the one the pack was chosen for, stays, and qBittorrent
+// keeps seeding. An anime that keeps them, or an episode the app has a record of, is left alone, and an
 // unfinished pack is only marked.
 func TestDropShokoPackFiles(t *testing.T) {
 	owned := map[int]map[int]shoko.File{3: {1: {ID: 1}, 2: {ID: 2}}}
 	remove := map[int]files.AnimeSettings{3: {ShokoPackEpisodes: files.ShokoPackRemove}}
 
-	t.Run("built-in client", func(t *testing.T) {
-		lib := t.TempDir()
-		configs := directConfig(lib)
-		backend := torrents.NewFakeBackend()
-		backend.LibraryRoot = lib
-		records, paths := packInLibrary(t, configs, backend, true)
-		fm := &orchestrationFM{saved: records, configs: configs}
-		dropShokoPackFiles(configs, backend, fm, nil, fm.saved, owned, remove)
-		if exists(paths[0]) || exists(paths[1]) || !exists(paths[2]) {
-			t.Fatalf("want 01 and 02 deleted and 03 kept: %v %v %v", exists(paths[0]), exists(paths[1]), exists(paths[2]))
-		}
-		if keep, removed := backend.RemovedKeepData[directHash]; !removed || !keep {
-			t.Errorf("rain must release the torrent with the rest kept: removed=%v keepData=%v", removed, keep)
-		}
-		if !fm.saved[0].TorrentReleased || !slices.Equal(fm.saved[0].LibraryPaths, paths[2:]) {
-			t.Errorf("record = %+v; want released, library paths only 03", fm.saved[0])
-		}
-		if p, _ := backend.Placement(directHash); PlacedFilesMissing(p) {
-			t.Error("deleted skipped files must not read as missing")
-		}
-	})
-
 	t.Run("qBittorrent keeps seeding", func(t *testing.T) {
 		lib := t.TempDir()
 		configs := directConfig(lib)
-		configs.TorrentClient = files.TorrentClientQBittorrent
 		backend := torrents.NewFakeBackend()
 		backend.LibraryRoot = lib
 		records, paths := packInLibrary(t, configs, backend, true)

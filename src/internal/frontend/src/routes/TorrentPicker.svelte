@@ -13,7 +13,6 @@
     getTorrentCandidateDetail,
     getTorrentCandidates,
     getEpisodeTorrentCandidates,
-    getStatus,
     replaceEpisodeWithMagnet,
     replaceAnimeWithMagnet,
     type TorrentCandidate,
@@ -118,12 +117,10 @@
   let candidatesAbort: AbortController | undefined;
   let detailAbort: AbortController | undefined;
 
-  // The files unticked on the shown pick (megapack spec §4, decisions/165). Only qBittorrent can
-  // skip a file (rain downloads them all), so the boxes show only while it is the running client;
-  // a single episode's torrent has nothing to choose.
-  let clientSelectsFiles = false;
+  // The files unticked on the shown pick (megapack spec §4, decisions/165); a single episode's
+  // torrent has nothing to choose.
   let skip = new Set<string>();
-  $: canChoose = clientSelectsFiles && mode !== "episode" && (detail?.files?.length ?? 0) > 1;
+  $: canChoose = mode !== "episode" && (detail?.files?.length ?? 0) > 1;
   $: choice = canChoose && detail ? selectionSize(detail.files, skip) : null;
   $: skipFiles = canChoose ? [...skip] : [];
 
@@ -148,9 +145,6 @@
         .join(" · ");
 
   onMount(() => {
-    getStatus({ silent: true })
-      .then((s) => (clientSelectsFiles = s.torrent_client === "qbittorrent"))
-      .catch(() => {});
     const cached = get(pickerCache);
     // The cache is the whole-title search Add anime already ran; an episode's list is its own.
     if (cached && cached.mediaId === mediaId && mode !== "episode") {

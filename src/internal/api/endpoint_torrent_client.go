@@ -48,7 +48,12 @@ func handleTorrentClientTest(server *Server) http.HandlerFunc {
 			JSONError(w, http.StatusBadRequest, "INVALID_JSON", "Invalid JSON format")
 			return
 		}
-		if req.QBittorrentURL != "" {
+		// The form being edited, when one came: its library is always set. An empty address in it is
+		// qBittorrent's default, as on save.
+		if req.QBittorrentURL != "" || req.CompletedAnimePath != "" {
+			if strings.TrimSpace(req.QBittorrentURL) == "" {
+				req.QBittorrentURL = files.DefaultQBittorrentURL
+			}
 			config.CompletedAnimePath = req.CompletedAnimePath
 			config.IncompletePath = req.IncompletePath
 			config.QBittorrentURL = req.QBittorrentURL

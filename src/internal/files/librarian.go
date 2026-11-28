@@ -407,7 +407,7 @@ func (o *organizer) RemoveFolderIfNoVideo(dir string) error {
 		return nil
 	}
 	// A direct-mode download in progress is "<name>.mkv.part" (torrents/placement.go): not a video
-	// by extension, but a video all the same, and rain is writing it. A hardlink-mode entry
+	// by extension, but a video all the same, and qBittorrent is writing it. A hardlink-mode entry
 	// folder and a direct-mode series folder of the same title are the same folder.
 	partial, err := o.hasPartialVideo(dir)
 	if err != nil || partial {

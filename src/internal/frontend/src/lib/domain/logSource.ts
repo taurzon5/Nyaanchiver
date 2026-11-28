@@ -47,9 +47,9 @@ const FILE_TO_SOURCE: Record<string, LogSource> = {
   // src/internal/torrents
   'backend.go': 'torrent',
   'fakebackend.go': 'torrent',
+  'qbit_client.go': 'torrent',
+  'qbittorrent.go': 'torrent',
   'rootmarker.go': 'torrent',
-  'session.go': 'torrent',
-  'sessionmanager.go': 'torrent',
   'status.go': 'torrent',
 
   // src/internal/api

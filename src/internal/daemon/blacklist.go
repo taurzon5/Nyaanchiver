@@ -141,7 +141,7 @@ func unfinishedTorrentsOnlyOf(backend torrents.TorrentBackend, saved []files.Epi
 			continue
 		}
 		t, ok := backend.Get(hash)
-		if !ok || t.Completed || t.Status == torrents.StatusStopped || t.Status == torrents.StatusStopping {
+		if !ok || t.Completed || t.Status == torrents.StatusStopped {
 			continue
 		}
 		hashes = append(hashes, hash)

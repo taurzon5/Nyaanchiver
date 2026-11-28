@@ -17,7 +17,6 @@ vi.mock('../../src/lib/api/client.js', async () => {
     replaceAnimeWithMagnet: vi.fn(),
     getEpisodeTorrentCandidates: vi.fn(),
     replaceEpisodeWithMagnet: vi.fn(),
-    getStatus: vi.fn(),
   }
 })
 
@@ -36,7 +35,6 @@ const addStandaloneAnime = vi.mocked(client.addStandaloneAnime)
 const replaceAnimeWithMagnet = vi.mocked(client.replaceAnimeWithMagnet)
 const getEpisodeTorrentCandidates = vi.mocked(client.getEpisodeTorrentCandidates)
 const replaceEpisodeWithMagnet = vi.mocked(client.replaceEpisodeWithMagnet)
-const getStatus = vi.mocked(client.getStatus)
 const pop = vi.mocked(router.pop)
 const push = vi.mocked(router.push)
 
@@ -99,7 +97,6 @@ beforeEach(() => {
   getTorrentCandidateDetail.mockResolvedValue(detail())
   addStandaloneAnime.mockResolvedValue({ added: 2 })
   replaceAnimeWithMagnet.mockResolvedValue(undefined)
-  getStatus.mockResolvedValue({ torrent_client: 'builtin' } as Awaited<ReturnType<typeof client.getStatus>>)
   pop.mockResolvedValue(undefined)
   push.mockResolvedValue(undefined)
 })
@@ -519,9 +516,12 @@ describe('TorrentPicker — description pane', () => {
     )
     await mountPicker()
     const heading = await screen.findByRole('heading', { name: 'Files' })
-    expect(heading.nextElementSibling?.className).toMatch(/\bmax-h-80\b/)
-    expect(heading.nextElementSibling?.className).toMatch(/\boverflow-y-auto\b/)
-    expect(heading.nextElementSibling?.className).toMatch(/\bpr-3\b/)
+    // The list, after the heading and the file-choice summary.
+    let list = heading.nextElementSibling
+    while (list && list.tagName !== 'UL') list = list.nextElementSibling
+    expect(list?.className).toMatch(/\bmax-h-80\b/)
+    expect(list?.className).toMatch(/\boverflow-y-auto\b/)
+    expect(list?.className).toMatch(/\bpr-3\b/)
   })
 })
 
@@ -616,18 +616,7 @@ describe('TorrentPicker — choosing files', () => {
     },
   }
 
-  it('shows no boxes with the built-in client and sends no skip_files', async () => {
-    getTorrentCandidateDetail.mockResolvedValue(kimetsu)
-    await mountPicker()
-    await screen.findByText('Batch')
-    expect(screen.queryByRole('checkbox', { name: 'Download Season 2' })).toBeNull()
-    await fireEvent.click(screen.getByRole('button', { name: 'Download this' }))
-    await waitFor(() => expect(addStandaloneAnime).toHaveBeenCalled())
-    expect(addStandaloneAnime.mock.calls[0][1]).not.toHaveProperty('skip_files')
-  })
-
-  it('with qBittorrent starts a megapack with the unmapped files unticked and sends what was unticked', async () => {
-    getStatus.mockResolvedValue({ torrent_client: 'qbittorrent' } as Awaited<ReturnType<typeof client.getStatus>>)
+  it('starts a megapack with the unmapped files unticked and sends what was unticked', async () => {
     getTorrentCandidateDetail.mockResolvedValue(kimetsu)
     await mountPicker()
     const season2 = await screen.findByRole('checkbox', { name: 'Download Season 2' })
@@ -643,7 +632,6 @@ describe('TorrentPicker — choosing files', () => {
   })
 
   it('refuses to download with every file unticked', async () => {
-    getStatus.mockResolvedValue({ torrent_client: 'qbittorrent' } as Awaited<ReturnType<typeof client.getStatus>>)
     getTorrentCandidateDetail.mockResolvedValue({ ...kimetsu, mapping: undefined, files: kimetsu.files.slice(0, 2) })
     await mountPicker()
     for (const name of ['Download Trix/S01/01.mkv', 'Download Trix/S02/01.mkv']) {

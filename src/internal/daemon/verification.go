@@ -127,25 +127,20 @@ func AnimeVerification(ctx context.Context, fileManager FileManagerInterface, st
 		return
 	}
 
-	// Safety net: main.go and PUT /config already apply the limit, but a hand-edited config.json never
-	// goes through either. It's also what makes the queue a real reconciliation: every
-	// SetMaxActiveDownloads runs an enforce, so a pause rain refused or a `stopping` left halfway
-	// resolves itself on the next cycle. Runs BEFORE Ensure, when there may be no session yet — step 0
-	// of enforce is what handles that (see decisions/041).
+	// Safety net: main.go and PUT /config already apply these, but a hand-edited config.json never
+	// goes through either. Before Ensure, which applies them to qBittorrent.
 	backend.SetMaxActiveDownloads(configs.MaxConcurrentDownloads)
-	// Same safety net for disable_seeding; Ensure below rebuilds the session when it changed.
 	backend.SetUploadDisabled(configs.DisableSeeding)
 	backend.SetDirectMode(configs.IsDirectMode())
 
-	// Ensure the embedded torrent session exists for the current save path (created lazily,
-	// recreated if the save path changed, if the download folder was swapped underneath, or if
-	// disable_seeding changed).
+	// Connect to qBittorrent (again, when the settings or the library changed; a ping otherwise, so
+	// a qBittorrent that went away fails the pass instead of the pass reading a stale snapshot).
 	if _, err := backend.Ensure(configs.DownloadPath()); err != nil {
-		logger.Logger.Error().Err(err).Msg("Failed to initialize embedded torrent session")
+		logger.Logger.Error().Err(err).Msg("Failed to connect to qBittorrent")
 		state.SetLastCheckError(fmt.Errorf("%w: %w", errCauseTorrent, err))
 		return
 	}
-	// Latched by Ensure, here or in an earlier manual-download call: the folder the session
+	// Latched by Ensure, here or in an earlier manual-download call: the folder the backend
 	// was bound to is gone, so the records pointing into it must go too.
 	if backend.ConsumeRootSwap() {
 		cleared := clearLibraryPathsAfterRootSwap(fileManager, configs.CompletedAnimePath)
@@ -153,24 +148,31 @@ func AnimeVerification(ctx context.Context, fileManager FileManagerInterface, st
 		// unmounted drive is worth knowing about before the redownloads fill the disk underneath it.
 		notifications.Notify(configs, notifications.LibraryMissing, libraryMissingItem(configs.CompletedAnimePath, cleared, configs.IsDirectMode()))
 	}
-	// Outside the direct-mode branch: placements made in direct mode keep staging after a switch
-	// back. After Ensure: following a moved folder adds the torrent back to the session.
+	// After Ensure: following a moved folder re-points the torrent in qBittorrent.
 	adoptMovedStaging(backend, configs.StagingPath())
 	followMovedRoots(configs, backend)
 	resumeTorrentsWaitingForStaging(backend)
 
-	// downloadedTorrents is an in-memory snapshot of the embedded client (cheap, no I/O).
+	// downloadedTorrents is the backend's in-memory snapshot of qBittorrent (cheap, no I/O).
 	//
 	// Taken BEFORE episodes.json is loaded, and that order matters: releaseTorrent (disable_seeding)
 	// flags the record and then removes the torrent. A torrent already gone from this snapshot has
 	// its flag on disk, so the later load sees it; the reverse order could read an unflagged record
-	// next to a session without its torrent, and the pass would download the episode again.
+	// next to a client without its torrent, and the pass would download the episode again.
 	downloadedTorrents := backend.List()
 
 	// A torrent at zero peers for hours doesn't come back on its own and holds a
 	// max_concurrent_downloads slot indefinitely. Runs before the rest of the pass, but the snapshot
 	// above is NOT retaken: whatever was dropped now is searched again on the next pass.
 	dropStalledTorrents(downloadedTorrents, backend, fileManager, time.Now())
+
+	// The built-in client's records not retired yet (RetireRain failed at boot): a pass now would read
+	// every one of them as a lost download and fetch the whole library again.
+	if err := retryRainRetirement(); err != nil {
+		logger.Logger.Error().Err(err).Msg("Failed to retire the built-in torrent client's records; skipping verification")
+		state.SetLastCheckError(fmt.Errorf("%w: %w", errCauseStorage, err))
+		return
+	}
 
 	// Same abort logic: with the AnimeIDs still in the old format (entry id) nothing on disk matches
 	// AniList, and a pass in that state would re-download the whole library.

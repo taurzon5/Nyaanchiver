@@ -27,9 +27,8 @@ export type ViewState = {
 const SORT_KEYS: SortKey[] = ['default', 'name', 'progress', 'download_speed', 'eta', 'size', 'peers']
 const SORT_DIRS: SortDir[] = ['asc', 'desc']
 
-// Slugs emitted by src/internal/torrents/status.go (statusSlug), plus 'queued', the one
-// the download queue writes itself (queue.markQueued). Kept in sync by hand — see
-// status.go's comment for why it isn't derived from the rain enum.
+// Slugs emitted by src/internal/torrents/status.go (qbitStatusSlug maps qBittorrent's states onto
+// them). Kept in sync by hand: they are a contract, mapped on purpose.
 const KNOWN_STATUSES = [
   'stopped',
   'queued',
@@ -38,7 +37,6 @@ const KNOWN_STATUSES = [
   'verifying',
   'downloading',
   'seeding',
-  'stopping',
   'moving',
 ]
 
@@ -54,7 +52,7 @@ export const DEFAULT_VIEW_STATE: ViewState = {
 /**
  * A torrent "in trouble": actively trying to transfer but with nobody on the other end.
  *
- * Deliberately NOT "status is stopped/stopping" — a paused torrent is a user decision, not a
+ * Deliberately NOT "status is stopped" — a paused torrent is a user decision, not a
  * problem, and lumping it in here would make the pill fire constantly for people who pause
  * things on purpose. Completed torrents are excluded too: a finished download sitting at zero
  * peers is just a seed nobody wants right now, which is normal.
@@ -64,7 +62,7 @@ export function isProblemTorrent(t: TorrentInfo): boolean {
   // 'queued' belongs here with the stopped ones: a torrent the download queue is holding
   // has 0 peers BY DEFINITION, and flagging that as a problem would fill the pill with red
   // every time the simultaneous-download limit did its job.
-  if (t.status === 'stopped' || t.status === 'stopping' || t.status === 'queued') return false
+  if (t.status === 'stopped' || t.status === 'queued') return false
   return t.peers_total === 0
 }
 
@@ -273,10 +271,8 @@ export interface TorrentGroup {
  * see them.
  *
  * Aggregate progress is a bytes_total-weighted mean of each torrent's own `progress`, NOT
- * sum(bytes_completed)/sum(bytes_total): rain frees piece data when a torrent is stopped, so
- * `bytes_completed` drops to 0 for paused entries while `progress` keeps reporting the true
- * fraction from the piece count. Summing bytes would make a group's bar collapse the moment
- * one of its torrents was paused.
+ * sum(bytes_completed)/sum(bytes_total): an entry with no byte count but a known `progress` would
+ * make a group's bar collapse.
  */
 export function groupTorrents(list: TorrentInfo[]): TorrentGroup[] {
   const byKey = new Map<string, TorrentGroup>()
@@ -315,7 +311,7 @@ export function groupTorrents(list: TorrentInfo[]): TorrentGroup[] {
       group.bytesTotal > 0
         ? weighted / group.bytesTotal
         : // No torrent in this group has known metadata yet — fall back to a plain mean so the
-          // bar still reflects whatever progress rain does report.
+          // bar still reflects whatever progress the client does report.
           group.torrents.reduce((sum, t) => sum + t.progress, 0) / (group.torrents.length || 1)
   }
 

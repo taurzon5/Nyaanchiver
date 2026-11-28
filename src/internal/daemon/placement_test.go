@@ -175,7 +175,7 @@ func TestOrganizeTorrent_DirectModeFinalizesAndRecordsThePlacedFiles(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	// What rain wrote: the .part file.
+	// What qBittorrent wrote: the .part file.
 	if err := os.MkdirAll(filepath.Dir(p.Files[0].Path), 0755); err != nil {
 		t.Fatal(err)
 	}
@@ -286,7 +286,7 @@ func TestKeepForeverLiftsTheEpisodeLimit(t *testing.T) {
 }
 
 // placedOnDisk registers a direct-mode placement for hash, plans it and writes its file, the
-// state a torrent leaves after rain wrote it.
+// state a torrent leaves once qBittorrent wrote it.
 func placedOnDisk(t *testing.T, backend *torrents.FakeBackend, configs *files.Config, hash string, episode int) string {
 	t.Helper()
 	magnet := "magnet:?xt=urn:btih:" + hash

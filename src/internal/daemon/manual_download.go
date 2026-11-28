@@ -153,7 +153,7 @@ func ManualDownloadEpisodeWithMagnet(fm FileManagerInterface, backend torrents.T
 	}
 	hash, err := addAndPrioritize(backend, magnet, 0, configs, target)
 	if err != nil || hash == "" {
-		return files.EpisodeStruct{}, fmt.Errorf("failed to add torrent to embedded client: %w", err)
+		return files.EpisodeStruct{}, fmt.Errorf("failed to add the torrent to qBittorrent: %w", err)
 	}
 	picked.record(hash, magnet, animeId, targetNode.Episode)
 
@@ -172,9 +172,6 @@ func ManualDownloadEpisodeWithMagnet(fm FileManagerInterface, backend torrents.T
 // Marks all aired episodes as downloaded sharing the same torrent hash. picked is the Nyaa row the
 // torrent picker chose it from; empty for a pasted magnet.
 func ManualDownloadAnimeWithMagnet(fm FileManagerInterface, backend torrents.TorrentBackend, animeId int, magnet string, configs *files.Config, picked PickedRelease) ([]files.EpisodeStruct, error) {
-	if err := CheckFileSelection(configs, backend, picked.Skip); err != nil {
-		return nil, err
-	}
 	if _, err := backend.Ensure(configs.DownloadPath()); err != nil {
 		return nil, err
 	}
@@ -191,7 +188,7 @@ func ManualDownloadAnimeWithMagnet(fm FileManagerInterface, backend torrents.Tor
 	// The disk guard counts what downloads: the unticked files are left out (decisions/165).
 	hash, err := addAndPrioritize(backend, magnet, picked.selectedBytes(), configs, target)
 	if err != nil || hash == "" {
-		return nil, fmt.Errorf("failed to add torrent to embedded client: %w", err)
+		return nil, fmt.Errorf("failed to add the torrent to qBittorrent: %w", err)
 	}
 
 	now := time.Now()

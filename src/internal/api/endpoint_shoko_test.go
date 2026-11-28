@@ -191,10 +191,9 @@ func TestUpdateConfig_ValidatesShoko(t *testing.T) {
 			inShoko(c, t.TempDir())
 			c.IncompleteFiles = files.IncompleteFilesInPlace
 		},
-		"shoko folder staged by qBittorrent": func(c *files.Config) {
+		"shoko folder with an incomplete folder": func(c *files.Config) {
 			inShoko(c, t.TempDir())
 			c.IncompletePath = t.TempDir()
-			c.TorrentClient, c.QBittorrentURL = files.TorrentClientQBittorrent, "http://qbit:8080"
 		},
 	} {
 		c := files.DefaultConfig()
@@ -211,19 +210,15 @@ func TestUpdateConfig_ValidatesShoko(t *testing.T) {
 	if w := putConfig(t, server, c); w.Code != http.StatusOK {
 		t.Fatalf("a signed-in Shoko = %d %s", w.Code, w.Body.String())
 	}
-	// A download folder that is one of Shoko's, in direct mode: with .part names, or writing in
-	// place into a staging folder, Shoko never sees a half-written file (decisions/152).
+	// A download folder that is one of Shoko's, in direct mode: with .part names, Shoko never sees a
+	// half-written file (decisions/152).
 	inShoko(c, t.TempDir())
 	c.DownloadRoots = append(c.DownloadRoots, files.DownloadRoot{Name: "other", Path: t.TempDir()})
 	if w := putConfig(t, server, c); w.Code != http.StatusOK {
 		t.Fatalf("a Shoko folder with .part names = %d %s", w.Code, w.Body.String())
 	}
-	c.IncompleteFiles, c.IncompletePath = files.IncompleteFilesInPlace, t.TempDir()
-	if w := putConfig(t, server, c); w.Code != http.StatusOK {
-		t.Fatalf("a Shoko folder staging elsewhere = %d %s", w.Code, w.Body.String())
-	}
 	// No folder of Shoko's (the map gone, the paths differ): writing in place is fine.
-	c.IncompletePath = ""
+	c.IncompleteFiles = files.IncompleteFilesInPlace
 	c.ShokoPathMap = nil
 	if w := putConfig(t, server, c); w.Code != http.StatusOK {
 		t.Fatalf("no Shoko folder, writing in place = %d %s", w.Code, w.Body.String())

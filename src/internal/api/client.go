@@ -491,8 +491,8 @@ func (c *Client) PrioritizeTorrent(hash string) error {
 }
 
 // RedownloadMissingFiles fetches again the missing files of finished direct-mode torrents: the
-// given hashes, or all of them when none are given. Slow: each torrent is removed from rain and
-// added back in turn, and a library folder that was replaced may hold hundreds.
+// given hashes, or all of them when none are given. Slow: qBittorrent rechecks each torrent's files
+// in turn, and a library folder that was replaced may hold hundreds.
 func (c *Client) RedownloadMissingFiles(hashes []string) (*daemon.RedownloadResult, error) {
 	var result daemon.RedownloadResult
 	var body interface{}

@@ -1,7 +1,6 @@
 package torrents
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,17 +13,15 @@ import (
 
 	"AutoAnimeDownloader/src/internal/logger"
 	"AutoAnimeDownloader/src/internal/nyaa"
-
-	"github.com/cenkalti/rain/v2/storage"
 )
 
 // Direct library mode writes each torrent straight to its final library path and seeds it from
-// there: no download folder, no hardlink. rain's built-in file storage can only put a torrent
-// under <DataDir>/<id>, so direct mode plugs a storage.Provider into rain (Config.CustomStorage)
-// that maps every file of a torrent to a path chosen BEFORE the torrent is added.
+// there: no download folder, no hardlink. Every file of a torrent goes to a path chosen BEFORE the
+// torrent is added, which the qBittorrent backend applies by renaming the torrent's files before it
+// starts (decisions/142).
 //
-// The map is frozen the first time rain prepares the torrent (Prepare, after the metadata
-// arrives) and saved in placements.json next to the resume database. After that nothing
+// The map is frozen the first time the backend learns the torrent's file list (its metadata
+// arrived) and saved in placements.json in the data dir. After that nothing
 // recomputes it: a restart, a renamed anime, a changed setting or an AniList correction never
 // moves a file that is seeding (decisions/136). Every stored path is RELATIVE to the library root
 // (completed_anime_path) and resolved against the current root on use, so a library the user
@@ -41,32 +38,32 @@ const (
 	PlacementPack = "pack"
 )
 
-// ErrPlacedFileMissing is what Open returns for a finished torrent whose library file is gone:
-// deleted outside the app. Recreating it would make rain download it again; the user asked for a
-// warning and nothing else (decisions/139), so the torrent stops with this error instead.
+// ErrPlacedFileMissing is the stop error of a finished torrent whose library file is gone: deleted
+// outside the app. Downloading it again on its own is not wanted; the user asked for a warning and
+// nothing else (decisions/139), so the torrent stays stopped with this error.
 var ErrPlacedFileMissing = errors.New("library file of a finished torrent is missing")
 
-// placementsFileName is where the placements live, next to session.db, for the same reason as
-// queue.json: it is torrent-client state and must follow the resume database.
+// placementsFileName is where the placements live, in the data dir: client state the app keeps,
+// not user configuration.
 const placementsFileName = "placements.json"
 
 // partSuffix marks a file that is still downloading when PlacementRequest.PartFiles is set. A
 // media server skips it: ".part" is no video extension.
 const partSuffix = ".part"
 
-// movingSuffix marks a library file being copied in from the staging folder (decisions/141). It
-// only gets its final name by a rename once the copy is whole and synced, so a final name in the
-// library always holds a complete file.
-const movingSuffix = ".aad-moving"
+// rainMovingSuffix is the name the built-in client gave a library file while it copied it in from
+// the incomplete folder (decisions/141). One cut off at the upgrade can still be there, so removing
+// a placement's files removes it too.
+const rainMovingSuffix = ".aad-moving"
 
-// ErrIncompleteFolderUnavailable is what Open returns when a staging torrent's incomplete folder
-// is gone (its drive unmounted). The folder is never created here: on an unmounted drive that would
-// write the download onto the system disk under the mount point (decisions/141). The torrent stops
-// with this error, and the download queue starts it again on its next pass.
+// ErrIncompleteFolderUnavailable is the stop error of a staging torrent whose incomplete folder is
+// gone (its drive unmounted). The folder is never created: on an unmounted drive that would write
+// the download onto the system disk under the mount point (decisions/141). The torrent waits, and
+// the backend starts it again once the folder is back (QBitBackend.guardStaging).
 var ErrIncompleteFolderUnavailable = errors.New("the incomplete downloads folder is unavailable")
 
-// ErrDownloadRootUnavailable is what Open returns when a placement's download root (not the
-// library) is gone, an unmounted drive: the root is never created, or the torrent would fill the
+// ErrDownloadRootUnavailable is the stop error of a torrent whose download root (not the library) is
+// gone, an unmounted drive: the root is never created, or the torrent would fill the
 // disk its mount point sits on. The torrent waits for it, as for the incomplete folder
 // (decisions/154).
 var ErrDownloadRootUnavailable = errors.New("the download folder is unavailable")
@@ -77,7 +74,7 @@ var ErrFilesNotPlanned = errors.New("the torrent's files are not placed yet")
 
 // PlacementRequest is what the daemon decides about a torrent before adding it.
 type PlacementRequest struct {
-	// Hash is the torrent's info hash (rain's torrent id).
+	// Hash is the torrent's info hash.
 	Hash string `json:"hash"`
 	// SeriesDir is the <Series> folder every file of the torrent goes under, relative to its root
 	// ("Frieren"). Placement.Resolve makes it absolute.
@@ -103,19 +100,20 @@ type PlacementRequest struct {
 	// placement stages (IncompleteRoot): staged files keep their final names.
 	PartFiles bool `json:"part_files,omitempty"`
 	// IncompleteRoot, when set, is the absolute staging folder the torrent downloads into: its files
-	// live at <IncompleteRoot>/<hash>/<library-relative path> until FinalizePlacement moves them into
-	// the library (decisions/141). Frozen with the rest of the placement; "" writes straight to the
+	// live at <IncompleteRoot>/<hash>/<library-relative path> until qBittorrent moves them into the
+	// library (decisions/145). Frozen with the rest of the placement; "" writes straight to the
 	// library.
 	IncompleteRoot string `json:"incomplete_root,omitempty"`
 	// Skip lists the torrent files the user chose not to download when adding it (the picker's
-	// file choice): torrent paths as Nyaa's file list gives them. planFiles marks them Skipped.
-	// qBittorrent only: rain downloads every file (decisions/165).
+	// file choice): torrent paths as Nyaa's file list gives them. planFiles marks them Skipped
+	// (decisions/165).
 	Skip []string `json:"skip,omitempty"`
 }
 
 // PlacedFile is one torrent file and where it lives.
 type PlacedFile struct {
-	// Torrent is the path rain uses: "<torrent name>/<path inside>" for a multi-file torrent.
+	// Torrent is the file's path in the torrent: "<torrent name>/<path inside>" for a multi-file
+	// torrent, as qBittorrent lists it with the Original content layout.
 	Torrent string `json:"torrent"`
 	// Path is the final path, relative to the library root ("Frieren/Season 01/ep05.mkv") as
 	// stored, absolute once the placement went through Resolve.
@@ -131,11 +129,11 @@ type PlacedFile struct {
 // Placement is a PlacementRequest plus the frozen file map.
 type Placement struct {
 	PlacementRequest
-	// Files is empty until rain prepares the torrent (its metadata arrived).
+	// Files is empty until the backend learns the torrent's file list (its metadata arrived).
 	Files []PlacedFile `json:"files,omitempty"`
 	// Completed is set by FinalizePlacement when the torrent finished: after every .part file got
 	// its final name, or right away without PartFiles. From then on a missing file is one deleted
-	// outside the app, and Open refuses to recreate it (ErrPlacedFileMissing).
+	// outside the app, and the torrent stops with ErrPlacedFileMissing instead of fetching it.
 	Completed bool `json:"completed,omitempty"`
 	// CreatedAt is when the placement was registered. The daemon's orphan sweep leaves young
 	// placements alone: between SetPlacement and the add, a placement has no torrent yet.
@@ -238,14 +236,14 @@ func (p Placement) VideoPaths() []string {
 
 // placementStore persists placements by hash. Every method takes mu; the file is rewritten
 // whole on every change (a few KB) through a temp file and a rename, so a crash never leaves a
-// half-written map — losing the map would leave rain unable to find a seeding torrent's files.
+// half-written map — losing the map would lose where a seeding torrent's files are.
 type placementStore struct {
 	mu   sync.Mutex
 	path string
 	byID map[string]Placement
 	// planMu serializes planning: between "is this destination free?" and saving the map, a second
-	// torrent preparing at the same moment could pick the same free path. Held across a whole
-	// Prepare; mu is still taken inside for each read and write.
+	// torrent planned at the same moment could pick the same free path. Held across a whole plan
+	// (QBitBackend.applyPlacement); mu is still taken inside for each read and write.
 	planMu sync.Mutex
 }
 
@@ -263,6 +261,21 @@ func newPlacementStore(path string) *placementStore {
 		}
 	}
 	return s
+}
+
+// KeepPlacements marks the placements of these hashes Kept in dataDir's placements.json, before any
+// backend opens it: their files are the user's from then on, so neither the orphan sweep nor a
+// staging cleanup deletes them, and a re-add of the hash resumes into them (decisions/137). Hashes
+// with no placement are skipped. daemon.RetireRain uses it for the built-in client's unfinished
+// downloads.
+func KeepPlacements(dataDir string, hashes []string) error {
+	s := newPlacementStore(filepath.Join(dataDir, placementsFileName))
+	for _, h := range hashes {
+		if err := s.setKept(h, true); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // all returns every placement, unresolved.
@@ -408,11 +421,10 @@ func (s *placementStore) setSkipped(hash string, torrentPaths []string, skipped 
 }
 
 // reopen clears Completed: the placement's missing files may be written again (the bulk
-// "redownload missing files"). It also takes incompleteRoot, the incomplete folder configured now:
-// a redownload is a new download, and the files that are gone stage like any other
-// (decisions/141); the ones still in the library are reused in place. A hash with no placement is
-// an error.
-func (s *placementStore) reopen(hash, incompleteRoot string) error {
+// "redownload missing files"). It clears IncompleteRoot too: qBittorrent redownloads in place, and
+// a download path set while the recheck makes the torrent incomplete would move the whole torrent
+// out of the library (decisions/145). A hash with no placement is an error.
+func (s *placementStore) reopen(hash string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	p, ok := s.byID[hash]
@@ -424,7 +436,7 @@ func (s *placementStore) reopen(hash, incompleteRoot string) error {
 	}
 	prev := p
 	p.Completed = false
-	p.IncompleteRoot = incompleteRoot
+	p.IncompleteRoot = ""
 	s.byID[hash] = p
 	if err := s.saveLocked(); err != nil {
 		s.byID[hash] = prev
@@ -531,14 +543,14 @@ func (s *placementStore) saveLocked() error {
 	return os.Rename(tmp, s.path)
 }
 
-// planFiles computes the frozen file map of a placement from the torrent's file list (rain's
-// paths, in torrent order), as paths relative to the library root. It is pure apart from exists,
+// planFiles computes the frozen file map of a placement from the torrent's file list (its paths
+// in the torrent, in torrent order), as paths relative to the library root. It is pure apart from exists,
 // which reports whether a (relative) path is already on disk; taken is the set of paths other
 // placements claim.
 //
 // A destination already on disk that this placement doesn't own, or claimed by another
-// placement, gets the torrent's short hash appended to its name. Opening it as-is would make
-// rain treat someone else's file as this torrent's data and overwrite the pieces that don't
+// placement, gets the torrent's short hash appended to its name. Using it as-is would make the
+// client treat someone else's file as this torrent's data and overwrite the pieces that don't
 // match.
 func planFiles(req PlacementRequest, torrentPaths []string, exists func(string) bool, taken func(string) bool) ([]PlacedFile, error) {
 	videos := 0
@@ -623,7 +635,8 @@ func SkipMatcher(paths []string) func(string) bool {
 }
 
 // flatName drops the folders of a torrent path: a single episode or a movie lands directly in
-// its Season / Specials folder. The torrent name folder rain prepends is dropped with them.
+// its Season / Specials folder. The torrent name folder a multi-file torrent starts with is dropped
+// with them.
 func flatName(clean string) string {
 	return filepath.Base(clean)
 }
@@ -656,154 +669,6 @@ func isDir(path string) bool {
 	return err == nil && fi.IsDir()
 }
 
-// placementProvider is the storage.Provider direct mode installs in rain. A torrent with a
-// placement gets placedStorage; one without (added in hardlink mode, before the switch) keeps
-// the layout rain's own file storage gives it, <fallbackDir>/<id>, so switching modes never
-// strands a torrent that is already seeding.
-type placementProvider struct {
-	store *placementStore
-	// root is the library root placements are relative to.
-	root        string
-	fallbackDir string
-	perm        os.FileMode
-}
-
-var _ storage.Provider = (*placementProvider)(nil)
-
-func (pp *placementProvider) GetStorage(torrentID string) (storage.Storage, error) {
-	if _, ok := pp.store.get(torrentID); ok {
-		return &placedStorage{store: pp.store, hash: torrentID, root: pp.root, perm: pp.perm}, nil
-	}
-	if pp.fallbackDir == "" {
-		return nil, fmt.Errorf("torrent %s has no placement and there is no download folder to fall back to", torrentID)
-	}
-	return &legacyStorage{dest: filepath.Join(pp.fallbackDir, torrentID), perm: pp.perm}, nil
-}
-
-// placedStorage serves one placed torrent.
-type placedStorage struct {
-	store *placementStore
-	hash  string
-	root  string
-	perm  os.FileMode
-}
-
-var (
-	_ storage.Storage  = (*placedStorage)(nil)
-	_ storage.Preparer = (*placedStorage)(nil)
-	_ storage.Remover  = (*placedStorage)(nil)
-)
-
-// Prepare freezes the file map the first time; later calls (rain calls it before every
-// allocation) only check that the torrent still has the files the map was made for.
-func (ps *placedStorage) Prepare(_ context.Context, m storage.Manifest) error {
-	ps.store.planMu.Lock()
-	defer ps.store.planMu.Unlock()
-	p, ok := ps.store.get(ps.hash)
-	if !ok {
-		return fmt.Errorf("placement for %s disappeared", ps.hash)
-	}
-	var paths []string
-	for _, f := range m.Files {
-		if !f.Padding {
-			paths = append(paths, f.Path)
-		}
-	}
-	if len(p.Files) > 0 {
-		if len(p.Files) != len(paths) {
-			return fmt.Errorf("torrent %s has %d files but its placement maps %d", ps.hash, len(paths), len(p.Files))
-		}
-		return nil
-	}
-	root := p.RootOr(ps.root)
-	exists := func(rel string) bool { return pathExists(filepath.Join(root, rel)) }
-	files, err := planFiles(p.PlacementRequest, paths, exists, func(rel string) bool {
-		owner := ps.store.ownerOf(root, ps.root, rel)
-		return owner != "" && owner != ps.hash
-	})
-	if err != nil {
-		return err
-	}
-	p.Files = files
-	if err := ps.store.update(p); err != nil {
-		return fmt.Errorf("failed to save the placement of %s: %w", ps.hash, err)
-	}
-	logger.Logger.Info().Str("hash", ps.hash).Str("series_dir", p.SeriesDir).Int("files", len(files)).
-		Msg("Placed torrent files in the library")
-	return nil
-}
-
-func (ps *placedStorage) Open(name string, size int64) (storage.File, bool, error) {
-	stored, ok := ps.store.get(ps.hash)
-	if !ok {
-		return nil, false, fmt.Errorf("placement for %s disappeared", ps.hash)
-	}
-	p := stored.Resolve(ps.root)
-	if stored.RootPath != "" && !isDir(stored.RootPath) {
-		return nil, false, fmt.Errorf("%w: %s", ErrDownloadRootUnavailable, stored.RootPath)
-	}
-	for _, f := range p.Files {
-		if f.Torrent != name {
-			continue
-		}
-		if p.Completed {
-			// A skipped file is one the daemon deleted itself (decisions/153), not one the user
-			// deleted (decisions/139): a re-added torrent writes it again, and the daemon deletes it
-			// again once the torrent finished. Refusing it would stop the torrent on a file
-			// PlacedFilesMissing doesn't count, and the failure handler would drop it.
-			if !pathExists(f.Path) && !f.Skipped {
-				return nil, false, fmt.Errorf("%w: %s", ErrPlacedFileMissing, f.Path)
-			}
-			return openFile(f.Path, size, ps.perm)
-		}
-		// Not finished, but a whole file is already at the final path: a crash between the
-		// finalize's rename (of a .part, or of a copy from staging) and its save, or a redownload
-		// reusing what is still in the library (decisions/140). It is this torrent's — planning
-		// never maps onto a file it doesn't own. Opening the .part or staging name instead would
-		// create an empty file and download the finished data again.
-		if hasSize(f.Path, size) {
-			return openFile(f.Path, size, ps.perm)
-		}
-		// The staging root itself is never created, only the folders below it (decisions/141).
-		if p.IncompleteRoot != "" && !isDir(p.IncompleteRoot) {
-			return nil, false, fmt.Errorf("%w: %s", ErrIncompleteFolderUnavailable, p.IncompleteRoot)
-		}
-		return openFile(p.DiskPath(f), size, ps.perm)
-	}
-	return nil, false, fmt.Errorf("torrent %s has no placed file for %q", ps.hash, name)
-}
-
-// RootDir is the series folder: TorrentInfo.DataDir means "where this torrent's files are".
-func (ps *placedStorage) RootDir() string {
-	p, _ := ps.store.get(ps.hash)
-	return filepath.Join(p.RootOr(ps.root), p.SeriesDir)
-}
-
-// Remove deletes the placed files and the folders that became empty, up to the series folder's
-// parent (the library root). With keepData the files stay and so does the placement: a torrent
-// dropped for a failure resumes into them when the same hash is re-added, and one removed by hand
-// with keep_data was marked Kept by the daemon first (decisions/137).
-func (ps *placedStorage) Remove(m *storage.Manifest, keepData bool) error {
-	if keepData {
-		return nil
-	}
-	p, ok := ps.store.get(ps.hash)
-	if !ok {
-		return nil
-	}
-	// rain passes no manifest when the metadata never arrived in this run: this torrent instance
-	// wrote nothing. For a Kept placement the files are the user's (a re-added hash that stalled
-	// before its metadata, decisions/024), so nothing is deleted. A placement that is not Kept
-	// holds the daemon's own partial data and is cleaned up as usual.
-	if m == nil && p.Kept {
-		return nil
-	}
-	if err := RemovePlacedFiles(p.Resolve(ps.root)); err != nil {
-		return err
-	}
-	return ps.store.forget(ps.hash)
-}
-
 // RemovePlacedFiles deletes a RESOLVED placement's files (final and .part names), the episode
 // `.nfo` sidecar Jellyfin writes next to a video (the same sidecar Librarian.RemoveFromLibrary
 // removes), and prunes the folders left empty, stopping at the library root (the series folder's
@@ -824,7 +689,7 @@ func RemovePlacedFiles(p Placement) error {
 	}
 	dirs := map[string]bool{}
 	for _, f := range p.Files {
-		paths := []string{f.Path, f.Path + partSuffix, f.Path + movingSuffix}
+		paths := []string{f.Path, f.Path + partSuffix, f.Path + rainMovingSuffix}
 		if nyaa.IsVideoFile(f.Path) {
 			paths = append(paths, strings.TrimSuffix(f.Path, filepath.Ext(f.Path))+".nfo")
 		}
@@ -863,73 +728,6 @@ func pruneEmptyDirs(dir, stopAt string) {
 		}
 		dir = filepath.Dir(dir)
 	}
-}
-
-// legacyStorage is rain's own file storage layout (<DataDir>/<id>, owned by the torrent),
-// reimplemented because rain keeps it in an internal package. It serves torrents that have no
-// placement while direct mode is on.
-type legacyStorage struct {
-	dest string
-	perm os.FileMode
-}
-
-var (
-	_ storage.Storage = (*legacyStorage)(nil)
-	_ storage.Remover = (*legacyStorage)(nil)
-)
-
-func (ls *legacyStorage) Open(name string, size int64) (storage.File, bool, error) {
-	clean := filepath.Clean(name)
-	if !filepath.IsLocal(clean) || clean == "." {
-		return nil, false, fmt.Errorf("file path is not inside the storage root: %q", name)
-	}
-	return openFile(filepath.Join(ls.dest, clean), size, ls.perm)
-}
-
-func (ls *legacyStorage) RootDir() string { return ls.dest }
-
-func (ls *legacyStorage) Remove(_ *storage.Manifest, keepData bool) error {
-	if keepData {
-		return nil
-	}
-	return os.RemoveAll(ls.dest)
-}
-
-// openFile opens or creates a torrent file the way rain's file storage does: read-write, synced,
-// truncated to the torrent's size. exists reports a file that was already there.
-func openFile(path string, size int64, perm os.FileMode) (storage.File, bool, error) {
-	if err := os.MkdirAll(filepath.Dir(path), os.ModeDir|perm); err != nil {
-		return nil, false, err
-	}
-	mode := perm &^ 0111
-	flags := os.O_RDWR | os.O_SYNC
-	f, err := os.OpenFile(path, flags, mode)
-	if errors.Is(err, os.ErrNotExist) {
-		f, err = os.OpenFile(path, flags|os.O_CREATE, mode)
-		if err != nil {
-			return nil, false, err
-		}
-		if err := f.Truncate(size); err != nil {
-			_ = f.Close()
-			return nil, false, err
-		}
-		return f, false, nil
-	}
-	if err != nil {
-		return nil, false, err
-	}
-	fi, err := f.Stat()
-	if err != nil {
-		_ = f.Close()
-		return nil, false, err
-	}
-	if fi.Size() != size {
-		if err := f.Truncate(size); err != nil {
-			_ = f.Close()
-			return nil, false, err
-		}
-	}
-	return f, true, nil
 }
 
 // finalizeFiles renames every .part file of a placement to its final name. A .part already gone

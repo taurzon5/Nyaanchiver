@@ -18,7 +18,6 @@ func qbitConfig(t *testing.T) *files.Config {
 	c := files.DefaultConfig()
 	c.CompletedAnimePath = t.TempDir()
 	c.LibraryMode = files.LibraryModeDirect
-	c.TorrentClient = files.TorrentClientQBittorrent
 	c.QBittorrentURL = "http://127.0.0.1:8080"
 	c.QBittorrentUsername = "admin"
 	c.QBittorrentPassword = "hunter2"
@@ -78,13 +77,12 @@ func TestUpdateConfig_PlaceholderKeepsTheSavedSecret(t *testing.T) {
 	}
 }
 
-func TestUpdateConfig_ValidatesTheTorrentClient(t *testing.T) {
+func TestUpdateConfig_ValidatesQBittorrent(t *testing.T) {
 	cases := []struct {
 		name string
 		edit func(c *files.Config)
 		want string
 	}{
-		{"unknown client", func(c *files.Config) { c.TorrentClient = "deluge" }, `"builtin" or "qbittorrent"`},
 		{"hardlink mode", func(c *files.Config) { c.LibraryMode = files.LibraryModeHardlink }, `library_mode to "direct"`},
 		{"bad URL", func(c *files.Config) { c.QBittorrentURL = "localhost:8080" }, "http(s) address"},
 		{"incomplete folder outside the map", func(c *files.Config) {
@@ -153,23 +151,6 @@ func TestUpdateConfig_DisableSeedingIsAllowedWithQBittorrent(t *testing.T) {
 	edit.QBittorrentDisableSeedingUploadKiB = 0
 	if w := putConfig(t, server, &edit); w.Code != http.StatusOK {
 		t.Fatalf("PUT with disable_seeding off and a floor of 0 = %d: %s", w.Code, w.Body.String())
-	}
-}
-
-func TestUpdateConfig_SwitchingClientsAsksForARestart(t *testing.T) {
-	saved := qbitConfig(t)
-	saved.TorrentClient = files.TorrentClientBuiltin
-	server := &Server{State: daemon.NewState(), FileManager: &mockFileManager{configs: saved}}
-
-	edit := *saved
-	edit.TorrentClient = files.TorrentClientQBittorrent
-	edit.QBittorrentPathMap = []files.PathMapping{{App: saved.CompletedAnimePath, QBittorrent: "/data"}}
-	w := putConfig(t, server, &edit)
-	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"restart_required":true`) {
-		t.Fatalf("switching to qBittorrent = %d %s, want 200 with restart_required", w.Code, w.Body.String())
-	}
-	if w := putConfig(t, server, &edit); strings.Contains(w.Body.String(), "restart_required") {
-		t.Fatalf("saving again without a client change asked for a restart: %s", w.Body.String())
 	}
 }
 

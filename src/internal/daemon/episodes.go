@@ -1183,14 +1183,14 @@ func attemptDownloadWithRetries(configs *files.Config, backend torrents.TorrentB
 		h, err := backend.Add(candidates[i].MagnetLink)
 		if err != nil {
 			undo()
-			logger.Logger.Warn().Err(err).Str("episode", fileName).Msg("Failed to add torrent to embedded client")
+			logger.Logger.Warn().Err(err).Str("episode", fileName).Msg("Failed to add the torrent to qBittorrent")
 			continue
 		}
 		if h != "" {
 			logger.Logger.Info().
 				Str("episode", fileName).
 				Str("hash", h).
-				Msg("Successfully added episode to embedded torrent client")
+				Msg("Added the episode to qBittorrent")
 			return h, candidates[i]
 		}
 		undo()

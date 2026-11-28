@@ -2,9 +2,9 @@ import { writable } from 'svelte/store'
 import { getTorrents } from '../api/client.js'
 
 /**
- * Count of "active" torrents, polled for the NavRail/NavTabBar Downloads badge (Fase 1 of the
+ * Count of "active" torrents, polled for the NavRail/NavTabBar Downloads badge (Phase 1 of the
  * UI redesign, spec §5). "Active" = downloading | downloading_metadata | verifying |
- * allocating — not seeding/stopped/stopping (see lib/utils/torrentStatus.ts for the full slug
+ * allocating — not seeding/stopped (see lib/utils/torrentStatus.ts for the full slug
  * list). This is an ambient indicator, not a precision counter: 10s interval, paused while the
  * tab is hidden. `Downloads.svelte` has its own 2s poll for the actual torrent list — this
  * store is intentionally separate; consolidating the two is out of scope for this phase.

@@ -41,7 +41,6 @@ const saved = {
   min_free_disk_gb: 10,
   incomplete_min_free_disk_gb: 10,
   library_mode: 'direct',
-  torrent_client: 'qbittorrent',
   qbittorrent_url: 'http://127.0.0.1:8080',
   qbittorrent_username: 'admin',
   qbittorrent_password: '__saved__',
@@ -65,7 +64,7 @@ async function openShokoGroup() {
 
 describe('Config — Shoko', () => {
   beforeEach(() => {
-    vi.mocked(client.getConfig).mockResolvedValue({ ...structuredClone(saved), torrent_client: 'builtin', shoko_enabled: false, shoko_url: '', shoko_api_key: '', shoko_refresh_hours: 24,
+    vi.mocked(client.getConfig).mockResolvedValue({ ...structuredClone(saved), shoko_enabled: false, shoko_url: '', shoko_api_key: '', shoko_refresh_hours: 24,
       // What GET /config always carries; missing, the page fills them in and reads as unsaved before any edit.
       auto_delete_downloads: false, check_for_updates: false, incomplete_path: '', rename_files_for_jellyfin: false, shoko_watch: true, shoko_full_resync_days: 30, shoko_full_packs: true } as never)
     vi.mocked(client.updateConfig).mockReset().mockResolvedValue({ message: 'ok' })
@@ -237,7 +236,7 @@ describe('Config — Shoko', () => {
   it('refuses a download folder in Shoko that would show Shoko half-written files', async () => {
     for (const extra of [
       { incomplete_files: 'in_place', incomplete_path: '' },
-      { incomplete_files: 'part', incomplete_path: '/mnt/nvme/incomplete', torrent_client: 'qbittorrent', qbittorrent_url: 'http://qbit:8080' },
+      { incomplete_files: 'part', incomplete_path: '/mnt/nvme/incomplete', qbittorrent_url: 'http://qbit:8080' },
     ]) {
       vi.mocked(client.updateConfig).mockClear()
       vi.mocked(client.getConfig).mockResolvedValue({ ...structuredClone(saved), shoko_enabled: true, shoko_url: 'http://shoko:8111', shoko_api_key: '__saved__', shoko_refresh_hours: 24, download_roots: [{ name: 'drop', path: '/import' }], ...extra } as never)

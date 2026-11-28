@@ -327,9 +327,9 @@ func TestHandleUpdateConfig(t *testing.T) {
 	})
 
 	t.Run("PUT applies disable_seeding to the session only when it changed", func(t *testing.T) {
-		// The session reads the upload setting only when it opens, so turning it on has to rebuild
-		// it right away — and a save that didn't touch it must not, or Ensure would also apply a
-		// download path change that is the pass's job.
+		// qBittorrent gets the upload floor on Ensure, so turning it on applies it right away — and
+		// a save that didn't touch it must not, or Ensure would also apply a download path change
+		// that is the pass's job.
 		backend := torrents.NewFakeBackend()
 		fm := &mockFileManager{}
 		srv := &Server{State: state, FileManager: fm, Torrents: backend}
@@ -342,6 +342,8 @@ func TestHandleUpdateConfig(t *testing.T) {
 				MaxEpisodesPerAnime: 20,
 				EpisodeRetryLimit:   3,
 				DisableSeeding:      disable,
+				// disable_seeding's upload floor with qBittorrent, at least 1 (decisions/144).
+				QBittorrentDisableSeedingUploadKiB: 16,
 			}
 			jsonData, _ := json.Marshal(config)
 			w := httptest.NewRecorder()
@@ -548,7 +550,6 @@ func TestHandleUpdateConfig(t *testing.T) {
 			{"a missing folder", files.LibraryModeDirect, filepath.Join(t.TempDir(), "unmounted"), http.StatusBadRequest},
 			{"a relative path", files.LibraryModeDirect, "incomplete", http.StatusBadRequest},
 			{"inside the library", files.LibraryModeDirect, lib, http.StatusBadRequest},
-			{"hardlink mode ignores it", files.LibraryModeHardlink, filepath.Join(t.TempDir(), "unmounted"), http.StatusOK},
 		} {
 			config := files.Config{
 				CompletedAnimePath:  lib,

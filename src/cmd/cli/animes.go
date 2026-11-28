@@ -86,7 +86,7 @@ func animesCommand() *cli.Command {
 					&cli.StringFlag{Name: "query", Usage: "With --magnet: the Nyaa query the magnet came from (same as candidates --query)"},
 					&cli.BoolFlag{Name: "unblacklist", Usage: "The anime is on the blacklist: take it off and add it"},
 					&cli.StringFlag{Name: "queue", Usage: "The download queue it goes in (a queue id from `queues`; default: the default queue)"},
-					&cli.StringSliceFlag{Name: "skip-file", Usage: "With --magnet: a file of the torrent not to download, by its path in `animes candidate` (repeatable; qBittorrent only)"},
+					&cli.StringSliceFlag{Name: "skip-file", Usage: "With --magnet: a file of the torrent not to download, by its path in `animes candidate` (repeatable)"},
 				},
 				Action: handleAnimesAdd,
 			},
@@ -194,7 +194,7 @@ func animesCommand() *cli.Command {
 				Flags: []cli.Flag{
 					yesFlag(),
 					&cli.StringFlag{Name: "magnet", Usage: "Magnet URI"},
-					&cli.StringSliceFlag{Name: "skip-file", Usage: "A file of the torrent not to download, by its path in `animes candidate` (repeatable; qBittorrent only)"},
+					&cli.StringSliceFlag{Name: "skip-file", Usage: "A file of the torrent not to download, by its path in `animes candidate` (repeatable)"},
 				},
 				Action: handleAnimesReplace,
 			},

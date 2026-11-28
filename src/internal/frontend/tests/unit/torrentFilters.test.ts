@@ -196,7 +196,6 @@ describe('isProblemTorrent', () => {
   // anyone who pauses things deliberately.
   it('does not flag a paused torrent even at zero peers', () => {
     expect(isProblemTorrent(makeTorrent({ status: 'stopped', peers_total: 0 }))).toBe(false)
-    expect(isProblemTorrent(makeTorrent({ status: 'stopping', peers_total: 0 }))).toBe(false)
   })
 
   // A finished download nobody is pulling from is a quiet seed, not a broken transfer.

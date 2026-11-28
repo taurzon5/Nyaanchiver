@@ -15,28 +15,6 @@ import (
 	"AutoAnimeDownloader/src/internal/torrents"
 )
 
-// ErrFileSelectionNeedsQBittorrent is what choosing a torrent's files returns with the built-in
-// client: rain downloads every file of a torrent (decisions/165).
-var ErrFileSelectionNeedsQBittorrent = errors.New("choosing which files of a torrent to download needs qBittorrent as the torrent client")
-
-// CheckFileSelection refuses a file choice the client can't honor. No choice is always fine.
-func CheckFileSelection(configs *files.Config, backend torrents.TorrentBackend, skip []string) error {
-	if len(skip) == 0 {
-		return nil
-	}
-	return selectsFiles(configs, backend)
-}
-
-// selectsFiles is nil when the running client can skip files: qBittorrent saved in the config and
-// running, which a saved switch only does after a restart (the built-in session is still the
-// one running until then).
-func selectsFiles(configs *files.Config, backend torrents.TorrentBackend) error {
-	if _, rain := backend.(*torrents.SessionManager); rain || !configs.UsesQBittorrent() || !configs.IsDirectMode() {
-		return ErrFileSelectionNeedsQBittorrent
-	}
-	return nil
-}
-
 // pickFileList is the Nyaa file list of the pick: the cached one (the picker just read it), else
 // Nyaa's page. False when there is none to read (a pasted magnet, Nyaa down).
 func pickFileList(nyaaID int) ([]nyaa.TorrentFile, bool) {
@@ -196,9 +174,6 @@ func ChooseTorrentFiles(fm FileManagerInterface, backend torrents.TorrentBackend
 	var result FileChoiceResult
 	if len(skip) == 0 && len(want) == 0 {
 		return result, nil
-	}
-	if err := selectsFiles(configs, backend); err != nil {
-		return result, err
 	}
 	p, placed := backend.Placement(hash)
 	if !placed || len(p.Files) == 0 {

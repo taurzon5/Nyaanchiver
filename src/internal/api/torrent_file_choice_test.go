@@ -35,7 +35,7 @@ func placedPack(t *testing.T) *torrents.FakeBackend {
 }
 
 func qbitFileManager() *mockFileManager {
-	return &mockFileManager{configs: &files.Config{CompletedAnimePath: "/tmp/lib", LibraryMode: files.LibraryModeDirect, TorrentClient: files.TorrentClientQBittorrent}}
+	return &mockFileManager{configs: &files.Config{CompletedAnimePath: "/tmp/lib", LibraryMode: files.LibraryModeDirect}}
 }
 
 func putFiles(server *Server, hash, body string) *httptest.ResponseRecorder {
@@ -72,8 +72,8 @@ func TestHandleTorrentFilesPutSkipsAndGetReportsIt(t *testing.T) {
 	}
 }
 
-// Refusals: the built-in client (409 FILE_SELECTION_UNSUPPORTED), a path the torrent doesn't have
-// (400 UNKNOWN_FILE), an empty choice (400), an unknown torrent (404).
+// Refusals: a path the torrent doesn't have (400 UNKNOWN_FILE), an empty choice (400), an unknown
+// torrent (404).
 func TestHandleTorrentFilesPutRefusals(t *testing.T) {
 	backend := placedPack(t)
 	cases := []struct {
@@ -82,7 +82,6 @@ func TestHandleTorrentFilesPutRefusals(t *testing.T) {
 		code             int
 		errCode          string
 	}{
-		{"built-in client", hashA, `{"skip":["Pack/Show - 02.mkv"]}`, &mockFileManager{configs: &files.Config{LibraryMode: files.LibraryModeDirect}}, http.StatusConflict, "FILE_SELECTION_UNSUPPORTED"},
 		{"unknown path", hashA, `{"skip":["Pack/nope.mkv"]}`, qbitFileManager(), http.StatusBadRequest, "UNKNOWN_FILE"},
 		{"empty choice", hashA, `{}`, qbitFileManager(), http.StatusBadRequest, "INVALID_BODY"},
 		{"unknown torrent", hashB, `{"want":["x"]}`, qbitFileManager(), http.StatusNotFound, "TORRENT_NOT_FOUND"},
@@ -97,28 +96,5 @@ func TestHandleTorrentFilesPutRefusals(t *testing.T) {
 	}
 	if p, _ := backend.Placement(hashA); p.Files[1].Skipped {
 		t.Fatal("a refused choice must change nothing")
-	}
-}
-
-// Replace with skip_files under the built-in client is refused before the anime's episodes are
-// deleted: replace removes them first (decisions/165).
-func TestHandleReplaceAnimeWithMagnet_FileChoiceRefusedBeforeDeleting(t *testing.T) {
-	anilistCalled := false
-	defer mockAniListRecorder(&anilistCalled)()
-	fm := &mockFileManager{episodes: savedEpisodeFixture()}
-	before := len(fm.episodes)
-	server, _ := episodeActionServer(t, fm)
-
-	body := `{"magnet":"magnet:?xt=urn:btih:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","skip_files":["Pack/Show - 02.mkv"]}`
-	req := httptest.NewRequest(http.MethodPost, "/api/v1/animes/7/replace", strings.NewReader(body))
-	req.SetPathValue("id", "7")
-	w := httptest.NewRecorder()
-	handleReplaceAnimeWithMagnet(server)(w, req)
-
-	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "FILE_SELECTION_UNSUPPORTED") {
-		t.Fatalf("got %d %s, want 409 FILE_SELECTION_UNSUPPORTED", w.Code, w.Body.String())
-	}
-	if len(fm.episodes) != before || anilistCalled {
-		t.Fatalf("nothing may be deleted or fetched: %d of %d episodes left, AniList called %v", len(fm.episodes), before, anilistCalled)
 	}
 }

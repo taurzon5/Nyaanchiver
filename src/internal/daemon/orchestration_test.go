@@ -354,7 +354,7 @@ func TestTorrentCompletion_EnqueuesAndRunsOrganize(t *testing.T) {
 	// Exactly the wiring from cmd/daemon/main.go.
 	backend.SetCallbacks(func(h string) { q.EnqueueOrganize(h) }, nil)
 
-	// The torrent finishes: rain fires NotifyComplete → Session.onComplete → this callback.
+	// The torrent finishes: the backend's poll sees it complete and fires this callback.
 	backend.CompleteTorrent(hash, dataDir)
 
 	queued := queuedOrganizeHashes(t, q)

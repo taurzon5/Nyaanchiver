@@ -164,9 +164,6 @@ export interface StatusResponse {
   /** A newer release the daemon's update check found, and its page; "" when none. Absent on the WebSocket push. */
   latest_version?: string
   latest_version_url?: string
-  /** The torrent client the daemon runs, picked at start; restart is true while the saved one differs. */
-  torrent_client?: "builtin" | "qbittorrent" | ""
-  torrent_client_restart?: boolean
 }
 
 /**
@@ -269,8 +266,7 @@ export interface Config {
     batch_window_seconds: number
   }
   priorities: Priorities
-  /** "builtin" (rain, the default) or "qbittorrent". Read at startup: changing it needs a restart. */
-  torrent_client?: "builtin" | "qbittorrent" | ""
+  /** The user's own qBittorrent, the app's only torrent client; empty means http://127.0.0.1:8080. */
   qbittorrent_url?: string
   qbittorrent_username?: string
   /** A saved secret comes back as SECRET_PLACEHOLDER; sending it back keeps the saved value. */
@@ -318,8 +314,6 @@ export const SECRET_PLACEHOLDER = "__saved__"
 
 export interface UpdateConfigResult {
   message: string
-  /** The torrent client changed: it is picked at startup. */
-  restart_required?: boolean
 }
 
 /** One of direct mode's download folders: a name the user picks and an absolute path. */
@@ -481,14 +475,14 @@ export interface TorrentFile {
   /** RAW relative path, as in the metadata — fansub, resolution and codec come from here. */
   path: string
   size: number
-  /** null = unknown (stopped torrent: rain releases the pieces). It's not "nothing downloaded". */
+  /** null = unknown. It's not "nothing downloaded". */
   bytes_completed: number | null
   /** Number extracted from the FILE NAME by the backend; null when nothing matches. */
   episode: number | null
   /**
    * Video codec read from the file HEADER (Matroska/EBML), not from the name — most releases don't
    * write the codec in the name. Absent when it can't be answered: not a `.mkv`, or not finished
-   * downloading yet (rain doesn't download sequentially, so the header may not be on disk).
+   * downloading yet (a torrent doesn't download sequentially, so the header may not be on disk).
    */
   codec?: string
   /** Not downloaded: unticked by the user, or an episode already in Shoko (decisions/165). */
@@ -641,7 +635,8 @@ export async function testTorrentClient(config: Config): Promise<TorrentClientTe
   return apiRequest<TorrentClientTestResult>('POST', '/torrent-client/test', {
     completed_anime_path: config.completed_anime_path,
     incomplete_path: config.incomplete_path ?? '',
-    qbittorrent_url: config.qbittorrent_url ?? '',
+    // Empty is qBittorrent's default, as the server reads it; empty here would test the saved config.
+    qbittorrent_url: config.qbittorrent_url?.trim() || 'http://127.0.0.1:8080',
     qbittorrent_username: config.qbittorrent_username ?? '',
     qbittorrent_password: config.qbittorrent_password ?? '',
     qbittorrent_api_key: config.qbittorrent_api_key ?? '',

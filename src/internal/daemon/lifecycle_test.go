@@ -174,9 +174,8 @@ func TestHandleTorrentFailure_NoSavedEpisode(t *testing.T) {
 	}
 }
 
-// A failure with pieces already verified keeps the bytes: the next pass's re-add uses the same
-// id and rain resumes where it left off, instead of re-downloading a whole pack for a transient
-// error.
+// A failure with progress already made keeps the bytes: the next pass's re-add of the same hash
+// resumes where it left off, instead of re-downloading a whole pack for a transient error.
 func TestHandleTorrentFailure_KeepsPartialData(t *testing.T) {
 	const withProgress = "cccccccccccccccccccccccccccccccccccccccc"
 	const untouched = "dddddddddddddddddddddddddddddddddddddddd"

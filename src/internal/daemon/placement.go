@@ -17,7 +17,7 @@ import (
 )
 
 // torrentTarget is what the daemon knows about a torrent it is about to add: enough for direct
-// library mode to decide where the files go before rain asks for them.
+// library mode to decide where the files go before the torrent is added.
 type torrentTarget struct {
 	anime anilist.MediaList
 	// series is the anime's PREQUEL chain; nil when the index didn't resolve it (AniList down
@@ -153,8 +153,9 @@ func lookupSeries(mediaID int) *anilist.Series {
 	return nil
 }
 
-// registerPlacement tells the backend where a torrent's files go, BEFORE the add: rain asks for
-// the storage synchronously inside the add. A no-op in hardlink mode. A magnet whose hash can't
+// registerPlacement tells the backend where a torrent's files go, BEFORE the add: the backend
+// applies the placement as soon as the torrent's file list arrives (decisions/136, decisions/142).
+// A no-op in hardlink mode. A magnet whose hash can't
 // be read is left to Add, which reports the same error.
 func registerPlacement(configs *files.Config, backend torrents.TorrentBackend, magnet string, target torrentTarget, root files.DownloadRoot) error {
 	if !configs.IsDirectMode() {
@@ -389,7 +390,7 @@ func pruneOrphanPlacements(backend torrents.TorrentBackend, saved []files.Episod
 
 // resumeTorrentsWaitingForStaging starts again the FINISHED torrents that stopped because their
 // incomplete folder was gone (decisions/141), once it is back. Unfinished ones need nothing: the
-// download queue starts every stopped incomplete torrent on its own.
+// backend restarts those itself once the folder is back (QBitBackend.guardStaging, decisions/145).
 func resumeTorrentsWaitingForStaging(backend torrents.TorrentBackend) {
 	for _, t := range backend.List() {
 		if !t.Completed || t.Status != torrents.StatusStopped {
@@ -413,9 +414,9 @@ func resumeTorrentsWaitingForStaging(backend torrents.TorrentBackend) {
 }
 
 // followMovedRoots re-points the placements of a download root the user moved: its folder is gone,
-// and download_roots now names that root at another path (decisions/154). rain adds the torrent
-// back so it re-checks the moved files, as for a moved incomplete folder (decisions/141). A root
-// that is gone and not re-pointed is left alone: its drive may just be unmounted.
+// and download_roots now names that root at another path (decisions/154). qBittorrent keeps the
+// save path it was given, which the user changes there. A root that is gone and not re-pointed is
+// left alone: its drive may just be unmounted.
 func followMovedRoots(configs *files.Config, backend torrents.TorrentBackend) {
 	for _, p := range backend.Placements() {
 		if p.RootPath == "" || p.RootName == "" || dirExists(p.RootPath) {
@@ -485,9 +486,9 @@ func fileExists(path string) bool {
 // adoptMovedStaging follows a moved incomplete folder (decisions/141): an unfinished staging
 // torrent whose frozen root is gone, while its <hash> folder sits in the configured incomplete_path,
 // is re-pointed there — the user moved the folder and changed the setting, as with a moved library
-// (decisions/034). The torrent is added back, so rain re-checks the moved files before trusting
-// them. One whose files are nowhere to be found waits for its root to come back, and the pass says
-// so in the log.
+// (decisions/034). qBittorrent's download path is set to the moved folder, which keeps the files
+// already there (decisions/145). One whose files are nowhere to be found waits for its root to come
+// back, and the pass says so in the log.
 func adoptMovedStaging(backend torrents.TorrentBackend, staging string) {
 	for _, p := range backend.Placements() {
 		if p.Completed || p.IncompleteRoot == "" || p.IncompleteRoot == staging || dirExists(p.IncompleteRoot) {
@@ -632,7 +633,7 @@ func RedownloadMissingFiles(configs *files.Config, backend torrents.TorrentBacke
 			result.SkippedNoSpace++
 			continue
 		}
-		if err := backend.RedownloadPlacement(p.Hash, configs.StagingPath()); err != nil {
+		if err := backend.RedownloadPlacement(p.Hash); err != nil {
 			errs = append(errs, fmt.Errorf("torrent %s: %w", p.Hash, err))
 			continue
 		}

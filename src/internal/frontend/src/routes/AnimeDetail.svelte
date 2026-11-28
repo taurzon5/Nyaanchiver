@@ -224,7 +224,7 @@
   /**
    * State of ONE episode, for the `Chip` of the "State" column. An in-flight torrent wins
    * everything — it's the most volatile information and the only one the user is actively
-   * watching — and the label comes from `statusLabel`, which already translates rain's raw
+   * watching — and the label comes from `statusLabel`, which already translates the raw status
    * slugs (spec §7: states never appear as identifiers).
    */
   function episodeChip(ep: AnimeEpisodeInfo, torrent: TorrentInfo | undefined) {

@@ -206,13 +206,14 @@ func TestManager_LoadConfigs_WithExistingFile(t *testing.T) {
 	mockFS := NewMockFileSystem()
 	// save_path is a REMOVED field: it stays in the fixture on purpose, proving that a config.json
 	// written by an old version still loads (JSON ignores unknown fields) instead of breaking boot.
-	// qbittorrent_url came back with the qBittorrent backend: an old config that still carries it
-	// must stay on the built-in client, since torrent_client is absent.
+	// torrent_client is a REMOVED field too (the built-in client is gone): it loads the same way.
 	configJSON := `{
 		"save_path": "/anime",
 		"anilist_username": "testuser",
 		"check_interval": 20,
 		"qbittorrent_url": "http://localhost:9090",
+		"torrent_client": "builtin",
+		"library_mode": "hardlink",
 		"max_episodes_per_animes": 5,
 		"episode_retry_limit": 3,
 		"delete_watched_episodes": false,
@@ -242,8 +243,11 @@ func TestManager_LoadConfigs_WithExistingFile(t *testing.T) {
 	if config.ExcludedList != "" {
 		t.Errorf("expected ExcludedList to be empty after migration, got '%s'", config.ExcludedList)
 	}
-	if config.UsesQBittorrent() || config.TorrentClient != files.TorrentClientBuiltin {
-		t.Errorf("an old config with qbittorrent_url switched the client to %q", config.TorrentClient)
+	if config.QBittorrentURL != "http://localhost:9090" {
+		t.Errorf("expected QBittorrentURL kept, got %q", config.QBittorrentURL)
+	}
+	if !config.IsDirectMode() {
+		t.Errorf("hardlink mode needed the built-in client: library_mode %q must load as direct", config.LibraryMode)
 	}
 }
 

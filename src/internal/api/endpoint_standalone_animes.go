@@ -23,8 +23,7 @@ type StandaloneAnimeRequest struct {
 	// (decisions/181).
 	Category string `json:"category,omitempty"`
 	// SkipFiles are the torrent files the user unticked in the picker (paths from Nyaa's file
-	// list), which qBittorrent never downloads. Only with a magnet, and only with qBittorrent:
-	// 409 FILE_SELECTION_UNSUPPORTED otherwise (decisions/165).
+	// list), which qBittorrent never downloads. Only with a magnet (decisions/165).
 	SkipFiles []string `json:"skip_files,omitempty"`
 	// Unblacklist takes the anime off the app's blacklist and adds it. Without it a blacklisted
 	// anime is refused with 409 BLACKLISTED, so the screen can ask first (decisions/155).

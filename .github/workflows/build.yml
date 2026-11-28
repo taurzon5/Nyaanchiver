@@ -114,6 +114,12 @@ jobs:
             --tag test-mock-nyaa --load \
             src/tests/mocks/nyaa
 
+          docker buildx build \
+            --cache-from type=gha,scope=integration-mock-qbittorrent \
+            --cache-to type=gha,mode=max,scope=integration-mock-qbittorrent \
+            --tag test-mock-qbittorrent --load \
+            src/tests/mocks/qbittorrent
+
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
@@ -131,10 +137,12 @@ jobs:
           # DAEMON_URL is also the opt-in gate: without it the suite skips, so that a
           # plain `go test ./...` never reconfigures a daemon it wasn't pointed at.
           DAEMON_URL: http://localhost:8091
-          # This path is resolved inside the daemon *container*, not on the runner.
-          # Keep it under /app/data (mounted volume) — the config endpoint hardlink-probes
-          # it and rejects filesystems that don't support hardlinks.
+          # This path is resolved inside the daemon *container*, not on the runner. Keep it under
+          # /app/data: the volume the mock qBittorrent shares at the same path.
           TEST_COMPLETED_PATH: /app/data/aad-test/library
+          # The mock qBittorrent, as the daemon container reaches it on the compose network.
+          TEST_QBITTORRENT_URL: http://mock-qbittorrent:8080
+          TEST_QBITTORRENT_PASSWORD: integration
         run: go test -v ./src/tests/integration/...
 
       - name: Cleanup
