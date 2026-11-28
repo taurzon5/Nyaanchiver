@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { asCandidate, canSend, guessTitle, pageHost, sendRoute, shorterSearches, withGathered } from '../../src/lib/domain/gathered.js'
+import { asCandidate, canSend, guessTitle, nyaaCategoryOf, pageHost, sendRoute, shorterSearches, withGathered } from '../../src/lib/domain/gathered.js'
 import { browserFrameURL, frameNeedsResize, isRequiredPart, viewerScale } from '../../src/lib/domain/browserFrame.js'
 import type { GatheredRelease, TorrentCandidate } from '../../src/lib/api/client.js'
 
@@ -86,5 +86,25 @@ describe('shorterSearches', () => {
     ])
     expect(shorterSearches('Frieren')).toEqual(['Frieren'])
     expect(shorterSearches('')).toEqual([])
+  })
+})
+
+describe('the gathered release keeps its Nyaa category (decisions/181)', () => {
+  it('maps the page\'s category title to the app\'s name', () => {
+    expect(nyaaCategoryOf('Anime - Raw')).toBe('raw')
+    expect(nyaaCategoryOf('Anime - Non-English-translated')).toBe('non-english')
+    expect(nyaaCategoryOf('Anime - English-translated')).toBe('english')
+    expect(nyaaCategoryOf('Literature - Raw')).toBeUndefined()
+    expect(nyaaCategoryOf(undefined)).toBeUndefined()
+  })
+
+  it('sends a raw as a raw, and takes the search twin\'s category when the page had none', () => {
+    const raw = asCandidate(release({ category: 'Anime - Raw' }))
+    expect(raw.category).toBe('raw')
+    const bare = asCandidate(release({ category: undefined }))
+    const twin = { ...bare, name: 'twin', category: 'non-english' } as TorrentCandidate
+    const [first] = withGathered([twin], bare)
+    expect(first.category).toBe('non-english')
+    expect(first.magnet).toBe(bare.magnet)
   })
 })

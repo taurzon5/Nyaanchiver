@@ -3,6 +3,21 @@
  * can be sent, where "Send to anime" goes, and how a gathered release joins the torrent picker.
  */
 import type { AniListSearchResult, GatheredRelease, TorrentCandidate } from '../api/client.js'
+import type { NyaaCategory } from './nyaaSections.js'
+
+/**
+ * The app's name for the Nyaa category the add-on read off the page ("Anime - Raw"), which the add
+ * sends back so the release's subtitles are read right (decisions/181): without it a raw is
+ * recorded as English-translated. Another category or none: undefined.
+ */
+export function nyaaCategoryOf(title: string | undefined): NyaaCategory | undefined {
+  const t = (title ?? '').toLowerCase()
+  if (!t.startsWith('anime')) return undefined
+  if (t.includes('non-english')) return 'non-english'
+  if (t.includes('english-translated')) return 'english'
+  if (t.includes('raw')) return 'raw'
+  return undefined
+}
 
 /** Sending needs a magnet: the add and replace endpoints take one, not a .torrent file. */
 export function canSend(r: Pick<GatheredRelease, 'magnet'>): boolean {
@@ -39,14 +54,18 @@ export function asCandidate(r: GatheredRelease): TorrentCandidate {
     range_start: 0,
     range_end: 0,
     nyaa_id: r.nyaa_id ?? 0,
+    ...(nyaaCategoryOf(r.category) ? { category: nyaaCategoryOf(r.category) } : {}),
   }
 }
 
 /** The picker's list with the gathered release first, its Nyaa twin from the search dropped. */
 export function withGathered(items: TorrentCandidate[], gathered: TorrentCandidate | null): TorrentCandidate[] {
   if (!gathered) return items
-  const rest = gathered.nyaa_id > 0 ? items.filter((i) => i.nyaa_id !== gathered.nyaa_id) : items
-  return [gathered, ...rest]
+  if (gathered.nyaa_id <= 0) return [gathered, ...items]
+  const twin = items.find((i) => i.nyaa_id === gathered.nyaa_id)
+  // The search's row knows the category for sure; keep it when the page didn't say.
+  const first = !gathered.category && twin?.category ? { ...gathered, category: twin.category } : gathered
+  return [first, ...items.filter((i) => i.nyaa_id !== gathered.nyaa_id)]
 }
 
 /** The host of a page, for a short "from" line. */

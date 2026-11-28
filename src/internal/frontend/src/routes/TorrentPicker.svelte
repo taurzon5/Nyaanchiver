@@ -121,7 +121,8 @@
   // The gathered release this picker was opened for, as a candidate (null: none).
   let gathered: TorrentCandidate | null = null;
   let gatheredId = "";
-  $: gatheredFirst = gathered !== null && items[0] === gathered;
+  // By magnet: withGathered may hand back a copy carrying the search's category.
+  $: gatheredFirst = gathered !== null && items[0]?.magnet === gathered.magnet;
 
   let candidatesAbort: AbortController | undefined;
   let detailAbort: AbortController | undefined;
@@ -172,7 +173,8 @@
       items = withGathered(cached.items, gathered);
       listError = cached.error;
       media = cached.media ?? null;
-      unblacklist = cached.unblacklist ?? false;
+      // The send dialog's ?unblacklist=1 (decisions/155) wins over a cache left by Add anime.
+      unblacklist = unblacklist || (cached.unblacklist ?? false);
       queue = cached.queue;
       listSettled = true;
       if (items.length > 0) {
@@ -274,7 +276,7 @@
 
   async function afterSuccess(added?: { added: number }): Promise<void> {
     pickerCache.clear();
-    if (gathered && selected === gathered && gatheredId) {
+    if (gathered && selected?.magnet === gathered.magnet && gatheredId) {
       // Best effort: the download happened; only the "Sent" mark would be missing.
       updateGatheredRelease(gatheredId, { sent_to: mediaId }).catch(() => {});
     }

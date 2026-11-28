@@ -54,3 +54,9 @@ procurement spec).
 - Letting the subtitle language decide the search or the ranking here: that is the filters' job
   (step 5); the parser only reads.
 - Fetching the Nyaa page to learn a picked release's category: the picker already has it.
+
+**Amendment (in-app browser, 2026-11-28):** a release sent from the gathered list carries its
+category too. The add-on reads Nyaa's title for it ("Anime - Raw"), which `nyaaCategoryOf`
+(`frontend/src/lib/domain/gathered.ts`) maps to `english`, `non-english` or `raw`; when the page gave
+none, the picker keeps its search twin's category (`withGathered`). Without it a gathered raw would
+be recorded as English-translated for good (decisions/150).

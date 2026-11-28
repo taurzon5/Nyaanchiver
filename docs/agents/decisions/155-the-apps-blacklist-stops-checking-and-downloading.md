@@ -78,3 +78,9 @@ the anime.
 - Lifting the blacklist before the add is accepted.
 - Letting "Delete" on a list anime report success with nothing ticked, or quietly blacklisting it.
 - Blocking the add of a blacklisted anime outright, or lifting the blacklist without asking.
+
+**Amendment (in-app browser, 2026-11-28):** a second way into the picker asks the same question.
+"Send to anime" from the gathered list (`SendToAnimeDialog`) asks before choosing a blacklisted anime
+and opens the add picker with `?unblacklist=1`; the picker takes that flag, and a `pickerCache` left
+by an earlier Add anime search for the same anime can't turn it off (`unblacklist ||=`). Pinned by
+the "blacklisted anime" tests in `Gathered.test.ts` and `TorrentPicker.gathered.test.ts`.

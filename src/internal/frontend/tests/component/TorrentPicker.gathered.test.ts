@@ -99,4 +99,17 @@ describe('TorrentPicker with a gathered release, edge cases', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Download this' }))
     await waitFor(() => expect(client.addStandaloneAnime).toHaveBeenCalledWith(154587, expect.objectContaining({ unblacklist: true })))
   })
+
+  it('keeps the send dialog\'s unblacklist over a cache left by Add anime (decisions/155)', async () => {
+    pickerCache.set({ mediaId: 154587, query: 'Frieren', items: [searched], error: null, media: { title: 'Frieren', format: 'TV', episodes: 28 } })
+    vi.mocked(client.getGatheredRelease).mockResolvedValue({
+      id: 'nyaa-777', name: 'Frieren Raw', magnet: 'magnet:?xt=urn:btih:ccc', nyaa_id: 777, category: 'Anime - Raw',
+      page_url: 'https://nyaa.si/', first_seen: '', last_seen: '', starred: false,
+    })
+    window.location.hash = '#/add/154587/torrents?gathered=nyaa-777&unblacklist=1'
+    render(TorrentPicker)
+    await screen.findByText('Frieren Raw')
+    await fireEvent.click(screen.getByRole('button', { name: 'Download this' }))
+    await waitFor(() => expect(client.addStandaloneAnime).toHaveBeenCalledWith(154587, expect.objectContaining({ unblacklist: true, category: 'raw' })))
+  })
 })

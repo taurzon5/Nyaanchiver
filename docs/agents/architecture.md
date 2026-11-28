@@ -1101,7 +1101,8 @@ gathered releases beside it; both follow `browser_status`/`browser_gathered` thr
 `onWsMessage` (`lib/websocket/shared.ts`). "Send…" (`components/SendToAnimeDialog.svelte`) searches
 AniList and pushes the **picker** with `?gathered=<id>`: the add picker for an anime with no
 `block_reason`, the replace picker otherwise (`lib/domain/gathered.ts`); the picker puts that
-release first ("From the browser", its Nyaa twin dropped from the search), shows no Nyaa detail for
+release first ("From the browser", its Nyaa twin dropped from the search, its Nyaa category kept for
+the add, decisions/181), shows no Nyaa detail for
 a release from another site, and marks it sent after the download. Config, Priorities and Notifications
 ask before leaving with unsaved changes (`stores/unsavedChanges.ts`, installed in `App.svelte`
 before `<Router>`); a new page with a Save button joins by calling `setUnsaved` against a
