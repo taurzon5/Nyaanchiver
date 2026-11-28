@@ -4,7 +4,8 @@
 `internal/daemon/search.go` — `defaultNyaaSearcherFor`, `matchNames`, the alias variants of
 `searchNyaaWithVariants`; `verification.go` and `debug.go` build each anime's searcher with them;
 the pickers get them from their handlers (`preview.go`, `previewSearchWithVariants`) and the manual
-episode download loads them; `review.go` (`AcceptHeld` learns one, `AnimeAliases`). Pinned by
+episode download loads them; `review.go` (`AcceptHeld` learns one, `AnimeAliases`); the anime page's names field in
+`components/AnimeReviewPanel.svelte` and the Settings > Search switch (`typed_aliases`). Pinned by
 `TestSearchNyaaWithVariants_AliasMatchesOutright` and `TestAcceptHeld_DownloadsAndLearnsAlias`.
 
 **What it looks like:** an anime keeps extra names in its settings. Accepting a held release adds its

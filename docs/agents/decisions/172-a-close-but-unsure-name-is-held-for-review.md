@@ -6,7 +6,9 @@
 `internal/daemon/search.go` — `searchNyaaWithVariants`, `rejudgeUnsure`, `splitUnsure`;
 `internal/daemon/review.go` (`heldFor`, `heldFromAnimeSearch`, `packCovers`, `stillMissing`,
 `AcceptHeld`) and `episodes.go` (`heldRows`); `internal/files/reviews.go`
-(`reviews.json`); `api/endpoint_reviews.go`; CLI `reviews`. Pinned by `TestUnsureBandOptions` and
+(`reviews.json`); `api/endpoint_reviews.go`; CLI `reviews`; the web UI's `routes/Review.svelte` (To review, next to
+Blacklist, with the `lib/stores/heldReviews.ts` badge), `components/ReviewList.svelte` and
+`components/AnimeReviewPanel.svelte` on the anime page. Pinned by `TestUnsureBandOptions` and
 `TestUnsureBandKeepsSureAndFar` (`nyaa_unsure_test.go`, over `testdata/unsure-names.tsv`),
 `review_test.go`, `reviews_test.go`, `endpoint_reviews_test.go`.
 

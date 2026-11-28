@@ -1256,5 +1256,81 @@
   "notifications_add_header": "Add a header",
   "notifications_test_after_save": "Save to test",
   "notifications_needs_event": "Pick at least one event: with none, this webhook never fires.",
-  "theme_label": "Theme"
+  "theme_label": "Theme",
+  "nav_review": "To review",
+  "review_page_title": "To review",
+  "review_intro": "Releases whose name is one word off an anime's title: close, but not a sure match, so none of them downloads on its own. Accept downloads it and keeps its title as a name of the anime, so the next release named that way downloads by itself. A release stays here only while the episode it was found for is missing.",
+  "review_empty": "Nothing is waiting for review.",
+  "review_load_error": "Couldn't load the releases held for review",
+  "review_accept": "Accept",
+  "review_reject": "Reject",
+  "review_accepted": "Downloading it",
+  "review_accepted_alias": "Downloading it; \"{alias}\" is now a name of this anime",
+  "review_rejected": [
+    {
+      "declarations": [
+        "input count"
+      ],
+      "selectors": [
+        "count"
+      ],
+      "match": {
+        "count=1": "Taken off the review list",
+        "count=*": "{count} releases taken off the review list"
+      }
+    }
+  ],
+  "review_reject_title": "Reject this release?",
+  "review_reject_msg": "{name}",
+  "review_remember_release": "Never hold this release again for this anime",
+  "review_remember_title": "Never hold a release titled \"{title}\" again for this anime",
+  "review_remember_hint": "With neither ticked it only leaves the list, and the next check may hold it again. Either can be undone on the anime's page.",
+  "review_title_line": "Title \"{title}\"",
+  "review_episode": "episode {episode}",
+  "review_pack_for": "pack, for episodes {episodes}",
+  "review_seeders": [
+    {
+      "declarations": [
+        "input count"
+      ],
+      "selectors": [
+        "count"
+      ],
+      "match": {
+        "count=1": "1 seeder",
+        "count=*": "{count} seeders"
+      }
+    }
+  ],
+  "review_held_since": "held {when}",
+  "review_panel_held": [
+    {
+      "declarations": [
+        "input count"
+      ],
+      "selectors": [
+        "count"
+      ],
+      "match": {
+        "count=1": "1 release to review",
+        "count=*": "{count} releases to review"
+      }
+    }
+  ],
+  "review_panel_held_hint": "Close to this anime's title but not a sure match: nothing downloads until you accept it.",
+  "review_rejected_title": "Rejected",
+  "review_rejected_by_title": "Every release titled \"{title}\"",
+  "review_rejected_by_name": "{name}",
+  "review_undo": "Undo",
+  "alias_title": "Names to match",
+  "alias_hint_learned": "Searched after the AniList titles and matched like them. Accepting a release adds its title here; remove one to undo.",
+  "alias_hint_typed": "Searched after the AniList titles and matched like them. Accepting a release adds its title; you can also type one.",
+  "alias_learned": "from a review",
+  "alias_typed": "typed",
+  "alias_remove": "Remove {name}",
+  "alias_add": "Add",
+  "alias_add_label": "Another name to match",
+  "alias_add_placeholder": "Another name of this anime",
+  "config_label_typed_aliases": "Typed names to match",
+  "config_hint_typed_aliases": "Lets an anime's page take extra names to search and match it by. Off, the only extra names are the titles of releases you accepted from To review."
 }

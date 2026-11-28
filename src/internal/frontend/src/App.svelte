@@ -12,6 +12,7 @@
   import TorrentPicker from "./routes/TorrentPicker.svelte";
   import Report from "./routes/Report.svelte";
   import Blacklist from "./routes/Blacklist.svelte";
+  import Review from "./routes/Review.svelte";
   import { onDestroy } from "svelte";
   import { installUnsavedGuard } from "./lib/stores/unsavedChanges.js";
   import * as m from "./lib/i18n/messages.js";
@@ -36,6 +37,7 @@
     "/logs": Logs,
     "/notifications": Notifications,
     "/blacklist": Blacklist,
+    "/review": Review,
     "/report": Report,
   };
 </script>

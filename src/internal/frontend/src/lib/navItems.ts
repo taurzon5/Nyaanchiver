@@ -12,7 +12,7 @@
  * then does a language switch trigger a new render. Whoever consumes this array should map
  * `item.label()` inside that reactive block, not straight in the template.
  */
-import { Activity, Ban, Bell, Bug, Download, Ellipsis, ListOrdered, Plus, ScrollText, Settings } from '@lucide/svelte'
+import { Activity, Ban, Bell, Bug, Download, Ellipsis, ListChecks, ListOrdered, Plus, ScrollText, Settings } from '@lucide/svelte'
 import * as m from './i18n/messages.js'
 
 /** Every Lucide icon used here has this same component signature. */
@@ -53,11 +53,12 @@ export const primaryNavItems: NavItem[] = [
 
 /**
  * The rail's middle group, between the primary items and Configuration, each group behind a
- * divider: the app's blacklist (decisions/155). The mobile tab bar has no room for a sixth column,
+ * divider: the releases held for review (decisions/172) and the app's blacklist (decisions/155). The mobile tab bar has no room for a sixth column,
  * so there it sits at the top of the MoreMenu instead (MoreMenu's `showFooterControls` marks that
  * context).
  */
 export const libraryNavItems: NavItem[] = [
+  { id: 'review', path: '/review', icon: ListChecks, label: m.nav_review },
   { id: 'blacklist', path: '/blacklist', icon: Ban, label: m.nav_blacklist },
 ]
 

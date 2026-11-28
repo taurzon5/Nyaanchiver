@@ -228,6 +228,8 @@ export interface Config {
   max_search_pages: number
   /** Minimum seconds between two Nyaa page requests, across every search. 0 disables. */
   nyaa_request_delay_seconds: number
+  /** Typed aliases on the anime page; off, aliases come only from accepted reviews (decisions/173). */
+  typed_aliases?: boolean
   /** Slack the disk guard keeps on the library volume, in GiB. 0 disables the policy. */
   min_free_disk_gb: number
   episode_retry_limit: number
@@ -1278,3 +1280,96 @@ export async function testWebhook(name: string): Promise<void> {
   }
 }
 
+
+/**
+ * A release held for review (decisions/172): its name is one word off the anime's title, so it is
+ * never downloaded on its own. Accept downloads it and keeps `title` as an alias of the anime.
+ */
+export interface HeldRelease {
+  id: string
+  anime_id: number
+  anime_name: string
+  cover?: string
+  name: string
+  /** The name's title part: the alias Accept keeps, the title a title-wide Reject remembers. */
+  title: string
+  magnet: string
+  detail_url?: string
+  size?: number
+  seeders?: number
+  uploaded_at?: string
+  is_batch?: boolean
+  /** The anime's episodes it was found for that are still missing. */
+  episodes: number[]
+  held_at: string
+}
+
+/** A remembered Reject: a release by its name, or every release whose title part is `title`. */
+export interface Rejection {
+  anime_id: number
+  name?: string
+  title?: string
+  at: string
+}
+
+export interface ReviewsResponse {
+  held: HeldRelease[]
+  /** Only for one anime (getReviews(animeId)). */
+  rejected?: Rejection[]
+}
+
+/** The releases held for review, newest first; with an anime, also its remembered rejections. */
+export async function getReviews(animeId?: number, opts?: { silent?: boolean }): Promise<ReviewsResponse> {
+  const path = animeId ? `/reviews?anime=${animeId}` : '/reviews'
+  const resp = await apiRequest<ReviewsResponse | null>('GET', path, null, { silent: opts?.silent ?? false })
+  return { held: resp?.held ?? [], rejected: resp?.rejected ?? [] }
+}
+
+/** Downloads a held release; `alias` is the title kept as a name of the anime ("" when it had it). */
+export async function acceptReview(id: string): Promise<{ episodes: number; alias?: string }> {
+  return apiRequest<{ episodes: number; alias?: string }>('POST', `/reviews/${encodeURIComponent(id)}/accept`)
+}
+
+/** Takes a held release off the list, remembering the release, its title, both or neither. */
+export async function rejectReview(
+  id: string,
+  remember: { release: boolean; title: boolean },
+): Promise<{ removed: number }> {
+  return apiRequest<{ removed: number }>('POST', `/reviews/${encodeURIComponent(id)}/reject`, {
+    remember_release: remember.release,
+    remember_title: remember.title,
+  })
+}
+
+/** Undoes a remembered rejection, by the release's name or by the title. */
+export async function forgetRejection(animeId: number, what: { name?: string; title?: string }): Promise<void> {
+  const params = new URLSearchParams({ anime: String(animeId) })
+  if (what.name) params.set('name', what.name)
+  if (what.title) params.set('title', what.title)
+  return apiRequest<void>('DELETE', `/reviews/rejections?${params.toString()}`)
+}
+
+/** One more name of an anime (decisions/173): learned from an Accept, or typed. */
+export interface AnimeAlias {
+  name: string
+  typed?: boolean
+  at: string
+}
+
+export interface AnimeAliasesResponse {
+  aliases: AnimeAlias[]
+  /** The typed_aliases option: off, typed aliases are kept but unused, and none can be added. */
+  typed_aliases: boolean
+}
+
+export async function getAnimeAliases(animeId: number, opts?: { silent?: boolean }): Promise<AnimeAliasesResponse> {
+  return apiRequest<AnimeAliasesResponse>('GET', `/animes/${animeId}/aliases`, null, { silent: opts?.silent ?? false })
+}
+
+export async function addAnimeAlias(animeId: number, name: string): Promise<AnimeAliasesResponse> {
+  return apiRequest<AnimeAliasesResponse>('POST', `/animes/${animeId}/aliases`, { name })
+}
+
+export async function removeAnimeAlias(animeId: number, name: string): Promise<AnimeAliasesResponse> {
+  return apiRequest<AnimeAliasesResponse>('DELETE', `/animes/${animeId}/aliases?name=${encodeURIComponent(name)}`)
+}

@@ -292,6 +292,7 @@
     episode_numbering: "season",
     disable_seeding: false,
     check_for_updates: true,
+    typed_aliases: false,
     download_statuses: ["CURRENT", "REPEATING"],
     download_media_statuses: ["RELEASING", "FINISHED"],
     delete_statuses: [],
@@ -1484,6 +1485,19 @@
                 step="0.1"
                 inline={true}
               />
+            </div>
+
+            <!-- Typed aliases (decisions/173): off by default; the learned ones from an accepted
+                 review count either way. -->
+            <div class="space-y-1.5 p-4.5">
+              <Toggle
+                id="typed_aliases"
+                describedBy="typed_aliases-hint"
+                bind:checked={config.typed_aliases}
+                label={($locale && m.config_label_typed_aliases()) || ""}
+                inline={true}
+              />
+              <p id="typed_aliases-hint" class="text-caption text-subtle">{$locale && m.config_hint_typed_aliases()}</p>
             </div>
 
             <div class="p-4.5">

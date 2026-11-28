@@ -16,6 +16,7 @@
   } from '../../lib/navItems.js'
   import * as m from '../../lib/i18n/messages.js'
   import { activeTorrentCount } from '../../lib/stores/activeTorrents.js'
+  import { heldReviewCount } from '../../lib/stores/heldReviews.js'
   import { locale } from '../../lib/stores/locale.js'
   import { theme, THEMES, type Theme } from '../../lib/stores/theme.js'
   import { wsConnectionState } from '../../lib/stores/wsState.js'
@@ -122,7 +123,17 @@
           class={navItemClass(isNavItemActive(item, currentPath))}
           aria-current={isNavItemActive(item, currentPath) ? 'page' : undefined}
         >
-          <svelte:component this={item.icon} size={18} strokeWidth={2} />
+          <span class="relative">
+            <svelte:component this={item.icon} size={18} strokeWidth={2} />
+            {#if item.id === 'review' && $heldReviewCount > 0}
+              <span
+                class="absolute -right-1.5 -top-1.5 flex h-[17px] min-w-[17px] items-center justify-center rounded-full bg-warn px-1 font-mono text-[10px] font-extrabold text-on-warn"
+                data-testid="review-badge"
+              >
+                {$heldReviewCount}
+              </span>
+            {/if}
+          </span>
           {item.label}
         </a>
       {/each}
