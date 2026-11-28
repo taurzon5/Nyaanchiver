@@ -102,6 +102,20 @@ names plus AnimeTosho's AniDB tags as a second opinion; both.
 - **Typed aliases are an option, off by default.** Turned on, the anime's page (and a CLI command)
   takes extra names to match; off, aliases come only from accepted reviews.
 
+**Decided while building it (2026-11-27), and built on `claude/matching-review-95403b`:**
+
+- **The unsure band is "one word off"**: every title word in the name and Jaccard at least 0.75 of
+  the bar, or a word missing and Jaccard at least 0.5. Chosen by the user over three other bands
+  run on 197 hand-labeled real names (decisions/172 has the table).
+- **Synonyms were not in the matching before** (they only fed season and part). A name that
+  matches only a synonym is **held for review**, never downloaded: some synonyms name another entry.
+- **Reject has two independent choices**, remember the release and remember its title, any
+  combination, none included; a remembered one can be undone on the anime's page.
+- **"To review" sits next to Blacklist** in the rail, with a count badge.
+- A release is held only while the episode it was found for is missing.
+- Found on the way and fixed with it (decisions/171): old releases with no episode marker were
+  rejected for their "(…)" groups and DVD-era tags, which made old anime look dead on Nyaa.
+
 ## Step 4. Kinds of release — decided 2026-11-27
 
 **Today:** an airing anime downloads episode by episode; a finished one takes a season pack that
