@@ -23,9 +23,10 @@ Zero results → the query is wrong (step 5). Results, but the anime still fails
 ## 5. The search query
 
 Built from the title variants: `search.go:buildTitleVariants` → `nyaa.GenerateSearchTitleVariants`
-(`nyaa/nyaa.go`), which tries clean romaji → original romaji → clean english → original english → (last) romaji base
+(`nyaa/nyaa.go`), which tries clean romaji → original romaji → clean english → original english → romaji base
 title + English subtitle, the way Erai-raws names OVAs ("… Honki Dasu Part 2 - Eris the Goblin
-Slayer"). A one-episode entry (OVA, special) whose release has no number is found as an unlabeled
+Slayer") → (last) the title without its "x" joiner ("spy family"). A "×" is cleaned to " x "
+([decisions/166](../../../docs/agents/decisions/166-an-x-joining-two-title-words-is-optional-in-title.md)). A one-episode entry (OVA, special) whose release has no number is found as an unlabeled
 pack, not an episode: see [decisions/123](../../../docs/agents/decisions/123-a-one-episode-entry-covers-episode-1-even-when-the.md).
 An entry AniList split off a shared base ("<Base> - 1st STAGE" / "<Base> - 2nd & 3rd STAGE") is
 searched last by "<Base>" with the prequel's episodes added — `single episode (split-entry fallback)`
@@ -70,6 +71,11 @@ filters. Two checks:
 1. every query title token must appear in the torrent name;
 2. Jaccard(query tokens, torrent tokens) ≥ 0.8 for queries of ≤ 3 tokens (strict — keeps "SAO" off
    "SAO Alternative Gun Gale Online"), ≥ 0.4 for ≥ 4 tokens (fansubs that embed both titles).
+
+When both fail, the two checks run again with every standalone "x" dropped from both sides
+("Spy x Family" vs "SPY×FAMILY"), when two title words are left or the "x" joins two words of the
+title itself ([decisions/166](../../../docs/agents/decisions/166-an-x-joining-two-title-words-is-optional-in-title.md)):
+hand-computing the Jaccard of an "x" title, compute it without the "x" too.
 
 Torrent-side metadata missing from `titleTechnicalTokens` inflates the token count and sinks the
 Jaccard — the most common cause of `results: 0` when Nyaa clearly has it. Compute it:

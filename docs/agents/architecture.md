@@ -685,7 +685,8 @@ frontend (decisions/070).
 season/episode marker, and the Jaccard threshold depends on query length — `0.8` for ≤3 tokens
 (stops "SAO" matching "SAO Alternative Gun Gale Online"), `0.4` for ≥4 (a fansub that embeds both
 title translations). Only if the truncated name fails is each alternative title written **after**
-the marker tried on its own (decisions/075).
+the marker tried on its own (decisions/075). Each attempt is retried with a standalone "x" dropped
+from both sides, so "Spy x Family", "SPY×FAMILY" and "Spy Family" match one another (decisions/166).
 
 **`nyaa_regex.go`** is package-level precompiled regex, so it is not recompiled inside a
 per-torrent loop. `videoExtEpisodeRegexp` is the one builder (from `videoExtensions` at init).

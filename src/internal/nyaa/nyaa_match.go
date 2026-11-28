@@ -2,11 +2,15 @@ package nyaa
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 )
 
 // titleTechnicalTokens are tokens found in torrent names that are NOT part of the anime title.
 // Only unambiguous technical terms are included to avoid accidentally filtering title words.
+// reXJoiner is an "x" or "×" between two words of a title: "Hunter×Hunter", "Hunter x Hunter".
+var reXJoiner = regexp.MustCompile(`(?i)[\p{L}\p{N}]\s*×\s*[\p{L}\p{N}]|[\p{L}\p{N}]\s+x\s+[\p{L}\p{N}]`)
+
 var titleTechnicalTokens = map[string]bool{
 	// Video codecs
 	"hevc": true, "x265": true, "x264": true, "h264": true, "h265": true,
@@ -241,8 +245,9 @@ func titleMatchesQuery(torrentName, query string) bool {
 	if len(queryTokens) == 0 {
 		return true
 	}
+	xOptional := xJoinerOptional(query, queryTokens)
 
-	if tokensMatchQuery(extractTitleTokens(torrentName), queryTokens) {
+	if tokensMatchQueryX(extractTitleTokens(torrentName), queryTokens, xOptional) {
 		return true
 	}
 
@@ -255,11 +260,43 @@ func titleMatchesQuery(torrentName, query string) bool {
 		return false
 	}
 	for _, alt := range altTitleCandidates(torrentName[marker:]) {
-		if tokensMatchQuery(titleTokens(alt), queryTokens) {
+		if tokensMatchQueryX(titleTokens(alt), queryTokens, xOptional) {
 			return true
 		}
 	}
 	return false
+}
+
+// xJoinerOptional says whether a standalone "x" may be left out on either side (decisions/166).
+// "SPY×FAMILY" is released as "Spy x Family", "SPY×FAMILY" and "Spy Family": the "×" splits into
+// two tokens, and the extra "x" of the others sank the short title under its Jaccard bar (140960 had
+// no candidate at all). Allowed when two title words are left without the "x"; with one left, only
+// when the "x" joins two words in the title itself ("Hunter×Hunter" tokenizes to "hunter"). An "x"
+// that ends the title is a word of it ("Sonic X", "Rockman X"), and a plain "Hunter" query never
+// takes "Hunter x Hunter".
+func xJoinerOptional(query string, queryTokens []string) bool {
+	if len(slices.DeleteFunc(slices.Clone(queryTokens), func(t string) bool { return t == "x" })) >= 2 {
+		return true
+	}
+	return reXJoiner.MatchString(query)
+}
+
+// tokensMatchQueryX is tokensMatchQuery, retried with every standalone "x" dropped from both sides
+// when the joiner is optional (xJoinerOptional).
+func tokensMatchQueryX(torrentTokens, queryTokens []string, xOptional bool) bool {
+	if tokensMatchQuery(torrentTokens, queryTokens) {
+		return true
+	}
+	if !xOptional {
+		return false
+	}
+	isX := func(t string) bool { return t == "x" }
+	bareTorrent := slices.DeleteFunc(slices.Clone(torrentTokens), isX)
+	bareQuery := slices.DeleteFunc(slices.Clone(queryTokens), isX)
+	if len(bareTorrent) == len(torrentTokens) && len(bareQuery) == len(queryTokens) {
+		return false
+	}
+	return len(bareQuery) > 0 && tokensMatchQuery(bareTorrent, bareQuery)
 }
 
 // tokensMatchQuery applies the two title-match checks to an already built token set.

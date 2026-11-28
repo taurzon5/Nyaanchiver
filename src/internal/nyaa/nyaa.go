@@ -168,7 +168,33 @@ func GenerateSearchTitleVariants(romaji, english string) []string {
 		addVariant(removeSpecialCharacters(mixed))
 	}
 
+	// After everything: the title with its "x" joiner dropped ("SPY×FAMILY" → "spy family"), for a
+	// group that writes it without one. Last, like the mixed variant, so a title the "x" forms
+	// already find keeps the same result (decisions/076).
+	for _, title := range []string{romaji, english} {
+		if bare, ok := withoutXJoiner(removeSpecialCharacters(title)); ok {
+			addVariant(bare)
+		}
+	}
+
 	return variants
+}
+
+// withoutXJoiner drops the standalone "x" words of a cleaned title ("spy x family" → "spy family");
+// false when it has none, or when fewer than two distinct words would be left: "hunter x hunter"
+// would become "hunter hunter", a one-word title that matches anything named "Hunter" and no
+// "Hunter x Hunter" release (decisions/166).
+func withoutXJoiner(clean string) (string, bool) {
+	words := strings.Fields(clean)
+	kept := slices.DeleteFunc(slices.Clone(words), func(w string) bool { return w == "x" })
+	distinct := map[string]bool{}
+	for _, w := range kept {
+		distinct[w] = true
+	}
+	if len(kept) == len(words) || len(distinct) < 2 {
+		return "", false
+	}
+	return strings.Join(kept, " "), true
 }
 
 // romajiBaseEnglishSubtitle joins the romaji title's part before its last " - " with the English
@@ -215,8 +241,11 @@ func romanSequelBase(romaji, english string) (string, bool) {
 }
 
 // removeSpecialCharacters lowercases and keeps only letters, digits and spaces. It used to live in
-// its own stringutil package, with this single function and this single caller.
+// its own stringutil package, with this single function and this single caller. A "×" joining two
+// words becomes " x ", the way release names write it: dropped, it glued "SPY×FAMILY" into
+// "spyfamily", which Nyaa finds nothing for.
 func removeSpecialCharacters(s string) string {
+	s = strings.ReplaceAll(s, "×", " x ")
 	s = strings.ToLower(s)
 	s = reSpecialChars.ReplaceAllString(s, "")
 	return strings.Join(strings.Fields(s), " ")

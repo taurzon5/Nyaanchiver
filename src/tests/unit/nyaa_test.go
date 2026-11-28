@@ -2642,6 +2642,64 @@ func TestGenerateSearchTitleVariants_RomajiBaseEnglishSubtitleLast(t *testing.T)
 	}
 }
 
+// "SPY×FAMILY" (140960) is released as "Spy x Family", "SPY×FAMILY" and "Spy Family". The "×"
+// splits into two title words and the other names add an "x", which sank the two-word title under
+// its Jaccard bar: the anime had no candidate at all. With and without the "x", every form matches
+// every query form; a one-word title keeps the "x" required unless it is written with one.
+func TestTitleMatchesQuery_XJoinerWithAndWithoutX(t *testing.T) {
+	names := []string{
+		"[SubsPlease] Spy x Family - 01 (1080p) [ABC12345].mkv",
+		"[ASW] SPY×FAMILY - 03 [1080p HEVC]",
+		"[Erai-raws] Spy Family - 05 [1080p][Multiple Subtitle]",
+		"[Judas] Spy x Family (Season 1) [1080p][HEVC x265 10bit][Multi-Subs] (Batch)",
+	}
+	for _, query := range []string{"SPY×FAMILY", "SPY x FAMILY", "spy x family", "spy family"} {
+		for _, name := range names {
+			if !nyaa.TitleMatchesQuery(name, query) {
+				t.Errorf("query %q should match %q", query, name)
+			}
+		}
+	}
+	// "Hunter×Hunter" tokenizes to one word: the joiner in the title makes the "x" optional there.
+	if !nyaa.TitleMatchesQuery("[Group] Hunter x Hunter (2011) - 148 [1080p]", "HUNTER×HUNTER (2011)") {
+		t.Error("HUNTER×HUNTER (2011) should match Hunter x Hunter (2011)")
+	}
+	// A plain one-word title never drops the "x": "Hunter" is not "Hunter x Hunter".
+	if nyaa.TitleMatchesQuery("[Group] Hunter x Hunter - 01 [1080p]", "Hunter") {
+		t.Error("a one-word query without a joiner must not match a title with one")
+	}
+	// An "x" that ends the title is a word of it: "Sonic X" keeps it required.
+	if nyaa.TitleMatchesQuery("[Group] Sonic - 01 [1080p]", "Sonic X") {
+		t.Error("Sonic X must not match a release named only Sonic")
+	}
+	if !nyaa.TitleMatchesQuery("[Group] Sonic X - 01 [1080p]", "Sonic X") {
+		t.Error("Sonic X should still match Sonic X")
+	}
+	// The joiner doesn't open the door to another anime.
+	if nyaa.TitleMatchesQuery("[SubsPlease] Spy Classroom - 01 (1080p)", "SPY×FAMILY") {
+		t.Error("SPY×FAMILY must not match Spy Classroom")
+	}
+}
+
+// The cleaned variant keeps the "×" as an "x" word ("spyfamily" found nothing on Nyaa), and the
+// title without its "x" comes last, so a title the earlier forms already find keeps its result
+// (decisions/076).
+func TestGenerateSearchTitleVariants_XJoiner(t *testing.T) {
+	got := nyaa.GenerateSearchTitleVariants("SPY×FAMILY", "SPY x FAMILY")
+	want := []string{"spy x family", "SPY×FAMILY", "SPY x FAMILY", "spy family"}
+	if !slices.Equal(got, want) {
+		t.Errorf("variants = %q, want %q", got, want)
+	}
+	// One distinct word left without the "x" ("hunter hunter"): no bare variant at all, it would
+	// match only a title named "Hunter".
+	if got := nyaa.GenerateSearchTitleVariants("HUNTER×HUNTER", "Hunter x Hunter"); !slices.Equal(got, []string{"hunter x hunter", "HUNTER×HUNTER", "Hunter x Hunter"}) {
+		t.Errorf("a title with one distinct word besides the x must get no x-less variant, got %q", got)
+	}
+	if got := nyaa.GenerateSearchTitleVariants("Sonic X", ""); !slices.Equal(got, []string{"sonic x", "Sonic X"}) {
+		t.Errorf("an x that ends the title is no joiner, got %q", got)
+	}
+}
+
 // A multi-season pack names its seasons as a range; an episode range after a season marker is not
 // one, and neither is "Season 2 - 07" (season 2, episode 7).
 func TestExtractSeasonRange(t *testing.T) {

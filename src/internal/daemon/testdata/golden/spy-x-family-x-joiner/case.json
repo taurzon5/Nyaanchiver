@@ -1,0 +1,10 @@
+{
+  "anime_id": 140960,
+  "note": "AniList's romaji is \"SPY×FAMILY\": the cleaned search title used to glue it into \"spyfamily\" (nothing on Nyaa) and the matcher read \"Spy x Family\" names as too far from \"spy family\" for a two-word title, so the anime had no candidate at all. Pins that the x joiner is optional (decisions/166): the season 1 window gets a pack.",
+  "searched": [
+    {
+      "episodes": "1-12",
+      "picked": "Spy.x.Family.S01.1080p.Blu-Ray.10-Bit.Dual-Audio.TrueHD.x265-iAHD"
+    }
+  ]
+}

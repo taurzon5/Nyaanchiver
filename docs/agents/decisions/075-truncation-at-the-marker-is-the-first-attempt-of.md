@@ -46,3 +46,7 @@ truncation path — what changed was only consistency across releases. Fixing th
 **Don't "fix" by:** tokenizing the whole name (brings episode title and release tag, and sinks
 Jaccard), nor joining the candidates into one set (measured above), nor creating a threshold of its
 own for the second attempt (magic number fitted to five samples).
+
+**Amendment (see #166):** each attempt, the cut name and every alternative title, now runs through
+`tokensMatchQueryX`: when the plain check fails, it is retried with a standalone "x" dropped from
+both sides, behind #166's gate. The thresholds are unchanged and the retry has none of its own.
