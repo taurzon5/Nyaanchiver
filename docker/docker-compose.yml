@@ -2,6 +2,13 @@
 # below, runs as your user (so everything it writes is yours to delete) and the web UI answers on
 # localhost only. Nothing else on the host is mounted.
 #
+# It downloads through YOUR qBittorrent (5.0 or later, WebUI on): the app ships no torrent client
+# and this file starts none (decisions/021). Say where it is before the first start, in docker/.env:
+#   AAD_QBITTORRENT_URL=http://host.docker.internal:8080   (qBittorrent on this machine), or the
+#                       address of a qBittorrent container on a network this one joins
+# qBittorrent must see the library: at the same path as the app (/library), or through the Folder
+# Mapping in Settings -> Torrent Client (app /library = qBittorrent's path to the same folder).
+#
 #   mkdir -p runtime/docker/data runtime/docker/library
 #   docker compose -f docker/docker-compose.yml up -d --build
 #   open http://localhost:8091
@@ -17,20 +24,15 @@
 #   AAD_WEB_PORT     localhost port of the web UI (default 8091)
 #   AAD_UID, AAD_GID the user the daemon runs as (default 1000:1000); it must own both folders
 #   TZ               timezone for the logs (default UTC)
+#   AAD_QBITTORRENT_URL       required for the first start: qBittorrent's WebUI as this container
+#                             reaches it. Also fills in an existing config.json that has none (one
+#                             from the built-in client's days); one already set is kept
+#   AAD_QBITTORRENT_USERNAME, AAD_QBITTORRENT_PASSWORD
+#                             optional, first start only: its WebUI sign-in. Or type it, or an API
+#                             key, in Settings -> Torrent Client
 #
-# qBittorrent instead of the built-in client (optional; the qBittorrent spec, decisions/142):
-#   mkdir -p runtime/docker/qbittorrent
-#   in docker/.env:  COMPOSE_PROFILES=qbittorrent
-#                    AAD_QBITTORRENT_URL=http://qbittorrent:8093   (only read on the first start)
-#   docker compose -f docker/docker-compose.yml up -d --build
-#   docker compose -f docker/docker-compose.yml logs qbittorrent | grep -i password
-# Sign in at http://localhost:8093 with that temporary password, set your own (Tools → Options →
-# WebUI), then type it in the app's Torrent client settings. qBittorrent sees the library at the
-# same /library as the app, so no folder mapping is needed.
-#   AAD_QBIT_PORT    its WebUI port, the same inside and outside (default 8093): qBittorrent
-#                    refuses a Host header whose port differs from its own
-#
-# Not the integration-test stack: that is docker-compose.test.yml, with mock AniList and Nyaa.
+# Not the integration-test stack: that is docker-compose.test.yml, with mock AniList, Nyaa and
+# qBittorrent.
 name: autoanimedownloader
 
 services:
@@ -43,8 +45,7 @@ services:
     user: "${AAD_UID:-1000}:${AAD_GID:-1000}"
     # Started and stopped by hand; it does not come back on its own after a reboot.
     restart: "no"
-    # The shutdown stops the torrent session and any copy into the library (decisions/141);
-    # Docker's default 10 s would kill it mid-way.
+    # The shutdown waits for the job queue (organize) to stop; Docker's default 10 s could cut it.
     stop_grace_period: 30s
     ports:
       - "127.0.0.1:${AAD_WEB_PORT:-8091}:8091"
@@ -52,48 +53,23 @@ services:
       ENVIRONMENT: prod
       PORT: ":8091"
       TZ: ${TZ:-UTC}
-      # Read by entrypoint.sh only when it writes the first config.json: the library folder. In
-      # direct mode, the default, torrents download straight into it and seed from there.
+      # Read by entrypoint.sh only when it writes the first config.json: the library folder.
+      # qBittorrent writes each torrent straight into it, and seeds from there.
       COMPLETED_ANIME_PATH: /library
-      # Also first config.json only: set, the app starts on qBittorrent in direct mode and manages
-      # it (the qbittorrent profile below).
+      # Your qBittorrent (see the top of this file): entrypoint.sh refuses a first start without it.
       QBITTORRENT_URL: ${AAD_QBITTORRENT_URL:-}
+      QBITTORRENT_USERNAME: ${AAD_QBITTORRENT_USERNAME:-}
+      QBITTORRENT_PASSWORD: ${AAD_QBITTORRENT_PASSWORD:-}
+    # host.docker.internal is this machine, for a qBittorrent running on it (Docker Desktop has the
+    # name already; on Linux this line adds it).
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
       - type: bind
         source: ${AAD_DOCKER_DIR:-../runtime/docker}/data
         target: /app/data
         bind:
           create_host_path: false
-      - type: bind
-        source: ${AAD_DOCKER_DIR:-../runtime/docker}/library
-        target: /library
-        bind:
-          create_host_path: false
-
-  # Off unless the qbittorrent profile is on (COMPOSE_PROFILES=qbittorrent): the default setup keeps
-  # the built-in client.
-  qbittorrent:
-    profiles: ["qbittorrent"]
-    # The version the backend's live test ran against (docs/agents/testing.md).
-    image: qbittorrentofficial/qbittorrent-nox:5.3.0-2
-    container_name: autoanimedownloader-qbittorrent
-    restart: "no"
-    stop_grace_period: 30s
-    ports:
-      - "127.0.0.1:${AAD_QBIT_PORT:-8093}:${AAD_QBIT_PORT:-8093}"
-    environment:
-      QBT_LEGAL_NOTICE: confirm
-      QBT_WEBUI_PORT: ${AAD_QBIT_PORT:-8093}
-      PUID: ${AAD_UID:-1000}
-      PGID: ${AAD_GID:-1000}
-      TZ: ${TZ:-UTC}
-    volumes:
-      - type: bind
-        source: ${AAD_DOCKER_DIR:-../runtime/docker}/qbittorrent
-        target: /config
-        bind:
-          create_host_path: false
-      # The same path as in the daemon: no qbittorrent_path_map needed.
       - type: bind
         source: ${AAD_DOCKER_DIR:-../runtime/docker}/library
         target: /library
