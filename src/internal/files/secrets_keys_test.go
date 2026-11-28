@@ -39,3 +39,15 @@ func TestSecretConfigKeysMatchMaskSecrets(t *testing.T) {
 		t.Errorf("MaskSecrets hides %v, SecretConfigKeys lists %v", masked, want)
 	}
 }
+
+// The browser's password is masked, and a PUT sending the placeholder keeps the saved one.
+func TestBrowserPasswordKeptBehindThePlaceholder(t *testing.T) {
+	saved := &Config{BrowserPassword: "hunter2"}
+	if got := saved.MaskSecrets().BrowserPassword; got != SecretPlaceholder {
+		t.Fatalf("masked = %q", got)
+	}
+	put := &Config{BrowserPassword: SecretPlaceholder}
+	if err := put.KeepSecrets(saved); err != nil || put.BrowserPassword != "hunter2" {
+		t.Errorf("kept %q, %v", put.BrowserPassword, err)
+	}
+}

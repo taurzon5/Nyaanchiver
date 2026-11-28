@@ -65,6 +65,17 @@ func (wsm *WebSocketManager) NotifyStateChange(status daemon.Status, lastCheck t
 	}
 }
 
+// Broadcast sends a message of the given type to every client, dropped when the channel is full.
+// The in-app browser's status ("browser_status") and gathered pages ("browser_gathered") go out
+// this way.
+func (wsm *WebSocketManager) Broadcast(msgType string, data interface{}) {
+	select {
+	case wsm.broadcast <- StateUpdateMessage{Type: msgType, Data: data}:
+	default:
+		logger.Logger.Warn().Str("type", msgType).Msg("WebSocket broadcast channel full, dropping message")
+	}
+}
+
 // broadcastLoop continuously broadcasts messages to all connected clients
 func (wsm *WebSocketManager) broadcastLoop() {
 	for message := range wsm.broadcast {

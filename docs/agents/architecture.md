@@ -28,6 +28,8 @@ src/internal/
   tray/              → System tray icon (fyne/systray)
   version/           → Build-time version injection via ldflags
   updates/           → Asks GitHub for the latest release once a day (`check_for_updates`); Latest() feeds /status
+  browser/           → The in-app browser: Firefox ESR on a KasmVNC display, started on demand, proxied
+                       under /browser/vnc/, and the list its gathering add-on fills
 src/tests/
   unit/              → Unit tests with mocks
   integration/       → Docker-based end-to-end tests
@@ -71,6 +73,7 @@ The daemon ships as a single self-contained binary, but it is **not** a torrent 
 | `crash-pending.log` | `~/.autoAnimeDownloader/` | The previous run's crash, promoted from `crash.log` at boot. Its existence is `pending_crash_at` in `/status` |
 | `crashes/` | `~/.autoAnimeDownloader/` | Handled crashes (`crash-<yyyymmdd-hhmmss>.log`, named from the crash's mtime), newest 5 kept |
 | `notification_state` | `~/.autoAnimeDownloader/` | What the alert notifications already said (JSON, no extension), owned by `notifications/state.go`: a state alert fires on the edge and a restart neither repeats it nor forgets a recovery. Missing/corrupted = starts empty with a warning; disposable — deleting it costs at most one round of repeated alerts ([decisions/127](decisions/127-a-state-alert-fires-on-the-edge-and-remembers-it.md)) |
+| `browser/` | `~/.autoAnimeDownloader/` | The in-app browser's: `profile/` (Firefox's profile — cookies, tabs, uBlock Origin and the gathering add-on in `extensions/`), `home/` (Firefox's `HOME`), `run/` (rewritten at each start: the display's Xauthority, KasmVNC's password file, the LAN certificate, `kasmvnc.log`, `firefox.log`) and `gathered.json` (the gathered list, `browser.Store`). Deleting `profile/` signs out of every site and reinstalls uBlock Origin at the next start |
 | `download_root.id` | `~/.autoAnimeDownloader/` | Id of the library the backend is bound to. Its twin is `<library>/.aad_root` (it was `<library>/.torrents/.aad_root` in hardlink mode; the first connect after the upgrade reads that one when the new one is missing, so it is no swap, and writes the new one); the pair is how a moved/trashed/replaced library is detected — see decisions/034 |
 
 Windows uses `%APPDATA%\.autoAnimeDownloader\` for **all** the config/state files above (note the leading dot — same folder name as on Linux). The path is computed in **one** place, `datadir.Path()` — every file above (and the logger, the CLI's PID file and the crash files) goes through it. It's a leaf package on purpose: `files` imports `logger`, so the function can't live in `files`. There is no dotless `%APPDATA%\AutoAnimeDownloader\` variant. Both halves, "one place" and "leaf", are enforced by a test, together with the other import rules the docs state ([testing.md](testing.md#architecture-rules-are-tested)).
@@ -171,7 +174,15 @@ Key endpoints:
 | `PUT` | `/api/v1/torrents/{hash}/files` | `handleTorrentFiles` → `chooseTorrentFiles` | `endpoint_torrents.go` — `{skip, want, block}` by GET's paths: `daemon.ChooseTorrentFiles` sets qBittorrent priority 0 or 1, deletes a skipped file already on disk (a finished one in Shoko's folders stays), drops the records of the episodes left with no file (blocked with `block`) and writes back those a wanted file brings. 409 `FILES_NOT_PLACED` (no metadata yet, or a torrent with no placement), 400 `UNKNOWN_FILE`, 404. Answers `daemon.FileChoiceResult` ([decisions/165](decisions/165-a-torrents-files-are-chosen-with-qbittorrents-file.md)). CLI `torrents skip` / `torrents want` |
 | `POST` | `/api/v1/torrents/prioritize` | `handleTorrentsPrioritize` | `endpoint_torrents.go` — batch, body `{"hashes":[...]}`, applied in the order received; unknown/completed hashes ignored |
 | `DELETE` | `/api/v1/torrents/{hash}?keep_data=<bool>&block=<bool>` | `handleTorrentDelete` | `endpoint_torrents.go` |
-| `WS` | `/api/v1/ws` | `handleWebSocket` | `websocket.go` |
+| `GET` | `/api/v1/browser` | `handleBrowser` | `endpoint_browser.go` — `browser.Status`: whether KasmVNC, Firefox (ESR or not) and the window manager were found (`missing`, looked for again on every call), running, viewers, GPU render node, `sandboxed`/`sandbox_note`, uBlock Origin's version or why it's missing, the settings it starts with, `last_error`. No CLI (decisions/185), as every `/browser` endpoint |
+| `POST` | `/api/v1/browser/start` | `handleBrowserStart` | `endpoint_browser.go` — starts KasmVNC, the window manager and Firefox and answers the status once Firefox was started (~1.6 s, the first start downloads uBlock Origin); running already: the status. 409 `BROWSER_NOT_INSTALLED` / `BROWSER_UNSUPPORTED` (not Linux), 400 `VALIDATION_ERROR` for the LAN switch without an own password, 500 `BROWSER_START_FAILED` with the reason (see `browser/run/kasmvnc.log`) |
+| `POST` | `/api/v1/browser/stop` | `handleBrowserStop` | `endpoint_browser.go` — the profile stays |
+| `POST` | `/api/v1/browser/pages` | `handleBrowserPages` | `endpoint_browser.go` — the gathering add-on posts each page here (`browser.PagePost`: title, every link, a Nyaa page's release rows, a clicked magnet), up to 8 MiB. Answers `browser.AddResult` and broadcasts `browser_gathered` |
+| `GET/DELETE` | `/api/v1/browser/gathered?q=&limit=` | `handleBrowserGathered` | `endpoint_browser.go` — releases (clicked first, then last seen) and pages (latest first) whose text holds every word of `q`; `limit` caps each, `total_*` count before it. `DELETE` clears every page and every unstarred release |
+| `GET` | `/api/v1/browser/gathered/page?url=` | `handleBrowserGatheredPage` | `endpoint_browser.go` — one page with its links. 404 `PAGE_NOT_FOUND` |
+| `GET/PATCH/DELETE` | `/api/v1/browser/gathered/releases/{id}` | `handleBrowserGatheredRelease` | `endpoint_browser.go` — `PATCH {starred, sent_to}` stars or marks sent to an anime (media id). 404 `RELEASE_NOT_FOUND` |
+| `GET` + `WS` | `/browser/vnc/…` | `Manager.ProxyHandler` | `browser/proxy.go` — KasmVNC's web client and its WebSocket, outside `/api/` (no JSON middleware), registered only with a `Server.Browser`. 503 while the browser is stopped |
+| `WS` | `/api/v1/ws` | `handleWebSocket` | `websocket.go` — besides `status_update`, `browser_status` (a `browser.Status` on every start, stop and viewer change) and `browser_gathered` (`BrowserGatheredEvent`) through `WebSocketManager.Broadcast` |
 
 ## Version Injection
 
@@ -975,6 +986,41 @@ Template variables (URL, headers and body): `{{title}}`, `{{message}}`, `{{anime
 `{{episode}}`, `{{reason}}`, `{{anime_id}}`, `{{torrent_hash}}`, `{{count}}`. In a window with N > 1,
 `{{message}}` becomes one line per run of consecutive episodes of the same anime and reason —
 episodes are sorted before collapsing, because organize fires in completion order.
+
+### `src/internal/browser/` — the in-app browser
+
+The design and its measurements: [the spec](../superpowers/specs/2026-11-27-in-app-browser-design.md).
+A `Manager` (one per app, made in `main.go`) runs zero or one browser; a `Store` keeps the gathered
+list. Nothing here runs at boot: the Browser page's `POST /browser/start` starts it.
+
+- **Start** (`Manager.Start` → `launchInstance` in `process_linux.go`): finds the parts on `PATH`
+  (`install.go`: `Xkasmvnc`, else an `Xvnc` that says KasmVNC — TigerVNC's `Xvnc` has the same
+  name; `kasmvncpasswd`; `/usr/share/kasmvnc/www`; `firefox-esr` before `firefox`;
+  `matchbox-window-manager`, optional; `bwrap`, optional; the first writable `/dev/dri/renderD*`),
+  writes the profile (`profile.go`), then starts KasmVNC on the first free display from `:20` and a
+  free 127.0.0.1 port, the window manager, and Firefox, each in its own process group with
+  `Pdeathsig`, so a crashed app leaves none behind. **Not Windows or macOS**: `process_other.go`
+  answers `ErrUnsupported`.
+- **Firefox is restarted when it closes** (its last tab closed, a crash) by `watchFirefox`; five
+  closes within a minute stop the browser with `last_error`. KasmVNC dying stops everything.
+- **Without a window manager Firefox doesn't fill the display** (it opens at 1280×810 on 1600×900)
+  and doesn't follow the web client's resizes; matchbox maximizes it and follows them. Hence
+  `window_manager` in `missing`, though the browser starts without it.
+- **The profile is the only place extensions go** (decisions/186). The first start opens
+  `https://nyaa.si/`; later ones restore the session (`hasSession`), since "restore the last session"
+  with none opens a blank tab.
+- **Viewers and the idle stop**: every WebSocket the proxy tunnels is a viewer
+  (`ViewerJoined`/`ViewerLeft`); with none, the browser stops after `browser_idle_stop_minutes`.
+  The page's frame is one viewer, a LAN client another.
+- **Access** (decisions/187) and **bubblewrap** (decisions/188).
+- **The gathered list** (`gathered.go`): the add-on (`addon/`, embedded and zipped into the profile
+  with the app's address in `config.js`) posts each page; `Store.Add` keeps the page's links and
+  lifts the releases — a Nyaa row (named, sized, with seeders and its magnet) or any magnet or
+  `.torrent` link — keyed `nyaa-<id>`, else `btih-<info hash>`, else `url-<hash of the .torrent
+  URL>`. A release seen again keeps its star and sent marks. `gathered.json` is written 3 s after a
+  change and at shutdown (`Flush`). **Sending** a release to an anime is not here: the web UI hands
+  its magnet to the torrent picker, which adds or replaces through the usual endpoints, then marks it
+  sent.
 
 ### `src/internal/updates/` — update check
 

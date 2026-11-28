@@ -1,6 +1,7 @@
 package api
 
 import (
+	"AutoAnimeDownloader/src/internal/browser"
 	"AutoAnimeDownloader/src/internal/daemon"
 	"AutoAnimeDownloader/src/internal/files"
 	"AutoAnimeDownloader/src/internal/frontend"
@@ -49,6 +50,10 @@ type Server struct {
 	// DataDir is where the diagnostics endpoints read the bug report files from. Empty (tests that
 	// don't set it) means no pending crash and no bundle.
 	DataDir string
+	// Browser runs the in-app browser and Gathered keeps what its add-on reports; nil (tests that
+	// don't set them) answers 503 BROWSER_UNAVAILABLE.
+	Browser  *browser.Manager
+	Gathered *browser.Store
 
 	mu                 sync.Mutex
 	currentLoopControl *daemon.LoopControl
@@ -161,11 +166,24 @@ func (s *Server) SetupRoutes() *http.ServeMux {
 	apiMux.HandleFunc("/api/v1/torrents/{hash}/announce", handleTorrentAnnounce(s))
 	apiMux.HandleFunc("/api/v1/torrents/{hash}/files", handleTorrentFiles(s))
 	apiMux.HandleFunc("/api/v1/torrents/{hash}/prioritize", handleTorrentPrioritize(s))
+	apiMux.HandleFunc("/api/v1/browser", handleBrowser(s))
+	apiMux.HandleFunc("/api/v1/browser/start", handleBrowserStart(s))
+	apiMux.HandleFunc("/api/v1/browser/stop", handleBrowserStop(s))
+	apiMux.HandleFunc("/api/v1/browser/pages", handleBrowserPages(s))
+	apiMux.HandleFunc("/api/v1/browser/gathered", handleBrowserGathered(s))
+	apiMux.HandleFunc("/api/v1/browser/gathered/page", handleBrowserGatheredPage(s))
+	apiMux.HandleFunc("/api/v1/browser/gathered/releases/{id}", handleBrowserGatheredRelease(s))
 	apiMux.HandleFunc("/api/v1/notifications/webhooks/preview", handleNotificationWebhookPreview(s))
 	apiMux.HandleFunc("/api/v1/notifications/webhooks/{name}/test", handleNotificationWebhookTest(s))
 
 	// WebSocket route (no JSON middleware)
 	mux.HandleFunc("/api/v1/ws", s.handleWebSocket())
+
+	// KasmVNC's web client and its WebSocket, for the Browser page's frame (no JSON middleware:
+	// it serves HTML and binary frames).
+	if s.Browser != nil {
+		mux.Handle(BrowserProxyPrefix, s.Browser.ProxyHandler(BrowserProxyPrefix))
+	}
 
 	// Apply middlewares to API routes
 	mux.Handle("/api/", ApplyMiddlewares(apiMux))
@@ -176,6 +194,9 @@ func (s *Server) SetupRoutes() *http.ServeMux {
 
 	return mux
 }
+
+// BrowserProxyPrefix is where the app serves KasmVNC's web client.
+const BrowserProxyPrefix = "/browser/vnc/"
 
 func (s *Server) handleStaticFiles() http.HandlerFunc {
 	// Use embedded frontend filesystem

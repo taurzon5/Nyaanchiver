@@ -52,6 +52,7 @@ type rawConfig struct {
 	QBittorrentPassword string `json:"qbittorrent_password"`
 	QBittorrentAPIKey   string `json:"qbittorrent_api_key"`
 	ShokoAPIKey         string `json:"shoko_api_key"`
+	BrowserPassword     string `json:"browser_password"`
 }
 
 type rawWebhook struct {
@@ -148,9 +149,10 @@ func webhookSecrets(cfg rawConfig) []string {
 			secrets = append(secrets, v)
 		}
 	}
-	// The qBittorrent password and API key, wherever a log line might quote them. The username is a
+	// The qBittorrent password and API key, the Shoko key and the browser's password, wherever a
+	// log line might quote them. The username is a
 	// username: configUsernames pseudonymizes it.
-	for _, secret := range []string{cfg.QBittorrentPassword, cfg.QBittorrentAPIKey, cfg.ShokoAPIKey} {
+	for _, secret := range []string{cfg.QBittorrentPassword, cfg.QBittorrentAPIKey, cfg.ShokoAPIKey, cfg.BrowserPassword} {
 		if secret != "" {
 			secrets = append(secrets, secret)
 		}
@@ -169,7 +171,7 @@ func redactConfig(r *redactor, data []byte) string {
 		switch key {
 		case "anilist_username", "anilist_usernames", "mal_usernames", "qbittorrent_username":
 			cfg[key] = r.value(pseudonymize, v)
-		case "qbittorrent_password", "qbittorrent_api_key", "shoko_api_key":
+		case "qbittorrent_password", "qbittorrent_api_key", "shoko_api_key", "browser_password":
 			if s, ok := v.(string); ok && s != "" {
 				cfg[key] = "<redacted>"
 			}

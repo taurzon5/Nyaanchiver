@@ -294,7 +294,31 @@ type Config struct {
 	// pruned, deleted), marked removed, from what releases.json recorded. Off, a card goes with its
 	// torrent (the release-filters spec §9, decisions/150).
 	KeepRemovedReleaseCards bool `json:"keep_removed_release_cards"`
+	// The in-app browser (internal/browser; the in-app browser spec). BrowserIdleStopMinutes stops
+	// it that long after its last viewer left; 0 keeps it running until stopped.
+	BrowserIdleStopMinutes int `json:"browser_idle_stop_minutes"`
+	// BrowserGatheredDays keeps a gathered title or link that long after it was last seen; 0 keeps
+	// everything until cleared. A starred or sent release stays until removed.
+	BrowserGatheredDays int `json:"browser_gathered_days"`
+	// BrowserAccess is how KasmVNC is reached: "random" (a password made at each start, known only
+	// to the app's proxy; the default), "password" (BrowserPassword) or "none".
+	BrowserAccess string `json:"browser_access"`
+	// BrowserPassword is the user's own KasmVNC password, with BrowserAccess "password". A secret,
+	// like the qBittorrent password.
+	BrowserPassword string `json:"browser_password"`
+	// BrowserLAN also opens KasmVNC on the machine's other addresses, at BrowserLANPort over TLS
+	// with a self-signed certificate. Needs BrowserAccess "password": a random password can't be
+	// typed, and none would leave the browser open to the whole LAN.
+	BrowserLAN     bool `json:"browser_lan"`
+	BrowserLANPort int  `json:"browser_lan_port"`
 }
+
+// In-app browser access modes (config.json's browser_access); internal/browser has the same.
+const (
+	BrowserAccessRandom   = "random"
+	BrowserAccessPassword = "password"
+	BrowserAccessNone     = "none"
+)
 
 // ShokoPathMapping is one folder as each side sees it: the app at App, Shoko at Shoko.
 type ShokoPathMapping struct {
@@ -391,7 +415,7 @@ func (c *Config) RootNamed(name string) (DownloadRoot, bool) {
 // SecretConfigKeys are the config.json keys MaskSecrets hides: what `config set` must not print
 // back either (decisions/143). TestSecretConfigKeysMatchMaskSecrets fails when MaskSecrets masks a
 // key this list doesn't name.
-var SecretConfigKeys = []string{"qbittorrent_password", "qbittorrent_api_key", "shoko_api_key"}
+var SecretConfigKeys = []string{"qbittorrent_password", "qbittorrent_api_key", "shoko_api_key", "browser_password"}
 
 // MaskSecrets returns a copy of the config with every saved secret replaced by SecretPlaceholder.
 func (c *Config) MaskSecrets() *Config {
@@ -404,6 +428,9 @@ func (c *Config) MaskSecrets() *Config {
 	}
 	if out.ShokoAPIKey != "" {
 		out.ShokoAPIKey = SecretPlaceholder
+	}
+	if out.BrowserPassword != "" {
+		out.BrowserPassword = SecretPlaceholder
 	}
 	return &out
 }
@@ -444,6 +471,10 @@ func (c *Config) KeepSecrets(saved *Config) error {
 			return ErrShokoNeedsSignIn
 		}
 		c.ShokoAPIKey = saved.ShokoAPIKey
+	}
+	// The browser's password guards only the browser on this machine: no address to tie it to.
+	if c.BrowserPassword == SecretPlaceholder {
+		c.BrowserPassword = saved.BrowserPassword
 	}
 	return nil
 }
@@ -723,6 +754,10 @@ func DefaultConfig() *Config {
 		ShokoFullResyncDays:                30,
 		ShokoFullPacks:                     true,
 		KeepRemovedReleaseCards:            true,
+		BrowserIdleStopMinutes:             15,
+		BrowserGatheredDays:                30,
+		BrowserAccess:                      BrowserAccessRandom,
+		BrowserLANPort:                     6901,
 	}
 }
 

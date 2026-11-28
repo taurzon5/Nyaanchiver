@@ -19,6 +19,7 @@ package main
 import (
 	"AutoAnimeDownloader/src/internal/anilist"
 	"AutoAnimeDownloader/src/internal/api"
+	"AutoAnimeDownloader/src/internal/browser"
 	"AutoAnimeDownloader/src/internal/daemon"
 	"AutoAnimeDownloader/src/internal/datadir"
 	"AutoAnimeDownloader/src/internal/diagnostics"
@@ -373,6 +374,27 @@ func main() {
 	apiServer.Librarian = librarian
 	apiServer.DataDir = dataDir
 
+	// The in-app browser, started on demand from its page, and what its add-on gathers.
+	browserDir := filepath.Join(dataDir, "browser")
+	apiServer.Browser = browser.NewManager(browserDir, browser.AppURL(apiPort), func() browser.Settings {
+		cfg, err := fileManager.LoadConfigs()
+		if err != nil {
+			cfg = files.DefaultConfig()
+		}
+		return browser.Settings{
+			IdleStopMinutes: cfg.BrowserIdleStopMinutes, Access: cfg.BrowserAccess, Password: cfg.BrowserPassword,
+			LAN: cfg.BrowserLAN, LANPort: cfg.BrowserLANPort,
+		}
+	})
+	apiServer.Browser.SetOnChange(func(st browser.Status) { apiServer.WSManager.Broadcast("browser_status", st) })
+	apiServer.Gathered = browser.NewStore(filepath.Join(browserDir, "gathered.json"), func() int {
+		cfg, err := fileManager.LoadConfigs()
+		if err != nil {
+			return files.DefaultConfig().BrowserGatheredDays
+		}
+		return cfg.BrowserGatheredDays
+	})
+
 	// Set WebSocket manager as state notifier
 	state.SetNotifier(apiServer.WSManager)
 
@@ -456,6 +478,11 @@ func main() {
 	// After stopping the loop (which is what produces notifications) and before exiting: sends
 	// whatever is still waiting for the batching window.
 	notifications.Flush()
+
+	// The browser goes before the API server: its status broadcasts need the WebSocket open.
+	apiServer.Browser.Close()
+	apiServer.Browser.SetOnChange(nil)
+	apiServer.Gathered.Flush()
 
 	// Stop API server with timeout
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)

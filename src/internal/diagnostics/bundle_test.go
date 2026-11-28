@@ -52,17 +52,18 @@ func TestBuildRedactsTheQBittorrentCredentials(t *testing.T) {
   "qbittorrent_password": "s3cretpass",
   "qbittorrent_api_key": "qbt_apikey_123",
   "shoko_url": "http://192.168.1.30:8111",
-  "shoko_api_key": "shoko_key_456"
+  "shoko_api_key": "shoko_key_456",
+  "browser_password": "browserpw789"
 }`)
-	writeFile(t, filepath.Join(dir, logFileName), `{"level":"warn","error":"login as qbadmin with s3cretpass failed","message":"x"}`+"\n")
+	writeFile(t, filepath.Join(dir, logFileName), `{"level":"warn","error":"login as qbadmin with s3cretpass failed (browserpw789)","message":"x"}`+"\n")
 
 	bundle := Build(dir, Options{Titles: true}).Bundle
-	for _, leaked := range []string{"qbadmin", "s3cretpass", "qbt_apikey_123", "192.168.1.20", "shoko_key_456"} {
+	for _, leaked := range []string{"qbadmin", "s3cretpass", "qbt_apikey_123", "192.168.1.20", "shoko_key_456", "browserpw789"} {
 		if strings.Contains(bundle, leaked) {
 			t.Errorf("bundle leaks %q:\n%s", leaked, bundle)
 		}
 	}
-	for _, want := range []string{`"qbittorrent_password": "<redacted>"`, `"qbittorrent_category": "autoanimedownloader"`, `"shoko_api_key": "<redacted>"`} {
+	for _, want := range []string{`"qbittorrent_password": "<redacted>"`, `"qbittorrent_category": "autoanimedownloader"`, `"shoko_api_key": "<redacted>"`, `"browser_password": "<redacted>"`} {
 		if !strings.Contains(bundle, want) {
 			t.Errorf("bundle misses %q:\n%s", want, bundle)
 		}

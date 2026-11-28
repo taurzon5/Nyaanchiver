@@ -102,6 +102,10 @@ func handleUpdateConfig(server *Server) http.HandlerFunc {
 			JSONError(w, http.StatusBadRequest, "VALIDATION_ERROR", msg)
 			return
 		}
+		if msg := validateBrowser(&config); msg != "" {
+			JSONError(w, http.StatusBadRequest, "VALIDATION_ERROR", msg)
+			return
+		}
 
 		// qBittorrent writes into the library and the download folders, so each must be a folder the
 		// app can write to.
@@ -497,4 +501,34 @@ func underAnyMapping(path string, maps []files.PathMapping) bool {
 		}
 	}
 	return false
+}
+
+// validateBrowser checks the in-app browser's settings. "" when valid. An empty access mode is
+// the default, random.
+func validateBrowser(c *files.Config) string {
+	switch c.BrowserAccess {
+	case "":
+		c.BrowserAccess = files.BrowserAccessRandom
+	case files.BrowserAccessRandom, files.BrowserAccessPassword, files.BrowserAccessNone:
+	default:
+		return `Browser access must be "random", "password" or "none"`
+	}
+	if c.BrowserIdleStopMinutes < 0 {
+		return "The browser's idle stop must be 0 (never) or more minutes"
+	}
+	if c.BrowserGatheredDays < 0 {
+		return "Gathered links must be kept 0 (until cleared) or more days"
+	}
+	if c.BrowserAccess == files.BrowserAccessPassword && c.BrowserPassword == "" {
+		return "Type a password for the browser, or pick another access mode"
+	}
+	if c.BrowserLAN {
+		if c.BrowserAccess != files.BrowserAccessPassword {
+			return "Opening the browser on the LAN needs your own password (access mode \"password\")"
+		}
+		if c.BrowserLANPort < 1024 || c.BrowserLANPort > 65535 {
+			return "The browser's LAN port must be between 1024 and 65535"
+		}
+	}
+	return ""
 }

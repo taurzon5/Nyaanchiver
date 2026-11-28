@@ -53,3 +53,11 @@ so, and `PUT /config` and the connection test (when a form is sent) fill it in *
 `KeepSecrets`. The comparison above then sees the same address on both sides, and a form with the
 field left empty keeps the saved password of a config saved with the default. Filled in after, it
 would compare `""` with the default and refuse every such save.
+
+**Amendment (in-app browser, [#187](187-kasmvnc-is-reached-through-the-apps-proxy-which.md)):** a
+fourth secret, `browser_password`, the user's own KasmVNC password. `MaskSecrets` masks it and bug
+reports redact it, but `KeepSecrets` keeps it with **no address check**: the address rule exists so
+the saved secret is never sent to a server someone else picked, and this password is never sent
+anywhere — the app's own proxy hands it to its own child process on 127.0.0.1. Whoever can reach
+`PUT /config` can already open the browser through the app's page. Pinned by
+`TestBrowserPasswordKeptBehindThePlaceholder` and `TestBuildRedactsTheQBittorrentCredentials`.

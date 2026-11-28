@@ -166,6 +166,8 @@ daemon — leaving a verb only on the screen means the agent cannot do it.
 ([decisions/104](decisions/104-yes-is-a-cli-gate-the-api-keeps-its-query-defaults.md)).
 
 Does not apply to frontend-only work: layout, i18n, presets that live in the frontend, WebSocket.
+The in-app browser's endpoints (`/api/v1/browser…`) have no CLI commands for now, by the user's
+choice ([decisions/185](decisions/185-the-in-app-browsers-endpoints-have-no-cli-commands.md)).
 A new `config.json` field is already settable through `config set` (passthrough of every JSON
 key); no new command.
 

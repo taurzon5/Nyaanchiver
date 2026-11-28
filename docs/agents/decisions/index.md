@@ -185,3 +185,7 @@ do not edit by hand.
 - [**#173** — An anime's aliases are searched after every other title and matched like its titles](173-an-anime-s-aliases-are-searched-last-and-matched.md)
 - [**#180** — Nyaa's categories are a fallback in a fixed order, one search per category](180-nyaas-categories-are-a-fallback-in-a-fixed-order.md)
 - [**#181** — A release's subtitle defaults follow its Nyaa category, and every language's subtitle markers are read](181-a-releases-subtitle-defaults-follow-its-nyaa.md)
+- [**#185** — The in-app browser's endpoints have no CLI commands, for now](185-the-in-app-browsers-endpoints-have-no-cli-commands.md)
+- [**#186** — The app's Firefox gets its extensions through its own profile, never a policies.json](186-the-apps-firefox-gets-its-extensions-through-its-own.md)
+- [**#187** — KasmVNC is reached through the app's proxy, which holds its password; the display has a cookie](187-kasmvnc-is-reached-through-the-apps-proxy-which.md)
+- [**#188** — Firefox runs inside bubblewrap only where the system allows it, and says so when it doesn't](188-firefox-runs-inside-bubblewrap-only-where-the-system.md)
