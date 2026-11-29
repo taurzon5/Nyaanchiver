@@ -218,6 +218,12 @@ func (s *QueueStore) Update(change func([]DownloadQueue) ([]DownloadQueue, error
 // QueueID makes a stable id from a name: lowercase letters, digits and dashes, made unique
 // against taken. Renaming keeps the id, so the anime in the queue keep pointing at it.
 func QueueID(name string, taken func(string) bool) string {
+	return slugID(name, "queue", DefaultQueueID, taken)
+}
+
+// slugID is name as lowercase letters, digits and dashes (fallback when nothing is left, or when it
+// is reserved), made unique against taken with a -2, -3… suffix.
+func slugID(name, fallback, reserved string, taken func(string) bool) string {
 	var b strings.Builder
 	dash := false
 	for _, r := range strings.ToLower(strings.TrimSpace(name)) {
@@ -230,8 +236,8 @@ func QueueID(name string, taken func(string) bool) string {
 		}
 	}
 	base := strings.Trim(b.String(), "-")
-	if base == "" || base == DefaultQueueID {
-		base = "queue"
+	if base == "" || base == reserved {
+		base = fallback
 	}
 	id := base
 	for n := 2; taken(id); n++ {

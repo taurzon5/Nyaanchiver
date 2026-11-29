@@ -199,3 +199,4 @@ do not edit by hand.
 - [**#196** — A download over the ask-first size waits for the user's OK in To review, and its episodes wait with it](196-a-download-over-the-ask-first-size-waits-for-the.md)
 - [**#197** — The pack ceiling is a queue's own when it has one, and packs above it are kept flagged for download anyway](197-the-pack-ceiling-is-a-queues-own-when-it-has-one.md)
 - [**#198** — With the disk check off only the won't-fit rule stays](198-with-the-disk-check-off-only-the-wont-fit-rule.md)
+- [**#199** — A list made in the app is its sources plus the anime picked one by one minus its exceptions, read from what the check fetched](199-a-list-made-in-the-app-is-its-sources-plus-the.md)

@@ -570,6 +570,38 @@ func (c *Client) GetQueues() ([]Queue, error) {
 	return queues, nil
 }
 
+// GetLists is every list made in the app with the anime it holds now (decisions/199).
+func (c *Client) GetLists() ([]AnimeList, error) {
+	var lists []AnimeList
+	if err := c.get("/api/v1/lists", &lists); err != nil {
+		return nil, err
+	}
+	return lists, nil
+}
+
+// CreateList makes an empty list.
+func (c *Client) CreateList(name string) (*AnimeList, error) {
+	var l AnimeList
+	if err := c.send(http.MethodPost, "/api/v1/lists", map[string]string{"name": name}, &l); err != nil {
+		return nil, err
+	}
+	return &l, nil
+}
+
+// UpdateList saves a whole list (name, sources, anime, except); its id stays.
+func (c *Client) UpdateList(l files.AnimeList) (*AnimeList, error) {
+	var out AnimeList
+	if err := c.send(http.MethodPut, "/api/v1/lists/"+url.PathEscape(l.ID), l, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// DeleteList deletes a list.
+func (c *Client) DeleteList(id string) error {
+	return c.send(http.MethodDelete, "/api/v1/lists/"+url.PathEscape(id), nil, nil)
+}
+
 // CreateQueue makes a queue at the end of the order, ranking as a copy of the default queue.
 func (c *Client) CreateQueue(name string) (*Queue, error) {
 	var q Queue

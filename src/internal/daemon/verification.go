@@ -734,22 +734,25 @@ func logAccount(e *zerolog.Event, account string) *zerolog.Event {
 // customListExtras returns an AniList account's entries that are in one of its download custom
 // lists and in a list status the download statuses leave out (decisions/162): membership from
 // GetCustomListMembers, the media from GetMediaByIDs (batched, cached per id), the media-status
-// filter applied. members is every media id in those lists, before the media-status cut, for the
+// filter applied. members is every entry of those lists, before the media-status cut, for the
 // webhook source filter. An excluded list still wins, per episode (animeIsInExcludedList).
-func customListExtras(username string, configs *files.Config) (extras []anilist.MediaList, members []int) {
+//
+// read is false when the members couldn't be read: "no members" then means "unknown", and the lists
+// made in the app keep the account's previous custom-list membership (decisions/199).
+func customListExtras(username string, configs *files.Config) (extras []anilist.MediaList, members []anilist.CustomListMember, read bool) {
 	lists := configs.CustomListsOf(username)
 	if len(lists) == 0 {
-		return nil, nil
+		return nil, nil, true
 	}
 	got, err := anilist.GetCustomListMembers(username, lists, anilist.PriorityCritical)
 	if err != nil && !errors.Is(err, anilist.ErrFromCache) {
 		logger.Logger.Warn().Err(err).Str("username", username).Msg("Failed to read the download custom lists; the rest of the pass goes on")
-		return nil, nil
+		return nil, nil, false
 	}
 	byMedia := map[int]anilist.CustomListMember{}
 	var ids []int
+	members = got
 	for _, m := range got {
-		members = append(members, m.MediaID)
 		// In a download status, the main fetch has it already.
 		if _, dup := byMedia[m.MediaID]; dup || slices.Contains(configs.DownloadStatuses, string(m.Status)) {
 			continue
@@ -758,7 +761,7 @@ func customListExtras(username string, configs *files.Config) (extras []anilist.
 		ids = append(ids, m.MediaID)
 	}
 	if len(ids) == 0 {
-		return nil, members
+		return nil, members, true
 	}
 	media, err := anilist.GetMediaByIDs(ids, anilist.PriorityCritical)
 	if err != nil {
@@ -781,7 +784,7 @@ func customListExtras(username string, configs *files.Config) (extras []anilist.
 			extras = append(extras, ml)
 		}
 	}
-	return extras, members
+	return extras, members, true
 }
 
 // customListedMedia is every media id in a download custom list of any account, and whether every
@@ -882,7 +885,7 @@ func searchAnilist(fileManager FileManagerInterface, configs *files.Config, stan
 		}
 
 		// The account's download custom lists, whatever the entries' list status (decisions/162).
-		extras, members := customListExtras(username, configs)
+		extras, members, membersRead := customListExtras(username, configs)
 
 		// Before the media-status cut: the account still has the anime in a download status or a
 		// download custom list, and that is what the webhook source filter asks (decisions/126).
@@ -890,10 +893,34 @@ func searchAnilist(fileManager FileManagerInterface, configs *files.Config, stan
 		for _, ml := range resp.Data.Page.MediaList {
 			owned[ml.Media.Id] = true
 		}
-		for _, id := range members {
-			owned[id] = true
+		for _, m := range members {
+			owned[m.MediaID] = true
 		}
-		passLists.record(listDownload, notifications.AccountSource(anilist.AccountSourceAniList, username), owned)
+		account := notifications.AccountSource(anilist.AccountSourceAniList, username)
+		passLists.record(listDownload, account, owned)
+		// Which status list and which custom list each anime is in, for the lists made in the app
+		// (decisions/199). Before the media-status cut, like owned: a list holds what the account
+		// holds. A custom-list read that failed (clMap nil, or the members unread) keeps the
+		// account's previous custom-list membership: an emptied list would let its anime go
+		// unfiltered for a check.
+		statuses, custom := map[string]map[int]bool{}, map[string]map[int]bool{}
+		for _, ml := range resp.Data.Page.MediaList {
+			addMember(statuses, string(ml.Status), ml.Media.Id)
+			for name, in := range clMap[ml.Id] {
+				if in {
+					addMember(custom, name, ml.Media.Id)
+				}
+			}
+		}
+		for _, m := range members {
+			for _, name := range m.Lists {
+				addMember(custom, name, m.MediaID)
+			}
+		}
+		if clMap == nil || !membersRead {
+			custom = nil
+		}
+		passMembership.record(account, statuses, custom)
 
 		var filtered []anilist.MediaList
 		for i := range resp.Data.Page.MediaList {
@@ -929,10 +956,14 @@ func searchAnilist(fileManager FileManagerInterface, configs *files.Config, stan
 			continue
 		}
 		owned := make(map[int]bool, len(list))
+		statuses := map[string]map[int]bool{}
 		for _, ml := range list {
 			owned[ml.Media.Id] = true
+			addMember(statuses, string(ml.Status), ml.Media.Id)
 		}
-		passLists.record(listDownload, notifications.AccountSource(anilist.AccountSourceMAL, user), owned)
+		account := notifications.AccountSource(anilist.AccountSourceMAL, user)
+		passLists.record(listDownload, account, owned)
+		passMembership.record(account, statuses, nil)
 		count := 0
 		for _, ml := range list {
 			if anilist.MediaStatusAllowed(configs.DownloadMediaStatuses, ml.Media.Status) {

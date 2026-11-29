@@ -175,6 +175,15 @@ own limits** gives them their own episode and pack ceilings and seeders floor: a
 follows the global value (shown in it), `0` turns that limit off for the queue. An anime is put in a queue on
 the Add screen or on its page (**Download queue**).
 
+### Lists (`/lists`)
+
+In **More**. The lists made in the app, which the filters apply to. Add a list by name; on its
+card, add sources (an account's status list, an AniList custom list, or the anime added by hand),
+anime picked one by one and exceptions (type an anime's name or its AniList id). A source whose
+status is not in Download Statuses says it holds nothing, since the app never fetches it. **Holds
+now** lists the anime the list holds as the last check read each account; every change saves at
+once. Rename keeps the list's id; Delete asks first and touches no anime.
+
 ### Notifications (`/notifications`)
 
 Webhook configuration: add/edit/remove webhook presets (name, URL, method, headers, body template), pick which events trigger each one, grouped as Episodes (new episode, download failed, download completed, episode deleted), Library (an anime hit the episode limit, an episode has not downloaded for two days, a finished anime is all in the library, the next episode has waited 30 days to be watched, a weekly digest of watched files still on disk) and System (the library folder vanished, the daemon crashed, checks keep failing, a new version is out, the disk is almost full or full), narrow it to **which animes** (the animes on some accounts' lists, as the last check read them, and/or the standalone ones — nothing checked means every anime; an anime none of the lists holds still goes to every filtered webhook), and send a test request (the test ignores the anime filter). Presets include the usual notification services plus **Jellyfin** and **Plex** — those two fire a library scan on `download_completed` and `episode_deleted` instead of a message (fill in the URL, the token and, for Plex, the library section id). Template variables like `{{title}}`/`{{message}}` are documented in [Config Reference](../agents/config.md#webhook-template-variables).

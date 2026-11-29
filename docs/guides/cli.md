@@ -281,6 +281,31 @@ torrents are paused, and its files stay; no automatic delete rule touches them. 
 off and resumes the torrents the blacklist paused (not one you had paused yourself). It is not
 `excluded_lists`, which names AniList custom lists. `animes --type blacklisted` shows both kinds.
 
+## Lists
+
+```bash
+autoanimedownloader lists                                   # every list, with how many anime it holds now
+autoanimedownloader lists add "Kids — dubbed"               # an empty list; its id is printed
+autoanimedownloader lists source add kids-dubbed --account anilist:me --status CURRENT
+autoanimedownloader lists source add kids-dubbed --account anilist:me --custom-list Kids
+autoanimedownloader lists source add kids-dubbed --added-by-hand
+autoanimedownloader lists anime add kids-dubbed 21 154587   # picked one by one (AniList media ids)
+autoanimedownloader lists except add kids-dubbed 101922     # left out even when a source brings it
+autoanimedownloader lists show kids-dubbed                  # sources numbered, and the anime it holds now
+autoanimedownloader lists source remove kids-dubbed 2
+autoanimedownloader lists rename kids-dubbed "Kids"
+autoanimedownloader lists delete kids-dubbed --yes
+```
+
+The lists made in the app say which anime a filter applies to (decisions/199). A list holds the anime
+of its sources, plus the anime picked one by one, minus its exceptions. A source is an account's
+status list (`--account anilist:<user>|mal:<user> --status CURRENT|PLANNING|COMPLETED|DROPPED|PAUSED|REPEATING`),
+an AniList custom list (`--account anilist:<user> --custom-list <name>`) or the anime added by hand
+(`--added-by-hand`). A source only brings what the app downloads at all: a status in
+`download_statuses`, and a custom list's entries in those statuses or a download custom list. What a
+list holds comes from the last check's fetch, so a new source shows its anime after the next check.
+Every change reads the list (`GET /lists`) and saves it whole (`PUT /lists/{id}`).
+
 ## Reviews
 
 ```bash

@@ -1467,6 +1467,48 @@ export interface HeldRelease {
   kind?: "large"
 }
 
+/**
+ * One source of a list made in the app (decisions/199): exactly one of an account's status list
+ * (account + status), an AniList custom list (account + custom_list) or the anime added by hand.
+ */
+export interface ListSource {
+  account?: string
+  status?: string
+  custom_list?: string
+  added_by_hand?: boolean
+}
+
+/** A list made in the app, and the anime it holds now (what the last check read). */
+export interface AnimeList {
+  id: string
+  name: string
+  sources?: ListSource[]
+  anime?: number[]
+  except?: number[]
+  members: number[]
+}
+
+/** The list statuses a source can name; MyAnimeList's arrive mapped onto them. */
+export const LIST_STATUSES = ['CURRENT', 'PLANNING', 'COMPLETED', 'DROPPED', 'PAUSED', 'REPEATING'] as const
+
+export async function getLists(): Promise<AnimeList[]> {
+  return (await apiRequest<AnimeList[]>('GET', '/lists')) ?? []
+}
+
+export async function createList(name: string): Promise<AnimeList> {
+  return apiRequest<AnimeList>('POST', '/lists', { name })
+}
+
+/** Saves a whole list; the server keeps its id. */
+export async function saveList(list: AnimeList): Promise<AnimeList> {
+  const { members: _members, ...body } = list
+  return apiRequest<AnimeList>('PUT', '/lists/' + encodeURIComponent(list.id), body)
+}
+
+export async function deleteList(id: string): Promise<void> {
+  return apiRequest<void>('DELETE', '/lists/' + encodeURIComponent(id))
+}
+
 /** A remembered Reject: a release by its name, or every release whose title part is `title`. */
 export interface Rejection {
   anime_id: number

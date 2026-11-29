@@ -300,6 +300,8 @@ func main() {
 	daemon.SetReviewStore(daemon.NewReviewStore(filepath.Join(dataDir, daemon.ReviewsFileName)))
 	// The download queues: their order, rankings and members (decisions/164).
 	daemon.SetQueueStore(files.NewQueueStore(filepath.Join(dataDir, files.QueuesFileName)))
+	// The lists made in the app, which the filters apply to (decisions/199).
+	daemon.SetListStore(files.NewListStore(filepath.Join(dataDir, files.ListsFileName)))
 	// The daily sweeps and the search queue: a check matches the stored sweeps, the queue searches
 	// Nyaa (decisions/190, decisions/191).
 	daemon.SetSweepStore(files.NewSweepStore(filepath.Join(dataDir, files.SweepsDirName)))

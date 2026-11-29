@@ -4,8 +4,8 @@
 **Status:** all nine steps decided with the user on 2026-11-27. Built: qBittorrent only (step 8),
 Nyaa's categories (step 1), matching with the review list (step 3), and the daily sweep, the search
 queue and the airing setting (step 2 with step 4's airing rule, decisions/190–194), the rankings
-(step 6, decisions/195) and step 5's very large downloads (decisions/196–198); step 5's lists and
-filters are being built, the rest not started
+(step 6, decisions/195) and step 5's very large downloads (decisions/196–198); step 5's lists
+(decisions/199); its filters are being built, the rest not started
 **Origin:** "i want to begin designing the app from how to procure the downloads, i want to give
 my input at each step so as to choose the optimal option and give me a chance to change how it is
 designed"
@@ -226,7 +226,10 @@ own rule for airing episodes, a smaller file of the same episode, not the rankin
 > the pack ceiling is still refused, "ask first" covering 50 GiB up to it; ask first waits in To
 > review, the episodes wait, Skip lets the next release in, `approval_needed` once per torrent;
 > "download anyway" is in the picker and linked from the anime's page; the disk check off keeps
-> refusing a torrent bigger than all the free space. Lists and filters: being built.
+> refusing a torrent bigger than all the free space. The lists made in the app are built too
+> (decisions/199): their own `lists.json`, sources per account and status, AniList custom lists, the
+> anime added by hand, anime picked one by one and exceptions; a download queue is not a source.
+> Filters: being built.
 
 **Today:** what refuses a release is the block list (a name substring), `min_seeders` (3), the
 size ceilings per torrent (`max_episode_torrent_size_gb` 5, `max_batch_torrent_size_gb` 100) and
