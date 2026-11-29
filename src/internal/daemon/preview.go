@@ -88,7 +88,7 @@ func previewWholeTitle(configs *files.Config, mediaID int, query string, queue f
 			used, results, err = previewInSections(fallback, func(scope nyaa.Scope) (string, []nyaa.TorrentResult, error) {
 				return previewSearchWithVariants(anime.Media.Title, matchNames{aliases: aliases}, func(title string) ([]nyaa.TorrentResult, error) {
 					return nyaa.ScrapNyaaForMovie(scope, title, true)
-				}, nyaa.SortMovieResults)
+				}, nyaa.SortTorrentResults)
 			})
 		} else {
 			results, err = previewQueryInSections(fallback, func(scope nyaa.Scope) ([]nyaa.TorrentResult, error) {
@@ -98,7 +98,7 @@ func previewWholeTitle(configs *files.Config, mediaID int, query string, queue f
 		if err != nil {
 			return WholeTitlePreview{Query: used, Media: media}, wrapNyaaSearchError(err)
 		}
-		results, _ = filterSearchResults(rankMovieResults(results, ranking), configs.MaxEpisodeTorrentSizeGB, configs.MinSeeders)
+		results, _ = filterSearchResults(rankResults(results, ranking), configs.MaxEpisodeTorrentSizeGB, configs.MinSeeders)
 	} else {
 		season, part := seasonPartOf(anime.Media)
 		if used == "" {
@@ -116,9 +116,8 @@ func previewWholeTitle(configs *files.Config, mediaID int, query string, queue f
 			return WholeTitlePreview{Query: used, Media: media}, wrapNyaaSearchError(err)
 		}
 		// Ranked as the pass ranks this anime: the list is the pass's own choice offered to confirm
-		// (decisions/160), so a FINISHED series counts its source here too (decisions/107).
-		finished := anime.Media.Status == anilist.MediaStatusFinished
-		packs, _, _ := partitionSearchResults(configs, *anime, season, rankSeriesResults(results, finished, ranking))
+		// (decisions/160).
+		packs, _, _ := partitionSearchResults(configs, *anime, season, rankResults(results, ranking))
 		results = packs
 	}
 
@@ -144,7 +143,6 @@ func PreviewEpisodeTorrents(configs *files.Config, mediaID, episode int, query s
 	}
 	media := pickerMediaFrom(anime)
 	total := anilist.LastAiredEpisode(*anime)
-	finished := anime.Media.Status == anilist.MediaStatusFinished
 	used := strings.TrimSpace(query)
 	season, part := seasonPartOf(anime.Media)
 	// Any row counts: the episode picker lists what a click may choose, limits aside (decisions/160).
@@ -172,7 +170,7 @@ func PreviewEpisodeTorrents(configs *files.Config, mediaID, episode int, query s
 			return WholeTitlePreview{Query: used, Media: media}, wrapNyaaSearchError(err)
 		}
 	}
-	results = rankSeriesResults(results, finished, queueRanking(mediaID))
+	results = rankResults(results, queueRanking(mediaID))
 	if len(results) > maxTorrentCandidates {
 		results = results[:maxTorrentCandidates]
 	}

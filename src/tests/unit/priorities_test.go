@@ -2,30 +2,38 @@ package unit
 
 import (
 	"AutoAnimeDownloader/src/internal/nyaa"
+	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 )
 
 func TestDefaultPriorities_AreNonEmpty(t *testing.T) {
 	d := nyaa.DefaultPriorities()
-	if len(d.Fansubs) == 0 || len(d.Resolutions) == 0 || len(d.CriteriaOrder) == 0 {
-		t.Fatal("default priorities must be populated")
+	for _, family := range nyaa.Families {
+		r := d.Family(family)
+		if len(r.Fansubs) == 0 || len(r.CriteriaOrder) == 0 || len(r.Sources) == 0 {
+			t.Fatalf("family %s must be populated: %+v", family, r)
+		}
+		if r.Fansubs[0] != "subsplease" {
+			t.Fatalf("%s fansub order changed: got %s", family, r.Fansubs[0])
+		}
 	}
 	if d.Resolutions[0] != "1080p" || d.Resolutions[1] != "720p" {
 		t.Fatalf("resolution order changed: %v", d.Resolutions[:2])
 	}
-	if d.Fansubs[0] != "subsplease" {
-		t.Fatalf("fansub order changed: got %s", d.Fansubs[0])
+	if !slices.Equal(d.Families, []string{"bd", "web", "dvd_tv"}) {
+		t.Fatalf("families = %v", d.Families)
 	}
 }
 
 func TestSetPriorities_RestoreReturnsToDefault(t *testing.T) {
-	restore := nyaa.SetPriorities(nyaa.Priorities{Fansubs: []string{"judas"}})
-	if nyaa.ActivePriorities().Fansubs[0] != "judas" {
+	restore := nyaa.SetPriorities(nyaa.Priorities{Web: nyaa.FamilyRanking{Fansubs: []string{"judas"}}})
+	if nyaa.ActivePriorities().Web.Fansubs[0] != "judas" {
 		t.Fatal("SetPriorities did not apply")
 	}
 	restore()
-	if nyaa.ActivePriorities().Fansubs[0] != "subsplease" {
+	if nyaa.ActivePriorities().Web.Fansubs[0] != "subsplease" {
 		t.Fatal("restore did not return to default")
 	}
 }
@@ -73,53 +81,26 @@ func TestHealthTiers_SameTierLetsFansubDecide(t *testing.T) {
 	}
 }
 
-func TestDefaultCriteriaOrder_HealthBeforeFansub(t *testing.T) {
-	order := nyaa.DefaultPriorities().CriteriaOrder
-	health, fansub, resolution := -1, -1, -1
-	for i, c := range order {
-		switch c {
-		case "health":
-			health = i
-		case "fansub":
-			fansub = i
-		case "resolution":
-			resolution = i
+func TestDefaultFamilyOrders(t *testing.T) {
+	d := nyaa.DefaultPriorities()
+	want := map[string][]string{
+		"bd":     {"health", "source", "codec", "fansub", "audio", "size"},
+		"web":    {"health", "source", "codec", "fansub", "size"},
+		"dvd_tv": {"health", "source", "codec", "fansub", "size"},
+	}
+	for family, order := range want {
+		if got := d.Family(family).CriteriaOrder; !slices.Equal(got, order) {
+			t.Errorf("%s criteria order = %v, want %v", family, got, order)
 		}
 	}
-	if !(resolution < health && health < fansub) {
-		t.Fatalf("expected resolution < health < fansub, got %v", order)
-	}
 }
 
-func TestCriteriaOrder_FansubBeforeResolution(t *testing.T) {
-	// With the default order, 1080p (Ember) beats 720p (SubsPlease).
-	// With fansub before resolution, SubsPlease 720p wins.
-	defer nyaa.SetPriorities(nyaa.Priorities{
-		CriteriaOrder: []string{"fansub", "resolution", "health", "size"},
-		Fansubs:       []string{"subsplease", "ember"},
-		Resolutions:   []string{"1080p", "720p"},
-	})()
-	r1080 := "1080p"
-	r720 := "720p"
-	results := []nyaa.TorrentResult{
-		{Name: "[Ember] Anime 1 1080p", Resolution: &r1080},
-		{Name: "[SubsPlease] Anime 1 720p", Resolution: &r720},
-	}
-	sorted := nyaa.SortTorrentResults(results)
-	if !strings.Contains(sorted[0].Name, "SubsPlease") {
-		t.Fatalf("expected SubsPlease first when fansub outranks resolution, got %s", sorted[0].Name)
-	}
-}
-
-// Codec enters the episode sort (episodeCriteria) and comes before fansub in the default
-// order, so the codec list decides between two 1080p releases of the same health tier.
-func TestCodec_DecidesEpisodeSortBeforeFansub(t *testing.T) {
-	defer nyaa.SetPriorities(nyaa.Priorities{
-		CriteriaOrder: nyaa.DefaultPriorities().CriteriaOrder,
-		Fansubs:       nyaa.DefaultPriorities().Fansubs,
-		Resolutions:   nyaa.DefaultPriorities().Resolutions,
-		Codecs:        []string{"h.264", "hevc"},
-	})()
+// Codec comes before fansub in a family's default order, so the codec list decides between two
+// 1080p releases of the same health tier.
+func TestCodec_DecidesBeforeFansub(t *testing.T) {
+	p := nyaa.DefaultPriorities()
+	p.Web.Codecs = []string{"h.264", "hevc"}
+	defer nyaa.SetPriorities(p)()
 
 	r1080 := "1080p"
 	results := []nyaa.TorrentResult{
@@ -137,12 +118,9 @@ func TestCodec_DecidesEpisodeSortBeforeFansub(t *testing.T) {
 // priorityIndex treats an unknown token as the worst, and codec runs BEFORE fansub. Without
 // the codecCompare guard SubsPlease would lose to any tagged x265.
 func TestCodec_UntaggedNameIsNotPenalized(t *testing.T) {
-	defer nyaa.SetPriorities(nyaa.Priorities{
-		CriteriaOrder: nyaa.DefaultPriorities().CriteriaOrder,
-		Fansubs:       nyaa.DefaultPriorities().Fansubs,
-		Resolutions:   nyaa.DefaultPriorities().Resolutions,
-		Codecs:        nyaa.DefaultPriorities().Codecs, // hevc first
-	})()
+	p := nyaa.DefaultPriorities()
+	p.Web.Codecs = []string{"hevc", "h.264"}
+	defer nyaa.SetPriorities(p)()
 
 	r1080 := "1080p"
 	results := []nyaa.TorrentResult{
@@ -163,22 +141,28 @@ func TestCodec_UntaggedNameIsNotPenalized(t *testing.T) {
 func TestDefaultPriorities_TokensAreReachable(t *testing.T) {
 	d := nyaa.DefaultPriorities()
 
-	for _, codec := range d.Codecs {
-		got := strings.ToLower(nyaa.ExtractCodec("[Group] Anime - 01 [" + codec + "]"))
-		if got != codec {
-			t.Errorf("default codec %q is inert: extractCodec returns %q", codec, got)
+	for _, family := range nyaa.Families {
+		r := d.Family(family)
+		for _, codec := range r.Codecs {
+			got := strings.ToLower(nyaa.ExtractCodec("[Group] Anime - 01 [" + codec + "]"))
+			if got != codec {
+				t.Errorf("default codec %q is inert: extractCodec returns %q", codec, got)
+			}
+		}
+		for _, source := range r.Sources {
+			name := "[Group] Anime - 01 [" + source + "]"
+			if got := strings.ToLower(nyaa.ExtractSource(name)); got != source {
+				t.Errorf("default source %q is inert: ExtractSource returns %q", source, got)
+			}
+			if got := nyaa.ReleaseFamily(name); got != family {
+				t.Errorf("source %q is in %s's list but reads as family %s", source, family, got)
+			}
 		}
 	}
 	for _, res := range d.Resolutions {
 		got := strings.ToLower(nyaa.ExtractResolution("[Group] Anime - 01 (" + res + ")"))
 		if got != res {
 			t.Errorf("default resolution %q is inert: extractResolution returns %q", res, got)
-		}
-	}
-	for _, source := range d.Sources {
-		got := strings.ToLower(nyaa.ExtractSource("[Group] Anime - 01 [" + source + "]"))
-		if got != source {
-			t.Errorf("default source %q is inert: ExtractSource returns %q", source, got)
 		}
 	}
 }
@@ -215,100 +199,184 @@ func TestExtractSource_SpecificBDPatternsStillWin(t *testing.T) {
 	}
 }
 
+func TestExtractSource_RemuxWithASpaceIsARemux(t *testing.T) {
+	for _, name := range []string{
+		"[NAN0] Demon Slayer: Kimetsu no Yaiba Season 2 (BD Remux 1080p x264 8-bit FLAC) [Dual Audio]",
+		"[Group] Anime [BD-Remux 1080p]",
+		"[Group] Anime (Blu-ray Remux 1080p)",
+	} {
+		if got := nyaa.ExtractSource(name); got != "BDRemux" {
+			t.Errorf("ExtractSource(%q) = %q, want BDRemux", name, got)
+		}
+	}
+}
+
 func TestSourceCompare_UntaggedTiesWEBDL(t *testing.T) {
 	r1080 := "1080p"
 	results := []nyaa.TorrentResult{
 		{Name: "[SubsPlease] Anime - 07 (1080p)", Resolution: &r1080, Seeders: "100"},
 		{Name: "[Erai-raws] Anime - 07 (1080p) WEB-DL", Resolution: &r1080, Seeders: "100"},
 	}
-	sorted := nyaa.SortMovieResults(results)
+	sorted := nyaa.SortTorrentResults(results)
 	if !strings.Contains(sorted[0].Name, "SubsPlease") {
 		t.Fatalf("untagged must tie WEB-DL on source and let fansub decide, got %s", sorted[0].Name)
 	}
 }
 
-func TestSourceCompare_UntaggedLosesToBD(t *testing.T) {
+// Source ranks every release, airing episodes included (decisions/195): an untagged weekly
+// episode is WEB, and the BD family comes first by default.
+func TestFamily_BDBeatsUntaggedWEBForAnEpisode(t *testing.T) {
 	r1080 := "1080p"
 	results := []nyaa.TorrentResult{
 		{Name: "[SubsPlease] Anime - 07 (1080p)", Resolution: &r1080, Seeders: "100"},
 		{Name: "[Group] Anime - 07 [BD] [1080p]", Resolution: &r1080, Seeders: "100"},
 	}
-	sorted := nyaa.SortMovieResults(results)
+	sorted := nyaa.SortTorrentResults(results)
 	if !strings.Contains(sorted[0].Name, "[BD]") {
 		t.Fatalf("untagged WEB must lose to [BD], got %s", sorted[0].Name)
 	}
 }
 
-func TestSortTorrentResults_IgnoresSource(t *testing.T) {
+// The family decides before health: health is inside a family's own ranking (decisions/195).
+func TestFamily_DecidesBeforeHealth(t *testing.T) {
 	r1080 := "1080p"
 	results := []nyaa.TorrentResult{
-		{Name: "[SubsPlease] Anime - 07 (1080p) WEB-DL", Resolution: &r1080, Seeders: "100"},
-		{Name: "[Ember] Anime - 07 [BD] [1080p]", Resolution: &r1080, Seeders: "100"},
-	}
-	sorted := nyaa.SortTorrentResults(results)
-	if !strings.Contains(sorted[0].Name, "SubsPlease") {
-		t.Fatalf("RELEASING sort must ignore source and let fansub decide, got %s", sorted[0].Name)
-	}
-}
-
-func TestSortFinishedSeriesResults_HealthyWEBBeatsFragileBD(t *testing.T) {
-	r1080 := "1080p"
-	results := []nyaa.TorrentResult{
-		{Name: "[Group] Anime [BD] [1080p]", Resolution: &r1080, Seeders: "8"},
 		{Name: "[SubsPlease] Anime (1080p) WEB-DL", Resolution: &r1080, Seeders: "80"},
+		{Name: "[Group] Anime [BD] [1080p] FLAC", Resolution: &r1080, Seeders: "12"},
 	}
-	sorted := nyaa.SortFinishedSeriesResults(results)
-	if !strings.Contains(sorted[0].Name, "WEB-DL") {
-		t.Fatalf("health must beat source, got %s", sorted[0].Name)
+	if sorted := nyaa.SortTorrentResults(results); !strings.Contains(sorted[0].Name, "[BD]") {
+		t.Fatalf("the BD family must beat a healthier WEB, got %s", sorted[0].Name)
 	}
-}
-
-func TestSortFinishedSeriesResults_SameBandPrefersBD(t *testing.T) {
-	r1080 := "1080p"
-	results := []nyaa.TorrentResult{
-		{Name: "[SubsPlease] Anime (1080p) WEB-DL", Resolution: &r1080, Seeders: "400"},
-		{Name: "[Group] Anime [BD] [1080p]", Resolution: &r1080, Seeders: "60"},
-	}
-	sorted := nyaa.SortFinishedSeriesResults(results)
-	if !strings.Contains(sorted[0].Name, "[BD]") {
-		t.Fatalf("same health band must prefer BD, got %s", sorted[0].Name)
+	p := nyaa.DefaultPriorities()
+	p.Families = []string{"web", "bd", "dvd_tv"}
+	if sorted := nyaa.SortTorrentResultsBy(p, results); !strings.Contains(sorted[0].Name, "WEB-DL") {
+		t.Fatalf("with WEB first in the families, WEB must win, got %s", sorted[0].Name)
 	}
 }
 
-func TestSortFinishedSeriesResults_ResolutionBeforeSource(t *testing.T) {
+// Resolution compares every release before the family: a 1080p WEB beats a 720p BD.
+func TestFamily_ResolutionComesFirst(t *testing.T) {
 	r1080, r720 := "1080p", "720p"
 	results := []nyaa.TorrentResult{
 		{Name: "[Group] Anime [BD] [720p]", Resolution: &r720, Seeders: "200"},
 		{Name: "[SubsPlease] Anime (1080p) WEB-DL", Resolution: &r1080, Seeders: "200"},
 	}
-	sorted := nyaa.SortFinishedSeriesResults(results)
+	sorted := nyaa.SortTorrentResults(results)
 	if !strings.Contains(sorted[0].Name, "WEB-DL") {
 		t.Fatalf("1080p WEB must beat 720p BD, got %s", sorted[0].Name)
 	}
 }
 
-func TestSortFinishedSeriesResults_UncensoredFirst(t *testing.T) {
+func TestFamily_UncensoredFirst(t *testing.T) {
 	r1080 := "1080p"
 	results := []nyaa.TorrentResult{
 		{Name: "[Group] Anime (1080p) WEB-DL uncensored", Resolution: &r1080, Seeders: "8"},
-		{Name: "[Group] Anime (1080p) WEB-DL", Resolution: &r1080, Seeders: "80"},
+		{Name: "[Group] Anime [BD] (1080p)", Resolution: &r1080, Seeders: "80"},
 	}
-	sorted := nyaa.SortFinishedSeriesResults(results)
+	sorted := nyaa.SortTorrentResults(results)
 	if !strings.Contains(strings.ToLower(sorted[0].Name), "uncensored") {
-		t.Fatalf("uncensored must win even on a worse health band, got %s", sorted[0].Name)
+		t.Fatalf("uncensored must win across families, got %s", sorted[0].Name)
 	}
 }
 
-func TestDefaultCriteriaOrder_ResolutionHealthSource(t *testing.T) {
-	order := nyaa.DefaultPriorities().CriteriaOrder
-	want := []string{"uncensored", "resolution", "health", "source", "codec", "fansub", "audio", "size"}
-	if len(order) != len(want) {
-		t.Fatalf("CriteriaOrder %v, want %v", order, want)
+// Each family's ranking is its own: audio ranks BD releases by default and is left out of WEB.
+func TestFamily_EachRanksWithItsOwnLists(t *testing.T) {
+	r1080 := "1080p"
+	bd := []nyaa.TorrentResult{
+		{Name: "[Kametsu] Anime [BD 1080p] AAC", Resolution: &r1080, Seeders: "100"},
+		{Name: "[Kametsu] Anime [BD 1080p] FLAC", Resolution: &r1080, Seeders: "100"},
 	}
-	for i := range want {
-		if order[i] != want[i] {
-			t.Fatalf("CriteriaOrder %v, want %v", order, want)
+	if sorted := nyaa.SortTorrentResults(bd); !strings.Contains(sorted[0].Name, "FLAC") {
+		t.Fatalf("audio must rank BD releases, got %s", sorted[0].Name)
+	}
+	web := []nyaa.TorrentResult{
+		{Name: "[Kametsu] Anime (1080p) WEB-DL AAC", Resolution: &r1080, Seeders: "100"},
+		{Name: "[Kametsu] Anime (1080p) WEB-DL FLAC", Resolution: &r1080, Seeders: "100"},
+	}
+	if sorted := nyaa.SortTorrentResults(web); sorted[0].Name != web[0].Name {
+		t.Fatalf("audio is not in WEB's default ranking: the order must stay, got %s", sorted[0].Name)
+	}
+	p := nyaa.DefaultPriorities()
+	p.BD.Fansubs = []string{"judas", "subsplease"}
+	pair := []nyaa.TorrentResult{
+		{Name: "[SubsPlease] Anime [BD] (1080p)", Resolution: &r1080, Seeders: "100"},
+		{Name: "[Judas] Anime [BD] (1080p)", Resolution: &r1080, Seeders: "100"},
+	}
+	if sorted := nyaa.SortTorrentResultsBy(p, pair); !strings.Contains(sorted[0].Name, "Judas") {
+		t.Fatalf("BD's own fansub list must decide BD releases, got %s", sorted[0].Name)
+	}
+}
+
+func TestFamily_DVDAndTVHaveTheirOwn(t *testing.T) {
+	for name, want := range map[string]string{
+		"[Group] Anime [DVD]":     "dvd_tv",
+		"[Group] Anime [TVRip]":   "dvd_tv",
+		"[Group] Anime HDTV":      "dvd_tv",
+		"[Group] Anime [BDRip]":   "bd",
+		"[Group] Anime WEBRip":    "web",
+		"[SubsPlease] Anime - 01": "web",
+		"[Group] Anime [BDRemux]": "bd",
+	} {
+		if got := nyaa.ReleaseFamily(name); got != want {
+			t.Errorf("ReleaseFamily(%q) = %s, want %s", name, got, want)
 		}
+	}
+}
+
+// An old one-ranking file (config.json, queues.json, a `priorities set` dump) becomes the
+// families: its criteria order without uncensored and resolution, audio kept only in BD, its sources
+// split per family and the family order from where each first appears (decisions/195).
+func TestPriorities_LegacyJSONBecomesTheFamilies(t *testing.T) {
+	p := nyaa.DefaultPriorities()
+	legacy := `{"criteria_order":["uncensored","resolution","fansub","health","source","audio","size"],
+		"fansubs":["judas"],"resolutions":["720p","1080p"],"sources":["web-dl","bd","dvd","webrip"],
+		"codecs":["hevc"],"audio":["opus"],"ignore_list":["[x]"]}`
+	if err := json.Unmarshal([]byte(legacy), &p); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(p.Families, []string{"web", "bd", "dvd_tv"}) {
+		t.Errorf("families = %v", p.Families)
+	}
+	if !slices.Equal(p.BD.CriteriaOrder, []string{"fansub", "health", "source", "audio", "size"}) {
+		t.Errorf("bd order = %v", p.BD.CriteriaOrder)
+	}
+	if !slices.Equal(p.Web.CriteriaOrder, []string{"fansub", "health", "source", "size"}) {
+		t.Errorf("web order = %v", p.Web.CriteriaOrder)
+	}
+	if !slices.Equal(p.Web.Sources, []string{"web-dl", "webrip"}) || !slices.Equal(p.BD.Sources, []string{"bd"}) || !slices.Equal(p.DVDTV.Sources, []string{"dvd"}) {
+		t.Errorf("sources web %v bd %v dvd_tv %v", p.Web.Sources, p.BD.Sources, p.DVDTV.Sources)
+	}
+	for _, family := range nyaa.Families {
+		r := p.Family(family)
+		if !slices.Equal(r.Fansubs, []string{"judas"}) || !slices.Equal(r.Codecs, []string{"hevc"}) || !slices.Equal(r.Audio, []string{"opus"}) {
+			t.Errorf("%s lists = %+v", family, r)
+		}
+	}
+	if !slices.Equal(p.Resolutions, []string{"720p", "1080p"}) || !slices.Equal(p.IgnoreList, []string{"[x]"}) {
+		t.Errorf("shared lists = %v %v", p.Resolutions, p.IgnoreList)
+	}
+}
+
+// A partial body merges: a family list it names replaces that family's alone, an old flat key
+// replaces the list in every family, and what it leaves out keeps its value.
+func TestPriorities_PartialJSONMerges(t *testing.T) {
+	p := nyaa.DefaultPriorities()
+	if err := json.Unmarshal([]byte(`{"bd":{"fansubs":["kametsu"]}}`), &p); err != nil {
+		t.Fatal(err)
+	}
+	if p.BD.Fansubs[0] != "kametsu" || p.Web.Fansubs[0] != "subsplease" || len(p.BD.Codecs) == 0 {
+		t.Fatalf("bd %+v web %+v", p.BD, p.Web)
+	}
+	if err := json.Unmarshal([]byte(`{"codecs":["av1"]}`), &p); err != nil {
+		t.Fatal(err)
+	}
+	for _, family := range nyaa.Families {
+		if c := p.Family(family).Codecs; !slices.Equal(c, []string{"av1"}) {
+			t.Errorf("%s codecs = %v", family, c)
+		}
+	}
+	if p.BD.Fansubs[0] != "kametsu" {
+		t.Errorf("a flat codecs key must leave fansubs alone, bd fansubs = %v", p.BD.Fansubs)
 	}
 }
 

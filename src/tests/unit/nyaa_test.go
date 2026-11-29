@@ -1988,7 +1988,7 @@ func TestScrapNyaaForMovie_FindsMovieTorrents(t *testing.T) {
 	}
 }
 
-func TestSortMovieResults_SortsByTechnicalQuality(t *testing.T) {
+func TestSortTorrentResults_MovieBDBeatsWEBAtTheSameResolution(t *testing.T) {
 	resolution1080p := "1080p"
 	resolution720p := "720p"
 
@@ -1999,15 +1999,19 @@ func TestSortMovieResults_SortsByTechnicalQuality(t *testing.T) {
 		{Name: "[Group] Movie HDTV 720p AAC [720p]", Resolution: &resolution720p},
 	}
 
-	sorted := nyaa.SortMovieResults(results)
+	sorted := nyaa.SortTorrentResults(results)
 
-	// First must be BD (best source)
+	// First must be BD (the BD family before WEB, decisions/195)
 	if !strings.Contains(sorted[0].Name, "BD ") && !strings.Contains(sorted[0].Name, "BDRip") {
 		t.Fatalf("Expected BD or BDRip first, got: %s", sorted[0].Name)
 	}
 
-	// Second must have the better priority (priority: source > resolution > codec > fansub > audio >
-	// seeders > size)
+	if !strings.Contains(sorted[0].Name, "Movie BD 1080p") {
+		t.Fatalf("BD must beat BDRip inside the BD family, got: %s", sorted[0].Name)
+	}
+	if !strings.Contains(sorted[len(sorted)-1].Name, "HDTV 720p") {
+		t.Fatalf("the 720p release must be last (resolution first), got: %s", sorted[len(sorted)-1].Name)
+	}
 }
 
 func TestTitleMatchesQuery_AcceptsCorrectTorrents(t *testing.T) {

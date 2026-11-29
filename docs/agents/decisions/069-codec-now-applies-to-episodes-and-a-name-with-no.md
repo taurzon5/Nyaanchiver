@@ -39,3 +39,8 @@ instead of solving it).
 **Amendment (see [#150](150-what-a-torrent-was-is-recorded-once-per-info-hash.md)):** `AVC` now
 reads as H.264. Erai-raws writes `[1080p CR WEB-DL AVC AAC]`, so its names carry a codec and no
 longer get the tie: the codec list decides between them and a tagged release, where `fansub` used to.
+
+**Amendment (see [#195](195-a-release-is-ranked-by-uncensored-then-resolution.md)):** there is no
+`episodeCriteria` any more: source ranks every release and each source family has its own criteria
+order and codec list. The untagged-codec tie (`codecCompare`) is unchanged; its instability is in
+`docs/backlog/codec-tie-makes-the-order-depend-on-the-input.md`.

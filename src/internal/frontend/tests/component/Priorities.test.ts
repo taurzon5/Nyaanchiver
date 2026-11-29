@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/svelte'
 import Priorities from '../../src/routes/Priorities.svelte'
 import * as client from '../../src/lib/api/client.js'
-import type { Config, Priorities as P } from '../../src/lib/api/client.js'
+import type { Config, FamilyRanking, Priorities as P } from '../../src/lib/api/client.js'
 
 vi.mock('../../src/lib/api/client.js', () => ({
   getConfig: vi.fn(),
@@ -22,19 +22,31 @@ const getConfig = vi.mocked(client.getConfig)
 const getPriorityDefaults = vi.mocked(client.getPriorityDefaults)
 const updatePriorities = vi.mocked(client.updatePriorities)
 
-/** The seven lists minus criteria_order, the only one without an add field. */
-const LISTS_WITH_ADD = 6
+/** Lists with an add field: resolutions and the block list, and the family's groups, codecs and
+ * audio. The criteria order, the families and a family's sources are closed sets. */
+const LISTS_WITH_ADD = 5
 
-const CRITERIA = ['uncensored', 'source', 'resolution', 'health', 'codec', 'fansub', 'audio', 'size']
+const CRITERIA = ['health', 'source', 'codec', 'fansub', 'audio', 'size']
 
-function priorities(over: Partial<P> = {}): P {
+function family(over: Partial<FamilyRanking> = {}): FamilyRanking {
   return {
     criteria_order: CRITERIA,
+    sources: ['bd', 'bdrip', 'bdremux'],
     fansubs: ['subsplease', 'erai-raws'],
-    resolutions: ['1080p', '720p'],
-    sources: ['bdremux'],
     codecs: ['h.264', 'hevc', 'av1', 'xvid'],
     audio: ['flac'],
+    ...over,
+  }
+}
+
+/** A ranking; bd overrides the BD family, the tab that shows first. */
+function priorities(over: Partial<P> = {}, bd: Partial<FamilyRanking> = {}): P {
+  return {
+    resolutions: ['1080p', '720p'],
+    families: ['bd', 'web', 'dvd_tv'],
+    bd: family(bd),
+    web: family({ sources: ['web-dl', 'webrip'], criteria_order: ['health', 'source', 'codec', 'fansub', 'size'] }),
+    dvd_tv: family({ sources: ['tv', 'dvd', 'hdtv'] }),
     ignore_list: ['[dub]'],
     ...over,
   }
@@ -55,7 +67,7 @@ describe('Priorities', () => {
   // Unchecking doesn't remove it from the screen: a token outside the list already ranks as the
   // worst in the backend, so it stays visible, unchecked, and comes back with one click.
   it("shows the canonical token missing from the user's list, unchecked", async () => {
-    await setup(priorities({ codecs: ['h.264', 'hevc'] }))
+    await setup(priorities({}, { codecs: ['h.264', 'hevc'] }))
 
     // The Checkbox's "✓" glyph is part of the <label>'s textContent, hence the regex matcher.
     expect((screen.getByLabelText(/Use av1$/) as HTMLInputElement).checked).toBe(false)
@@ -63,41 +75,70 @@ describe('Priorities', () => {
   })
 
   it('checking/unchecking adds to and removes from the saved list', async () => {
-    await setup(priorities({ codecs: ['h.264', 'hevc', 'av1', 'xvid'] }))
+    await setup(priorities({}, { codecs: ['h.264', 'hevc', 'av1', 'xvid'] }))
 
     await fireEvent.click(screen.getByLabelText(/Use av1$/))
     await fireEvent.click(screen.getByRole('button', { name: 'Save' }))
 
     await waitFor(() => expect(updatePriorities).toHaveBeenCalled())
-    expect(updatePriorities.mock.calls[0][0].codecs).toEqual(['h.264', 'hevc', 'xvid'])
+    expect(updatePriorities.mock.calls[0][0].bd.codecs).toEqual(['h.264', 'hevc', 'xvid'])
   })
 
   // ✕ only on what the user created (including the inert leftovers of an old config.json, like "x265").
   it('only offers to remove an item that is not in the default', async () => {
-    await setup(priorities({ codecs: ['h.264', 'x265'] }))
+    await setup(priorities({}, { codecs: ['h.264', 'x265'] }))
 
     expect(screen.getByLabelText('Remove x265')).toBeTruthy()
     expect(screen.queryByLabelText('Remove h.264')).toBeNull()
   })
 
-  // criteria_order is a closed set (the backend silently skips a criterion it doesn't know) and
-  // all eight always show, checked or not: there's no add field there.
+  // A family's criteria order is a closed set (the backend silently skips a criterion it doesn't
+  // know) and all six always show, checked or not: there's no add field there.
   it('criteria order has no add field, and shows the missing criterion unchecked', async () => {
-    await setup(priorities({ criteria_order: ['resolution', 'fansub'] }))
+    await setup(priorities({}, { criteria_order: ['health', 'fansub'] }))
 
     expect(screen.getAllByPlaceholderText('Add item')).toHaveLength(LISTS_WITH_ADD)
     expect((screen.getByLabelText(/Use codec$/) as HTMLInputElement).checked).toBe(false)
-    expect((screen.getByLabelText(/Use resolution$/) as HTMLInputElement).checked).toBe(true)
+    expect((screen.getByLabelText(/Use health$/) as HTMLInputElement).checked).toBe(true)
+    expect(screen.queryByLabelText(/Use resolution$/)).toBeNull()
+  })
+
+  // The shared lists come first; the family tabs pick whose own lists show, and a change there
+  // reaches that family alone (decisions/195).
+  it("edits one family's lists at a time", async () => {
+    await setup()
+    expect(screen.getByRole('heading', { name: 'Every release' })).toBeTruthy()
+    expect(screen.getByRole('radio', { name: 'BD' }).getAttribute('aria-checked')).toBe('true')
+    expect(screen.getByLabelText(/Use bdremux$/)).toBeTruthy()
+
+    await fireEvent.click(screen.getByRole('radio', { name: 'WEB' }))
+    expect(screen.queryByLabelText(/Use bdremux$/)).toBeNull()
+    expect((screen.getByLabelText(/Use audio$/) as HTMLInputElement).checked).toBe(false)
+    await fireEvent.click(screen.getByLabelText(/Use audio$/))
+    await fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => expect(updatePriorities).toHaveBeenCalled())
+    const saved = updatePriorities.mock.calls[0][0]
+    expect(saved.web.criteria_order).toEqual(['health', 'source', 'codec', 'fansub', 'size', 'audio'])
+    expect(saved.bd.criteria_order).toEqual(CRITERIA)
+  })
+
+  it('shows the families by name and saves their order', async () => {
+    await setup()
+    await fireEvent.click(screen.getByLabelText('Move WEB up'))
+    await fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(updatePriorities).toHaveBeenCalled())
+    expect(updatePriorities.mock.calls[0][0].families).toEqual(['web', 'bd', 'dvd_tv'])
   })
 
   it('the codec preset only promotes what is already in the list', async () => {
-    await setup(priorities({ codecs: ['hevc', 'av1', 'h.264', 'xvid'] }))
+    await setup(priorities({}, { codecs: ['hevc', 'av1', 'h.264', 'xvid'] }))
 
     await fireEvent.click(screen.getByRole('button', { name: 'I prefer compatibility' }))
     await fireEvent.click(screen.getByRole('button', { name: 'Save' }))
 
     await waitFor(() => expect(updatePriorities).toHaveBeenCalled())
-    expect(updatePriorities.mock.calls[0][0].codecs).toEqual(['h.264', 'hevc', 'av1', 'xvid'])
+    expect(updatePriorities.mock.calls[0][0].bd.codecs).toEqual(['h.264', 'hevc', 'av1', 'xvid'])
   })
 })
 
@@ -132,7 +173,7 @@ describe('Priorities — download queues (decisions/164)', () => {
 
   const twoQueues = () => [
     queue(),
-    queue({ id: 'judas', name: 'Judas first', default: false, animes: [21, 22], priorities: priorities({ codecs: ['hevc', 'h.264'], ignore_list: [] }) }),
+    queue({ id: 'judas', name: 'Judas first', default: false, animes: [21, 22], priorities: priorities({ ignore_list: [] }, { codecs: ['hevc', 'h.264'] }) }),
   ]
 
   // A queue follows the global Nyaa categories until it gets its own; the default queue only says
@@ -226,7 +267,7 @@ describe('Priorities — download queues (decisions/164)', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(updateQueuePriorities).toHaveBeenCalled())
     expect(updateQueuePriorities.mock.calls[0][0]).toBe('judas')
-    expect(updateQueuePriorities.mock.calls[0][1].codecs).toEqual(['hevc', 'h.264', 'av1'])
+    expect(updateQueuePriorities.mock.calls[0][1].bd.codecs).toEqual(['hevc', 'h.264', 'av1'])
     expect(updatePriorities).not.toHaveBeenCalled()
     await waitFor(() => expect(screen.queryAllByText('Unsaved')).toHaveLength(0))
   })
@@ -236,7 +277,7 @@ describe('Priorities — download queues (decisions/164)', () => {
   it('edits the queues ticked together, keeping the lists left alone', async () => {
     getQueues.mockResolvedValue([
       queue(),
-      queue({ id: 'judas', name: 'Judas first', default: false, animes: [21], priorities: priorities({ codecs: ['hevc', 'h.264'], resolutions: ['720p', '1080p'], ignore_list: [] }) }),
+      queue({ id: 'judas', name: 'Judas first', default: false, animes: [21], priorities: priorities({ resolutions: ['720p', '1080p'], ignore_list: [] }, { codecs: ['hevc', 'h.264'] }) }),
     ])
     await setup(priorities(), 'Judas first')
 
@@ -249,10 +290,10 @@ describe('Priorities — download queues (decisions/164)', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(updateQueuePriorities).toHaveBeenCalledTimes(1))
     expect(updatePriorities).toHaveBeenCalledTimes(1)
-    expect(updatePriorities.mock.calls[0][0].codecs).toEqual(['h.264', 'hevc', 'xvid'])
+    expect(updatePriorities.mock.calls[0][0].bd.codecs).toEqual(['h.264', 'hevc', 'xvid'])
     expect(updatePriorities.mock.calls[0][0].resolutions).toEqual(['1080p', '720p'])
     expect(updateQueuePriorities.mock.calls[0][0]).toBe('judas')
-    expect(updateQueuePriorities.mock.calls[0][1].codecs).toEqual(['h.264', 'hevc', 'xvid'])
+    expect(updateQueuePriorities.mock.calls[0][1].bd.codecs).toEqual(['h.264', 'hevc', 'xvid'])
     expect(updateQueuePriorities.mock.calls[0][1].resolutions).toEqual(['720p', '1080p'])
     expect(updateQueuePriorities.mock.calls[0][1].ignore_list).toEqual([])
   })
@@ -282,16 +323,16 @@ describe('Priorities — download queues (decisions/164)', () => {
   it("applies a preset to each ticked queue's own list", async () => {
     getQueues.mockResolvedValue([
       queue(),
-      queue({ id: 'judas', name: 'Judas first', default: false, animes: [21], priorities: priorities({ codecs: ['x265', 'hevc', 'h.264'], ignore_list: [] }) }),
+      queue({ id: 'judas', name: 'Judas first', default: false, animes: [21], priorities: priorities({ ignore_list: [] }, { codecs: ['x265', 'hevc', 'h.264'] }) }),
     ])
-    await setup(priorities({ codecs: ['hevc', 'av1', 'h.264', 'xvid'] }), 'Judas first')
+    await setup(priorities({}, { codecs: ['hevc', 'av1', 'h.264', 'xvid'] }), 'Judas first')
 
     await fireEvent.click(screen.getByRole('checkbox', { name: /Select all queues$/ }))
     await fireEvent.click(screen.getByRole('button', { name: 'I prefer compatibility' }))
     await fireEvent.click(screen.getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(updateQueuePriorities).toHaveBeenCalled())
-    expect(updatePriorities.mock.calls[0][0].codecs).toEqual(['h.264', 'hevc', 'av1', 'xvid'])
-    expect(updateQueuePriorities.mock.calls[0][1].codecs).toEqual(['h.264', 'x265', 'hevc'])
+    expect(updatePriorities.mock.calls[0][0].bd.codecs).toEqual(['h.264', 'hevc', 'av1', 'xvid'])
+    expect(updateQueuePriorities.mock.calls[0][1].bd.codecs).toEqual(['h.264', 'x265', 'hevc'])
   })
 
   it('ticks one queue more, and Select all clears the selection again', async () => {

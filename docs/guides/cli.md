@@ -65,7 +65,7 @@ autoanimedownloader config set anilist_usernames me,other
 autoanimedownloader config set check_interval 15
 autoanimedownloader config set completed_anime_path "/mnt/Anime, Series"
 autoanimedownloader config set notifications.batch_window_seconds 30
-autoanimedownloader config set priorities.fansubs SubsPlease,Erai-raws
+autoanimedownloader config set priorities.web.fansubs SubsPlease,Erai-raws
 autoanimedownloader priorities defaults
 autoanimedownloader priorities get --json > priorities.json
 autoanimedownloader priorities set priorities.json
@@ -81,9 +81,9 @@ is gone, webhooks included. A value under `notifications` / `notifications.webho
 back after saving: webhook URLs and headers hold tokens. Neither are `qbittorrent_password`,
 `qbittorrent_api_key` and `shoko_api_key`, which `config get` shows as a placeholder.
 
-`priorities defaults` is the default torrent priority lists. To change one: `config set priorities.<list> …`.
+`priorities defaults` is the default torrent priority lists: the shared ones (`resolutions`, `families`, `ignore_list`) and each source family's own (`bd`, `web`, `dvd_tv`, decisions/195). To change one: `config set priorities.<list> …` or `config set priorities.<family>.<list> …`.
 `priorities get` prints the saved lists; `priorities set <file|->` saves them from JSON (`-` reads
-stdin) and nothing else. A list the file leaves out keeps its saved value, as the Priorities page does (`PUT /config/priorities`): unlike `config set`,
+stdin) and nothing else. A list the file leaves out keeps its saved value, and so does a null one, inside a family too; an old one-ranking file (`fansubs`, `codecs`… at the top) sets that list in every family, as the Priorities page does (`PUT /config/priorities`): unlike `config set`,
 it doesn't run the folder and torrent-client checks, so an unplugged download drive doesn't block it.
 
 ## Animes
@@ -212,8 +212,9 @@ set` replaces the lists the JSON names and keeps the others; given several ids (
 that for each queue, as the Priorities page does for the queues ticked: the lists the file names
 become the same in all of them, the others stay each queue's own. The ignore list is the default
 queue's alone (every queue shares it): only `queues priorities set default <file>` sends it, and
-with several ids or `--all` the file's is sent to no queue. A null list in the file is skipped
-(`[]` empties one), and a mistyped id changes no queue. `animes queue <id> default` moves an
+with several ids or `--all` the file's is sent to no queue. A family's lists go under its key
+(`{"bd": {"fansubs": [...]}}` changes BD's alone). A null list in the file is skipped, inside a
+family too (`[]` empties one), and a mistyped id changes no queue. `animes queue <id> default` moves an
 anime back.
 
 `queues categories` is which Nyaa categories a queue searches: `english`, `non-english` and `raw`,

@@ -50,3 +50,8 @@ paid for.
 
 **Don't "fix" by:** going back to stopping at the first result (the Kousetsu case), or stopping at the
 first live result (the pick would still depend on the variant order, not the ranking).
+
+**Amendment (see [#195](195-a-release-is-ranked-by-uncensored-then-resolution.md)):** movies sort with `nyaa.SortTorrentResults` like everything
+else, and the daemon sorts again only with a queue's own ranking (`rankResults`). The golden case
+`sao-ii-roman-sequel` now picks KH's SAO II BD pack (re-recorded 2026-11-29); the variant rule is
+unchanged.

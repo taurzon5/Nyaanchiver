@@ -35,9 +35,10 @@ func TestHandlePriorityDefaults(t *testing.T) {
 			t.Fatal("Expected data to be an object")
 		}
 
-		fansubs, ok := data["fansubs"].([]interface{})
+		web, _ := data["web"].(map[string]interface{})
+		fansubs, ok := web["fansubs"].([]interface{})
 		if !ok || len(fansubs) == 0 || fansubs[0] != "subsplease" {
-			t.Errorf("Expected fansubs to start with 'subsplease', got %v", data["fansubs"])
+			t.Errorf("Expected web.fansubs to start with 'subsplease', got %v", web["fansubs"])
 		}
 	})
 

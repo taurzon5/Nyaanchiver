@@ -1,6 +1,6 @@
 # 55. `health` compares a seeders BAND, and it comes before `fansub`
 
-**Location:** `nyaa/priorities.go` — `criterionCompare["health"]`, `healthTier`, `healthTierFloors`, `DefaultPriorities().CriteriaOrder`; `nyaa/nyaa.go` — `torrentHealthScore` (log only).
+**Location:** `nyaa/priorities.go` — `familyCompare["health"]`, `healthTier`, `healthTierFloors`, each family's `CriteriaOrder` in `DefaultPriorities()` (decisions/195); `nyaa/nyaa.go` — `torrentHealthScore` (log only).
 
 **What it looks like:** the `health` comparator does not use `torrentHealthScore`; it uses a band index (`0 / 1-4 / 5-19 / 20-99 / 100-399 / 400+`). And `health` is in 4th position of the default order, not 7th.
 
@@ -20,3 +20,12 @@
 - Putting the comparator back on `torrentHealthScore` "because it uses more information" (see (a) and (d)).
 - Swapping the band for a ratio/percent tolerance (see (c)).
 - Migrating an existing config's `criteria_order` automatically: silently reordering the preference the user saved is worse than the rollout note.
+
+**Amendment (see [#195](195-a-release-is-ranked-by-uncensored-then-resolution.md)):** `health` is now
+a criterion of each source family's own ranking (BD, WEB, DVD & TV), compared after uncensored,
+resolution and the family; the band rule (a)–(d) is unchanged. An old `criteria_order` **is**
+migrated into the families once, and that does reorder: the family (the old Source list) now
+decides before health on every install, and airing episodes count it too. That is the user's choice
+(2026-11-29, "resolution, then family"), so the "don't migrate automatically" line no longer
+holds for this change: it was about the app silently reordering what the user saved, and here the
+user asked for the new order. Inside a family the migrated order keeps the old relative order.

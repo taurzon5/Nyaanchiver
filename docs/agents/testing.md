@@ -360,7 +360,7 @@ Two entry points start work in a goroutine and return immediately: `handleCheck`
 A leaked goroutine keeps running `AnimeVerification` for the rest of the package's execution: real AniList HTTP calls, real disk writes under the configured paths, and reads of package-level globals (`logger.Logger`, anilist's `httpDo`, `nyaa`'s active priorities) that later tests are busy replacing. The symptoms land far from the cause:
 
 - `-race` blames whichever unrelated test happened to swap a global at that moment.
-- The `nyaa` sorting and `priorities` tests fail under `-count=5` because a phantom verification loop called `nyaa.SetPriorities` in the middle of them — `ActivePriorities().Fansubs[0]` even panicked on an empty slice.
+- The `nyaa` sorting and `priorities` tests fail under `-count=5` because a phantom verification loop called `nyaa.SetPriorities` in the middle of them — `ActivePriorities().Fansubs[0]` (today `.Web.Fansubs[0]`) even panicked on an empty slice.
 
 Pass `daemon.LoopControl.Done` read **before** any `UpdateInterval` call: the field is a snapshot taken at construction, and `UpdateInterval` starts a fresh goroutine with a fresh channel while the field still points at the original.
 

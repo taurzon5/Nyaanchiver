@@ -746,18 +746,18 @@ func TestSaveConfig_EmptyQBittorrentURLSavesTheDefault(t *testing.T) {
 func TestUpdateConfigParts(t *testing.T) {
 	saved := func() *files.Config {
 		return &files.Config{CompletedAnimePath: "/nonexistent/library", CheckInterval: 10, EpisodeRetryLimit: 3, MinSeeders: 7,
-			Priorities:    nyaa.Priorities{Fansubs: []string{"SubsPlease"}, Codecs: []string{"h.264"}},
+			Priorities:    nyaa.Priorities{Web: nyaa.FamilyRanking{Fansubs: []string{"SubsPlease"}, Codecs: []string{"h.264"}}},
 			Notifications: files.NotificationsConfig{Webhooks: []files.WebhookPreset{{Name: "discord"}}, BatchWindowSeconds: 60}}
 	}
 	t.Run("priorities", func(t *testing.T) {
 		mockFM := &mockFileManager{configs: saved()}
 		w := httptest.NewRecorder()
-		handleUpdatePriorities(&Server{State: daemon.NewState(), FileManager: mockFM})(w, httptest.NewRequest(http.MethodPut, "/api/v1/config/priorities", strings.NewReader(`{"codecs":["hevc"]}`)))
+		handleUpdatePriorities(&Server{State: daemon.NewState(), FileManager: mockFM})(w, httptest.NewRequest(http.MethodPut, "/api/v1/config/priorities", strings.NewReader(`{"web":{"codecs":["hevc"]}}`)))
 		if w.Code != http.StatusOK {
 			t.Fatalf("got %d: %s", w.Code, w.Body.String())
 		}
-		// codecs changed; fansubs, left out of the body, keep their saved value.
-		if got := mockFM.configs; len(got.Priorities.Codecs) != 1 || got.Priorities.Codecs[0] != "hevc" || len(got.Priorities.Fansubs) != 1 || got.MinSeeders != 7 || got.CompletedAnimePath != "/nonexistent/library" {
+		// WEB's codecs changed; its fansubs, left out of the body, keep their saved value.
+		if got := mockFM.configs; len(got.Priorities.Web.Codecs) != 1 || got.Priorities.Web.Codecs[0] != "hevc" || len(got.Priorities.Web.Fansubs) != 1 || got.MinSeeders != 7 || got.CompletedAnimePath != "/nonexistent/library" {
 			t.Fatalf("saved = %+v", got)
 		}
 	})

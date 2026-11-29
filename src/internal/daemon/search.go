@@ -43,7 +43,7 @@ type nyaaSearcher struct {
 	// manual download and the tests.
 	misses *searchMisses
 	// ranking is the anime's download queue's own ranking, nil for the default queue (the active
-	// priorities). rankSeriesResults and rankMovieResults read it (decisions/164).
+	// priorities). rankResults reads it (decisions/164).
 	ranking *nyaa.Priorities
 }
 
@@ -581,7 +581,7 @@ func searchNyaaForMovie(fallback categoryFallback, titles anilist.Title, names m
 	return fallback.run(func(scope nyaa.Scope) ([]nyaa.TorrentResult, bool) {
 		return searchNyaaWithVariants(titles, names, func(title string) ([]nyaa.TorrentResult, error) {
 			return nyaa.ScrapNyaaForMovie(scope, title, isFormatMovie)
-		}, nyaa.SortMovieResults, scopeLabel("movie", scope))
+		}, nyaa.SortTorrentResults, scopeLabel("movie", scope))
 	})
 }
 
@@ -596,26 +596,12 @@ func searchNyaaForAnime(fallback categoryFallback, titles anilist.Title, names m
 	})
 }
 
-// rankSeriesResults ranks a series' results: the scrape already sorted them by the active
-// priorities, so with no queue ranking only a FINISHED series is sorted again (source counts there,
-// decisions/107). A download queue's own ranking sorts them again in full (decisions/164).
-func rankSeriesResults(results []nyaa.TorrentResult, finished bool, ranking *nyaa.Priorities) []nyaa.TorrentResult {
-	switch {
-	case ranking != nil && finished:
-		return nyaa.SortFinishedSeriesResultsBy(*ranking, results)
-	case ranking != nil:
-		return nyaa.SortTorrentResultsBy(*ranking, results)
-	case finished:
-		return nyaa.SortFinishedSeriesResults(results)
-	}
-	return results
-}
-
-// rankMovieResults sorts a movie's results again by a download queue's own ranking; with none they
-// keep the scrape's order (decisions/164).
-func rankMovieResults(results []nyaa.TorrentResult, ranking *nyaa.Priorities) []nyaa.TorrentResult {
+// rankResults sorts results again by a download queue's own ranking; with none they keep the
+// scrape's order, which already sorted them with the active ranking (decisions/164). Every kind
+// sorts the same way, the source included (decisions/195).
+func rankResults(results []nyaa.TorrentResult, ranking *nyaa.Priorities) []nyaa.TorrentResult {
 	if ranking == nil {
 		return results
 	}
-	return nyaa.SortMovieResultsBy(*ranking, results)
+	return nyaa.SortTorrentResultsBy(*ranking, results)
 }

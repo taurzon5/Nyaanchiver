@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"AutoAnimeDownloader/src/internal/files"
-	"AutoAnimeDownloader/src/internal/nyaa"
 
 	"github.com/urfave/cli/v2"
 )
@@ -31,7 +30,7 @@ func configCommand() *cli.Command {
 				ArgsUsage: "<key> <value>",
 				Description: "Set any key of config.json by its JSON name — `config get` lists them all.\n" +
 					"A dotted key reaches into a nested object (notifications.batch_window_seconds,\n" +
-					"priorities.fansubs) and leaves its other fields untouched.\n" +
+					"priorities.bd.fansubs) and leaves its other fields untouched.\n" +
 					"Value is parsed as JSON when it parses (3, true, [\"a\",\"b\"]); otherwise it is\n" +
 					"taken as a string. A comma-separated value is split into a list when the key\n" +
 					"already holds one.",
@@ -233,11 +232,20 @@ func handlePrioritiesSet(c *cli.Context) error {
 	if err := requireArgs(c, 1, "priorities set <file|->"); err != nil {
 		return err
 	}
-	var priorities nyaa.Priorities
-	if err := readJSONArg(c.Args().Get(0), &priorities); err != nil {
+	// The file as written, not decoded into a whole ranking first: a list it leaves out must keep its
+	// saved value, and a whole struct would send it as null (decisions/195).
+	var lists map[string]json.RawMessage
+	if err := readJSONArg(c.Args().Get(0), &lists); err != nil {
 		return err
 	}
-	if err := mapClientError(getClient().UpdatePriorities(priorities)); err != nil {
+	if err := dropNullLists(lists); err != nil {
+		return err
+	}
+	data, err := json.Marshal(lists)
+	if err != nil {
+		return err
+	}
+	if err := mapClientError(getClient().UpdatePriorities(data)); err != nil {
 		return err
 	}
 	return printMessage("Priorities updated", "Priorities updated")

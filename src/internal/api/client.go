@@ -158,8 +158,9 @@ func (c *Client) UpdateConfig(config *files.Config) error {
 	return c.send(http.MethodPut, "/api/v1/config", config, nil)
 }
 
-// UpdatePriorities writes the priority lists only (PUT /config/priorities).
-func (c *Client) UpdatePriorities(priorities nyaa.Priorities) error {
+// UpdatePriorities writes the priority lists only (PUT /config/priorities): the lists the JSON
+// names, merged over the saved ones.
+func (c *Client) UpdatePriorities(priorities json.RawMessage) error {
 	return c.send(http.MethodPut, "/api/v1/config/priorities", priorities, nil)
 }
 

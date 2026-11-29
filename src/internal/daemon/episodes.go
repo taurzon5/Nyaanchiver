@@ -220,7 +220,6 @@ func processAnimeEpisodes(
 	// batchSkipped is why max_episodes_per_anime is in force for this anime. It lives outside the if
 	// because the report publishes it further down, after sel may have been redone.
 	batchSkipped := ""
-	finished := anime.Media.Status == anilist.MediaStatusFinished
 
 	if isAnimeMovie(anime) {
 		var movieHeld []nyaa.TorrentResult
@@ -232,7 +231,7 @@ func processAnimeEpisodes(
 
 	if magnetsForEpisodes == nil && len(sel.toDownload) > 0 {
 		found, unsure := splitUnsure(searcher.searchAnime(anime.Media.Title, synonyms, episodeNumbers(sel.toDownload)))
-		packs, singles, packStats := partitionSearchResults(configs, anime, animeSeason, rankSeriesResults(found, finished, searcher.ranking))
+		packs, singles, packStats := partitionSearchResults(configs, anime, animeSeason, rankResults(found, searcher.ranking))
 		heldRows = append(heldRows, heldFromAnimeSearch(configs, anime, animeSeason, newPackAxis(anime, animePart, seriesIndex, totalEpisodes), unsure, episodeNumbers(sel.toDownload))...)
 
 		// Pack eligibility: not a movie, more than one pending episode, and the FILTERED search returned
@@ -376,7 +375,7 @@ func processAnimeEpisodes(
 					Msg("Skipping per-episode search: a recent search came back empty")
 			} else {
 				sureRows, unsureRows := splitUnsure(searcher.searchSingleEpisode(ep, anime.Media, seriesLength))
-				candidates, searchStats = filterSearchResults(rankSeriesResults(sureRows, finished, searcher.ranking), configs.MaxEpisodeTorrentSizeGB, configs.MinSeeders)
+				candidates, searchStats = filterSearchResults(rankResults(sureRows, searcher.ranking), configs.MaxEpisodeTorrentSizeGB, configs.MinSeeders)
 				unsureRows, _ = filterSearchResults(unsureRows, configs.MaxEpisodeTorrentSizeGB, configs.MinSeeders)
 				for _, tr := range unsureRows {
 					heldRows = append(heldRows, heldRow{tr: tr, episodes: []int{ep.Episode}})
@@ -531,7 +530,7 @@ func resolveMovie(configs *files.Config, anime anilist.MediaList, animeTitle str
 		Msg("Detected movie - searching for movie torrent")
 
 	found, unsure := splitUnsure(searcher.searchMovie(anime.Media.Title, true))
-	movieResult, _ := filterSearchResults(rankMovieResults(found, searcher.ranking), configs.MaxEpisodeTorrentSizeGB, configs.MinSeeders)
+	movieResult, _ := filterSearchResults(rankResults(found, searcher.ranking), configs.MaxEpisodeTorrentSizeGB, configs.MinSeeders)
 	held, _ := filterSearchResults(unsure, configs.MaxEpisodeTorrentSizeGB, configs.MinSeeders)
 	if len(movieResult) == 0 {
 		return episodes, nil, held
@@ -657,7 +656,7 @@ func batchNames(batches *packSet) []string {
 // partitionSearchResults splits ScrapNyaaForAnime's single list into packs and episodes, and
 // applies to each its OWN size ceiling: the two ceilings are independent (a 40 GiB pack is still
 // valid with max_episode_torrent_size_gb = 1.5). The relative order is the ranked list the caller
-// passed (SortTorrentResults inside the scrape, then rankSeriesResults when FINISHED), so each
+// passed (SortTorrentResults inside the scrape, then rankResults with the queue's ranking), so each
 // list comes out sorted by quality.
 //
 // packStats describes what the filter did to the PACK rows, and only to them: it answers whether

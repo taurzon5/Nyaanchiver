@@ -25,7 +25,7 @@ func TestQueuesCommandsHitTheirEndpoints(t *testing.T) {
 		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/queues":
 			data = []api.Queue{
 				{ID: "default", Name: "Default", Default: true, Animes: []int{}},
-				{ID: "favorites", Name: "Favorites", Animes: []int{21}, Priorities: nyaa.Priorities{Fansubs: []string{"judas"}}},
+				{ID: "favorites", Name: "Favorites", Animes: []int{21}, Priorities: nyaa.Priorities{Web: nyaa.FamilyRanking{Fansubs: []string{"judas"}}}},
 			}
 		case r.Method == http.MethodPost:
 			data = api.Queue{ID: "favorites", Name: "Favorites"}
@@ -57,9 +57,9 @@ func TestQueuesCommandsHitTheirEndpoints(t *testing.T) {
 	}
 	// set on several queues: the lists the file names go to each. The ignore list goes to none (it
 	// is the default queue's alone, and a file for several queues is another queue's dump), and a
-	// null list is skipped instead of clearing every queue's.
+	// null list is skipped instead of clearing every queue's, inside a family's ranking too.
 	file := filepath.Join(t.TempDir(), "ranking.json")
-	if err := os.WriteFile(file, []byte(`{"fansubs":["judas"],"codecs":null,"ignore_list":["[dub]"]}`), 0o600); err != nil {
+	if err := os.WriteFile(file, []byte(`{"fansubs":["judas"],"codecs":null,"bd":{"audio":null,"codecs":["hevc"]},"ignore_list":["[dub]"]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if out := run("queues", "priorities", "set", "favorites", "default", file); !strings.Contains(out, "2 queues: favorites, default") || !strings.Contains(out, "sent to no queue") {
@@ -89,9 +89,9 @@ func TestQueuesCommandsHitTheirEndpoints(t *testing.T) {
 		`PUT /api/v1/animes/21/queue {"queue":"favorites"}`,
 		`GET /api/v1/queues `,
 		`GET /api/v1/queues `,
-		`PUT /api/v1/queues/favorites/priorities {"fansubs":["judas"]}`,
-		`PUT /api/v1/queues/default/priorities {"fansubs":["judas"]}`,
-		`PUT /api/v1/queues/default/priorities {"fansubs":["judas"],"ignore_list":["[dub]"]}`,
+		`PUT /api/v1/queues/favorites/priorities {"bd":{"codecs":["hevc"]},"fansubs":["judas"]}`,
+		`PUT /api/v1/queues/default/priorities {"bd":{"codecs":["hevc"]},"fansubs":["judas"]}`,
+		`PUT /api/v1/queues/default/priorities {"bd":{"codecs":["hevc"]},"fansubs":["judas"],"ignore_list":["[dub]"]}`,
 		`GET /api/v1/queues `,
 		`PUT /api/v1/queues/favorites/nyaa-sections {"categories":["raw","english"],"trusted_only":true}`,
 		`GET /api/v1/queues `,

@@ -1,4 +1,4 @@
-import type { Priorities } from "../api/client.js"
+import type { FamilyListKey, SharedListKey } from "./priorityLists.js"
 import * as m from "../i18n/messages.js"
 
 /**
@@ -13,7 +13,8 @@ import * as m from "../i18n/messages.js"
  */
 export type ListPreset = { key: string; label: () => string; desc: () => string; first: string[] }
 
-export const PRESETS: Partial<Record<keyof Priorities, ListPreset[]>> = {
+/** Keyed by the list's own name: the codec presets apply to any family's codec list. */
+export const PRESETS: Partial<Record<SharedListKey | FamilyListKey, ListPreset[]>> = {
   codecs: [
     {
       key: "compat",

@@ -54,9 +54,8 @@ func addAndPrioritize(backend torrents.TorrentBackend, magnet string, sizeBytes 
 }
 
 type animeDetails struct {
-	mediaList  anilist.MediaList
-	title      string
-	isFinished bool
+	mediaList anilist.MediaList
+	title     string
 }
 
 // resolveAnimeDetails fetches an anime by MEDIA id, collapsing the configured accounts (AniList and
@@ -106,9 +105,8 @@ func resolveAnimeDetails(fm FileManagerInterface, animeId int, configs *files.Co
 	}
 
 	return &animeDetails{
-		mediaList:  *ml,
-		title:      title,
-		isFinished: ml.Media.Status == anilist.MediaStatusFinished,
+		mediaList: *ml,
+		title:     title,
 	}, nil
 }
 
@@ -258,7 +256,7 @@ func ManualDownloadEpisode(fm FileManagerInterface, backend torrents.TorrentBack
 	// An unsure match is never downloaded on its own, a click included: it waits for review
 	// (decisions/172).
 	found, _ := splitUnsure(searchNyaaForSingleEpisode(animeFallback(configs, media.Id).anyRow(), *targetNode, media, AnimeAliases(fm, configs, media.Id), anilist.LastAiredEpisode(details.mediaList)))
-	results := rankSeriesResults(found, details.isFinished, queueRanking(media.Id))
+	results := rankResults(found, queueRanking(media.Id))
 	if len(results) == 0 {
 		return files.EpisodeStruct{}, fmt.Errorf("no torrents found for episode %d", targetNode.Episode)
 	}

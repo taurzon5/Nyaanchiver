@@ -176,13 +176,13 @@ test.describe('no screen scrolls horizontally', () => {
  * The assertion uses elementFromPoint at the center of a menu item — it's the "who's in front" test
  * the user does with the click, without depending on the actionability timeout.
  */
+const sampleFamily = { criteria_order: ['health', 'source'], sources: ['bd'], fansubs: ['subsplease'], codecs: ['h265'], audio: ['jpn'] }
 const samplePriorities = {
-  criteria_order: ['uncensored', 'source', 'resolution'],
-  fansubs: ['subsplease'],
   resolutions: ['1080p', '720p'],
-  sources: ['bd', 'web'],
-  codecs: ['h265'],
-  audio: ['jpn'],
+  families: ['bd', 'web', 'dvd_tv'],
+  bd: sampleFamily,
+  web: sampleFamily,
+  dvd_tv: sampleFamily,
   ignore_list: ['dub'],
 }
 
@@ -201,8 +201,8 @@ test('the More menu paints above the page content', async ({ page }) => {
   await page.goto('/#/priorities')
 
   // The cards really exist — they're what has to stay BEHIND the menu. `exact` because the screen
-  // also has an sr-only label "Use uncensored", and without it the locator matches two elements.
-  await expect(page.getByText('uncensored', { exact: true })).toBeVisible()
+  // also has an sr-only label "Use 1080p", and without it the locator matches two elements.
+  await expect(page.getByText('1080p', { exact: true })).toBeVisible()
 
   const rail = page.getByRole('navigation', { name: 'Main' })
   await rail.getByRole('button', { name: /^more$/i }).click()
@@ -222,7 +222,7 @@ test('the More menu paints above the page content', async ({ page }) => {
   // click over a card still has to land on it and close the menu. `page.mouse` and not
   // `locator.click()`: the card's locator would be refused precisely for being covered by the
   // backdrop, which is the wanted behavior.
-  const cardPoint = await page.getByText('uncensored', { exact: true }).evaluate((el: HTMLElement) => {
+  const cardPoint = await page.getByText('1080p', { exact: true }).evaluate((el: HTMLElement) => {
     const rect = el.getBoundingClientRect()
     return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }
   })

@@ -79,3 +79,11 @@ chosen preset in `config.json`; writing the new defaults over an existing `confi
 the `✕` back on canonical tokens "because the checkbox is one more click"; putting the add field
 back on `criteria_order` (neither as free text, nor as a select of an enum duplicated in the
 frontend); validating `criteria_order` on the backend so we can "afford" to accept free text again.
+
+**Amendment (see [#195](195-a-release-is-ranked-by-uncensored-then-resolution.md)):** the ranking is now shared lists plus one ranking per source
+family. `sources` and `audio` affect episodes too (no "movies only" label any more); each family's
+criteria order holds six criteria (`health`, `source`, `codec`, `fansub`, `audio`, `size`), all
+always on the screen, and `compareReleases` skips one it doesn't know (`familyCompare`). Closed
+sets have no add field: a family's criteria order, the families list and a family's sources
+(`CLOSED` in `PriorityListsEditor.svelte`). The codec presets apply to the family shown. The
+canonical-token rule is unchanged.

@@ -14,3 +14,8 @@ its own priorities. The global stays for what has no anime to ask: the scrape's 
 
 **Don't "fix" by:** threading a `Priorities` parameter through every nyaa function (the scrape and `ShouldIgnore`
 included: they have no anime, so no queue), or replacing the atomic pointer with a mutex-guarded struct. The former is a large, low-value refactor; the latter adds lock contention to a hot path (every torrent comparison during sort) for no correctness benefit over `atomic.Pointer`.
+
+**Amendment (see [#195](195-a-release-is-ranked-by-uncensored-then-resolution.md)):** the comparators are now `compareReleases` and `familyCompare`,
+and the one sort is `SortTorrentResults`/`SortTorrentResultsBy`; `criterionCompare`,
+`sortByCriteria`, `SortFinishedSeriesResults` and `SortMovieResults` are gone. The atomic pointer
+is unchanged.

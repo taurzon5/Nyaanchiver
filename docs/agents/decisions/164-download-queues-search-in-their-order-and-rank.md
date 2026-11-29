@@ -37,7 +37,8 @@ note that this change deleted).
   the old names with the active one. The scrape still sorts with the active ranking (it has no
   anime), and the daemon sorts again with the queue's when the anime is in one: a full stable sort
   by the queue's criteria, so the scrape's order doesn't leak into it. The default queue sorts
-  exactly as before (`rankSeriesResults` only re-sorts a FINISHED series,
+  exactly as before (`rankSeriesResults` only re-sorts a FINISHED series; since #195 there is no
+  FINISHED-only sort and `rankResults` re-sorts only with a queue's own ranking,
   [#107](107-source-ranks-finished-series-empty-source-is-web.md)), so a user with no queue sees no
   change.
 - **The ignore list is shared.** It filters rows inside the scrape, before any anime is known, so it
@@ -63,7 +64,8 @@ note that this change deleted).
   earlier add left in another queue goes where the screen says.
 - **The pack picker ranks as the pass.** The whole-title list is the pass's own choice offered to
   confirm ([#160](160-a-manual-episode-download-ignores-the-size-and.md)), so a FINISHED series
-  ranks there with its source too, whatever its queue (#107). Before queues the picker skipped that
+  ranks there with its source too, whatever its queue (#107; since #195 every release ranks with
+  its source). Before queues the picker skipped that
   second sort for every anime.
 - **Ids, not names.** A queue keeps the id made from its first name (`QueueID`), so renaming
   rewrites nothing else.
@@ -118,3 +120,10 @@ queues, a change gives only the part changed (the categories, or trusted-only) t
 part staying each queue's own, as with the lists. A queue without them, and always the default queue,
 follows `config.json`'s `nyaa_sections`, the way the default queue's ranking is `config.json`'s
 `priorities`. The pass's searcher carries both (`queueSearcher`).
+
+**Amendment (see [#195](195-a-release-is-ranked-by-uncensored-then-resolution.md)):** a queue's
+ranking is now shared lists plus one ranking per source family, and the comparators take it through
+`compareReleases`; `SortTorrentResultsBy` is the one sort (the movie and FINISHED variants are gone),
+and `rankResults` sorts again only with a queue's own ranking. The Priorities page edits a family's
+lists by key (`bd.fansubs`) for the queues ticked, as it did one list. `queues priorities set` skips
+a null list inside a family's ranking too.

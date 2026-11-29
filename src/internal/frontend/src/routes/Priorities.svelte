@@ -27,6 +27,7 @@
   import { normalizeSections, summarizeSections, type NyaaCategory, type NyaaSections } from "../lib/domain/nyaaSections.js";
   import { toast } from "../lib/stores/toast.js";
   import { applyPreset } from "../lib/domain/priorityPresets.js";
+  import { getList, LIST_KEYS, withList, type ListKey } from "../lib/domain/priorityLists.js";
   import * as m from "../lib/i18n/messages.js";
   import { locale } from "../lib/stores/locale.js";
   import { setUnsaved, snapshot } from "../lib/stores/unsavedChanges.js";
@@ -164,13 +165,17 @@
     }
   }
 
-  /** The lists (the shared block list aside) whose value isn't the same in every queue edited. */
-  function listsThatDiffer(ids: string[], all: Record<string, Priorities>): (keyof Priorities)[] {
+  /**
+   * The lists (the shared block list aside) whose value isn't the same in every queue edited. A
+   * family's lists count one by one ("bd.fansubs"), so a family's tab can say which of its lists
+   * differ (decisions/195).
+   */
+  function listsThatDiffer(ids: string[], all: Record<string, Priorities>): ListKey[] {
     if (ids.length < 2) return [];
     const first = all[ids[0]];
     if (!first) return [];
-    return (Object.keys(first) as (keyof Priorities)[]).filter(
-      (key) => key !== "ignore_list" && ids.some((id) => all[id] && snapshot(all[id][key]) !== snapshot(first[key])),
+    return LIST_KEYS.filter(
+      (key) => key !== "ignore_list" && ids.some((id) => all[id] && snapshot(getList(all[id], key)) !== snapshot(getList(first, key))),
     );
   }
 
@@ -178,18 +183,18 @@
    * Gives the list to every queue edited. The block list is the default queue's alone (every queue
    * shares it): it goes to that queue only.
    */
-  function setList(key: keyof Priorities, list: string[]) {
+  function setList(key: ListKey, list: string[]) {
     for (const id of editingIds) {
       if (key === "ignore_list" && id !== DEFAULT_QUEUE_ID) continue;
-      rankings[id] = { ...rankings[id], [key]: [...list] };
+      rankings[id] = withList(rankings[id], key, list);
     }
     rankings = rankings;
   }
 
   /** A preset promotes tokens in each queue's own list, so none loses one it added by hand. */
-  function applyListPreset(key: keyof Priorities, first: string[]) {
+  function applyListPreset(key: ListKey, first: string[]) {
     for (const id of editingIds) {
-      rankings[id] = { ...rankings[id], [key]: applyPreset(rankings[id][key], first) };
+      rankings[id] = withList(rankings[id], key, applyPreset(getList(rankings[id], key), first));
     }
     rankings = rankings;
   }

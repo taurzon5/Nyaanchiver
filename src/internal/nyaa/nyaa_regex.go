@@ -147,7 +147,9 @@ var (
 		re     *regexp.Regexp
 		source string
 	}{
-		{regexp.MustCompile(`(?i)BDRemux`), "BDRemux"},
+		// "BD Remux" and "Blu-ray Remux" are remuxes too: read as BD, a 44.7 GiB remux ranked as an
+		// encode and the BD sources list couldn't put it after one (decisions/195).
+		{regexp.MustCompile(`(?i)BD[\s-]?Remux|Blu-?\s*ray[\s-]?Remux`), "BDRemux"},
 		{regexp.MustCompile(`(?i)BDRip|BD\s*Ray`), "BDRip"},
 		{regexp.MustCompile(`(?i)Blu-ray|Blu\s*ray`), "BD"},
 		{regexp.MustCompile(`(?i)\[BD\]|\bBD\b`), "BD"},

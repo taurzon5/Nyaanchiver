@@ -127,7 +127,7 @@ func RunAnimeDebug(animeId int, configs *files.Config, fileManager FileManagerIn
 	if magnetsForEpisodes == nil {
 		// Unsure rows are held for review by the pass, never candidates (decisions/172).
 		found, _ := splitUnsure(searcher.searchAnime(anime.Media.Title, synonyms, episodeNumbers(episodesToDownload)))
-		packs, singles, _ := partitionSearchResults(configs, anime, season, rankSeriesResults(found, details.isFinished, searcher.ranking))
+		packs, singles, _ := partitionSearchResults(configs, anime, season, rankResults(found, searcher.ranking))
 		if windowPacks, ok := packsForWindow(packs, mediaTotalEpisodes(anime), episodesToDownload); !isAnimeMovie(anime) && ok {
 			firstPending := episodesToDownload[0].Episode
 			// Same numbering axis as production: without it debug would report "no pack covers" for every
@@ -168,7 +168,7 @@ func RunAnimeDebug(animeId int, configs *files.Config, fileManager FileManagerIn
 		// didn't have them.
 		if len(magnets) == 0 {
 			found, _ := splitUnsure(searcher.searchSingleEpisode(ep, anime.Media, seriesLength))
-			magnets, _ = filterSearchResults(rankSeriesResults(found, details.isFinished, searcher.ranking), configs.MaxEpisodeTorrentSizeGB, configs.MinSeeders)
+			magnets, _ = filterSearchResults(rankResults(found, searcher.ranking), configs.MaxEpisodeTorrentSizeGB, configs.MinSeeders)
 		}
 
 		r := searchResult{found: len(magnets)}

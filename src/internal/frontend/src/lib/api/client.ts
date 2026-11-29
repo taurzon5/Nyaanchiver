@@ -198,13 +198,25 @@ export interface WebhookPreset {
   anime_sources?: string[]
 }
 
-export interface Priorities {
+/** How one source family (BD, WEB, DVD & TV) orders its own releases (decisions/195). */
+export interface FamilyRanking {
   criteria_order: string[]
-  fansubs: string[]
-  resolutions: string[]
   sources: string[]
+  fansubs: string[]
   codecs: string[]
   audio: string[]
+}
+
+/**
+ * A ranking (decisions/195): uncensored and the resolutions list compare every release, the
+ * families list orders BD, WEB and DVD & TV, and each family ranks its own releases.
+ */
+export interface Priorities {
+  resolutions: string[]
+  families: string[]
+  bd: FamilyRanking
+  web: FamilyRanking
+  dvd_tv: FamilyRanking
   ignore_list: string[]
 }
 

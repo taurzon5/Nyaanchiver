@@ -4,17 +4,24 @@ import { baseConfig, setupStatusPageMocks } from './helpers'
 // The Priorities page with two download queues (decisions/164): the queues come first, a click
 // opens one queue's criteria, and the queues ticked are edited together.
 
-const ranking = {
-  criteria_order: ['uncensored', 'resolution', 'health', 'source', 'codec', 'fansub', 'audio', 'size'],
+const family = (sources: string[], criteria_order: string[]) => ({
+  criteria_order,
+  sources,
   fansubs: ['subsplease', 'erai-raws'],
-  resolutions: ['1080p', '720p'],
-  sources: ['bd', 'web-dl'],
   codecs: ['h.264', 'hevc', 'av1', 'xvid'],
   audio: ['flac', 'aac'],
+})
+
+const ranking = {
+  resolutions: ['1080p', '720p'],
+  families: ['bd', 'web', 'dvd_tv'],
+  bd: family(['bd', 'bdrip', 'bdremux'], ['health', 'source', 'codec', 'fansub', 'audio', 'size']),
+  web: family(['web-dl', 'webrip'], ['health', 'source', 'codec', 'fansub', 'size']),
+  dvd_tv: family(['tv', 'dvd', 'hdtv'], ['health', 'source', 'codec', 'fansub', 'size']),
   ignore_list: ['[dub]'],
 }
 
-type Put = { url: string; body: Record<string, unknown> }
+type Put = { url: string; body: Record<string, any> }
 
 async function setup(page: Page): Promise<Put[]> {
   await setupStatusPageMocks(page)
@@ -70,15 +77,18 @@ test('edits the queues ticked together', async ({ page }) => {
 
   await page.getByRole('checkbox', { name: /Select all queues$/ }).check({ force: true })
   await expect(page.getByTestId('several-queues-note')).toContainText('2 queues at once')
-  // A change to the codec list gives it to both; the resolutions, left alone, stay each queue's own.
+  // A change to WEB's codec list gives it to both; the resolutions, left alone, stay each queue's
+  // own, and so does BD's codec list (decisions/195).
+  await page.getByRole('radio', { name: 'WEB' }).click()
   await page.getByRole('checkbox', { name: /Use av1$/ }).uncheck({ force: true })
   await page.getByRole('button', { name: 'Save' }).click()
 
   await expect.poll(() => puts.length).toBe(2)
   const byUrl = (part: string) => puts.find((p) => p.url.includes(part))!.body
-  expect(byUrl('/config/priorities').codecs).toEqual(['h.264', 'hevc', 'xvid'])
+  expect(byUrl('/config/priorities').web.codecs).toEqual(['h.264', 'hevc', 'xvid'])
+  expect(byUrl('/config/priorities').bd.codecs).toEqual(['h.264', 'hevc', 'av1', 'xvid'])
   expect(byUrl('/config/priorities').resolutions).toEqual(['1080p', '720p'])
-  expect(byUrl('/queues/watch-first/priorities').codecs).toEqual(['h.264', 'hevc', 'xvid'])
+  expect(byUrl('/queues/watch-first/priorities').web.codecs).toEqual(['h.264', 'hevc', 'xvid'])
   expect(byUrl('/queues/watch-first/priorities').resolutions).toEqual(['720p', '1080p'])
   expect(byUrl('/queues/watch-first/priorities').ignore_list).toEqual([])
 })
