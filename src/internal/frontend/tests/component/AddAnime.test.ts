@@ -74,7 +74,7 @@ function candidate(over: Partial<TorrentCandidate> = {}): TorrentCandidate {
 async function search(term = 'one piece'): Promise<void> {
   const input = screen.getByRole('searchbox')
   await fireEvent.input(input, { target: { value: term } })
-  await fireEvent.click(screen.getByRole('button', { name: /^search$|^buscar$/i }))
+  await fireEvent.click(screen.getByRole('button', { name: /^search$/i }))
   await waitFor(() => expect(searchAniList).toHaveBeenCalled())
   await screen.findByText('One Piece')
 }
@@ -100,10 +100,10 @@ describe('AddAnime — card footer', () => {
     render(AddAnime)
     await search()
 
-    const link = screen.getByRole('link', { name: /view status|ver status/i })
+    const link = screen.getByRole('link', { name: /view status/i })
     expect(link).toHaveAttribute('href', '#/status/21')
     // The reason leaves the tooltip and becomes text: on mobile there's no hover.
-    expect(screen.getByText(/already in one of your lists|já está em uma das suas listas/i)).toBeInTheDocument()
+    expect(screen.getByText(/already in one of your lists/i)).toBeInTheDocument()
   })
 
   it('links to the detail when the anime was already downloaded', async () => {
@@ -111,7 +111,7 @@ describe('AddAnime — card footer', () => {
     render(AddAnime)
     await search()
 
-    expect(screen.getByRole('link', { name: /view status|ver status/i })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: /view status/i })).toHaveAttribute(
       'href',
       '#/status/21',
     )
@@ -122,10 +122,10 @@ describe('AddAnime — card footer', () => {
     render(AddAnime)
     await search()
 
-    await fireEvent.click(screen.getByRole('button', { name: /^add$|^adicionar$/i }))
+    await fireEvent.click(screen.getByRole('button', { name: /^add$/i }))
 
     await waitFor(() =>
-      expect(screen.getByRole('link', { name: /view status|ver status/i })).toHaveAttribute(
+      expect(screen.getByRole('link', { name: /view status/i })).toHaveAttribute(
         'href',
         '#/status/21',
       ),
@@ -133,7 +133,7 @@ describe('AddAnime — card footer', () => {
   })
 })
 
-describe('AddAnime — first search', () => {
+describe('AddAnime — Download now: the first search', () => {
   it('empty first search adds without magnet and does not open the picker', async () => {
     searchAniList.mockResolvedValue([result('')])
     getTorrentCandidates.mockResolvedValue({
@@ -145,12 +145,11 @@ describe('AddAnime — first search', () => {
     render(AddAnime)
     await search()
 
-    await fireEvent.click(screen.getByRole('button', { name: /^add$|^adicionar$/i }))
+    await fireEvent.click(screen.getByRole('button', { name: /^download now$/i }))
 
     await waitFor(() => expect(addStandaloneAnime).toHaveBeenCalled())
     expect(getTorrentCandidates).toHaveBeenCalledWith(21)
-    expect(addStandaloneAnime).toHaveBeenCalledWith(21)
-    expect(addStandaloneAnime.mock.calls[0][1]).toBeUndefined()
+    expect(addStandaloneAnime).toHaveBeenCalledWith(21, { now: true })
     expect(push).not.toHaveBeenCalled()
     expect(toast.success).toHaveBeenCalled()
     expect(toast.info).not.toHaveBeenCalled()
@@ -168,14 +167,14 @@ describe('AddAnime — first search', () => {
     render(AddAnime)
     await search()
 
-    await fireEvent.click(screen.getByRole('button', { name: /^add$|^adicionar$/i }))
+    await fireEvent.click(screen.getByRole('button', { name: /^download now$/i }))
 
-    await waitFor(() => expect(addStandaloneAnime).toHaveBeenCalledWith(21))
+    await waitFor(() => expect(addStandaloneAnime).toHaveBeenCalledWith(21, { now: true }))
     expect(push).not.toHaveBeenCalled()
     expect(toast.info).toHaveBeenCalled()
     expect(toast.success).not.toHaveBeenCalled()
     await waitFor(() =>
-      expect(screen.getByRole('link', { name: /view status|ver status/i })).toBeInTheDocument(),
+      expect(screen.getByRole('link', { name: /view status/i })).toBeInTheDocument(),
     )
   })
 
@@ -190,7 +189,7 @@ describe('AddAnime — first search', () => {
     render(AddAnime)
     await search()
 
-    await fireEvent.click(screen.getByRole('button', { name: /^add$|^adicionar$/i }))
+    await fireEvent.click(screen.getByRole('button', { name: /^download now$/i }))
 
     await waitFor(() => expect(push).toHaveBeenCalledWith('/add/21/torrents'))
     expect(getTorrentCandidates).toHaveBeenCalledWith(21)
@@ -205,7 +204,7 @@ describe('AddAnime — first search', () => {
       media: { title: 'One Piece', format: 'TV' },
     })
     // finally must drop the in-flight flag so a return from the picker is not stuck on Adding.
-    expect(screen.getByRole('button', { name: /^add$|^adicionar$/i })).toBeEnabled()
+    expect(screen.getByRole('button', { name: /^download now$/i })).toBeEnabled()
   })
 
   it('Nyaa-down first search opens the picker with the error cached and does not POST', async () => {
@@ -215,7 +214,7 @@ describe('AddAnime — first search', () => {
     render(AddAnime)
     await search()
 
-    await fireEvent.click(screen.getByRole('button', { name: /^add$|^adicionar$/i }))
+    await fireEvent.click(screen.getByRole('button', { name: /^download now$/i }))
 
     await waitFor(() => expect(push).toHaveBeenCalledWith('/add/21/torrents'))
     expect(addStandaloneAnime).not.toHaveBeenCalled()
@@ -228,7 +227,7 @@ describe('AddAnime — first search', () => {
       error: err,
       media: { title: 'One Piece', format: 'TV' },
     })
-    expect(screen.getByRole('button', { name: /^add$|^adicionar$/i })).toBeEnabled()
+    expect(screen.getByRole('button', { name: /^download now$/i })).toBeEnabled()
   })
 
   it('other first-search errors toast and stay on the card', async () => {
@@ -237,13 +236,31 @@ describe('AddAnime — first search', () => {
     render(AddAnime)
     await search()
 
-    await fireEvent.click(screen.getByRole('button', { name: /^add$|^adicionar$/i }))
+    await fireEvent.click(screen.getByRole('button', { name: /^download now$/i }))
 
     await waitFor(() => expect(toast.error).toHaveBeenCalled())
     expect(addStandaloneAnime).not.toHaveBeenCalled()
     expect(push).not.toHaveBeenCalled()
     expect(get(pickerCache)).toBeNull()
-    expect(screen.getByRole('button', { name: /^add$|^adicionar$/i })).toBeEnabled()
+    expect(screen.getByRole('button', { name: /^download now$/i })).toBeEnabled()
+  })
+})
+
+// "Add" lets the anime follow the search queue: no Nyaa search, no picker (decisions/194).
+describe('AddAnime — Add follows the search queue', () => {
+  it('adds without searching Nyaa and says it is queued', async () => {
+    searchAniList.mockResolvedValue([result('')])
+    addStandaloneAnime.mockResolvedValue({ added: 0, queued: true })
+    render(AddAnime)
+    await search()
+
+    await fireEvent.click(screen.getByRole('button', { name: /^add$/i }))
+
+    await waitFor(() => expect(addStandaloneAnime).toHaveBeenCalledWith(21, {}))
+    expect(getTorrentCandidates).not.toHaveBeenCalled()
+    expect(push).not.toHaveBeenCalled()
+    expect(toast.info).toHaveBeenCalledWith(expect.stringMatching(/search queue/))
+    await waitFor(() => expect(screen.getByRole('link', { name: /view status/i })).toBeInTheDocument())
   })
 })
 
@@ -289,7 +306,7 @@ describe('AddAnime — AniList budget', () => {
     }
     expect(searchAniList).not.toHaveBeenCalled()
 
-    await fireEvent.click(screen.getByRole('button', { name: /^search$|^buscar$/i }))
+    await fireEvent.click(screen.getByRole('button', { name: /^search$/i }))
     await waitFor(() => expect(searchAniList).toHaveBeenCalledTimes(1))
   })
 
@@ -306,7 +323,7 @@ describe('AddAnime — AniList budget', () => {
 
   it('keeps the button disabled below 3 characters', async () => {
     render(AddAnime)
-    const button = screen.getByRole('button', { name: /^search$|^buscar$/i })
+    const button = screen.getByRole('button', { name: /^search$/i })
     expect(button).toBeDisabled()
 
     await fireEvent.input(screen.getByRole('searchbox'), { target: { value: 'one' } })
@@ -321,15 +338,15 @@ describe('AddAnime — blacklisted anime (decisions/155)', () => {
     addStandaloneAnime.mockResolvedValue({ added: 1 })
     render(AddAnime)
     await search()
-    expect(screen.getByText(/^(blacklisted|na lista negra)$/i)).toBeTruthy()
+    expect(screen.getByText(/^blacklisted$/i)).toBeTruthy()
 
-    await fireEvent.click(screen.getByRole('button', { name: /^add$|^adicionar$/i }))
+    await fireEvent.click(screen.getByRole('button', { name: /^add$/i }))
     const dialog = await screen.findByRole('dialog')
     expect(getTorrentCandidates).not.toHaveBeenCalled()
     expect(addStandaloneAnime).not.toHaveBeenCalled()
 
     await fireEvent.click(
-      Array.from(dialog.querySelectorAll('button')).find((b) => /blacklist|lista negra/i.test(b.textContent ?? ''))!,
+      Array.from(dialog.querySelectorAll('button')).find((b) => /blacklist/i.test(b.textContent ?? ''))!,
     )
     await waitFor(() => expect(addStandaloneAnime).toHaveBeenCalledWith(21, { unblacklist: true }))
   })
@@ -339,10 +356,10 @@ describe('AddAnime — blacklisted anime (decisions/155)', () => {
     getTorrentCandidates.mockResolvedValue({ query: 'One Piece', media: { title: 'One Piece', format: 'TV' }, items: [candidate()] })
     render(AddAnime)
     await search()
-    await fireEvent.click(screen.getByRole('button', { name: /^add$|^adicionar$/i }))
+    await fireEvent.click(screen.getByRole('button', { name: /^download now$/i }))
     const dialog = await screen.findByRole('dialog')
     await fireEvent.click(
-      Array.from(dialog.querySelectorAll('button')).find((b) => /blacklist|lista negra/i.test(b.textContent ?? ''))!,
+      Array.from(dialog.querySelectorAll('button')).find((b) => /blacklist/i.test(b.textContent ?? ''))!,
     )
     await waitFor(() => expect(push).toHaveBeenCalledWith('/add/21/torrents'))
     expect(get(pickerCache)?.unblacklist).toBe(true)
@@ -366,9 +383,21 @@ describe('AddAnime — download queue (decisions/164)', () => {
     await search()
 
     await fireEvent.change(await screen.findByLabelText('Queue'), { target: { value: 'later' } })
+    await fireEvent.click(screen.getByRole('button', { name: /^download now$/i }))
+    await waitFor(() => expect(addStandaloneAnime).toHaveBeenCalledWith(21, { now: true, queue: 'later' }))
+    expect(getTorrentCandidates).toHaveBeenCalledWith(21, undefined, undefined, 'later')
+  })
+
+  it('Add puts the anime in the chosen queue without searching', async () => {
+    getQueues.mockResolvedValue(queues)
+    searchAniList.mockResolvedValue([result('')])
+    addStandaloneAnime.mockResolvedValue({ added: 0, queued: true })
+    render(AddAnime)
+    await search()
+    await fireEvent.change(await screen.findByLabelText('Queue'), { target: { value: 'later' } })
     await fireEvent.click(screen.getByRole('button', { name: /^add$/i }))
     await waitFor(() => expect(addStandaloneAnime).toHaveBeenCalledWith(21, { queue: 'later' }))
-    expect(getTorrentCandidates).toHaveBeenCalledWith(21, undefined, undefined, 'later')
+    expect(getTorrentCandidates).not.toHaveBeenCalled()
   })
 
   it('shows no queue choice with only the default queue', async () => {

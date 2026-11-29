@@ -19,6 +19,7 @@ The main dashboard:
 - **Daemon card** — current status (stopped/running/checking), last check time, next check countdown, and Start/Stop/Force-check controls
 - **Library card** — total anime and episode counts
 - **Disk card** — with several download folders, one line per folder: its name and free space, red when it can't take a new torrent. Otherwise free/total space on the library's filesystem (`completed_anime_path`, where torrents also download), with a warning color when space is low
+- **Nyaa sweep & search queue** — when the app last read Nyaa's uploads (how many, in how many requests) and when it reads them next, with **Sweep now**; how many anime wait for an online search, how much of the search budget is left this day (or week, month, year), when the next search runs (and whether it is outside the search hours), and the first five anime waiting, each opening its page. See [Torrent Search](options.md#when-to-look)
 - **Recently downloaded** — a horizontal shelf of the animes with episodes downloaded in the last `recent_shelf_days` (3 by default, Downloads settings; 0 turns it off) that you haven't watched yet, newest first, at most 12. Each card shows the cover, a NEW badge, the title, the episodes ("Episode 5", "Episodes 1–3, 5", "1–12 · pack") and how long ago, and opens the anime. Watching the episodes takes the card off; opening it doesn't. With the user filter on, it follows the picked accounts' progress, like the table. Absent when there is nothing
 - **Last check** — the problems and limits of the last check pass; each row opens its anime
 - **Monitored animes** — searchable table of tracked anime (progress, last download, blacklist status). Type is a radio (Airing / Finished / Standalone / Blacklist, or All); Unwatched is an independent toggle so Finished+Unwatched is the binge queue. Counts follow search + Unwatched. With two or more list accounts there is also a **user** filter: a multi-select; an anime counts for an account when that account has it in one of the download statuses; several accounts are OR, and the progress, Unwatched and every count then follow the selected accounts' own progress instead of the slowest account's. Active filters persist in the querystring (`q`, `unwatched=1`, `type`, `account=<anilist|mal>:<user>`; an account no longer configured is dropped from it with a notice, and the username's case doesn't matter). When an account's list couldn't be fetched, picking it shows a notice saying so instead of an empty list; the X next to `N of M` clears them all. Click a row to open its detail page
@@ -67,9 +68,12 @@ list). An AniList account is optional; this is the entry point for an install wi
 With more than one [download queue](#priorities-priorities), a **Queue** choice sits under the search: the
 anime goes into that queue before its first search, here or from the picker.
 
-Clicking Add on a card first searches ranked whole-title torrents. An empty first search adds
-without opening the picker (singles, or track-with-zero for an unreleased title). A non-empty
-list, or Nyaa being down, opens the [torrent picker](#torrent-picker).
+Each card has two buttons. **Add** tracks the anime without searching Nyaa: the app matches it
+against the uploads it read in the last days at once, and what they don't have waits for its turn
+in the search queue (the Status page shows it). **Download now** searches Nyaa at once: it first
+searches ranked whole-title torrents; an empty first search adds without opening the picker
+(singles, or track-with-zero for an unreleased title), and a non-empty list, or Nyaa being down,
+opens the [torrent picker](#torrent-picker).
 
 A blacklisted anime says **Blacklisted** on its card. Adding it asks first: confirming takes it off
 the blacklist and adds it.
@@ -149,7 +153,9 @@ Default is being edited, always Default's own, and a change to it changes that o
 list. With more than one queue, a closed **Nyaa categories** block in a queue's criteria says
 which categories it searches: the global ones (set in Configuration under Torrent Search) until
 **Its own Nyaa categories** is turned on, which gives the queues being edited their own set (a
-"Raws" queue, say). Default always follows the global setting. An anime is put in a queue on
+"Raws" queue, say). Default always follows the global setting. Under it, **Airing episodes right
+away** gives the queues being edited their own choice of taking a new airing episode from Nyaa's
+RSS feed at once (on), waiting for the daily sweep (off), or following the global setting. An anime is put in a queue on
 the Add screen or on its page (**Download queue**).
 
 ### Notifications (`/notifications`)

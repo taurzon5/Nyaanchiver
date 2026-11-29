@@ -26,6 +26,7 @@
   import { ensureWsConnected, onDaemonStatus } from "../lib/websocket/shared.js";
   import { wsConnectionState } from "../lib/stores/wsState.js";
   import Loading from "../components/Loading.svelte";
+  import ProcurementCard from "../components/ProcurementCard.svelte";
   import ActionMenu from "../components/ui/ActionMenu.svelte";
   import Button from "../components/ui/Button.svelte";
   import Chip from "../components/ui/Chip.svelte";
@@ -1150,6 +1151,8 @@
             </p>
           </section>
         </div>
+
+        <ProcurementCard />
       </div>
     </div>
 

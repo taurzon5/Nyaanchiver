@@ -11,6 +11,7 @@
     deleteQueue,
     updateQueuePriorities,
     setQueueNyaaSections,
+    setQueueRightAway,
     clearQueueNyaaSections,
     type Config,
     type Priorities,
@@ -78,7 +79,18 @@
   let sections: Record<string, NyaaSections | null> = {};
   let sectionBaselines: Record<string, string> = {};
   $: changedSections = Object.keys(sections).filter((id) => snapshot(sections[id]) !== sectionBaselines[id]);
-  $: changed = [...new Set([...changedRankings, ...changedSections])];
+  // Each queue's own right-away download for airing anime (decisions/193): null follows the
+  // global setting; saved with the rankings, per queue, like the categories.
+  let rightAway: Record<string, boolean | null> = {};
+  let rightAwayBaselines: Record<string, boolean | null> = {};
+  $: changedRightAway = Object.keys(rightAway).filter((id) => rightAway[id] !== rightAwayBaselines[id]);
+  $: changed = [...new Set([...changedRankings, ...changedSections, ...changedRightAway])];
+  $: shownRightAway = sectionIds.length > 0 ? rightAway[sectionIds[0]] ?? null : null;
+  function setRightAway(value: string): void {
+    const v = value === "on" ? true : value === "off" ? false : null;
+    for (const id of sectionIds) rightAway[id] = v;
+    rightAway = rightAway;
+  }
   $: globalSections = normalizeSections(config?.nyaa_sections);
   $: globalSummary = ($locale && summarizeSections(globalSections, categoryLabel, m.nyaa_trusted_only())) || "";
   // The queues edited that can have their own; the first one's show.
@@ -139,7 +151,9 @@
       for (const q of queues) {
         if (!q.default) rankings[q.id] = clone(q.priorities);
         if (!q.default) sections[q.id] = q.nyaa_sections ? normalizeSections(q.nyaa_sections) : null;
+        if (!q.default) rightAway[q.id] = q.right_away ?? null;
       }
+      rightAwayBaselines = { ...rightAway };
       sectionBaselines = Object.fromEntries(Object.entries(sections).map(([id, s]) => [id, snapshot(s)]));
       baselines = Object.fromEntries(Object.entries(rankings).map(([id, p]) => [id, snapshot(p)]));
       selection = queues.length > 1 ? [] : [DEFAULT_QUEUE_ID];
@@ -262,6 +276,9 @@
       delete sections[q.id];
       delete sectionBaselines[q.id];
       sections = sections;
+      delete rightAway[q.id];
+      delete rightAwayBaselines[q.id];
+      rightAway = rightAway;
       selection = queues.length > 1 ? selection.filter((x) => x !== q.id) : [DEFAULT_QUEUE_ID];
       toast.success(m.queues_toast_deleted({ name: q.name, count: moved_to_default }));
     } catch (err) {
@@ -296,6 +313,11 @@
         sectionBaselines[id] = snapshot(own);
       }
       sectionBaselines = sectionBaselines;
+      for (const id of changedRightAway) {
+        await setQueueRightAway(id, rightAway[id]);
+        rightAwayBaselines[id] = rightAway[id];
+      }
+      rightAwayBaselines = rightAwayBaselines;
       toast.success(m.priorities_toast_saved());
     } catch (err) {
       toast.error(err instanceof Error ? err.message : m.priorities_toast_save_error());
@@ -495,6 +517,19 @@
                 {#if shownSections}
                   <NyaaSectionsEditor idPrefix="queue-sections" sections={shownSections} on:change={(e) => setSections(e.detail)} />
                 {/if}
+                <div class="space-y-1">
+                  <label for="queue-right-away" class="text-sm font-semibold text-heading">{$locale && m.priorities_right_away()}</label>
+                  <select
+                    id="queue-right-away"
+                    class="w-full rounded-field border border-default bg-control px-3 py-2 text-copy text-body"
+                    value={shownRightAway === null ? "global" : shownRightAway ? "on" : "off"}
+                    on:change={(e) => setRightAway(e.currentTarget.value)}
+                  >
+                    <option value="global">{$locale && m.priorities_right_away_global()}</option>
+                    <option value="on">{$locale && m.priorities_right_away_on()}</option>
+                    <option value="off">{$locale && m.priorities_right_away_off()}</option>
+                  </select>
+                </div>
               {/if}
             </div>
           </details>

@@ -126,15 +126,37 @@
   // A blacklisted anime asks first (decisions/155): the confirm runs add() again with unblacklist,
   // which the add sends, here or from the picker (pickerCache).
   let unblacklistFor: AniListSearchResult | null = null;
+  let unblacklistNow = false;
   let unblacklistOpen = false;
 
-  async function add(result: AniListSearchResult, unblacklist = false): Promise<void> {
+  // "Add" tracks the anime and lets it follow the search queue: the stored sweeps are matched now
+  // and the rest waits for its turn. "Download now" searches Nyaa at once, the picker included
+  // (decisions/194).
+  async function add(result: AniListSearchResult, unblacklist = false, now = false): Promise<void> {
     if (result.blacklisted && !unblacklist) {
       unblacklistFor = result;
+      unblacklistNow = now;
       unblacklistOpen = true;
       return;
     }
     adding = new Set(adding).add(result.id);
+    if (!now) {
+      try {
+        const chosen = queues.length > 1 ? queue : undefined;
+        const res = await addStandaloneAnime(result.id, { ...(unblacklist ? { unblacklist } : {}), ...(chosen ? { queue: chosen } : {}) });
+        added = new Set(added).add(result.id);
+        if (res.queued) toast.info(m.add_toast_queued());
+        else if (res.added > 0) toast.success(m.add_toast_added({ count: res.added }), undefined, { href: "#/downloads", label: m.add_toast_downloads_link() });
+        else toast.info(m.add_toast_tracked_no_episodes());
+      } catch (error) {
+        toast.error(addErrorMessage(error));
+      } finally {
+        const next = new Set(adding);
+        next.delete(result.id);
+        adding = next;
+      }
+      return;
+    }
     try {
       // With a queue choice on screen the add always sends it, Default included, so an anime left
       // in another queue goes where the screen says (decisions/164).
@@ -143,8 +165,8 @@
         ? getTorrentCandidates(result.id, undefined, undefined, chosen)
         : getTorrentCandidates(result.id));
       if (items.length === 0) {
-        const opts = { ...(unblacklist ? { unblacklist } : {}), ...(chosen ? { queue: chosen } : {}) };
-        const { added: count } = await (Object.keys(opts).length ? addStandaloneAnime(result.id, opts) : addStandaloneAnime(result.id));
+        const opts = { now: true, ...(unblacklist ? { unblacklist } : {}), ...(chosen ? { queue: chosen } : {}) };
+        const { added: count } = await addStandaloneAnime(result.id, opts);
         added = new Set(added).add(result.id);
         if (count > 0) {
           toast.success(m.add_toast_added({ count }), undefined, {
@@ -260,7 +282,7 @@
   message={m.add_unblacklist_msg()}
   confirmLabel={m.add_unblacklist_confirm()}
   cancelLabel={m.common_cancel()}
-  on:confirm={() => { if (unblacklistFor) add(unblacklistFor, true); }}
+  on:confirm={() => { if (unblacklistFor) add(unblacklistFor, true, unblacklistNow); }}
 />
 
 <div class="space-y-4.5">
@@ -361,17 +383,26 @@
                   <ArrowRight size={13} strokeWidth={2} aria-hidden="true" />
                 </Button>
               {:else}
-                <Button
-                  variant="solid"
-                  disabled={card.isAdding}
-                  on:click={() => add(card.result)}
-                >
-                  {#if card.isAdding}
-                    {$locale && m.add_btn_adding()}
-                  {:else}
-                    {$locale && m.add_btn_add()}
-                  {/if}
-                </Button>
+                <div class="flex flex-wrap gap-2">
+                  <Button
+                    variant="solid"
+                    disabled={card.isAdding}
+                    on:click={() => add(card.result)}
+                  >
+                    {#if card.isAdding}
+                      {$locale && m.add_btn_adding()}
+                    {:else}
+                      {$locale && m.add_btn_add()}
+                    {/if}
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    disabled={card.isAdding}
+                    on:click={() => add(card.result, false, true)}
+                  >
+                    {$locale && m.add_btn_download_now()}
+                  </Button>
+                </div>
               {/if}
             </div>
           </div>

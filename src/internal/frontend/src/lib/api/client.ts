@@ -208,6 +208,16 @@ export interface Priorities {
   ignore_list: string[]
 }
 
+export type SearchPeriod = 'day' | 'week' | 'month' | 'year'
+export type AiringPick = 'upgrade' | 'sweep' | 'wait'
+
+/** Hours the search queue may search in, local time; `to` before `from` runs past midnight. */
+export interface SearchWindow {
+  days?: string[]
+  from: string
+  to: string
+}
+
 export interface Config {
   anilist_username?: string
   anilist_usernames: string[]
@@ -230,6 +240,23 @@ export interface Config {
   nyaa_sections?: NyaaSections
   /** Typed aliases on the anime page; off, aliases come only from accepted reviews (decisions/173). */
   typed_aliases?: boolean
+  /** Local hour of the daily sweep of Nyaa's uploads (decisions/190). */
+  sweep_hour?: number
+  /** How far back a sweep reads at most after downtime, in days. */
+  sweep_catch_up_days?: number
+  /** How long the sweeps stay on disk, in days. */
+  sweep_keep_days?: number
+  /** Anime searches the search queue runs per period, spread evenly (decisions/191). */
+  search_queue_budget?: number
+  search_queue_period?: SearchPeriod
+  search_queue_windows?: SearchWindow[]
+  /** Hours after it aired an episode the sweeps haven't brought joins the search queue. */
+  search_queue_after_hours?: number
+  /** When an airing episode is picked (decisions/192). */
+  airing_pick?: AiringPick
+  airing_wait_hours?: number
+  /** Take an airing episode from Nyaa's RSS feed at once (decisions/193). */
+  right_away_airing?: boolean
   /** Slack the disk guard keeps on the library volume, in GiB. 0 disables the policy. */
   min_free_disk_gb: number
   episode_retry_limit: number
@@ -598,6 +625,70 @@ export interface Queue {
   priorities: Priorities
   /** The queue's own Nyaa categories; null follows the global setting, always on the default queue (decisions/180). */
   nyaa_sections?: NyaaSections | null
+  /** The queue's own right-away download for airing anime; null follows the global setting (decisions/193). */
+  right_away?: boolean | null
+}
+
+/** Gives a queue its own right-away download, or (null) makes it follow the global setting. */
+export async function setQueueRightAway(id: string, on: boolean | null): Promise<void> {
+  const path = '/queues/' + encodeURIComponent(id) + '/right-away'
+  if (on === null) return apiRequest<void>('DELETE', path)
+  return apiRequest<void>('PUT', path, { on })
+}
+
+export interface SweepSummary {
+  read_at: string
+  rows: number
+  requests: number
+  errors?: Record<string, string>
+  oldest?: string
+}
+
+/** GET /sweep: the daily sweep of Nyaa's uploads (decisions/190). */
+export interface SweepStatus {
+  running: boolean
+  next_at: string | null
+  last_error?: string
+  last: SweepSummary | null
+  categories: string[]
+}
+
+export interface SearchQueueEntry {
+  media_id: number
+  name: string
+  joined_at: string
+  reason: 'new' | 'missing'
+  episodes: number[]
+  misses?: number
+  retry_at?: string
+  last_search_at?: string
+}
+
+/** GET /search-queue: the searches waiting for the budget (decisions/191). */
+export interface SearchQueueStatus {
+  budget: number
+  period: SearchPeriod
+  used: number
+  budget_left: number
+  spacing_seconds: number
+  next_search_at: string | null
+  open: boolean
+  running: boolean
+  last_search_at: string | null
+  entries: SearchQueueEntry[]
+}
+
+export async function getSweep(opts: { silent?: boolean } = {}): Promise<SweepStatus> {
+  return apiRequest<SweepStatus>('GET', '/sweep', null, opts)
+}
+
+/** Sweeps now, in the background; a check follows it. 409 SWEEP_RUNNING while one runs. */
+export async function runSweep(): Promise<void> {
+  return apiRequest<void>('POST', '/sweep')
+}
+
+export async function getSearchQueue(opts: { silent?: boolean } = {}): Promise<SearchQueueStatus> {
+  return apiRequest<SearchQueueStatus>('GET', '/search-queue', null, opts)
 }
 
 export async function getQueues(): Promise<Queue[]> {
@@ -1206,9 +1297,11 @@ export async function getTorrentCandidateDetail(
  */
 export async function addStandaloneAnime(
   mediaId: number,
-  opts?: { magnet?: string; name?: string; nyaa_id?: number; size_bytes?: number; category?: NyaaCategory; unblacklist?: boolean; queue?: string; skip_files?: string[] },
-): Promise<{ added: number }> {
+  opts?: { magnet?: string; name?: string; nyaa_id?: number; size_bytes?: number; category?: NyaaCategory; unblacklist?: boolean; queue?: string; skip_files?: string[]; now?: boolean },
+): Promise<{ added: number; queued?: boolean }> {
   const body: Record<string, unknown> = { media_id: mediaId }
+  // Without a magnet or `now` the anime follows the search queue (decisions/194).
+  if (opts?.now) body.now = true
   if (opts?.skip_files?.length) body.skip_files = opts.skip_files
   if (opts?.unblacklist) body.unblacklist = true
   if (opts?.queue) body.queue = opts.queue
@@ -1216,7 +1309,7 @@ export async function addStandaloneAnime(
   if (opts?.name) body.name = opts.name
   if (opts?.nyaa_id !== undefined) body.nyaa_id = opts.nyaa_id
   if (opts?.size_bytes !== undefined) body.size_bytes = opts.size_bytes
-  return apiRequest<{ added: number }>('POST', '/standalone-animes', body, { silent: true })
+  return apiRequest<{ added: number; queued?: boolean }>('POST', '/standalone-animes', body, { silent: true })
 }
 
 /** What DELETE /animes/{id} did. */

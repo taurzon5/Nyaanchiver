@@ -31,6 +31,7 @@
   import ChipsInput from "../components/ui/ChipsInput.svelte";
   import Toggle from "../components/ui/Toggle.svelte";
   import NyaaSectionsEditor from "../components/NyaaSectionsEditor.svelte";
+  import SearchWindowsEditor from "../components/SearchWindowsEditor.svelte";
   import { DEFAULT_NYAA_SECTIONS, normalizeSections, summarizeSections, type NyaaCategory } from "../lib/domain/nyaaSections.js";
   import { toast } from "../lib/stores/toast.js";
   import * as m from "../lib/i18n/messages.js";
@@ -280,6 +281,16 @@
     disable_seeding: false,
     check_for_updates: true,
     typed_aliases: false,
+    sweep_hour: 0,
+    sweep_catch_up_days: 30,
+    sweep_keep_days: 30,
+    search_queue_budget: 200,
+    search_queue_period: "day",
+    search_queue_windows: [],
+    search_queue_after_hours: 24,
+    airing_pick: "upgrade",
+    airing_wait_hours: 6,
+    right_away_airing: false,
     download_statuses: ["CURRENT", "REPEATING"],
     download_media_statuses: ["RELEASING", "FINISHED"],
     delete_statuses: [],
@@ -609,6 +620,7 @@
   // A field the config doesn't carry (undefined) passes; one bound to an input on screen and
   // cleared is null, and does not.
   const optNum = (v: unknown, ok: (n: number) => boolean): boolean => v === undefined || (isNum(v) && ok(v));
+  const blankOr = (v: unknown, ok: (n: number) => boolean): boolean => v === null || v === "" || optNum(v, ok);
 
   /**
    * The same six validations as before, in the same order — only now each one knows which group the
@@ -677,6 +689,20 @@
         isNum(config.max_batch_torrent_size_gb) && config.max_batch_torrent_size_gb >= 0 &&
         isNum(config.max_episode_torrent_size_gb) && config.max_episode_torrent_size_gb >= 0,
       message: m.config_val_torrent_size,
+    },
+    {
+      group: "search" as GroupId,
+      // A blank field (null, or absent in an older config) saves the default: the daemon reads 0
+      // as the default for these (decisions/191).
+      ok:
+        blankOr(config.sweep_hour, (n) => n >= 0 && n <= 23) &&
+        blankOr(config.sweep_catch_up_days, (n) => n >= 1 && n <= 60) &&
+        blankOr(config.sweep_keep_days, (n) => n >= 1 && n <= 365) &&
+        blankOr(config.search_queue_budget, (n) => n >= 1) &&
+        blankOr(config.search_queue_after_hours, (n) => n >= 1) &&
+        blankOr(config.airing_wait_hours, (n) => n >= 1 && n <= 168) &&
+        (config.search_queue_windows ?? []).every((w) => /^\d\d:\d\d$/.test(w.from) && /^\d\d:\d\d$/.test(w.to) && w.from !== w.to),
+      message: m.config_val_procurement,
     },
     {
       group: "search" as GroupId,
@@ -1468,6 +1494,63 @@
           {/if}
 
           {#if activeGroup === "search"}
+            <!-- When to look (the procurement spec, step 2): the daily sweep, the search queue and
+                 the airing pick (decisions/190–193). -->
+            <div class="space-y-1 p-4.5" data-testid="when-to-look">
+              <p class="text-[14.5px] font-bold text-heading">{$locale && m.config_when_to_look_title()}</p>
+              <p class="text-caption text-subtle">{$locale && m.config_when_to_look_hint()}</p>
+            </div>
+            <div class="p-4.5">
+              <Input id="sweep_hour" label={$locale && m.config_label_sweep_hour()} subtitle={$locale && m.config_hint_sweep_hour()} type="number" bind:value={config.sweep_hour} min="0" max="23" inline={true} />
+            </div>
+            <div class="p-4.5">
+              <Input id="sweep_catch_up_days" label={$locale && m.config_label_sweep_catch_up_days()} subtitle={$locale && m.config_hint_sweep_catch_up_days()} type="number" bind:value={config.sweep_catch_up_days} min="1" max="60" inline={true} suffix={$locale && m.unit_days()} />
+            </div>
+            <div class="p-4.5">
+              <Input id="sweep_keep_days" label={$locale && m.config_label_sweep_keep_days()} subtitle={$locale && m.config_hint_sweep_keep_days()} type="number" bind:value={config.sweep_keep_days} min="1" max="365" inline={true} suffix={$locale && m.unit_days()} />
+            </div>
+            <div class="flex flex-wrap items-end gap-3 p-4.5">
+              <!-- min-w-[240px], not min-w-0: the period wraps under the budget on a narrow screen
+                   instead of squeezing its hint (decisions/038). -->
+              <div class="min-w-[240px] flex-1">
+                <Input id="search_queue_budget" label={$locale && m.config_label_search_queue_budget()} subtitle={$locale && m.config_hint_search_queue_budget()} type="number" bind:value={config.search_queue_budget} min="1" inline={true} />
+              </div>
+              <div class="space-y-1">
+                <label for="search_queue_period" class="text-caption text-subtle">{$locale && m.config_label_search_queue_period()}</label>
+                <select id="search_queue_period" class="rounded-field border border-default bg-control px-3 py-2 text-copy text-body" bind:value={config.search_queue_period}>
+                  <option value="day">{$locale && m.procurement_period_day()}</option>
+                  <option value="week">{$locale && m.procurement_period_week()}</option>
+                  <option value="month">{$locale && m.procurement_period_month()}</option>
+                  <option value="year">{$locale && m.procurement_period_year()}</option>
+                </select>
+              </div>
+            </div>
+            <div class="space-y-1.5 p-4.5">
+              <p class="text-[14.5px] font-bold text-heading">{$locale && m.config_label_search_windows()}</p>
+              <SearchWindowsEditor windows={config.search_queue_windows ?? []} on:change={(e) => (config.search_queue_windows = e.detail)} />
+            </div>
+            <div class="p-4.5">
+              <Input id="search_queue_after_hours" label={$locale && m.config_label_search_queue_after_hours()} subtitle={$locale && m.config_hint_search_queue_after_hours()} type="number" bind:value={config.search_queue_after_hours} min="1" inline={true} suffix={$locale && m.unit_hours()} />
+            </div>
+            <div class="space-y-1.5 p-4.5">
+              <label for="airing_pick" class="text-[14.5px] font-bold text-heading">{$locale && m.config_label_airing_pick()}</label>
+              <p class="text-caption text-subtle">{$locale && m.config_hint_airing_pick()}</p>
+              <select id="airing_pick" class="w-full rounded-field border border-default bg-control px-3 py-2 text-copy text-body" bind:value={config.airing_pick}>
+                <option value="upgrade">{$locale && m.config_airing_pick_upgrade()}</option>
+                <option value="sweep">{$locale && m.config_airing_pick_sweep()}</option>
+                <option value="wait">{$locale && m.config_airing_pick_wait()}</option>
+              </select>
+            </div>
+            {#if config.airing_pick === "wait"}
+              <div class="p-4.5">
+                <Input id="airing_wait_hours" label={$locale && m.config_label_airing_wait_hours()} type="number" bind:value={config.airing_wait_hours} min="1" max="168" inline={true} suffix={$locale && m.unit_hours()} />
+              </div>
+            {/if}
+            <div class="space-y-1.5 p-4.5">
+              <Toggle id="right_away_airing" describedBy="right_away_airing-hint" bind:checked={config.right_away_airing} label={($locale && m.config_label_right_away_airing()) || ""} inline={true} />
+              <p id="right_away_airing-hint" class="text-caption text-subtle">{$locale && m.config_hint_right_away_airing()}</p>
+            </div>
+
             <div class="p-4.5">
               <Input
                 id="min_seeders"
