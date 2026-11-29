@@ -264,6 +264,9 @@
     nyaa_request_delay_seconds: 0,
     nyaa_sections: { ...DEFAULT_NYAA_SECTIONS },
     min_free_disk_gb: 10,
+    disk_check: true,
+    ask_first: true,
+    ask_first_above_gb: 50,
     episode_retry_limit: 5,
     max_concurrent_downloads: 3,
     delete_watched_episodes: true,
@@ -722,6 +725,11 @@
       group: "library" as GroupId,
       ok: isNum(config.min_free_disk_gb) && config.min_free_disk_gb >= 0,
       message: m.config_val_min_free_disk,
+    },
+    {
+      group: "search" as GroupId,
+      ok: config.ask_first !== true || optNum(config.ask_first_above_gb, (n) => n >= 0),
+      message: m.config_val_ask_first_above,
     },
     {
       group: "library" as GroupId,
@@ -1252,6 +1260,14 @@
                 suffix="GiB"
               />
             </div>
+            <!-- The disk check and "ask first" are independent switches (decisions/196, 198). -->
+            <div class="space-y-1.5 p-4.5">
+              <Toggle id="disk_check" describedBy="disk_check-hint" checked={config.disk_check !== false} on:change={(e) => (config.disk_check = isOn(e))} label={($locale && m.config_label_disk_check()) || ""} inline={true} />
+              <p id="disk_check-hint" class="text-caption text-subtle">{$locale && m.config_hint_disk_check()}</p>
+              {#if config.disk_check === false}
+                <p class="text-caption text-warn" data-testid="disk-check-off">{$locale && m.config_warn_disk_check_off()}</p>
+              {/if}
+            </div>
 
           {/if}
 
@@ -1626,6 +1642,16 @@
                 suffix="GiB"
               />
             </div>
+
+            <div class="space-y-1.5 p-4.5">
+              <Toggle id="ask_first" describedBy="ask_first-hint" checked={config.ask_first === true} on:change={(e) => (config.ask_first = isOn(e))} label={($locale && m.config_label_ask_first()) || ""} inline={true} />
+              <p id="ask_first-hint" class="text-caption text-subtle">{$locale && m.config_hint_ask_first()}</p>
+            </div>
+            {#if config.ask_first === true}
+              <div class="p-4.5">
+                <Input id="ask_first_above_gb" label={$locale && m.config_label_ask_first_above()} type="number" bind:value={config.ask_first_above_gb} min="0" step="0.1" inline={true} suffix="GiB" />
+              </div>
+            {/if}
 
             <div class="p-4.5">
               <Input

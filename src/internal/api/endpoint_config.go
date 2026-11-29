@@ -175,6 +175,11 @@ func handleUpdateConfig(server *Server) http.HandlerFunc {
 			return
 		}
 
+		if config.AskFirstAboveGB < 0 {
+			JSONError(w, http.StatusBadRequest, "VALIDATION_ERROR", "The ask-first size must be non-negative")
+			return
+		}
+
 		if config.MaxSearchPages < 0 {
 			JSONError(w, http.StatusBadRequest, "VALIDATION_ERROR", "Max search pages must be non-negative")
 			return

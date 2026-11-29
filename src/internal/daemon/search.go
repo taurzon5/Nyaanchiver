@@ -364,6 +364,21 @@ type categoryFallback struct {
 	// offline, when set, is the stored rows each category's search judges instead of Nyaa's pages:
 	// the check's rematch of the sweep (decisions/190).
 	offline *nyaa.Offline
+	// batchGB, when batchSet, is the pack ceiling each category's search flags packs above: the
+	// config's, a download queue's own when it has one (decisions/197).
+	batchGB  float64
+	batchSet bool
+}
+
+// scopes is the categories to search, in order, each with the walk's pack ceiling.
+func (f categoryFallback) scopes() []nyaa.Scope {
+	scopes := f.sections.Scopes()
+	if f.batchSet {
+		for i := range scopes {
+			scopes[i] = scopes[i].WithBatchCeiling(f.batchGB)
+		}
+	}
+	return scopes
 }
 
 // englishOnly is the search the app made before the categories: English-translated, any row.
@@ -377,6 +392,7 @@ func fallbackFor(configs *files.Config, sections nyaa.Sections) categoryFallback
 		return f
 	}
 	minSeeders, maxEpisodeGB, maxBatchGB := configs.MinSeeders, configs.MaxEpisodeTorrentSizeGB, configs.MaxBatchTorrentSizeGB
+	f.batchGB, f.batchSet = maxBatchGB, true
 	f.keeps = func(results []nyaa.TorrentResult) bool {
 		for _, tr := range results {
 			maxGB := maxEpisodeGB
@@ -422,7 +438,7 @@ func (f categoryFallback) run(search func(nyaa.Scope) ([]nyaa.TorrentResult, boo
 	withHeld := func(results []nyaa.TorrentResult) []nyaa.TorrentResult {
 		return withoutSeenMagnets(append(results, held...))
 	}
-	scopes := f.sections.Scopes()
+	scopes := f.scopes()
 	if f.offline != nil {
 		// Offline only the first category: "English found nothing" in a day of stored uploads is not
 		// "nothing on Nyaa", and a raw from that day would beat an older English release for good.

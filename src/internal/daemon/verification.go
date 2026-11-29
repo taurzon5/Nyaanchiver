@@ -358,7 +358,8 @@ outer:
 				if offline {
 					searcher = rows.offlineSearcher(configs, a, queue, aliases)
 				}
-				resultCh <- processAnimeEpisodes(configs, backend, a, downloadedTorrents, savedEpisodes, seriesIndex, blockedMap, searcher, disk, shokoOwned{episodes: inShoko[a.Media.Id], trackInPacks: configs.KeepsShokoPackEpisodes(animeSettings[a.Media.Id])})
+				// The queue's own size ceilings and seeders floor, when it has some (decisions/197).
+				resultCh <- processAnimeEpisodes(queue.Limited(configs), backend, a, downloadedTorrents, savedEpisodes, seriesIndex, blockedMap, searcher, disk, shokoOwned{episodes: inShoko[a.Media.Id], trackInPacks: configs.KeepsShokoPackEpisodes(animeSettings[a.Media.Id])})
 			}(anime, queue)
 		}
 		// The next queue starts searching once this one is done.
@@ -382,7 +383,7 @@ outer:
 		checkedEpisodes = append(checkedEpisodes, r.checkedEpisodes...)
 		keysToDelete = append(keysToDelete, r.keysToDelete...)
 		issues = append(issues, r.issues...)
-		syncHeld(r)
+		syncHeld(configs, r)
 		if a, ok := byID[r.animeID]; ok && offline {
 			observed = append(observed, queueObservation{anime: a, missing: r.missing, isNew: rows.isNew(r.animeID)})
 		}

@@ -546,12 +546,15 @@
                 }
               }}
             >
-              <div class="flex min-w-0 items-start justify-between gap-2">
+              <div class="flex min-w-0 items-start justify-between gap-2 {item.above_ceiling ? 'opacity-60' : ''}">
                 <p class="min-w-0 flex-1 truncate text-copy text-heading" title={item.name}>{item.name}</p>
                 {#if item.megapack_signals?.length}
                   <Chip variant="neutral">{$locale && m.picker_megapack_chip()}</Chip>
                 {/if}
-                {#if gatheredFirst && i === 0}
+                {#if item.above_ceiling}
+                  <!-- Only the pack ceiling refuses it: a pick is "download anyway" (decisions/197). -->
+                  <Chip variant="neutral">{$locale && m.picker_above_ceiling_chip()}</Chip>
+                {:else if gatheredFirst && i === 0}
                   <Chip variant="accent">{$locale && m.picker_gathered_chip()}</Chip>
                 {:else if i === (gatheredFirst ? 1 : 0)}
                   <Chip variant="accent">{T && T.recommended}</Chip>
@@ -571,7 +574,7 @@
       {#if hasCandidates}
         <div class="flex justify-end border-t border-default px-3.5 py-3">
           <Button variant="solid" disabled={!canDownloadThis} on:click={() => askReplace(confirmSelected)}>
-            {T && T.confirm}
+            {selected?.above_ceiling ? $locale && m.picker_download_anyway() : T && T.confirm}
           </Button>
         </div>
       {/if}

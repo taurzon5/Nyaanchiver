@@ -16,6 +16,7 @@ vi.mock('../../src/lib/api/client.js', () => ({
   updateQueuePriorities: vi.fn(),
   setQueueNyaaSections: vi.fn(),
   clearQueueNyaaSections: vi.fn(),
+  setQueueLimits: vi.fn(),
 }))
 
 const getConfig = vi.mocked(client.getConfig)
@@ -219,6 +220,27 @@ describe('Priorities — download queues (decisions/164)', () => {
     await waitFor(() => expect(setQueueNyaaSections).toHaveBeenCalledTimes(2))
     expect(setQueueNyaaSections).toHaveBeenCalledWith('a', { categories: ['english', 'non-english'], trusted_only: false })
     expect(setQueueNyaaSections).toHaveBeenCalledWith('b', { categories: ['english', 'non-english'], trusted_only: true })
+  })
+
+  // A queue's own limits (decisions/197): an empty field follows the global value, shown as the
+  // placeholder; a typed one is saved with the queue, and clearing it follows the global one again.
+  it("gives a queue its own pack ceiling and saves it with the queue", async () => {
+    const setQueueLimits = vi.mocked(client.setQueueLimits)
+    getQueues.mockResolvedValue(twoQueues())
+    getConfig.mockResolvedValue({ priorities: priorities(), max_batch_torrent_size_gb: 100, min_seeders: 3 } as Config)
+    getPriorityDefaults.mockResolvedValue(priorities())
+    render(Priorities)
+    await screen.findByText('Judas first')
+    await fireEvent.click(screen.getByRole('button', { name: 'Change the criteria of Judas first' }))
+    const pack = screen.getByLabelText(/^Pack torrent ceiling/) as HTMLInputElement
+    expect(pack.placeholder).toBe('Global: 100')
+    await fireEvent.change(pack, { target: { value: '300' } })
+    await fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(setQueueLimits).toHaveBeenCalledWith('judas', { max_batch_torrent_size_gb: 300 }))
+
+    await fireEvent.change(pack, { target: { value: '' } })
+    await fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(setQueueLimits).toHaveBeenLastCalledWith('judas', null))
   })
 
   it('makes a queue with its own categories follow the global ones again', async () => {

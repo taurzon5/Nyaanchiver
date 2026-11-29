@@ -37,6 +37,9 @@ const (
 	SeasonComplete
 	UnwatchedBacklog
 	LeftoverFiles
+	// ApprovalNeeded: a download over ask_first_above_gb waits for the user's OK (decisions/196).
+	// One line per torrent, once, when it is first held.
+	ApprovalNeeded
 )
 
 // ReasonDownloadRejected is download_failed's {{reason}} when the torrent client refused every
@@ -87,6 +90,8 @@ func eventString(e Event) string {
 		return "unwatched_backlog"
 	case LeftoverFiles:
 		return "leftover_files"
+	case ApprovalNeeded:
+		return "approval_needed"
 	}
 	return ""
 }
@@ -338,6 +343,11 @@ func alertTitle(event Event, items []Episode) string {
 			total += it.Bytes
 		}
 		return Gigabytes(total) + " of watched anime still on disk"
+	case ApprovalNeeded:
+		if len(items) > 1 {
+			return fmt.Sprintf("%d large downloads wait for your OK", len(items))
+		}
+		return "A large download waits for your OK"
 	}
 	return ""
 }

@@ -120,9 +120,18 @@ func RootDisks(configs *files.Config, backend torrents.TorrentBackend, session [
 // volume counts what staging torrents still download (staged), with incomplete_min_free_disk_gb.
 // With it on this root's drive, finishing is a rename, and stagedOtherBytes, what staging torrents
 // bound for other volumes still download, lands here first, so it counts.
+//
+// With the disk check off (disk_check false, decisions/198) only the arithmetic stays: no floor and
+// nothing reserved, so a torrent is refused only when it is bigger than all the free space.
 func checkRootBudgetSpace(configs *files.Config, root string, torrentSizeBytes, reservedBytes, stagedBytes, stagedPendingBytes, stagedOtherBytes int64) error {
 	minFree := configs.RootMinFreeGB(root)
 	staging := configs.StagingPath()
+	if !configs.DiskCheckOn() {
+		if err := checkVolumeSpace(root, 0, torrentSizeBytes, 0); err != nil || staging == "" || sameFilesystem(staging, root) {
+			return err
+		}
+		return checkVolumeSpace(staging, 0, torrentSizeBytes, 0)
+	}
 	if staging == "" {
 		return checkVolumeSpace(root, minFree, torrentSizeBytes, reservedBytes)
 	}

@@ -17,7 +17,10 @@ func reviewsCommand() *cli.Command {
 			"is held here instead of downloaded. Accept downloads it and keeps its title as a name of\n" +
 			"the anime, so the next release named that way downloads on its own. Reject takes it off the\n" +
 			"list; --release keeps that release out, --title keeps every release with its title out,\n" +
-			"neither lets the next search hold it again. With no subcommand, lists every held release.",
+			"neither lets the next search hold it again. With no subcommand, lists every held release.\n\n" +
+			"A large download (kind \"large\") matched outright but is over ask_first_above_gb: its\n" +
+			"episodes wait here for your OK. Accept downloads it; skip (reject --release) keeps it out,\n" +
+			"so the next release for those episodes goes.",
 		Action: handleReviewsList,
 		Subcommands: []*cli.Command{
 			{
@@ -41,6 +44,12 @@ func reviewsCommand() *cli.Command {
 					&cli.BoolFlag{Name: "title", Usage: "Never hold a release with this title again for the anime"},
 				},
 				Action: handleReviewsReject,
+			},
+			{
+				Name:      "skip",
+				Usage:     "Skip a held release for good: the next candidate for its episodes goes",
+				ArgsUsage: "<id>",
+				Action:    handleReviewsSkip,
 			},
 			{
 				Name:      "unreject",
@@ -108,6 +117,22 @@ func handleReviewsReject(c *cli.Context) error {
 	}
 	msg := fmt.Sprintf("%d release(s) taken off the review list", resp.Removed)
 	return printMessage(msg, msg)
+}
+
+// handleReviewsSkip is reject --release: what the web UI's Skip on a large download does
+// (decisions/196).
+func handleReviewsSkip(c *cli.Context) error {
+	if err := requireArgs(c, 1, "reviews skip <id>"); err != nil {
+		return err
+	}
+	resp, err := getClient().RejectReview(c.Args().Get(0), api.ReviewRejectRequest{RememberRelease: true})
+	if err != nil {
+		return mapClientError(err)
+	}
+	if outputJSON {
+		return printValue(resp, "")
+	}
+	return printMessage("Skipped: the next release for its episodes goes", "Skipped")
 }
 
 func handleReviewsUnreject(c *cli.Context) error {

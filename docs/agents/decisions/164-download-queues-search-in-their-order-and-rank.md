@@ -127,3 +127,8 @@ ranking is now shared lists plus one ranking per source family, and the comparat
 and `rankResults` sorts again only with a queue's own ranking. The Priorities page edits a family's
 lists by key (`bd.fansubs`) for the queues ticked, as it did one list. `queues priorities set` skips
 a null list inside a family's ranking too.
+
+**Amendment (see [#197](197-the-pack-ceiling-is-a-queues-own-when-it-has-one.md)):** a queue can also
+have its own size ceilings and seeders floor (`DownloadQueue.Limits`, `PUT /queues/{id}/limits`,
+`queues limits set`, the Priorities page's **Its own limits**); a field left unset follows
+`config.json`'s.

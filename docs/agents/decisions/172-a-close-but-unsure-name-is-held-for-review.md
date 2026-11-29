@@ -75,3 +75,8 @@ upload against every anime, is where they reach that far.
 - Letting a synonym match outright: another entry's synonym would download that entry.
 - Stopping the variant search early (#76): the unsure rows of the later variants would be lost
   with their sure ones.
+
+**Amendment (see [#196](196-a-download-over-the-ask-first-size-waits-for-the.md)):** the store also
+holds a second kind, `large`: a sure match over `ask_first_above_gb` waiting for the user's OK.
+Accept downloads it without keeping an alias, and Skip (a Reject that remembers the release) makes the
+pass leave it out. `Sync` returns the releases it newly held.

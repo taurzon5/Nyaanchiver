@@ -12,12 +12,12 @@ func heldOf(id string, anime int, name, title string, eps ...int) HeldRelease {
 
 func TestReviewStore_SyncHoldsRefreshesAndDropsCovered(t *testing.T) {
 	s := NewReviewStore(filepath.Join(t.TempDir(), "reviews.json"), strings.ToLower)
-	if n, err := s.Sync(1, []HeldRelease{heldOf("1-1", 1, "A - 01", "A", 1), heldOf("1-2", 1, "A - 02", "A", 2)}, []int{1, 2}); err != nil || n != 2 {
-		t.Fatalf("held %d, %v", n, err)
+	if n, err := s.Sync(1, []HeldRelease{heldOf("1-1", 1, "A - 01", "A", 1), heldOf("1-2", 1, "A - 02", "A", 2)}, []int{1, 2}); err != nil || len(n) != 2 {
+		t.Fatalf("held %d, %v", len(n), err)
 	}
 	// Episode 1 came from elsewhere: its hold leaves; the other stays without a duplicate.
-	if n, _ := s.Sync(1, []HeldRelease{heldOf("1-2", 1, "A - 02", "A", 2)}, []int{2}); n != 0 {
-		t.Fatalf("re-held %d", n)
+	if n, _ := s.Sync(1, []HeldRelease{heldOf("1-2", 1, "A - 02", "A", 2)}, []int{2}); len(n) != 0 {
+		t.Fatalf("re-held %d", len(n))
 	}
 	held, _ := s.List(1)
 	if len(held) != 1 || held[0].ID != "1-2" {

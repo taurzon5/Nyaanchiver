@@ -12,10 +12,12 @@
     updateQueuePriorities,
     setQueueNyaaSections,
     setQueueRightAway,
+    setQueueLimits,
     clearQueueNyaaSections,
     type Config,
     type Priorities,
     type Queue,
+    type QueueLimits,
   } from "../lib/api/client.js";
   import ConfirmDialog from "../components/ConfirmDialog.svelte";
   import PriorityListsEditor from "../components/PriorityListsEditor.svelte";
@@ -85,7 +87,24 @@
   let rightAway: Record<string, boolean | null> = {};
   let rightAwayBaselines: Record<string, boolean | null> = {};
   $: changedRightAway = Object.keys(rightAway).filter((id) => rightAway[id] !== rightAwayBaselines[id]);
-  $: changed = [...new Set([...changedRankings, ...changedSections, ...changedRightAway])];
+  // Each queue's own size ceilings and seeders floor (decisions/197): null follows every global
+  // value, a field left out follows that one. Saved with the rankings, per queue.
+  let limits: Record<string, QueueLimits | null> = {};
+  let limitBaselines: Record<string, string> = {};
+  $: changedLimits = Object.keys(limits).filter((id) => snapshot(limits[id]) !== limitBaselines[id]);
+  $: shownLimits = sectionIds.length > 0 ? limits[sectionIds[0]] ?? null : null;
+  type LimitKey = keyof QueueLimits;
+  /** A change gives that one limit to every queue edited; an empty field follows the global one. */
+  function setLimit(key: LimitKey, raw: string): void {
+    const v = raw.trim() === "" ? undefined : Number(raw);
+    for (const id of sectionIds) {
+      const next: QueueLimits = { ...(limits[id] ?? {}), [key]: v };
+      if (v === undefined) delete next[key];
+      limits[id] = Object.keys(next).length > 0 ? next : null;
+    }
+    limits = limits;
+  }
+  $: changed = [...new Set([...changedRankings, ...changedSections, ...changedRightAway, ...changedLimits])];
   $: shownRightAway = sectionIds.length > 0 ? rightAway[sectionIds[0]] ?? null : null;
   function setRightAway(value: string): void {
     const v = value === "on" ? true : value === "off" ? false : null;
@@ -153,7 +172,9 @@
         if (!q.default) rankings[q.id] = clone(q.priorities);
         if (!q.default) sections[q.id] = q.nyaa_sections ? normalizeSections(q.nyaa_sections) : null;
         if (!q.default) rightAway[q.id] = q.right_away ?? null;
+        if (!q.default) limits[q.id] = q.limits ?? null;
       }
+      limitBaselines = Object.fromEntries(Object.entries(limits).map(([id, l]) => [id, snapshot(l)]));
       rightAwayBaselines = { ...rightAway };
       sectionBaselines = Object.fromEntries(Object.entries(sections).map(([id, s]) => [id, snapshot(s)]));
       baselines = Object.fromEntries(Object.entries(rankings).map(([id, p]) => [id, snapshot(p)]));
@@ -230,6 +251,9 @@
       sections[q.id] = null;
       sectionBaselines[q.id] = snapshot(null);
       sections = sections;
+      limits[q.id] = null;
+      limitBaselines[q.id] = snapshot(null);
+      limits = limits;
       newQueueName = "";
       selection = [q.id];
       toast.success(m.queues_toast_created({ name: q.name }));
@@ -284,6 +308,9 @@
       delete rightAway[q.id];
       delete rightAwayBaselines[q.id];
       rightAway = rightAway;
+      delete limits[q.id];
+      delete limitBaselines[q.id];
+      limits = limits;
       selection = queues.length > 1 ? selection.filter((x) => x !== q.id) : [DEFAULT_QUEUE_ID];
       toast.success(m.queues_toast_deleted({ name: q.name, count: moved_to_default }));
     } catch (err) {
@@ -323,6 +350,11 @@
         rightAwayBaselines[id] = rightAway[id];
       }
       rightAwayBaselines = rightAwayBaselines;
+      for (const id of changedLimits) {
+        await setQueueLimits(id, limits[id]);
+        limitBaselines[id] = snapshot(limits[id]);
+      }
+      limitBaselines = limitBaselines;
       toast.success(m.priorities_toast_saved());
     } catch (err) {
       toast.error(err instanceof Error ? err.message : m.priorities_toast_save_error());
@@ -534,6 +566,30 @@
                     <option value="on">{$locale && m.priorities_right_away_on()}</option>
                     <option value="off">{$locale && m.priorities_right_away_off()}</option>
                   </select>
+                </div>
+                <div class="space-y-2" data-testid="queue-limits">
+                  <p class="text-sm font-semibold text-heading">{$locale && m.queues_limits_title()}</p>
+                  <p class="text-xs text-subtle">{$locale && m.queues_limits_hint()}</p>
+                  {#each [
+                    { key: "max_episode_torrent_size_gb", label: m.queues_limits_episode, global: config.max_episode_torrent_size_gb, unit: "GiB" },
+                    { key: "max_batch_torrent_size_gb", label: m.queues_limits_pack, global: config.max_batch_torrent_size_gb, unit: "GiB" },
+                    { key: "min_seeders", label: m.queues_limits_seeders, global: config.min_seeders, unit: "" },
+                  ] as f (f.key)}
+                    {@const own = shownLimits?.[f.key as LimitKey]}
+                    <label class="flex flex-wrap items-center gap-2 text-sm text-body">
+                      <span class="min-w-[10rem] flex-1">{$locale && f.label()}</span>
+                      <input
+                        type="number"
+                        min="0"
+                        step={f.unit ? "0.1" : "1"}
+                        value={own ?? ""}
+                        placeholder={$locale && m.queues_limits_global({ value: String(f.global ?? 0) })}
+                        on:change={(e) => setLimit(f.key as LimitKey, e.currentTarget.value)}
+                        class="w-40 rounded-field border border-default bg-control px-3 py-1.5 text-copy text-body"
+                      />
+                      {#if f.unit}<span class="text-xs text-subtle">{f.unit}</span>{/if}
+                    </label>
+                  {/each}
                 </div>
               {/if}
             </div>

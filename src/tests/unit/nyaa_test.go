@@ -2500,11 +2500,49 @@ func TestScrapNyaaForAnime_OversizedBatchDoesNotStopPagination(t *testing.T) {
 	if len(urls) < 2 {
 		t.Fatalf("3 giant packs must not end the descent: want >=2 fetches, got %d: %v", len(urls), urls)
 	}
-	if len(results) != 1 {
-		t.Fatalf("want only the 61 GiB pack, got %d: %v", len(results), results)
+	// The giant packs stay in the results, flagged, for "download anyway" (decisions/197); only the
+	// 61 GiB one fits.
+	var fit []string
+	for _, r := range results {
+		if !r.AboveCeiling {
+			fit = append(fit, r.Name)
+		}
 	}
-	if !strings.Contains(results[0].Name, "575-782") {
-		t.Fatalf("want the 61 GiB partial pack, got %q", results[0].Name)
+	if len(results) != 4 || len(fit) != 1 || !strings.Contains(fit[0], "575-782") {
+		t.Fatalf("want 4 rows with only the 61 GiB partial pack under the ceiling, got %d rows, fit %v", len(results), fit)
+	}
+}
+
+// A scope's own ceiling (a download queue's, decisions/197) replaces the pushed global one: at 200
+// GiB the 171.8 and 190.3 GiB packs fit and count toward the floor, so page 1 is enough.
+func TestScrapNyaaForAnime_ScopeCeilingReplacesTheGlobalOne(t *testing.T) {
+	defer nyaa.SetMaxSearchPages(5)()
+	defer nyaa.SetMaxBatchTorrentSizeGB(100)()
+
+	var urls []string
+	defer mockHttpGetPerURL(func(url string) string {
+		if strings.Contains(url, "&p=") {
+			return pageWithRows()
+		}
+		return pageWithRows(
+			rowWithSize("[G] One Piece 001-1100 [1080p] (Batch)", "587.5 GiB"),
+			rowWithSize("[G] One Piece 001-574 [1080p] (Batch)", "171.8 GiB"),
+			rowWithSize("[G] One Piece 0892-1089 [1080p] (Batch)", "190.3 GiB"),
+		)
+	}, &urls)()
+
+	results, err := nyaa.ScrapNyaaForAnime(nyaa.EnglishScope.WithBatchCeiling(200), "One Piece", nil, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	above := 0
+	for _, r := range results {
+		if r.AboveCeiling {
+			above++
+		}
+	}
+	if above != 1 {
+		t.Fatalf("want only the 587.5 GiB pack above a 200 GiB ceiling, got %d", above)
 	}
 }
 

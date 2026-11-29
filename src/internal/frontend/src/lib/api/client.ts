@@ -271,6 +271,14 @@ export interface Config {
   right_away_airing?: boolean
   /** Slack the disk guard keeps on the library volume, in GiB. 0 disables the policy. */
   min_free_disk_gb: number
+  /**
+   * The disk guard's switch (decisions/198): off, no free-space floor and no counting of what queued
+   * torrents still write; a torrent bigger than all the free space is still refused.
+   */
+  disk_check?: boolean
+  /** Hold a download over ask_first_above_gb GiB for the user's OK in To review (decisions/196). */
+  ask_first?: boolean
+  ask_first_above_gb?: number
   episode_retry_limit: number
   max_concurrent_downloads: number
   delete_watched_episodes: boolean
@@ -639,6 +647,22 @@ export interface Queue {
   nyaa_sections?: NyaaSections | null
   /** The queue's own right-away download for airing anime; null follows the global setting (decisions/193). */
   right_away?: boolean | null
+  /** The queue's own size ceilings and seeders floor; null, or a field left out, follows the global one (decisions/197). */
+  limits?: QueueLimits | null
+}
+
+/** A queue's own hard limits: GiB ceilings and a seeders floor, 0 = off. */
+export interface QueueLimits {
+  max_episode_torrent_size_gb?: number
+  max_batch_torrent_size_gb?: number
+  min_seeders?: number
+}
+
+/** Gives a queue its own limits, or (null, or none set) makes it follow every global one. */
+export async function setQueueLimits(id: string, limits: QueueLimits | null): Promise<void> {
+  const path = '/queues/' + encodeURIComponent(id) + '/limits'
+  if (!limits || Object.values(limits).every((v) => v === undefined)) return apiRequest<void>('DELETE', path)
+  return apiRequest<void>('PUT', path, limits)
 }
 
 /** Gives a queue its own right-away download, or (null) makes it follow the global setting. */
@@ -1196,6 +1220,8 @@ export interface TorrentCandidate {
   category?: NyaaCategory
   /** What the name says about holding several AniList entries; the detail's mapping confirms it. */
   megapack_signals?: string[]
+  /** A pack over the pack ceiling, listed after the ones that fit: picking it is "download anyway" (decisions/197). */
+  above_ceiling?: boolean
 }
 
 export interface TorrentCandidateMedia {
@@ -1434,6 +1460,11 @@ export interface HeldRelease {
   /** The anime's episodes it was found for that are still missing. */
   episodes: number[]
   held_at: string
+  /**
+   * Why it is held: absent for a name one word off the title (decisions/172); "large" for a sure
+   * match over ask_first_above_gb waiting for the user's OK (decisions/196).
+   */
+  kind?: "large"
 }
 
 /** A remembered Reject: a release by its name, or every release whose title part is `title`. */

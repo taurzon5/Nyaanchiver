@@ -3,8 +3,9 @@
 **Date:** 2026-11-27
 **Status:** all nine steps decided with the user on 2026-11-27. Built: qBittorrent only (step 8),
 Nyaa's categories (step 1), matching with the review list (step 3), and the daily sweep, the search
-queue and the airing setting (step 2 with step 4's airing rule, decisions/190–194); the rest not
-started
+queue and the airing setting (step 2 with step 4's airing rule, decisions/190–194), the rankings
+(step 6, decisions/195) and step 5's very large downloads (decisions/196–198); step 5's lists and
+filters are being built, the rest not started
 **Origin:** "i want to begin designing the app from how to procure the downloads, i want to give
 my input at each step so as to choose the optimal option and give me a chance to change how it is
 designed"
@@ -218,6 +219,15 @@ own rule for airing episodes, a smaller file of the same episode, not the rankin
 
 ## Step 5. Hard filters — decided 2026-11-27
 
+> **Built 2026-11-29:** ask first (decisions/196), a queue's own size ceilings and seeders floor
+> with "download anyway" for packs above the ceiling (decisions/197), and the disk check switch
+> (decisions/198). Settled with the user the same day: the global size ceilings and `min_seeders`
+> stay the default and a download queue can override them (filters don't touch them); a pack over
+> the pack ceiling is still refused, "ask first" covering 50 GiB up to it; ask first waits in To
+> review, the episodes wait, Skip lets the next release in, `approval_needed` once per torrent;
+> "download anyway" is in the picker and linked from the anime's page; the disk check off keeps
+> refusing a torrent bigger than all the free space. Lists and filters: being built.
+
 **Today:** what refuses a release is the block list (a name substring), `min_seeders` (3), the
 size ceilings per torrent (`max_episode_torrent_size_gb` 5, `max_batch_torrent_size_gb` 100) and
 the disk guard (`min_free_disk_gb`); a hand pick skips the size and seeder limits
@@ -241,6 +251,14 @@ made in the app; not built.
   or neither can be on; with neither, a download starts whatever its size and the free space.
 
 ## Step 6. Ranking — decided 2026-11-27
+
+> **Built 2026-11-29** (decisions/195). Settled with the user the same day: uncensored, then
+> resolution (one shared list), compare every release first; then the Source list, which now orders
+> the families, picks the family; then that family's own ranking (its criteria order, sources,
+> groups, codecs, audio) decides, health included. DVD, TV and HDTV are a third family with its own
+> ranking. Audio counts in BD (shows and movies), not in WEB by default. The BD sources default to
+> the encodes before the remux. Migration copies today's ranking into each family, audio only into
+> BD.
 
 **Today:** each queue ranks what passes with its criteria order (uncensored, resolution, health,
 source, codec, fansub, audio, size); Source ranks only movies and finished series, Audio only

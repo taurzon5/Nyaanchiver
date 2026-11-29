@@ -70,3 +70,41 @@ func TestSweepAndSearchQueueStatus(t *testing.T) {
 		t.Errorf("POST /search-queue: %d", w.Code)
 	}
 }
+
+// A queue gets its own limits, part by part, and gives them back; the default queue is the global
+// setting (decisions/197).
+func TestQueueLimits(t *testing.T) {
+	server, _, store := queueServer(t)
+	if w := queueCall(t, handleQueues(server), http.MethodPost, "/api/v1/queues", `{"name":"BD"}`); w.Code != http.StatusCreated {
+		t.Fatalf("create: %d", w.Code)
+	}
+	h := handleQueueLimits(server)
+	if w := queueCall(t, h, http.MethodPut, "/", `{"max_batch_torrent_size_gb":300,"min_seeders":1}`, "id", "bd"); w.Code != http.StatusOK {
+		t.Fatalf("set: %d %s", w.Code, w.Body.String())
+	}
+	list, _ := store.All()
+	q, _ := files.FindQueue(list, "bd")
+	if q.Limits == nil || *q.Limits.MaxBatchTorrentSizeGB != 300 || *q.Limits.MinSeeders != 1 || q.Limits.MaxEpisodeTorrentSizeGB != nil {
+		t.Fatalf("saved %+v", q.Limits)
+	}
+	limited := q.Limited(&files.Config{MaxBatchTorrentSizeGB: 100, MaxEpisodeTorrentSizeGB: 5, MinSeeders: 3})
+	if limited.MaxBatchTorrentSizeGB != 300 || limited.MinSeeders != 1 || limited.MaxEpisodeTorrentSizeGB != 5 {
+		t.Errorf("limited = %+v", limited)
+	}
+	if w := queueCall(t, h, http.MethodPut, "/", `{"min_seeders":-1}`, "id", "bd"); w.Code != http.StatusBadRequest {
+		t.Errorf("negative: %d", w.Code)
+	}
+	if w := queueCall(t, h, http.MethodPut, "/", `{"min_seeders":1}`, "id", files.DefaultQueueID); w.Code != http.StatusBadRequest {
+		t.Errorf("default queue: %d", w.Code)
+	}
+	if w := queueCall(t, h, http.MethodDelete, "/", ``, "id", "bd"); w.Code != http.StatusOK {
+		t.Fatalf("clear: %d", w.Code)
+	}
+	list, _ = store.All()
+	if q, _ := files.FindQueue(list, "bd"); q.Limits != nil {
+		t.Fatalf("still set: %+v", q.Limits)
+	}
+	if w := queueCall(t, h, http.MethodPut, "/", `{}`, "id", "nope"); w.Code != http.StatusNotFound {
+		t.Errorf("unknown queue: %d", w.Code)
+	}
+}

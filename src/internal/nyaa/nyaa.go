@@ -54,14 +54,19 @@ type TorrentResult struct {
 	// decisions/172): the daemon holds it for review and never downloads it on its own. It passed every
 	// other filter of the search, and doesn't count toward the pagination floor.
 	Unsure bool `json:"unsure,omitempty"`
+	// AboveCeiling marks a pack over the pack ceiling the search ran with (Scope.batchTooBig): the
+	// daemon never downloads it on its own, the picker offers it for "download anyway", and it
+	// doesn't count toward the pagination floor (decisions/080, decisions/197).
+	AboveCeiling bool `json:"above_ceiling,omitempty"`
 }
 
-// sureCount is how many results matched the title outright: the pagination floor counts these
-// only, so a page of unsure rows doesn't end the descent before the real candidates.
+// sureCount is how many results matched the title outright and fit the pack ceiling: the
+// pagination floor counts these only, so a page of unsure or oversized rows doesn't end the descent
+// before the real candidates.
 func sureCount(results []TorrentResult) int {
 	n := 0
 	for _, r := range results {
-		if !r.Unsure {
+		if !r.Unsure && !r.AboveCeiling {
 			n++
 		}
 	}
@@ -895,11 +900,12 @@ func ActiveMaxSearchPages() int {
 // filterBySize, but dropping ONLY there is too late: enoughCandidates counts what the search
 // accepted, so three giant packs on page 1 end the descent and the partial packs that would fit
 // stay on the following pages, never seen (One Piece: the 587 GiB / 171 GiB packs stop the search
-// before the 61 GiB / 20 GiB / 16 GiB ones). Applying the ceiling here keeps the counter honest —
-// only packs the daemon can still use count.
+// before the 61 GiB / 20 GiB / 16 GiB ones). Flagging the packs above the ceiling here keeps the
+// counter honest — only packs the daemon can still use count (sureCount).
 //
-// 0 turns it off, and is the default: with no config push (tests, the package used alone) the
-// behavior is the old one.
+// It is the fallback: a search whose Scope carries its own ceiling (a download queue's,
+// Scope.WithBatchCeiling, decisions/197) uses that one. 0 turns it off, and is the default: with no
+// config push (tests, the package used alone) the behavior is the old one.
 var maxBatchSizeBytes atomic.Int64
 
 // SetMaxBatchTorrentSizeGB applies the pack size ceiling and returns a function that restores the
@@ -912,13 +918,6 @@ func SetMaxBatchTorrentSizeGB(gb float64) (restore func()) {
 		maxBatchSizeBytes.Store(int64(gb * 1024 * 1024 * 1024))
 	}
 	return func() { maxBatchSizeBytes.Store(prev) }
-}
-
-// batchTooBig reports whether the pack exceeds the ceiling in use. Size 0 (not parsed) passes, the
-// same rule as daemon.filterBySize — a size that couldn't be read is no reason to drop it.
-func batchTooBig(size int64) bool {
-	max := maxBatchSizeBytes.Load()
-	return max > 0 && size > 0 && size > max
 }
 
 // fetchSearchPages fetches page 1 of nyaaURL and goes on to the next ones WHILE there are rows and
@@ -1280,15 +1279,16 @@ func ScrapNyaaForAnime(scope Scope, animeName string, episodes []int, requestedS
 			if requestedPart != nil && part != nil && *part != *requestedPart {
 				return
 			}
-			// A pack above the ceiling goes here and not in the daemon's filterBySize: accepting it now
-			// would count toward enoughCandidates and end the descent before the partial packs that fit (see
-			// maxBatchSizeBytes).
-			if batchTooBig(row.Size) {
+			// A pack above the ceiling is flagged here, not only cut in the daemon's filterBySize: counted,
+			// it would end the descent before the partial packs that fit (see maxBatchSizeBytes). It is
+			// kept, flagged, for "download anyway" (decisions/197): the picker lists it, the pass never
+			// takes it.
+			if scope.batchTooBig(row.Size) {
 				logger.Logger.Debug().
 					Str("torrent", name).
 					Int64("size_bytes", row.Size).
-					Msg("Batch above max_batch_torrent_size_gb, skipping row")
-				return
+					Msg("Batch above max_batch_torrent_size_gb: kept for download anyway, not counted")
+				row.AboveCeiling = true
 			}
 			row.IsBatch = true
 			row.UnlabeledPack = unlabeled
@@ -1324,9 +1324,10 @@ func ScrapNyaaForAnime(scope Scope, animeName string, episodes []int, requestedS
 	}
 
 	// The pagination floor counts both lists together, so a pack the daemon will drop for size can't
-	// count — that's why the pack ceiling arrives here by push (maxBatchSizeBytes), the same way as
-	// max_search_pages. The seeders filter stays only in the daemon: it doesn't truncate the search
-	// the same way, because Nyaa already returns results sorted by seeders desc.
+	// count — that's why the pack ceiling reaches the search, with its Scope or by push
+	// (maxBatchSizeBytes), and a pack above it is flagged AboveCeiling, not counted. The seeders filter
+	// stays only in the daemon: it doesn't truncate the search the same way, because Nyaa already
+	// returns results sorted by seeders desc.
 	if err := fetchSearchPages(scope, nyaaURL, enoughCandidates, func() int { return sureCount(results) }, parseRow); err != nil {
 		return nil, err
 	}

@@ -22,3 +22,5 @@ back — conservative for one pass, rebuilt from qBittorrent's torrents on the n
 **Don't "fix" by:** dropping reserved from `checkRootBudgetSpace` (that is #101); splitting `reserve`
 into a check and a later count (the parallel animes would race between the two); or waiting until
 the next pass for the singles (the window was lost for every episode of that anime, this pass).
+
+**Amendment (see [#198](198-with-the-disk-check-off-only-the-wont-fit-rule.md)):** with `disk_check` off, `checkRootBudgetSpace` counts nothing reserved and no floor: only "bigger than all the free space" refuses. With it on (the default) this entry holds unchanged.

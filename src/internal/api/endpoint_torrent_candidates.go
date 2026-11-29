@@ -30,6 +30,9 @@ type TorrentCandidate struct {
 	// MegapackSignals is what the name says about holding several AniList entries (season range,
 	// "Complete Series", "+ Movies"); the detail's mapping confirms it. Empty for most packs.
 	MegapackSignals []string `json:"megapack_signals,omitempty"`
+	// AboveCeiling: a pack over max_batch_torrent_size_gb (its queue's, when it has one), listed
+	// after the others; a pick of it is "download anyway" (decisions/197).
+	AboveCeiling bool `json:"above_ceiling,omitempty"`
 }
 
 type TorrentCandidateMedia struct {
@@ -285,6 +288,7 @@ func mapTorrentCandidates(in []daemon.TorrentCandidate) []TorrentCandidate {
 			Category:   c.Category,
 
 			MegapackSignals: nyaa.MegapackSignals(c.Name),
+			AboveCeiling:    c.AboveCeiling,
 		})
 	}
 	return out

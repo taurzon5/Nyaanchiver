@@ -196,3 +196,6 @@ do not edit by hand.
 - [**#193** — The right-away download reads Nyaa's RSS feed on every check, only for airing anime that have it on](193-the-right-away-download-reads-nyaas-rss-feed-on.md)
 - [**#194** — An anime the app hasn't seen gets a local look in every stored sweep, then joins the search queue at once](194-an-anime-the-app-hasnt-seen-gets-a-local-look.md)
 - [**#195** — A release is ranked by uncensored, then resolution, then its source family's place, then that family's own ranking](195-a-release-is-ranked-by-uncensored-then-resolution.md)
+- [**#196** — A download over the ask-first size waits for the user's OK in To review, and its episodes wait with it](196-a-download-over-the-ask-first-size-waits-for-the.md)
+- [**#197** — The pack ceiling is a queue's own when it has one, and packs above it are kept flagged for download anyway](197-the-pack-ceiling-is-a-queues-own-when-it-has-one.md)
+- [**#198** — With the disk check off only the won't-fit rule stays](198-with-the-disk-check-off-only-the-wont-fit-rule.md)

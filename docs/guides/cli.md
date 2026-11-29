@@ -196,6 +196,9 @@ autoanimedownloader queues categories global raws
 autoanimedownloader queues right-away get airing
 autoanimedownloader queues right-away set airing on
 autoanimedownloader queues right-away global airing
+autoanimedownloader queues limits get bd
+autoanimedownloader queues limits set bd --pack-gb 300 --min-seeders 1
+autoanimedownloader queues limits global bd
 autoanimedownloader queues delete watch-first --yes
 autoanimedownloader animes queue 154587 watch-first
 autoanimedownloader animes add 154587 --queue watch-first
@@ -228,6 +231,14 @@ follows the global setting. `get` says which set the queue uses and where it com
 on every check, instead of waiting for the daily sweep. A queue follows the global setting
 (`config set right_away_airing true`, off by default) until `set <id>... on|off` gives it its own;
 `global` makes it follow again. Same ids and `--all` as `queues categories`.
+
+`queues limits` is a queue's own size ceilings and seeders floor over the global
+`max_episode_torrent_size_gb`, `max_batch_torrent_size_gb` and `min_seeders` (`PUT/DELETE
+/queues/{id}/limits`, decisions/197). `set` changes only the limits its flags name
+(`--episode-gb`, `--pack-gb`, `--min-seeders`; `0` turns one off for the queue) and keeps each
+queue's others; `global` makes every limit follow the global value again; `get` shows each value
+and whether it is the queue's own. The default queue always follows the global ones. Same ids and
+`--all` as `queues categories`.
 
 ## Sweep and search queue
 
@@ -277,6 +288,7 @@ autoanimedownloader reviews                         # every release held for rev
 autoanimedownloader reviews list --anime 20605      # one anime's, with its remembered rejections
 autoanimedownloader reviews accept 20605-1234567    # download it and keep its title as an alias
 autoanimedownloader reviews reject 20605-1234567 --title   # and every release with that title
+autoanimedownloader reviews skip 20605-7654321      # a large download: leave it out, the next one goes
 autoanimedownloader reviews unreject 20605 --title "Tokyo Ghoul re"
 ```
 
@@ -288,6 +300,11 @@ own. `reject` takes it off the list: `--release` never holds that release again,
 holds a release with its title again (and takes the other held ones with it), neither lets the next
 search hold it again. `unreject` undoes one (`--name` for a release, `--title` for a title, as
 `list --anime` shows them).
+
+A **large download** (`kind` `large`) is a release that matched outright but is over
+`ask_first_above_gb` (decisions/196): its episodes wait here for your OK. `accept` downloads it
+(no alias is kept, its name already matches); `skip` is `reject --release`: the release is left out
+for good and the next one for those episodes goes.
 
 ## Aliases
 

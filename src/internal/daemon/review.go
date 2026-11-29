@@ -4,6 +4,7 @@ import (
 	"AutoAnimeDownloader/src/internal/anilist"
 	"AutoAnimeDownloader/src/internal/files"
 	"AutoAnimeDownloader/src/internal/logger"
+	"AutoAnimeDownloader/src/internal/notifications"
 	"AutoAnimeDownloader/src/internal/nyaa"
 	"AutoAnimeDownloader/src/internal/torrents"
 	"errors"
@@ -33,10 +34,12 @@ func NewReviewStore(path string) *files.ReviewStore {
 	return files.NewReviewStore(path, nyaa.TitleKey)
 }
 
-// heldRow is an unsure row a pass found and the anime's episodes it was found for.
+// heldRow is an unsure row a pass found and the anime's episodes it was found for, or (kind
+// files.HeldKindLarge) a sure one over ask_first_above_gb waiting for the user's OK (decisions/196).
 type heldRow struct {
 	tr       nyaa.TorrentResult
 	episodes []int
+	kind     string
 }
 
 // heldFor keeps an anime's unsure rows for the episodes still missing at the end of its pass, as
@@ -71,6 +74,7 @@ func heldFor(anime anilist.MediaList, rows []heldRow, missing []int) []files.Hel
 			Unlabeled:  row.tr.UnlabeledPack,
 			Episodes:   eps,
 			HeldAt:     now,
+			Kind:       row.kind,
 		})
 	}
 	return out
@@ -78,7 +82,10 @@ func heldFor(anime anilist.MediaList, rows []heldRow, missing []int) []files.Hel
 
 // syncHeld writes one anime's held releases at the end of the pass, and drops the ones whose
 // episodes came from elsewhere. A store error is logged: review is never a reason to fail a pass.
-func syncHeld(res animeProcessResult) {
+//
+// A large download newly held sends approval_needed, once per torrent: a held one is not held
+// again on the next pass, it is refreshed (decisions/196).
+func syncHeld(configs *files.Config, res animeProcessResult) {
 	s := reviewStore.Load()
 	if s == nil || res.animeID == 0 {
 		return
@@ -88,8 +95,25 @@ func syncHeld(res animeProcessResult) {
 		logger.Logger.Warn().Err(err).Int("anime_id", res.animeID).Msg("Failed to save the releases held for review")
 		return
 	}
-	if added > 0 {
-		logger.Logger.Info().Int("anime_id", res.animeID).Int("held", added).Msg("Releases held for review: close to the title but not a sure match")
+	unsure := 0
+	var asks []notifications.Episode
+	for _, h := range added {
+		if h.Kind != files.HeldKindLarge {
+			unsure++
+			continue
+		}
+		logger.Logger.Info().Int("anime_id", res.animeID).Str("torrent", h.Name).Int64("size_bytes", h.Size).Msg("Large download held for the user's OK")
+		asks = append(asks, notifications.Episode{
+			AnimeID:   h.AnimeID,
+			AnimeName: h.AnimeName,
+			Text:      fmt.Sprintf("%s: %s (%s) waits for your OK", h.AnimeName, h.Name, notifications.Gigabytes(uint64(max(h.Size, 0)))),
+		})
+	}
+	if unsure > 0 {
+		logger.Logger.Info().Int("anime_id", res.animeID).Int("held", unsure).Msg("Releases held for review: close to the title but not a sure match")
+	}
+	if len(asks) > 0 && configs != nil {
+		notifications.NotifyAll(configs, notifications.ApprovalNeeded, asks)
 	}
 }
 
@@ -109,7 +133,11 @@ func AcceptHeld(fm FileManagerInterface, backend torrents.TorrentBackend, config
 	if err != nil {
 		return nil, "", err
 	}
-	picked := PickedRelease{Name: h.Name, NyaaID: nyaa.ParseNyaaID(h.DetailURL), SizeBytes: h.Size, Origin: files.ReleaseOriginReview}
+	origin := files.ReleaseOriginReview
+	if h.Kind == files.HeldKindLarge {
+		origin = files.ReleaseOriginApproved
+	}
+	picked := PickedRelease{Name: h.Name, NyaaID: nyaa.ParseNyaaID(h.DetailURL), SizeBytes: h.Size, Origin: origin}
 
 	var records []files.EpisodeStruct
 	details, err := resolveAnimeDetails(fm, h.AnimeID, configs)
@@ -131,6 +159,13 @@ func AcceptHeld(fm FileManagerInterface, backend torrents.TorrentBackend, config
 		}
 	}
 
+	// A large download already matched outright: its title is no news to the matcher.
+	if h.Kind == files.HeldKindLarge {
+		if _, err := s.Accepted(id); err != nil {
+			logger.Logger.Warn().Err(err).Str("id", id).Msg("Failed to take the approved download off the review list")
+		}
+		return records, "", nil
+	}
 	alias := ""
 	settings := files.AnimeSettings{}
 	if existing, err := fm.LoadAnimeSettings(h.AnimeID); err == nil && existing != nil {

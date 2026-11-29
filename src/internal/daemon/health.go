@@ -189,9 +189,15 @@ func trackDiskLow(cfg *files.Config, total, free uint64, blockedEpisodes int) {
 // trackVolumeDiskLow is trackDiskLow for one volume: path and its floor in GiB. With the incomplete
 // folder on another drive the alert follows the tighter of the two (diskAlertVolume), so a full
 // staging drive is not reported as a full library (decisions/141).
+//
+// With the disk check off there is no floor (decisions/198): the alert reads as with a floor of 0,
+// warning on the share of the drive left and saying downloads stop once a torrent no longer fits.
 func trackVolumeDiskLow(cfg *files.Config, path string, minFreeGB int, total, free uint64, blockedEpisodes int) {
 	if path == "" || total == 0 {
 		return
+	}
+	if !cfg.DiskCheckOn() {
+		minFreeGB = 0
 	}
 	minFree := float64(minFreeGB) * float64(giB)
 	warnFloor := minFree * diskWarningFactor
@@ -408,10 +414,10 @@ const stuckTorrentDropped = "torrent_dropped"
 // re-fires once per NEW code (not_found → above the size limit is news: raise the limit), each code
 // at most once, because no_seeders and no_torrent_found alternate as seeders hover at min_seeders.
 // awaiting_earlier_episode is left out: it is the consequence of another stuck episode, the one
-// that gets announced.
+// that gets announced. awaiting_approval too: it waits on the user, who got approval_needed.
 func trackEpisodeStuck(s *notifications.AlertState, problems []Issue, watching map[int]bool, now time.Time) []notifications.Episode {
 	for _, p := range problems {
-		if p.Code == IssueAwaitingEarlierEpisode {
+		if p.Code == IssueAwaitingEarlierEpisode || p.Code == IssueAwaitingApproval {
 			continue
 		}
 		for _, ep := range p.Episodes {

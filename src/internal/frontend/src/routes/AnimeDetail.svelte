@@ -1093,6 +1093,10 @@
             {#each animeIssues as issue (issue.code)}
               <li>
                 {issueMessage(issue)}{#if batchNote(issue)} · {batchNote(issue)}{/if}
+                <!-- Packs only the ceiling refused: the picker offers them greyed out (decisions/197). -->
+                {#if issue.code === "packs_above_size_limit"}
+                  · <a href="#/status/{animeId}/torrents" class="font-semibold underline" data-testid="download-anyway-link">{$locale && m.lastcheck_packs_above_size_limit_link()}</a>
+                {/if}
               </li>
             {/each}
           </ul>

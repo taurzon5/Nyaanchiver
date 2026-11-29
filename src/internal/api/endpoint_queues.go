@@ -29,6 +29,9 @@ type Queue struct {
 	// RightAway is the queue's own right-away download for airing anime; null follows
 	// config.json's right_away_airing, and always on the default queue (decisions/193).
 	RightAway *bool `json:"right_away"`
+	// Limits is the queue's own size ceilings and seeders floor; null, or a field left out, follows
+	// config.json's, and always on the default queue (decisions/197).
+	Limits *files.QueueLimits `json:"limits"`
 }
 
 type queueNameRequest struct {
@@ -76,7 +79,7 @@ func writeQueueError(w http.ResponseWriter, err error) {
 func queuesOut(list []files.DownloadQueue, defaults nyaa.Priorities) []Queue {
 	out := make([]Queue, 0, len(list))
 	for _, q := range list {
-		item := Queue{ID: q.ID, Name: q.Name, Default: q.IsDefault(), Animes: q.Animes, Priorities: defaults, NyaaSections: q.NyaaSections, RightAway: q.RightAway}
+		item := Queue{ID: q.ID, Name: q.Name, Default: q.IsDefault(), Animes: q.Animes, Priorities: defaults, NyaaSections: q.NyaaSections, RightAway: q.RightAway, Limits: q.Limits}
 		if item.Animes == nil {
 			item.Animes = []int{}
 		}

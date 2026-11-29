@@ -34,6 +34,10 @@ type EpisodeDebugResult struct {
 	WouldSearch  bool   `json:"would_search"`
 	MagnetsFound int    `json:"magnets_found"`
 	Picked       string `json:"picked,omitempty"`
+	// AwaitingApproval: Picked is over ask_first_above_gb, so the pass would hold it for the user's
+	// OK instead of adding it (decisions/196). Picked stays the release, so the golden set keeps
+	// pinning the search and the match, not the size switch.
+	AwaitingApproval bool `json:"awaiting_approval,omitempty"`
 	// InShoko: the user already has it in Shoko, so the pass would not search for it (decisions/147).
 	InShoko bool `json:"in_shoko,omitempty"`
 }
@@ -114,6 +118,8 @@ func RunAnimeDebug(animeId int, configs *files.Config, fileManager FileManagerIn
 	}
 
 	searcher := animeSearcher(configs, anime.Media.Id, AnimeAliases(fileManager, configs, anime.Media.Id)...)
+	// The anime's queue's own limits, as the pass judges it (decisions/197).
+	configs = animeConfig(configs, anime.Media.Id)
 	synonyms := anime.Media.OwnSynonyms()
 	season, part := ExtractAnimeSeasonPart(anime.Media.Title, synonyms)
 
@@ -133,6 +139,8 @@ func RunAnimeDebug(animeId int, configs *files.Config, fileManager FileManagerIn
 			// Same numbering axis as production: without it debug would report "no pack covers" for every
 			// entry whose pack is numbered by season or by series (packAxis).
 			axis := newPackAxis(anime, part, resolveSeriesIndex([]int{animeId}, nil), mediaTotalEpisodes(anime))
+			// A pack the user skipped leaves the window to the next one, as in the pass (decisions/196).
+			windowPacks = withoutUserSkipped(anime.Media.Id, windowPacks)
 			if batches := chooseCoveringPacks(configs, nil, nil, windowPacks, packDetail(searcher, mediaTotalEpisodes(anime)), axis, firstPending, windowEnd(configs, firstPending)); batches.len() > 0 {
 				// The episodes in Shoko the pack brings join it when the anime keeps them, through
 				// the same checks as the pass's second selection (decisions/149); their row keeps
@@ -153,26 +161,34 @@ func RunAnimeDebug(animeId int, configs *files.Config, fileManager FileManagerIn
 	seriesLength := anilist.LastAiredEpisode(anime)
 
 	type searchResult struct {
-		found  int
-		picked string
+		found    int
+		picked   string
+		awaiting bool
 	}
 	resultByEpisode := make(map[int]searchResult, len(episodesToDownload))
 	for _, ep := range episodesToDownload {
 		resolved := magnetsForEpisodes[ep.Episode]
-		magnets := resolved.candidates
+		// The pass's ask-first gate (decisions/196): a skipped release is left out, and a best
+		// candidate over the size is what the pass would hold.
+		magnets, ask, _ := askFirst(configs, anime.Media.Id, resolved.candidates)
 
 		// Same fallback as processAnimeEpisodes: the multi search carries no episode number in the query,
 		// and in a long series the first pages sorted by seeders are only the recent episodes.
 		// searchSingleEpisode is what carries the zero-padding (decisions/056). Without this call
 		// debug reported "0 magnets" on One Piece/Naruto because it hadn't searched, not because Nyaa
 		// didn't have them.
-		if len(magnets) == 0 {
+		if len(magnets) == 0 && ask == nil {
 			found, _ := splitUnsure(searcher.searchSingleEpisode(ep, anime.Media, seriesLength))
 			magnets, _ = filterSearchResults(rankResults(found, searcher.ranking), configs.MaxEpisodeTorrentSizeGB, configs.MinSeeders)
+			magnets, ask, _ = askFirst(configs, anime.Media.Id, magnets)
 		}
 
 		r := searchResult{found: len(magnets)}
-		if len(magnets) > 0 {
+		switch {
+		case ask != nil:
+			r.found, r.picked, r.awaiting = len(magnets)+1, ask.Name, true
+			logger.Logger.Info().Str("anime", animeTitle).Int("episode", ep.Episode).Str("torrent", ask.Name).Msg("Debug: the pass would hold this release for the user's OK (ask_first_above_gb)")
+		case len(magnets) > 0:
 			r.picked = magnets[0].Name
 		}
 		resultByEpisode[ep.Episode] = r
@@ -187,6 +203,7 @@ func RunAnimeDebug(animeId int, configs *files.Config, fileManager FileManagerIn
 		if r, ok := resultByEpisode[summary.Episodes[i].Episode]; ok {
 			summary.Episodes[i].MagnetsFound = r.found
 			summary.Episodes[i].Picked = r.picked
+			summary.Episodes[i].AwaitingApproval = r.awaiting
 		}
 	}
 

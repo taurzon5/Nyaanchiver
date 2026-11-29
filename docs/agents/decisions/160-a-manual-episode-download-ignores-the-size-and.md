@@ -28,3 +28,10 @@ answers 409 `EPISODE_FILE_UNTICKED`; the file is ticked again from Downloads.
   big or poorly seeded would answer "no torrents found" while Nyaa has them.
 - Removing the disk guard from `addAndPrioritize` "for consistency": it is the one limit that
   protects the rest of the library.
+
+**Amendment (see [#196](196-a-download-over-the-ask-first-size-waits-for-the.md),
+[#197](197-the-pack-ceiling-is-a-queues-own-when-it-has-one.md)):** a hand pick never asks first, and
+the whole-title picker now lists the packs only the pack ceiling refuses, after the others, for
+"download anyway".
+
+**Amendment (see [#198](198-with-the-disk-check-off-only-the-wont-fit-rule.md)):** with `disk_check` off, the disk guard a manual download keeps shrinks to "bigger than all the free space"; the user turned the rest off.

@@ -235,6 +235,17 @@ func TestTrackDiskLow(t *testing.T) {
 			t.Errorf("got %q", got)
 		}
 	})
+
+	// With the disk check off there is no floor to quote (decisions/198): the alert reads as the
+	// policy-off one, whatever min_free_disk_gb says.
+	t.Run("with the disk check off the alert has no floor", func(t *testing.T) {
+		cfg, bodies := newCfg(t)
+		cfg.DiskCheck = new(false)
+		trackDiskLow(cfg, total, 18*gib, 0)
+		if got := received(bodies); !strings.Contains(got, "new downloads stop once a torrent no longer fits") {
+			t.Errorf("got %q", got)
+		}
+	})
 }
 
 func limitIssue(id int, name string, downloaded, pending int) Issue {

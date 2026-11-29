@@ -26,6 +26,9 @@ type TorrentCandidate struct {
 	RangeEnd   int
 	NyaaID     int
 	Category   string
+	// AboveCeiling: a pack over the pack ceiling, listed after the ones that fit for "download
+	// anyway" (decisions/197).
+	AboveCeiling bool
 }
 
 const maxTorrentCandidates = 8
@@ -70,7 +73,9 @@ func PreviewWholeTitleTorrentsInQueue(configs *files.Config, mediaID int, query,
 }
 
 func previewWholeTitle(configs *files.Config, mediaID int, query string, queue files.DownloadQueue, aliases []string) (WholeTitlePreview, error) {
-	ranking, fallback := queue.Priorities, fallbackFor(configs, searchSections(configs, queue))
+	ranking, fallback := queue.Priorities, fallbackFor(queue.Limited(configs), searchSections(configs, queue))
+	// The queue's own limits judge the list, as the pass does (decisions/197).
+	configs = queue.Limited(configs)
 	empty := WholeTitlePreview{}
 	anime, err := anilist.GetMediaByID(mediaID, anilist.PriorityCritical)
 	if err != nil && !errors.Is(err, anilist.ErrFromCache) {
@@ -82,7 +87,9 @@ func previewWholeTitle(configs *files.Config, mediaID int, query string, queue f
 	media := pickerMediaFrom(anime)
 
 	used := strings.TrimSpace(query)
-	var results []nyaa.TorrentResult
+	// results are what the pass could take; above are the packs only the pack ceiling refuses,
+	// offered after them for "download anyway" (decisions/197).
+	var results, above []nyaa.TorrentResult
 	if isAnimeMovie(*anime) {
 		if used == "" {
 			used, results, err = previewInSections(fallback, func(scope nyaa.Scope) (string, []nyaa.TorrentResult, error) {
@@ -117,14 +124,43 @@ func previewWholeTitle(configs *files.Config, mediaID int, query string, queue f
 		}
 		// Ranked as the pass ranks this anime: the list is the pass's own choice offered to confirm
 		// (decisions/160).
-		packs, _, _ := partitionSearchResults(configs, *anime, season, rankResults(results, ranking))
+		ranked := rankResults(results, ranking)
+		packs, _, _ := partitionSearchResults(configs, *anime, season, ranked)
 		results = packs
+		above = packsAboveCeiling(configs, *anime, season, ranked)
 	}
 
 	if len(results) > maxTorrentCandidates {
 		results = results[:maxTorrentCandidates]
 	}
-	return WholeTitlePreview{Query: used, Media: media, Items: toCandidates(results)}, nil
+	if len(above) > maxTorrentCandidates {
+		above = above[:maxTorrentCandidates]
+	}
+	items := toCandidates(results)
+	for _, c := range toCandidates(above) {
+		c.AboveCeiling = true
+		items = append(items, c)
+	}
+	return WholeTitlePreview{Query: used, Media: media, Items: items}, nil
+}
+
+// packsAboveCeiling is the packs of results the pass would take but for the pack ceiling: the
+// season filter and the seeders floor still apply, only the size is lifted. Ranked as results.
+func packsAboveCeiling(configs *files.Config, anime anilist.MediaList, season *int, results []nyaa.TorrentResult) []nyaa.TorrentResult {
+	if configs == nil || configs.MaxBatchTorrentSizeGB <= 0 {
+		return nil
+	}
+	lifted := *configs
+	lifted.MaxBatchTorrentSizeGB = 0
+	all, _, _ := partitionSearchResults(&lifted, anime, season, results)
+	limit := int64(configs.MaxBatchTorrentSizeGB * (1 << 30))
+	var out []nyaa.TorrentResult
+	for _, tr := range all {
+		if tr.Size > limit {
+			out = append(out, tr)
+		}
+	}
+	return out
 }
 
 // PreviewEpisodeTorrents lists the torrents for one episode, the single-episode picker (v0.2.0):
@@ -155,7 +191,7 @@ func PreviewEpisodeTorrents(configs *files.Config, mediaID, episode int, query s
 			// "no release" (previewSearchWithVariants exists for the same reason). The first category
 			// is the one every search asks.
 			if _, _, err := previewSearchWithVariants(anime.Media.Title, matchNames{aliases: aliases}, func(title string) ([]nyaa.TorrentResult, error) {
-				return nyaa.ScrapNyaa(fallback.sections.Scopes()[0], title, episode, season, part, total)
+				return nyaa.ScrapNyaa(fallback.scopes()[0], title, episode, season, part, total)
 			}, nil); err != nil {
 				return WholeTitlePreview{Media: media}, wrapNyaaSearchError(err)
 			}
@@ -237,7 +273,7 @@ func previewSearchWithVariants(titles anilist.Title, names matchNames, searchFn 
 // says Nyaa is down instead of offering a later category's releases.
 func previewInSections(fallback categoryFallback, search func(nyaa.Scope) (string, []nyaa.TorrentResult, error)) (string, []nyaa.TorrentResult, error) {
 	firstUsed, first := "", []nyaa.TorrentResult(nil)
-	for i, scope := range fallback.sections.Scopes() {
+	for i, scope := range fallback.scopes() {
 		used, results, err := search(scope)
 		if i == 0 {
 			firstUsed = used

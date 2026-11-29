@@ -648,6 +648,17 @@ func (c *Client) ClearQueueNyaaSections(id string) error {
 	return c.send(http.MethodDelete, "/api/v1/queues/"+url.PathEscape(id)+"/nyaa-sections", nil, nil)
 }
 
+// SetQueueLimits gives a queue its own size ceilings and seeders floor; a nil field follows the
+// global value (decisions/197).
+func (c *Client) SetQueueLimits(id string, limits files.QueueLimits) error {
+	return c.send(http.MethodPut, "/api/v1/queues/"+url.PathEscape(id)+"/limits", limits, nil)
+}
+
+// ClearQueueLimits makes every limit of a queue follow config.json's again.
+func (c *Client) ClearQueueLimits(id string) error {
+	return c.send(http.MethodDelete, "/api/v1/queues/"+url.PathEscape(id)+"/limits", nil, nil)
+}
+
 // MoveAnimeToQueue puts an anime in a queue ("default" for the default queue).
 func (c *Client) MoveAnimeToQueue(id int, queue string) error {
 	return c.send(http.MethodPut, "/api/v1/animes/"+strconv.Itoa(id)+"/queue", map[string]string{"queue": queue}, nil)

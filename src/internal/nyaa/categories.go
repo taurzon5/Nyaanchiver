@@ -104,6 +104,31 @@ type Scope struct {
 	// offline, when set, is the stored rows the search judges instead of fetching Nyaa's pages
 	// (WithOffline).
 	offline *Offline
+	// batchCeiling is the pack ceiling this search flags packs above, in bytes (0 = off), when
+	// batchCeilingSet; else the pushed global one (decisions/197).
+	batchCeiling    int64
+	batchCeilingSet bool
+}
+
+// WithBatchCeiling is the scope with its own pack ceiling, in GiB (<= 0 = off): a download queue's
+// own limit, so the pagination floor counts what that queue can download (decisions/080).
+func (sc Scope) WithBatchCeiling(gb float64) Scope {
+	sc.batchCeilingSet = true
+	sc.batchCeiling = 0
+	if gb > 0 {
+		sc.batchCeiling = int64(gb * (1 << 30))
+	}
+	return sc
+}
+
+// batchTooBig reports whether a pack exceeds the scope's ceiling. Size 0 (not parsed) passes, the
+// same rule as daemon.filterBySize — a size that couldn't be read is no reason to drop it.
+func (sc Scope) batchTooBig(size int64) bool {
+	max := maxBatchSizeBytes.Load()
+	if sc.batchCeilingSet {
+		max = sc.batchCeiling
+	}
+	return max > 0 && size > 0 && size > max
 }
 
 // EnglishScope is the search the app made before the setting, and what a scope with no category

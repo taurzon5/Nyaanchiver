@@ -3,6 +3,9 @@
   // a name one word off the anime's title is never downloaded on its own. Accept downloads it and
   // keeps its title as an alias of the anime; Reject offers two independent choices — remember
   // this release, remember its title — and with neither it only leaves the list.
+  //
+  // A large download (kind "large", decisions/196) matched outright and waits for an OK: Download
+  // adds it, Skip remembers the release so the pass takes the next one for its episodes.
   import { createEventDispatcher } from "svelte";
   import { acceptReview, rejectReview, type HeldRelease } from "../lib/api/client.js";
   import Button from "./ui/Button.svelte";
@@ -42,6 +45,20 @@
       dispatch("changed");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : m.review_accept());
+    } finally {
+      busy = { ...busy, [h.id]: false };
+    }
+  }
+
+  async function skip(h: HeldRelease): Promise<void> {
+    busy = { ...busy, [h.id]: true };
+    try {
+      await rejectReview(h.id, { release: true, title: false });
+      toast.success(m.review_skipped());
+      refreshHeldReviews();
+      dispatch("changed");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : m.review_skip());
     } finally {
       busy = { ...busy, [h.id]: false };
     }
@@ -97,7 +114,11 @@
           <p class="break-words text-copy text-body">{h.name}</p>
         {/if}
         <p class="mt-0.5 text-caption text-subtle">
-          {$locale && m.review_title_line({ title: h.title })}
+          {#if h.kind === "large"}
+            <span class="font-semibold text-warn" data-testid="review-large">{$locale && m.review_large()}</span>
+          {:else}
+            {$locale && m.review_title_line({ title: h.title })}
+          {/if}
           {#if episodesLabel(h)}· {$locale && episodesLabel(h)}{/if}
           {#if h.size}· {$locale && formatBytes(h.size, $locale as FormatLocale)}{/if}
           {#if h.seeders !== undefined}· {$locale && m.review_seeders({ count: h.seeders })}{/if}
@@ -105,8 +126,13 @@
         </p>
       </div>
       <div class="flex shrink-0 gap-2">
-        <Button variant="solid" disabled={busy[h.id]} on:click={() => accept(h)}>{$locale && m.review_accept()}</Button>
-        <Button variant="ghost" disabled={busy[h.id]} on:click={() => askReject(h)}>{$locale && m.review_reject()}</Button>
+        {#if h.kind === "large"}
+          <Button variant="solid" disabled={busy[h.id]} on:click={() => accept(h)}>{$locale && m.review_download()}</Button>
+          <Button variant="ghost" disabled={busy[h.id]} on:click={() => skip(h)}>{$locale && m.review_skip()}</Button>
+        {:else}
+          <Button variant="solid" disabled={busy[h.id]} on:click={() => accept(h)}>{$locale && m.review_accept()}</Button>
+          <Button variant="ghost" disabled={busy[h.id]} on:click={() => askReject(h)}>{$locale && m.review_reject()}</Button>
+        {/if}
       </div>
     </li>
   {/each}

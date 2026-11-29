@@ -37,7 +37,15 @@ type HeldRelease struct {
 	// Episodes are the anime's episodes it was found for that were still missing after the pass.
 	Episodes []int     `json:"episodes"`
 	HeldAt   time.Time `json:"held_at"`
+	// Kind is why it is held: "" for a name close to the title (decisions/172), HeldKindLarge for a
+	// sure match over ask_first_above_gb waiting for the user's OK (decisions/196).
+	Kind string `json:"kind,omitempty"`
 }
+
+// HeldKindLarge is a held release that matched outright but is bigger than ask_first_above_gb:
+// Accept downloads it (no alias: its name already matches), Reject is Skip, which remembers its
+// name so the pass takes the next candidate (decisions/196).
+const HeldKindLarge = "large"
 
 // Rejection is a Reject that is remembered: a release by its name, or every release whose title
 // part is Title (TitleKey compares them).
@@ -121,16 +129,16 @@ func (s *ReviewStore) rejected(f reviewFile, animeID int, name, title string) bo
 // Sync records one anime's pass: held are the releases it found unsure for episodes still missing,
 // missing those episodes. A release already held gets its seeders and episodes refreshed; a
 // rejected one is not held again; a held release none of whose episodes is missing any more (the
-// episode came from another release) is dropped. Returns how many were newly held.
-func (s *ReviewStore) Sync(animeID int, held []HeldRelease, missing []int) (int, error) {
+// episode came from another release) is dropped. Returns the newly held ones.
+func (s *ReviewStore) Sync(animeID int, held []HeldRelease, missing []int) ([]HeldRelease, error) {
 	if s == nil {
-		return 0, nil
+		return nil, nil
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	f, err := s.load()
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
 	changed := false
 	kept := f.Held[:0:0]
@@ -145,7 +153,7 @@ func (s *ReviewStore) Sync(animeID int, held []HeldRelease, missing []int) (int,
 		kept = append(kept, h)
 	}
 	f.Held = kept
-	added := 0
+	var added []HeldRelease
 	for _, h := range held {
 		if h.AnimeID != animeID || s.rejected(f, animeID, h.Name, h.Title) {
 			continue
@@ -164,13 +172,31 @@ func (s *ReviewStore) Sync(animeID int, held []HeldRelease, missing []int) (int,
 		}
 		sort.Ints(h.Episodes)
 		f.Held = append(f.Held, h)
-		added++
+		added = append(added, h)
 		changed = true
 	}
 	if !changed {
-		return 0, nil
+		return nil, nil
 	}
-	return added, s.save(f)
+	if err := s.save(f); err != nil {
+		return nil, err
+	}
+	return added, nil
+}
+
+// Skipped reports whether the user skipped this release name for the anime (a remembered Reject),
+// so the pass leaves it out and the next candidate goes (decisions/196).
+func (s *ReviewStore) Skipped(animeID int, name string) bool {
+	if s == nil {
+		return false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	f, err := s.load()
+	if err != nil {
+		return false
+	}
+	return slices.ContainsFunc(f.Rejected, func(r Rejection) bool { return r.AnimeID == animeID && r.Name != "" && r.Name == name })
 }
 
 // List returns the held releases, newest first; animeID 0 lists every anime's.

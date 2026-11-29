@@ -167,9 +167,12 @@ func DownloadStandaloneAnime(fm FileManagerInterface, backend torrents.TorrentBa
 	animeSettings := all[mediaID]
 	owned := shokoOwned{episodes: inShoko.OwnedFor(configs, *anime, animeSettings), trackInPacks: configs.KeepsShokoPackEpisodes(animeSettings)}
 	disk := newDiskBudget(torrentsNow, savedEpisodes).withRoots(configs, backend, all)
-	result := processAnimeEpisodes(configs, backend, *anime, torrentsNow, savedEpisodes, seriesIndex, blockedMap, searcher, disk, owned)
+	result := processAnimeEpisodes(animeConfig(configs, mediaID), backend, *anime, torrentsNow, savedEpisodes, seriesIndex, blockedMap, searcher, disk, owned)
 
 	saveEpisodesToFile(fm, result.newEpisodes)
+	// What the search held goes to To review as in the pass: a large download waiting for the
+	// user's OK (decisions/196) would otherwise hold its episodes with nothing to approve.
+	syncHeld(configs, result)
 
 	return len(result.newEpisodes), nil
 }

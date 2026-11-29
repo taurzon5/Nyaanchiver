@@ -58,15 +58,22 @@ func searchSections(configs *files.Config, queue files.DownloadQueue) nyaa.Secti
 // with the pass's filters as "found something" (fallbackFor).
 func animeFallback(configs *files.Config, mediaID int) categoryFallback {
 	_, q := files.QueueOf(loadQueues(), mediaID)
-	return fallbackFor(configs, searchSections(configs, q))
+	return fallbackFor(q.Limited(configs), searchSections(configs, q))
 }
 
 // queueSearcher searches as queue does: in its Nyaa categories, ranked with its priorities (nil for
 // the default queue: the active priorities). aliases are the anime's (decisions/173).
 func queueSearcher(configs *files.Config, queue files.DownloadQueue, aliases ...string) nyaaSearcher {
-	searcher := defaultNyaaSearcherFor(fallbackFor(configs, searchSections(configs, queue)), aliases)
+	searcher := defaultNyaaSearcherFor(fallbackFor(queue.Limited(configs), searchSections(configs, queue)), aliases)
 	searcher.ranking = queue.Priorities
 	return searcher
+}
+
+// animeConfig is configs with mediaID's queue's own limits in place of the global ones
+// (decisions/197): what the pass, the search queue and Download now judge that anime's releases by.
+func animeConfig(configs *files.Config, mediaID int) *files.Config {
+	_, q := files.QueueOf(loadQueues(), mediaID)
+	return q.Limited(configs)
 }
 
 // animeSearcher is queueSearcher for mediaID's queue.

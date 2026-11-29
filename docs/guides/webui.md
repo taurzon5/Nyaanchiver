@@ -88,6 +88,11 @@ packs, not singles. At most 8 rows; the first is the auto-pick. Selecting a row 
 description on demand (the other rows are not fetched). The query field is a labeled Nyaa `q`
 with a Search button and is not saved.
 
+After the packs that fit come the packs only the pack ceiling refuses (Max Batch Torrent Size, or the
+anime's queue's own), greyed out with an **Above the size ceiling** chip and never recommended.
+Picking one turns the button into **Download anyway**. When a check took no pack for that reason,
+the anime's page says how many it found, with a **Download anyway…** link here.
+
 A row whose name says it holds more than one season or the movies (`S01-05`, `Complete Series`,
 `+ Movies`) carries a **Megapack** chip. When the selected torrent's videos belong to two entries
 or more of the anime's franchise, the detail shows **What goes where**: each entry (season, movie,
@@ -123,6 +128,16 @@ Daemon configuration, grouped into sections: Library, Lists (AniList and MyAnime
 
 If required config is missing, the daemon opens this page automatically with a `?missingConfig=true` banner.
 
+### To review (`/review`)
+
+Its own entry in the sidebar, with a count badge. Two kinds of release wait here, each with its
+anime; an anime's page lists its own. A release whose name is one word off the anime's title is
+never downloaded on its own: **Accept** downloads it and keeps its title as a name of the anime,
+**Reject** takes it off the list (remembering the release, its title, both or neither). A **large
+download** matched outright but is over the Ask First size: its episodes wait for your answer.
+**Download** starts it; **Skip** leaves it out for good and lets the next release for those episodes
+go.
+
 ### Blacklist (`/blacklist`)
 
 Its own entry in the sidebar (in **More** on a phone). Lists the anime on the app's blacklist,
@@ -155,7 +170,9 @@ which categories it searches: the global ones (set in Configuration under Torren
 **Its own Nyaa categories** is turned on, which gives the queues being edited their own set (a
 "Raws" queue, say). Default always follows the global setting. Under it, **Airing episodes right
 away** gives the queues being edited their own choice of taking a new airing episode from Nyaa's
-RSS feed at once (on), waiting for the daily sweep (off), or following the global setting. An anime is put in a queue on
+RSS feed at once (on), waiting for the daily sweep (off), or following the global setting. **Its
+own limits** gives them their own episode and pack ceilings and seeders floor: an empty field
+follows the global value (shown in it), `0` turns that limit off for the queue. An anime is put in a queue on
 the Add screen or on its page (**Download queue**).
 
 ### Notifications (`/notifications`)

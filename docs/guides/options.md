@@ -246,6 +246,22 @@ Example: the drive is shared with other media and must keep 100 GiB.
 autoanimedownloader config set min_free_disk_gb 100
 ```
 
+#### Check Free Disk Space
+
+`disk_check` · default `true`
+
+The disk guard's switch. On, a new torrent must leave Min Free Disk Space (and each download
+folder's Keep Free) after what queued downloads still have to write. Off, a download starts
+whatever the free space: only a torrent bigger than all the free space is still refused, since it
+would stall half-way. Independent of [Ask First](#ask-first-for-large-downloads): both, either or
+neither can be on.
+
+Example: the app shares a drive you manage yourself.
+
+```bash
+autoanimedownloader config set disk_check false
+```
+
 ### Lists
 
 #### AniList Usernames
@@ -767,6 +783,27 @@ Example: you want BD packs of long shows and have the space.
 autoanimedownloader config set max_batch_torrent_size_gb 300
 ```
 
+A pack above the ceiling is not downloaded on its own, but the whole-title picker (**Choose
+torrent**) lists it after the others, greyed out with **Above the size ceiling**, and picking it
+says **Download anyway**. When the app took no pack because of it, the anime's page says how many it
+found, with a link to the picker. A [download queue](#download-queues) can have its own value.
+
+#### Ask First for Large Downloads
+
+`ask_first` · default `true` · `ask_first_above_gb` · default `50` (GiB)
+
+A download over this size doesn't start on its own: it waits for your OK in **To review** and on
+the anime's page, and the [`approval_needed`](#webhooks) notification goes out once. Its episodes
+wait for your answer; they don't take a smaller release meanwhile. **Download** starts it; **Skip**
+leaves it out for good and lets the next release for those episodes go. A torrent you pick yourself
+never asks. Normal season packs start on their own at the default; big BD packs and megapacks wait.
+
+Example: ask only above 100 GiB.
+
+```bash
+autoanimedownloader config set ask_first_above_gb 100
+```
+
 #### Max Episode Torrent Size
 
 `max_episode_torrent_size_gb` · default `5` (GiB)
@@ -782,7 +819,8 @@ autoanimedownloader config set max_episode_torrent_size_gb 2
 
 An episode you download by hand (its **Download** button, or **Choose torrent**) skips Max Episode
 Torrent Size and Minimum Seeders: a click is your choice. The whole-title picker still applies the
-limits, and Min Free Disk Space applies to everything.
+limits, except that it offers the packs above the pack ceiling for **Download anyway**, and Min Free
+Disk Space applies to everything while Check Free Disk Space is on.
 
 #### Nyaa Categories
 
@@ -837,6 +875,12 @@ a queue sends its anime back to Default, which can't be deleted.
 A queue searches the global [Nyaa Categories](#nyaa-categories) until it gets its own: in its
 criteria, open **Nyaa categories** and turn on **Its own Nyaa categories** (a "Raws" queue, say).
 Default always follows the global setting.
+
+A queue also follows the global [Max Batch Torrent Size](#max-batch-torrent-size), [Max Episode
+Torrent Size](#max-episode-torrent-size) and [Minimum Seeders](#minimum-seeders) until it gets its own:
+under **Its own limits**, type a value (`0` turns that limit off for the queue) or leave a field
+empty to follow the global one (`autoanimedownloader queues limits set <id> --pack-gb 300`,
+`queues limits global <id>`).
 
 An anime is put in a queue on the Add anime screen (**Queue**) or on its page
 ([Download queue](#download-queue)).
@@ -1029,6 +1073,7 @@ only. The other Library events are reminders you opt into.
 | Finished anime fully in the library | `season_complete` | every episode you haven't watched of a finished anime is in the library |
 | Next episode unwatched for 30 days | `unwatched_backlog` | the next episode to watch has waited 30 days |
 | Weekly digest of watched files still on disk | `leftover_files` | weekly, while files you are done with are still on disk |
+| A large download waits for your OK | `approval_needed` | a download over [Ask Above](#ask-first-for-large-downloads) is held in To review; once per torrent |
 | **System** | | |
 | Library folder is gone | `library_missing` | the library folder vanished or was replaced (an unmounted drive) |
 | Daemon crashed | `daemon_crashed` | at start, when the previous run crashed |
