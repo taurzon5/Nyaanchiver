@@ -19,6 +19,7 @@
     shokoSync,
     SECRET_PLACEHOLDER,
     type Config,
+    type KnownGroup,
     type DownloadRoot,
     type ShokoDownloadFolder,
     type ShokoImportFolder,
@@ -218,6 +219,16 @@
   }
   $: rootNames = (config.download_roots ?? []).map((r) => r.name.trim());
 
+  /**
+   * One field of a known group (decisions/201). Through a function, not bind: a binding to
+   * g[key] inside the nested each blocks breaks when the script reassigns config.
+   */
+  function setKnownGroup<K extends keyof KnownGroup>(i: number, key: K, value: KnownGroup[K]): void {
+    const groups = [...(config.known_groups ?? [])];
+    groups[i] = { ...groups[i], [key]: value };
+    config.known_groups = groups;
+  }
+
   /** The state a Toggle's forwarded change event left its switch in. */
   function isOn(e: Event): boolean {
     return (e.target as HTMLInputElement).checked;
@@ -267,6 +278,8 @@
     disk_check: true,
     ask_first: true,
     ask_first_above_gb: 50,
+    filters_when_not_stated: "smart_and_groups",
+    known_groups: [],
     episode_retry_limit: 5,
     max_concurrent_downloads: 3,
     delete_watched_episodes: true,
@@ -725,6 +738,11 @@
       group: "library" as GroupId,
       ok: isNum(config.min_free_disk_gb) && config.min_free_disk_gb >= 0,
       message: m.config_val_min_free_disk,
+    },
+    {
+      group: "search" as GroupId,
+      ok: (config.known_groups ?? []).every((g) => !!g.group?.trim()),
+      message: m.config_val_known_group,
     },
     {
       group: "search" as GroupId,
@@ -1652,6 +1670,40 @@
                 <Input id="ask_first_above_gb" label={$locale && m.config_label_ask_first_above()} type="number" bind:value={config.ask_first_above_gb} min="0" step="0.1" inline={true} suffix="GiB" />
               </div>
             {/if}
+
+            <!-- The filters' default for a field the name doesn't state, and the known groups that
+                 default reads (decisions/201). The filters themselves are on their own page. -->
+            <div class="space-y-1.5 p-4.5">
+              <label for="filters_when_not_stated" class="text-[14.5px] font-bold text-heading">{$locale && m.config_label_when_not_stated()}</label>
+              <p class="text-caption text-subtle">{$locale && m.config_hint_when_not_stated()}</p>
+              <select id="filters_when_not_stated" class="w-full rounded-field border border-default bg-control px-3 py-2 text-copy text-body" bind:value={config.filters_when_not_stated}>
+                <option value="smart_and_groups">{$locale && m.filters_mode_smart_and_groups()}</option>
+                <option value="smart">{$locale && m.filters_mode_smart()}</option>
+                <option value="not_stated_passes">{$locale && m.filters_mode_passes()}</option>
+                <option value="not_stated_fails">{$locale && m.filters_mode_fails()}</option>
+              </select>
+            </div>
+            <div class="space-y-2 p-4.5" data-testid="known-groups">
+              <p class="text-[14.5px] font-bold text-heading">{$locale && m.config_label_known_groups()}</p>
+              <p class="text-caption text-subtle">{$locale && m.config_hint_known_groups()}</p>
+              {#each config.known_groups ?? [] as g, i (i)}
+                <div class="flex flex-wrap items-center gap-2 rounded-md bg-control p-2">
+                  <input type="text" value={g.group} on:input={(e) => setKnownGroup(i, "group", e.currentTarget.value)} placeholder={$locale && m.config_known_group_name()} aria-label={$locale && m.config_known_group_name()} class="w-36 rounded-field border border-default bg-card px-2 py-1 text-sm text-body" />
+                  {#each [["service", m.config_known_group_service], ["source", m.config_known_group_source], ["video_codec", m.config_known_group_video_codec], ["audio_codec", m.config_known_group_audio_codec], ["audio_channels", m.config_known_group_audio_channels]] as [key, label] (key)}
+                    <input type="text" value={g[key as "service"] ?? ""} on:input={(e) => setKnownGroup(i, key as "service", e.currentTarget.value)} placeholder={$locale && (label as () => string)()} aria-label={$locale && `${g.group}: ${(label as () => string)()}`} class="w-28 rounded-field border border-default bg-card px-2 py-1 text-sm text-body" />
+                  {/each}
+                  {#each [["audio_languages", m.config_known_group_audio_languages], ["subtitle_languages", m.config_known_group_subtitle_languages]] as [key, label] (key)}
+                    <input type="text" value={(g[key as "audio_languages"] ?? []).join(", ")} placeholder={$locale && (label as () => string)()} aria-label={$locale && `${g.group}: ${(label as () => string)()}`}
+                      on:change={(e) => setKnownGroup(i, key as "audio_languages", e.currentTarget.value.split(",").map((x) => x.trim().toLowerCase()).filter(Boolean))}
+                      class="w-32 rounded-field border border-default bg-card px-2 py-1 text-sm text-body" />
+                  {/each}
+                  <button type="button" class="text-xs font-medium text-subtle hover:text-danger" aria-label={$locale && m.config_known_group_remove({ name: g.group })}
+                    on:click={() => (config.known_groups = (config.known_groups ?? []).filter((_, idx) => idx !== i))}>✕</button>
+                </div>
+              {/each}
+              <button type="button" class="rounded-md border border-default px-3 py-1.5 text-sm text-body hover:bg-control"
+                on:click={() => (config.known_groups = [...(config.known_groups ?? []), { group: "" }])}>{$locale && m.config_known_group_add()}</button>
+            </div>
 
             <div class="p-4.5">
               <Input

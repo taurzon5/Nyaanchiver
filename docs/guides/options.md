@@ -788,6 +788,24 @@ torrent**) lists it after the others, greyed out with **Above the size ceiling**
 says **Download anyway**. When the app took no pack because of it, the anime's page says how many it
 found, with a link to the picker. A [download queue](#download-queues) can have its own value.
 
+#### Filters: When the Name Doesn't Say
+
+`filters_when_not_stated` · default `smart_and_groups` · `known_groups` · default SubsPlease
+
+What a [filter](webui.md#filters-filters) does with a field the release name leaves out (SubsPlease
+names no source, codec or audio). **Smart defaults, then known groups**: a missing source reads as
+WEB-DL, missing audio as Japanese and, in English-translated, missing subtitles as English; then the
+**Known groups** table fills in what a group's releases always are. **Smart defaults only**: the same
+without the table. **Not stated passes**: a filter only refuses what the name contradicts. **Not
+stated fails**: a missing field fails any filter that checks it. A filter can choose its own.
+
+Known groups lists groups whose every release is the same: SubsPlease ships as Crunchyroll WEB-DL,
+H.264, AAC 2.0, Japanese audio, English subtitles. Leave out a group whose output varies.
+
+```bash
+autoanimedownloader config set filters_when_not_stated not_stated_passes
+```
+
 #### Ask First for Large Downloads
 
 `ask_first` · default `true` · `ask_first_above_gb` · default `50` (GiB)

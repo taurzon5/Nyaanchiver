@@ -232,8 +232,13 @@ func processAnimeEpisodes(
 
 	if magnetsForEpisodes == nil && len(sel.toDownload) > 0 {
 		found, unsure := splitUnsure(searcher.searchAnime(anime.Media.Title, synonyms, episodeNumbers(sel.toDownload)))
-		packs, singles, packStats := partitionSearchResults(configs, anime, animeSeason, rankResults(found, searcher.ranking))
-		heldRows = append(heldRows, heldFromAnimeSearch(configs, anime, animeSeason, newPackAxis(anime, animePart, seriesIndex, totalEpisodes), unsure, episodeNumbers(sel.toDownload))...)
+		// The anime's filters keep what they accept, best tier first; a pack that covers the window
+		// still wins its episodes over their own releases, whatever their filters (decisions/200).
+		accepted, _ := searcher.filters.apply(rankResults(found, searcher.ranking))
+		packs, singles, packStats := partitionSearchResults(configs, anime, animeSeason, accepted)
+		// Held for review only what a filter takes (decisions/172, decisions/200).
+		heldUnsure, _ := searcher.filters.apply(unsure)
+		heldRows = append(heldRows, heldFromAnimeSearch(configs, anime, animeSeason, newPackAxis(anime, animePart, seriesIndex, totalEpisodes), heldUnsure, episodeNumbers(sel.toDownload))...)
 
 		// Pack eligibility: not a movie, more than one pending episode, and the FILTERED search returned
 		// a pack covering the window. None of this is AniList metadata — the torrent that's there decides
@@ -419,7 +424,11 @@ func processAnimeEpisodes(
 					Msg("Skipping per-episode search: a recent search came back empty")
 			} else {
 				sureRows, unsureRows := splitUnsure(searcher.searchSingleEpisode(ep, anime.Media, seriesLength))
-				candidates, searchStats = filterSearchResults(rankResults(sureRows, searcher.ranking), configs.MaxEpisodeTorrentSizeGB, configs.MinSeeders)
+				ranked := rankResults(sureRows, searcher.ranking)
+				kept, cut := searcher.filters.apply(ranked)
+				candidates, searchStats = filterSearchResults(kept, configs.MaxEpisodeTorrentSizeGB, configs.MinSeeders)
+				searchStats.Input, searchStats.ByFilters, searchStats.FilterField = len(ranked), cut.count, cut.field
+				unsureRows, _ = searcher.filters.apply(unsureRows)
 				unsureRows, _ = filterSearchResults(unsureRows, configs.MaxEpisodeTorrentSizeGB, configs.MinSeeders)
 				for _, tr := range unsureRows {
 					heldRows = append(heldRows, heldRow{tr: tr, episodes: []int{ep.Episode}})
@@ -579,7 +588,9 @@ func resolveMovie(configs *files.Config, anime anilist.MediaList, animeTitle str
 		Msg("Detected movie - searching for movie torrent")
 
 	found, unsure := splitUnsure(searcher.searchMovie(anime.Media.Title, true))
-	movieResult, _ := filterSearchResults(rankResults(found, searcher.ranking), configs.MaxEpisodeTorrentSizeGB, configs.MinSeeders)
+	accepted, _ := searcher.filters.apply(rankResults(found, searcher.ranking))
+	movieResult, _ := filterSearchResults(accepted, configs.MaxEpisodeTorrentSizeGB, configs.MinSeeders)
+	unsure, _ = searcher.filters.apply(unsure)
 	held, _ := filterSearchResults(unsure, configs.MaxEpisodeTorrentSizeGB, configs.MinSeeders)
 	if len(movieResult) == 0 {
 		return episodes, nil, held

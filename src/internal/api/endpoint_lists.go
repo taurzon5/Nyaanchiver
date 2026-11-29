@@ -157,6 +157,11 @@ func handleList(server *Server) http.HandlerFunc {
 				writeQueueError(w, err)
 				return
 			}
+			// A filter that named it keeps its other lists (decisions/200).
+			if err := daemon.DropListFromFilters(id); err != nil {
+				JSONInternalError(w, err)
+				return
+			}
 			JSONSuccess(w, http.StatusOK, map[string]string{"message": "List deleted"})
 		default:
 			JSONError(w, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "Only PUT and DELETE methods are allowed")

@@ -8,6 +8,7 @@ import (
 
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 )
 
@@ -29,6 +30,13 @@ type TorrentCandidate struct {
 	// AboveCeiling: a pack over the pack ceiling, listed after the ones that fit for "download
 	// anyway" (decisions/197).
 	AboveCeiling bool
+	// Filter is the name of the best filter that accepts it, with its priority; empty with no filter
+	// for the anime. Rejected: the anime has filters and none accepts it, FailedField saying where
+	// it failed. Still selectable: a hand pick overrides the filters (decisions/200).
+	Filter         string
+	FilterPriority int
+	Rejected       bool
+	FailedField    string
 }
 
 const maxTorrentCandidates = 8
@@ -85,6 +93,12 @@ func previewWholeTitle(configs *files.Config, mediaID int, query string, queue f
 		return empty, fmt.Errorf("anime %d does not exist on AniList", mediaID)
 	}
 	media := pickerMediaFrom(anime)
+	// The anime's filters walk the categories as in the pass: a category whose releases they all
+	// refuse sends the search on (decisions/200).
+	af := filtersFor(configs, mediaID, isAnimeMovie(*anime))
+	if af != nil {
+		fallback.counts = af.counts
+	}
 
 	used := strings.TrimSpace(query)
 	// results are what the pass could take; above are the packs only the pack ceiling refuses,
@@ -130,14 +144,10 @@ func previewWholeTitle(configs *files.Config, mediaID int, query string, queue f
 		above = packsAboveCeiling(configs, *anime, season, ranked)
 	}
 
-	if len(results) > maxTorrentCandidates {
-		results = results[:maxTorrentCandidates]
-	}
-	if len(above) > maxTorrentCandidates {
-		above = above[:maxTorrentCandidates]
-	}
-	items := toCandidates(results)
-	for _, c := range toCandidates(above) {
+	// Grouped by filter, then cut: the release the best filter takes must not fall off the list for
+	// ranking ninth.
+	items := capCandidates(filterGroups(af, results))
+	for _, c := range capCandidates(filterGroups(af, above)) {
 		c.AboveCeiling = true
 		items = append(items, c)
 	}
@@ -207,10 +217,7 @@ func PreviewEpisodeTorrents(configs *files.Config, mediaID, episode int, query s
 		}
 	}
 	results = rankResults(results, queueRanking(mediaID))
-	if len(results) > maxTorrentCandidates {
-		results = results[:maxTorrentCandidates]
-	}
-	return WholeTitlePreview{Query: used, Media: media, Items: toCandidates(results)}, nil
+	return WholeTitlePreview{Query: used, Media: media, Items: capCandidates(filterGroups(filtersFor(configs, mediaID, isAnimeMovie(*anime)), results))}, nil
 }
 
 func wrapNyaaSearchError(err error) error {
@@ -303,6 +310,39 @@ func previewQueryInSections(fallback categoryFallback, search func(nyaa.Scope) (
 		return "", sure, err
 	})
 	return results, err
+}
+
+// filterGroups is the picker's list grouped by the filter each release matches (decisions/200): best
+// filter priority first, the ranking's order inside a group, the releases no filter accepts last
+// with the field that refused them. With no filter for the anime it is the ranked list as is.
+func filterGroups(af *animeFilters, results []nyaa.TorrentResult) []TorrentCandidate {
+	items := toCandidates(results)
+	if af == nil {
+		return items
+	}
+	for i, tr := range results {
+		v := af.judge(tr, episodesCovered(tr, af.movie))
+		if v.ok {
+			items[i].Filter, items[i].FilterPriority = v.filter.Name, v.priority
+		} else {
+			items[i].Rejected, items[i].FailedField = true, v.failed
+		}
+	}
+	sort.SliceStable(items, func(i, j int) bool {
+		if items[i].Rejected != items[j].Rejected {
+			return !items[i].Rejected
+		}
+		return items[i].FilterPriority > items[j].FilterPriority
+	})
+	return items
+}
+
+// capCandidates keeps the first maxTorrentCandidates.
+func capCandidates(items []TorrentCandidate) []TorrentCandidate {
+	if len(items) > maxTorrentCandidates {
+		return items[:maxTorrentCandidates]
+	}
+	return items
 }
 
 func toCandidates(results []nyaa.TorrentResult) []TorrentCandidate {

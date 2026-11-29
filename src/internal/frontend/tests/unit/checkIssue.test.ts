@@ -38,6 +38,7 @@ describe('issueMessage', () => {
       'torrent_rejected',
       'awaiting_earlier_episode',
       'awaiting_approval',
+      'filtered_out',
       'max_episodes_per_anime',
       'packs_above_size_limit',
     ]

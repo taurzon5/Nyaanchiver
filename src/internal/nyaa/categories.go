@@ -108,6 +108,28 @@ type Scope struct {
 	// batchCeilingSet; else the pushed global one (decisions/197).
 	batchCeiling    int64
 	batchCeilingSet bool
+	// counts, when set, says whether a matched row counts toward the pagination floor: the anime's
+	// filters accept it (decisions/200). A row it refuses is still returned. Behind a pointer so a
+	// Scope stays comparable.
+	counts *func(TorrentResult) bool
+}
+
+// WithCounts is the scope whose pagination floor counts only the rows counts accepts.
+func (sc Scope) WithCounts(counts func(TorrentResult) bool) Scope {
+	sc.counts = &counts
+	return sc
+}
+
+// floorCount is how many results count toward the pagination floor: sure matches (decisions/172)
+// under the pack ceiling (decisions/197) that the scope's counts accepts (decisions/200).
+func (sc Scope) floorCount(results []TorrentResult) int {
+	n := 0
+	for _, r := range results {
+		if !r.Unsure && !r.AboveCeiling && (sc.counts == nil || (*sc.counts)(r)) {
+			n++
+		}
+	}
+	return n
 }
 
 // WithBatchCeiling is the scope with its own pack ceiling, in GiB (<= 0 = off): a download queue's

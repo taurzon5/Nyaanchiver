@@ -144,10 +144,15 @@ func (c *checkRows) offlineFor(configs *files.Config, anime anilist.MediaList, q
 // still read from its Nyaa page when its name has no range: the page opened only when needed.
 func (c *checkRows) offlineSearcher(configs *files.Config, anime anilist.MediaList, queue files.DownloadQueue, aliases []string) nyaaSearcher {
 	fb := fallbackFor(queue.Limited(configs), searchSections(configs, queue))
+	af := filtersFor(configs, anime.Media.Id, isAnimeMovie(anime))
+	if af != nil {
+		fb.counts = af.counts
+	}
 	var read time.Time
 	fb.offline, read = c.offlineFor(configs, anime, queue)
 	s := defaultNyaaSearcherFor(fb, aliases)
 	s.ranking = queue.Priorities
+	s.filters = af
 	s.misses = nil
 	if waitsForTheFullSet(configs, anime) {
 		s = withAiringWait(s, anime, time.Duration(configs.AiringWaitHours)*time.Hour, read)

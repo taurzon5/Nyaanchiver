@@ -2864,3 +2864,34 @@ func TestTitleMatchesQuery_OldUnmarkedReleases(t *testing.T) {
 		}
 	}
 }
+
+// A row the anime's filters refuse doesn't count toward the pagination floor (decisions/200), the
+// #80 trap again: three refused packs on page 1 must not end the descent.
+func TestScrapNyaaForAnime_RowsTheFiltersRefuseDoNotStopPagination(t *testing.T) {
+	defer nyaa.SetMaxSearchPages(5)()
+	defer nyaa.SetMaxBatchTorrentSizeGB(0)()
+
+	var urls []string
+	defer mockHttpGetPerURL(func(url string) string {
+		if strings.Contains(url, "&p=2") {
+			return pageWithRows(rowWithSize("[Good] One Piece 575-782 [1080p] (Batch)", "61.0 GiB"))
+		}
+		if strings.Contains(url, "&p=") {
+			return pageWithRows()
+		}
+		return pageWithRows(
+			rowWithSize("[Bad] One Piece 001-100 [1080p] (Batch)", "60 GiB"),
+			rowWithSize("[Bad] One Piece 101-200 [1080p] (Batch)", "60 GiB"),
+			rowWithSize("[Bad] One Piece 201-300 [1080p] (Batch)", "60 GiB"),
+		)
+	}, &urls)()
+
+	scope := nyaa.EnglishScope.WithCounts(func(tr nyaa.TorrentResult) bool { return !strings.HasPrefix(tr.Name, "[Bad]") })
+	results, err := nyaa.ScrapNyaaForAnime(scope, "One Piece", nil, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(urls) < 2 || len(results) != 4 {
+		t.Fatalf("the refused packs must not end the descent: %d fetches, %d rows", len(urls), len(results))
+	}
+}

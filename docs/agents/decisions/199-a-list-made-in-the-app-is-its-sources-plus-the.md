@@ -52,3 +52,5 @@ uses downloads as today.
 - Fetching every list status of every account to resolve a source.
 - Persisting the membership or recomputing it from scratch when a fetch fails.
 - Making a download queue a list source: the user decided lists and queues are independent.
+
+**Amendment (see [#200](200-a-release-is-taken-by-the-highest-priority-filter.md)):** a deleted list leaves every filter that named it (`DropListFromFilters`).

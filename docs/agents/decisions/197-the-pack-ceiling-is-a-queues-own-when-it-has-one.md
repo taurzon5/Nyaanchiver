@@ -1,11 +1,11 @@
 # 197. The pack ceiling is a queue's own when it has one, and packs above it are kept flagged for download anyway
 
 **Location:** `internal/files/queues.go` — `QueueLimits`, `DownloadQueue.Limited`;
-`internal/daemon/queues.go` — `animeConfig`, `queueSearcher`, `animeFallback`;
+`internal/daemon/queues.go` — `animeConfig`, `queueSearcherFor`, `animeFallback`;
 `internal/daemon/verification.go`, `searchqueue.go`, `standalone.go`, `debug.go`, `preview.go`,
 `sweep_match.go` (each judges an anime with `queue.Limited(configs)`); `internal/daemon/search.go` —
 `categoryFallback.batchGB`, `scopes`; `internal/nyaa/categories.go` — `Scope.WithBatchCeiling`,
-`Scope.batchTooBig`; `internal/nyaa/nyaa.go` — `TorrentResult.AboveCeiling`, `sureCount`, the pack
+`Scope.batchTooBig`; `internal/nyaa/nyaa.go` — `TorrentResult.AboveCeiling`, `Scope.floorCount` (`categories.go`), the pack
 branch of `ScrapNyaaForAnime`; `internal/daemon/preview.go` — `packsAboveCeiling`,
 `TorrentCandidate.AboveCeiling`; `internal/daemon/episodes.go` / `report.go` —
 `IssuePacksAboveSizeLimit`; `internal/api/endpoint_queue_limits.go`; `src/cmd/cli/queue_limits.go`.

@@ -2,7 +2,7 @@
 
 **Location:** `internal/nyaa/nyaa_unsure.go` — `MatchVerdict`, `unsureBand`, `activeUnsureBand`,
 `titleVerdict`, `TitleSet`, `ReleaseTitle`; the three scrapers keep such rows with
-`TorrentResult.Unsure` and count only sure ones toward the pagination floor (`sureCount`);
+`TorrentResult.Unsure` and count only sure ones toward the pagination floor (`Scope.floorCount`, once `sureCount`);
 `internal/daemon/search.go` — `searchNyaaWithVariants`, `rejudgeUnsure`, `splitUnsure`,
 `categoryFallback.found`/`run` (Nyaa's categories, #180);
 `internal/daemon/review.go` (`heldFor`, `heldFromAnimeSearch`, `packCovers`, `stillMissing`,

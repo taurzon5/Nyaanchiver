@@ -22,6 +22,9 @@ const (
 	// user's OK in To review (decisions/196). Waiting on the user, not stuck: episode_stuck leaves it
 	// out.
 	IssueAwaitingApproval = "awaiting_approval"
+	// IssueFilteredOut: releases were found and no filter of the anime's lists accepts any
+	// (decisions/200). Field names the field that refused the most, Candidates how many there were.
+	IssueFilteredOut = "filtered_out"
 )
 
 // LIMIT codes: the config working as configured. Different visual weight in the UI because the user
@@ -69,6 +72,8 @@ type Issue struct {
 	Downloaded   int    `json:"downloaded,omitempty" example:"12"`
 	Pending      int    `json:"pending,omitempty" example:"35"`
 	BatchSkipped string `json:"batch_skipped,omitempty" example:"no_result"`
+	// Field is filtered_out's field that refused the most releases ("audio_languages").
+	Field string `json:"field,omitempty" example:"audio_languages"`
 }
 
 // CheckReport is the report of the LAST pass, and only of it. It isn't history.
@@ -153,6 +158,10 @@ func sortIssues(issues []Issue) {
 func searchIssue(animeID int, animeName string, episode int, stats dropStats, configs *files.Config) Issue {
 	issue := Issue{AnimeID: animeID, AnimeName: animeName, Episodes: []int{episode}}
 	switch {
+	case stats.Input > 0 && stats.ByFilters == stats.Input:
+		issue.Code = IssueFilteredOut
+		issue.Candidates = stats.Input
+		issue.Field = stats.FilterField
 	case stats.Input > 0 && stats.BySize > 0:
 		issue.Code = IssueAllAboveSizeLimit
 		issue.Candidates = stats.Input

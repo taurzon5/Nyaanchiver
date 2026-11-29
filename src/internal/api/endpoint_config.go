@@ -175,6 +175,17 @@ func handleUpdateConfig(server *Server) http.HandlerFunc {
 			return
 		}
 
+		if config.FiltersWhenNotStated != "" && !slices.Contains(files.NotStatedModes, config.FiltersWhenNotStated) {
+			JSONError(w, http.StatusBadRequest, "VALIDATION_ERROR", "filters_when_not_stated must be one of "+strings.Join(files.NotStatedModes, ", "))
+			return
+		}
+		for _, g := range config.KnownGroups {
+			if strings.TrimSpace(g.Group) == "" {
+				JSONError(w, http.StatusBadRequest, "VALIDATION_ERROR", "Each known group needs a group name")
+				return
+			}
+		}
+
 		if config.AskFirstAboveGB < 0 {
 			JSONError(w, http.StatusBadRequest, "VALIDATION_ERROR", "The ask-first size must be non-negative")
 			return

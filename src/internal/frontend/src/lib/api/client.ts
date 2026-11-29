@@ -279,6 +279,10 @@ export interface Config {
   /** Hold a download over ask_first_above_gb GiB for the user's OK in To review (decisions/196). */
   ask_first?: boolean
   ask_first_above_gb?: number
+  /** The filters' default for a field the release name doesn't state (decisions/201). */
+  filters_when_not_stated?: NotStatedMode
+  /** Groups with one fixed pipeline that the default mode reads unstated fields from. */
+  known_groups?: KnownGroup[]
   episode_retry_limit: number
   max_concurrent_downloads: number
   delete_watched_episodes: boolean
@@ -592,6 +596,8 @@ export interface Issue {
   downloaded?: number
   pending?: number
   batch_skipped?: string
+  /** filtered_out's field that refused the most releases (decisions/200). */
+  field?: string
 }
 
 /** The report of the LAST pass, and only of it. It's not history. */
@@ -1222,6 +1228,11 @@ export interface TorrentCandidate {
   megapack_signals?: string[]
   /** A pack over the pack ceiling, listed after the ones that fit: picking it is "download anyway" (decisions/197). */
   above_ceiling?: boolean
+  /** The best filter that accepts it; `rejected` when the anime has filters and none does (decisions/200). */
+  filter?: string
+  filter_priority?: number
+  rejected?: boolean
+  failed_field?: string
 }
 
 export interface TorrentCandidateMedia {
@@ -1507,6 +1518,85 @@ export async function saveList(list: AnimeList): Promise<AnimeList> {
 
 export async function deleteList(id: string): Promise<void> {
   return apiRequest<void>('DELETE', '/lists/' + encodeURIComponent(id))
+}
+
+export type NotStatedMode = 'smart_and_groups' | 'smart' | 'not_stated_passes' | 'not_stated_fails'
+export const NOT_STATED_MODES: NotStatedMode[] = ['smart_and_groups', 'smart', 'not_stated_passes', 'not_stated_fails']
+
+export interface KnownGroup {
+  group: string
+  service?: string
+  source?: string
+  video_codec?: string
+  audio_codec?: string
+  audio_channels?: string
+  audio_languages?: string[]
+  subtitle_languages?: string[]
+}
+
+/** One field of a filter: one of Match (all of it with logic "all"), none of Except. */
+export interface ValueSet {
+  match?: string[]
+  except?: string[]
+  logic?: 'any' | 'all'
+}
+
+export interface NumberRange {
+  min?: number
+  max?: number
+}
+
+/** A filter on the lists made in the app (decisions/200): every field set must pass. */
+export interface Filter {
+  id: string
+  name: string
+  enabled: boolean
+  lists?: string[]
+  priority: number
+  kinds?: ('episode' | 'pack' | 'movie')[]
+  when_not_stated?: NotStatedMode | ''
+  resolutions?: ValueSet
+  sources?: ValueSet
+  services?: ValueSet
+  video_codecs?: ValueSet
+  bit_depths?: ValueSet
+  audio_codecs?: ValueSet
+  audio_channels?: ValueSet
+  audio_languages?: ValueSet
+  subtitle_languages?: ValueSet
+  subtitles?: ValueSet
+  containers?: ValueSet
+  release_groups?: ValueSet
+  other?: ValueSet
+  releases?: { match?: string[]; except?: string[]; regex?: boolean }
+  size_gb_per_episode?: NumberRange
+  seeders?: NumberRange
+}
+
+export async function getFilters(): Promise<Filter[]> {
+  return (await apiRequest<Filter[]>('GET', '/filters')) ?? []
+}
+
+export async function createFilter(name: string): Promise<Filter> {
+  return apiRequest<Filter>('POST', '/filters', { name })
+}
+
+export async function saveFilter(filter: Filter): Promise<Filter> {
+  return apiRequest<Filter>('PUT', '/filters/' + encodeURIComponent(filter.id), filter)
+}
+
+export async function deleteFilter(id: string): Promise<void> {
+  return apiRequest<void>('DELETE', '/filters/' + encodeURIComponent(id))
+}
+
+/** The lists that hold an anime now and the filters that apply to it, best first. */
+export interface AnimeFilters {
+  lists: string[]
+  filters: { id: string; name: string; priority: number }[]
+}
+
+export async function getAnimeFilters(id: number, opts: { silent?: boolean } = {}): Promise<AnimeFilters> {
+  return apiRequest<AnimeFilters>('GET', `/animes/${id}/filters`, null, opts)
 }
 
 /** A remembered Reject: a release by its name, or every release whose title part is `title`. */

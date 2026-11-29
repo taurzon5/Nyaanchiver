@@ -113,6 +113,7 @@ func newApp() *cli.App {
 			notificationsCommand(),
 			queuesCommand(),
 			listsCommand(),
+			filtersCommand(),
 			sweepCommand(),
 			searchQueueCommand(),
 		},

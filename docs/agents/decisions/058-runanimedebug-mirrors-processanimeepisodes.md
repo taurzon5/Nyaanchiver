@@ -32,3 +32,5 @@ Download Full Megapacks on (`shoko_full_packs`), debug runs `withShokoEpisodesIn
 `picked` and keep `would_search: false`. Pinned by `TestRunAnimeDebugMirrorsTheTrackedPackEpisodes`.
 
 **Amendment (see [#196](196-a-download-over-the-ask-first-size-waits-for-the.md)):** the debug run mirrors the ask-first gate too: a release the user skipped leaves the pack window (`withoutUserSkipped`) and the candidates (`askFirst`), and an episode whose best release is over `ask_first_above_gb` reports it as `picked` with `awaiting_approval`, so the golden set keeps pinning the match, not the size switch.
+
+**Amendment (see [#200](200-a-release-is-taken-by-the-highest-priority-filter.md)):** the debug run applies the anime's filters where the pass does and logs each release's verdict (the filter that takes it, or the field that refused it).

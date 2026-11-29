@@ -26,11 +26,19 @@ func loadLists() []files.AnimeList {
 	}
 	list, err := s.All()
 	if err != nil {
-		logger.Logger.Warn().Err(err).Msg("Failed to read the lists, judging every anime as in none")
+		logger.Logger.Warn().Err(err).Msg("Failed to read the lists; using the last good read")
+		if last := lastLists.Load(); last != nil {
+			return *last
+		}
 		return nil
 	}
+	lastLists.Store(&list)
 	return list
 }
+
+// lastLists is the last good read of the lists: a read that fails keeps it, so a broken file
+// doesn't turn the filters off for a check (decisions/200).
+var lastLists atomic.Pointer[[]files.AnimeList]
 
 // listMembership is which anime each account's status lists and custom lists held the last time a
 // pass read them (decisions/199): what a list's sources resolve against. Like accountLists, an

@@ -570,6 +570,47 @@ func (c *Client) GetQueues() ([]Queue, error) {
 	return queues, nil
 }
 
+// GetFilters is every filter (decisions/200).
+func (c *Client) GetFilters() ([]files.Filter, error) {
+	var filters []files.Filter
+	if err := c.get("/api/v1/filters", &filters); err != nil {
+		return nil, err
+	}
+	return filters, nil
+}
+
+// CreateFilter makes a filter: enabled, priority 0, on no list.
+func (c *Client) CreateFilter(name string) (*files.Filter, error) {
+	var f files.Filter
+	if err := c.send(http.MethodPost, "/api/v1/filters", map[string]string{"name": name}, &f); err != nil {
+		return nil, err
+	}
+	return &f, nil
+}
+
+// UpdateFilter saves a whole filter; its id stays.
+func (c *Client) UpdateFilter(f files.Filter) (*files.Filter, error) {
+	var out files.Filter
+	if err := c.send(http.MethodPut, "/api/v1/filters/"+url.PathEscape(f.ID), f, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// DeleteFilter deletes a filter.
+func (c *Client) DeleteFilter(id string) error {
+	return c.send(http.MethodDelete, "/api/v1/filters/"+url.PathEscape(id), nil, nil)
+}
+
+// GetAnimeFilters is which lists hold an anime and which filters apply to it.
+func (c *Client) GetAnimeFilters(id int) (*AnimeFilters, error) {
+	var out AnimeFilters
+	if err := c.get("/api/v1/animes/"+strconv.Itoa(id)+"/filters", &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 // GetLists is every list made in the app with the anime it holds now (decisions/199).
 func (c *Client) GetLists() ([]AnimeList, error) {
 	var lists []AnimeList

@@ -8,7 +8,11 @@ user's decisions are recorded at the end; a few proposed defaults wait for a yes
 2026-11-27** by the [procurement design](2026-11-27-download-procurement-design.md), which
 confirms the sweep, the search queue, the lists, the filters with priorities and the upgrades, and
 settles their numbers; the search queue no longer holds back downloads (decided row 11), and
-following a release is for airing anime by default
+following a release is for airing anime by default. **Built 2026-11-29:** step 3 (fewer requests,
+decisions/190–194) and step 2, lists and filters (decisions/199–201), with every field but the bitrate,
+the four "doesn't say" modes and the known-groups table, tiers, `filtered_out`, the grouped picker
+and `debug-anime` verdicts; the "test against a search" box and the view-page lookups (step 6) are
+not built, and `accept_after` comes with step 7
 **Origin:** "spec the filters for different audio languages, subtitles, resolution, audio and
 video codec, bitrate, web or br and other conditions i'll tell you later", then "add a section in
 the watched anime show which shows which torrents were downloaded and their metadata, for

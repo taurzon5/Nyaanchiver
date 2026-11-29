@@ -1,6 +1,6 @@
 # 80. The pack size ceiling is applied TWICE: in the Nyaa search and in the daemon filter
 
-**Location:** `nyaa/nyaa.go` — `maxBatchSizeBytes`, `SetMaxBatchTorrentSizeGB`, `sureCount`, applied in `ScrapNyaaForAnime`'s `parseRow`; `nyaa/categories.go` — `Scope.batchTooBig`, `Scope.WithBatchCeiling` (decisions/197); and `daemon/search.go` — `filterBySize`, via `partitionSearchResults`.
+**Location:** `nyaa/nyaa.go` — `maxBatchSizeBytes`, `SetMaxBatchTorrentSizeGB`, applied in `ScrapNyaaForAnime`'s `parseRow`; `nyaa/categories.go` — `Scope.batchTooBig`, `Scope.WithBatchCeiling`, `Scope.floorCount` (decisions/197); and `daemon/search.go` — `filterBySize`, via `partitionSearchResults`.
 
 **What it looks like:** `max_batch_torrent_size_gb` is already applied by the daemon in `filterBySize`, and yet the `nyaa` package receives the same ceiling by push (`ApplyNyaaSettings`) and drops the pack row before adding it to the result. Looks like a duplicated filter, and `ScrapNyaaForAnime`'s old comment said explicitly that pushing a filter into `nyaa` was what `ApplyNyaaSettings` avoided.
 
@@ -33,6 +33,8 @@ Pushing config into `nyaa` is not a new pattern: it is the same as `SetPrioritie
 
 **Amendment (see [#197](197-the-pack-ceiling-is-a-queues-own-when-it-has-one.md)):** a pack above the
 ceiling is no longer dropped in the scrape: it is kept, flagged `AboveCeiling`, and left out of the
-floor's count (`sureCount`), so pagination behaves as this entry requires and the picker can offer it
+floor's count (`Scope.floorCount`), so pagination behaves as this entry requires and the picker can offer it
 for "download anyway". The ceiling now comes with each search (`Scope.WithBatchCeiling`, a download
 queue's own when it has one); the pushed global is the fallback with no config.
+
+**Amendment (see [#200](200-a-release-is-taken-by-the-highest-priority-filter.md)):** a scope can also carry the anime's filters (`Scope.WithCounts`): a row they refuse is returned but not counted toward the floor, for the same reason as a pack above the ceiling. Their seeders range is left out of that count (`judgeFor(..., forFloor)`), for this entry's reason: the pages come sorted by seeders, so a row refused for too few has no better one further down.

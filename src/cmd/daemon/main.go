@@ -302,6 +302,10 @@ func main() {
 	daemon.SetQueueStore(files.NewQueueStore(filepath.Join(dataDir, files.QueuesFileName)))
 	// The lists made in the app, which the filters apply to (decisions/199).
 	daemon.SetListStore(files.NewListStore(filepath.Join(dataDir, files.ListsFileName)))
+	// The filters on those lists (decisions/200).
+	daemon.SetFilterStore(files.NewFilterStore(filepath.Join(dataDir, files.FiltersFileName)))
+	// The anime added by hand, for the lists' "added by hand" source.
+	daemon.SetStandaloneSource(fileManager.LoadStandaloneAnimes)
 	// The daily sweeps and the search queue: a check matches the stored sweeps, the queue searches
 	// Nyaa (decisions/190, decisions/191).
 	daemon.SetSweepStore(files.NewSweepStore(filepath.Join(dataDir, files.SweepsDirName)))

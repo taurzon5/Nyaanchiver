@@ -119,7 +119,7 @@ categories set` or the Priorities page's **Its own Nyaa categories**). Edited fo
 queues, a change gives only the part changed (the categories, or trusted-only) to each, the other
 part staying each queue's own, as with the lists. A queue without them, and always the default queue,
 follows `config.json`'s `nyaa_sections`, the way the default queue's ranking is `config.json`'s
-`priorities`. The pass's searcher carries both (`queueSearcher`).
+`priorities`. The pass's searcher carries both (`queueSearcherFor`).
 
 **Amendment (see [#195](195-a-release-is-ranked-by-uncensored-then-resolution.md)):** a queue's
 ranking is now shared lists plus one ranking per source family, and the comparators take it through

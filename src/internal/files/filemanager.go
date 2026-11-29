@@ -205,9 +205,15 @@ type Config struct {
 	// AskFirst holds a download over AskFirstAboveGB GiB for the user's OK instead of starting it
 	// (decisions/196): the episodes wait for it, listed in To review and on the anime's page.
 	// A hand pick never asks.
-	AskFirst          bool    `json:"ask_first"`
-	AskFirstAboveGB   float64 `json:"ask_first_above_gb"`
-	EpisodeRetryLimit int     `json:"episode_retry_limit"`
+	AskFirst        bool    `json:"ask_first"`
+	AskFirstAboveGB float64 `json:"ask_first_above_gb"`
+	// FiltersWhenNotStated is the filters' default for a field the release name leaves out
+	// (NotStatedModes, decisions/201); a filter can pick its own.
+	FiltersWhenNotStated string `json:"filters_when_not_stated"`
+	// KnownGroups are the groups with one fixed pipeline the default mode reads unstated fields from
+	// (decisions/201).
+	KnownGroups       []KnownGroup `json:"known_groups"`
+	EpisodeRetryLimit int          `json:"episode_retry_limit"`
 	// MaxConcurrentDownloads limits how many INCOMPLETE torrents download at the same time; the excess
 	// waits in qBittorrent's queue, which the app sets only with qbittorrent_manage_settings
 	// (decisions/144). 0 disables the limit. Seeding never counts.
@@ -788,6 +794,8 @@ func DefaultConfig() *Config {
 		// spec, step 5).
 		AskFirst:               true,
 		AskFirstAboveGB:        50,
+		FiltersWhenNotStated:   NotStatedSmartAndGroups,
+		KnownGroups:            DefaultKnownGroups(),
 		EpisodeRetryLimit:      5,
 		MaxConcurrentDownloads: 3,
 		DeleteWatchedEpisodes:  true,

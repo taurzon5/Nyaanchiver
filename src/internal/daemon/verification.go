@@ -354,7 +354,7 @@ outer:
 				}
 
 				aliases := animeSettings[a.Media.Id].MatchAliases(configs.TypedAliases)
-				searcher := queueSearcher(configs, queue, aliases...)
+				searcher := queueSearcherFor(configs, queue, a, aliases...)
 				if offline {
 					searcher = rows.offlineSearcher(configs, a, queue, aliases)
 				}

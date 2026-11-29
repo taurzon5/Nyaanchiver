@@ -306,6 +306,41 @@ an AniList custom list (`--account anilist:<user> --custom-list <name>`) or the 
 list holds comes from the last check's fetch, so a new source shows its anime after the next check.
 Every change reads the list (`GET /lists`) and saves it whole (`PUT /lists/{id}`).
 
+## Filters
+
+```bash
+autoanimedownloader filters                                  # every filter: priority, on/off, lists
+autoanimedownloader filters add "Dual audio BD"              # enabled, priority 0, on no list
+autoanimedownloader filters lists dual-audio-bd kids-dubbed  # the lists it applies to
+autoanimedownloader filters priority dual-audio-bd 20
+autoanimedownloader filters show dual-audio-bd --json > f.json   # edit the fields, then:
+autoanimedownloader filters set dual-audio-bd f.json
+autoanimedownloader filters disable dual-audio-bd
+autoanimedownloader filters for 154587                       # its lists and the filters that apply
+autoanimedownloader filters delete dual-audio-bd --yes
+```
+
+A filter applies to the anime of its lists (decisions/200). A release is taken by the
+highest-priority filter that accepts it, and the ranking orders only the releases of one filter; an
+anime with filters takes nothing they all refuse, and the check reports `filtered_out` with the
+field that refused the most. An anime in no list a filter uses downloads as before, and a torrent you
+pick yourself is never refused. `set` merges a JSON file over the filter: every field set must pass,
+an empty one matches anything. A list field (`resolutions`, `sources`, `services`, `video_codecs`,
+`bit_depths`, `audio_codecs`, `audio_channels`, `audio_languages`, `subtitle_languages`,
+`subtitles` — `hardsub`/`softsub`, `containers`, `release_groups` — wildcards, `other` —
+`uncensored`, `repack`, `batch`, `trusted`, `remake`) is `{"match": [...], "except": [...], "logic":
+"any"|"all"}`, Except winning; `releases` is `{"match", "except", "regex": true|false}` over the whole
+name; `size_gb_per_episode` and `seeders` are `{"min", "max"}`; `kinds` limits it to `episode`,
+`pack` or `movie`; `when_not_stated` picks its own mode (decisions/201; the default is
+`config set filters_when_not_stated …`).
+
+```json
+{"audio_languages": {"match": ["ja", "en"], "logic": "all"},
+ "subtitles": {"except": ["hardsub"]},
+ "sources": {"match": ["bd", "bdrip", "bdremux"]},
+ "kinds": ["pack", "movie"]}
+```
+
 ## Reviews
 
 ```bash

@@ -40,6 +40,7 @@
   import ShokoMatchPanel from "../components/ShokoMatchPanel.svelte";
   import AnimeRootPicker from "../components/AnimeRootPicker.svelte";
   import AnimeQueuePicker from "../components/AnimeQueuePicker.svelte";
+  import AnimeFiltersPanel from "../components/AnimeFiltersPanel.svelte";
   import AnimeReleasesPanel from "../components/AnimeReleasesPanel.svelte";
   import AnimeReviewPanel from "../components/AnimeReviewPanel.svelte";
   import ActionMenu, { type ActionMenuItem } from "../components/ui/ActionMenu.svelte";
@@ -1041,6 +1042,7 @@
   <ShokoMatchPanel animeId={animeId} shoko={detail?.shoko} />
   <AnimeRootPicker {animeId} />
   <AnimeQueuePicker {animeId} />
+  <AnimeFiltersPanel {animeId} />
   <AnimeReviewPanel {animeId} />
 
   {#if loading}

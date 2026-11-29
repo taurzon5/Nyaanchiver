@@ -5,7 +5,7 @@
 fill `TorrentResult.Category`; `internal/daemon/search.go` — `categoryFallback` (`run`, `found`),
 `fallbackFor`, `searchNyaaWithVariants` (returns whether Nyaa answered), `searchSingleEpisodeIn`;
 `internal/daemon/preview.go` — `previewInSections`, `previewQueryInSections`;
-`internal/daemon/queues.go` — `searchSections`, `queueSearcher`, `animeSearcher`,
+`internal/daemon/queues.go` — `searchSections`, `queueSearcherFor`, `animeSearcher`,
 `animeFallback`; `internal/files` — `Config.NyaaSections`, `DownloadQueue.NyaaSections`;
 `internal/api/endpoint_config.go` — the `PUT /config` check; `internal/api/endpoint_queue_sections.go`
 — `PUT`/`DELETE /queues/{id}/nyaa-sections`; `cmd/cli/queues_categories.go` — `queues categories`;
@@ -117,3 +117,5 @@ on any sure row. The unsure rows of every category walked come along for review
 category a sure one, the later one downloads and the English row is held until that episode is no
 longer missing; before #172 that English row was no match at all, so the outcome is the same as it
 was, plus a review entry while it lasts.
+
+**Amendment (see [#200](200-a-release-is-taken-by-the-highest-priority-filter.md)):** the walk counts only what the anime's filters accept as "found something": a category whose releases they all refuse sends the search on.

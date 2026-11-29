@@ -23,6 +23,10 @@ type dropStats struct {
 	Input     int
 	BySize    int
 	BySeeders int
+	// ByFilters is what the anime's filters cut, FilterField the field that refused the most
+	// (decisions/200). The filters run before the size and seeders limits.
+	ByFilters   int
+	FilterField string
 }
 
 type nyaaSearchFunc func(title string) ([]nyaa.TorrentResult, error)
@@ -45,10 +49,13 @@ type nyaaSearcher struct {
 	// ranking is the anime's download queue's own ranking, nil for the default queue (the active
 	// priorities). rankResults reads it (decisions/164).
 	ranking *nyaa.Priorities
+	// filters are the anime's filters, nil when none applies: processAnimeEpisodes keeps only what
+	// they accept, best tier first (decisions/200).
+	filters *animeFilters
 }
 
 // defaultNyaaSearcher searches Nyaa in the categories of fallback, the anime's queue's
-// (queueSearcher).
+// (queueSearcherFor).
 func defaultNyaaSearcher(fallback categoryFallback) nyaaSearcher {
 	return defaultNyaaSearcherFor(fallback, nil)
 }
@@ -368,14 +375,20 @@ type categoryFallback struct {
 	// config's, a download queue's own when it has one (decisions/197).
 	batchGB  float64
 	batchSet bool
+	// counts, when set, is the anime's filters: a row they refuse doesn't count toward a search's
+	// pagination floor, nor as "found something" for the walk (decisions/200).
+	counts func(nyaa.TorrentResult) bool
 }
 
-// scopes is the categories to search, in order, each with the walk's pack ceiling.
+// scopes is the categories to search, in order, each with the walk's pack ceiling and filters.
 func (f categoryFallback) scopes() []nyaa.Scope {
 	scopes := f.sections.Scopes()
-	if f.batchSet {
-		for i := range scopes {
+	for i := range scopes {
+		if f.batchSet {
 			scopes[i] = scopes[i].WithBatchCeiling(f.batchGB)
+		}
+		if f.counts != nil {
+			scopes[i] = scopes[i].WithCounts(f.counts)
 		}
 	}
 	return scopes
@@ -423,6 +436,9 @@ func (f categoryFallback) anyRow() categoryFallback {
 // unsure one is held for review, never taken (decisions/172).
 func (f categoryFallback) found(results []nyaa.TorrentResult) bool {
 	sure, _ := splitUnsure(results)
+	if f.counts != nil {
+		sure = slices.DeleteFunc(slices.Clone(sure), func(tr nyaa.TorrentResult) bool { return !f.counts(tr) })
+	}
 	return len(sure) > 0 && (f.keeps == nil || f.keeps(sure))
 }
 

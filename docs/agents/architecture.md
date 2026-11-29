@@ -72,6 +72,7 @@ The daemon ships as a single self-contained binary, but it is **not** a torrent 
 | `search_queue.json` | `~/.autoAnimeDownloader/` | The **search queue** (`files.SearchQueueStore`): the anime waiting for an online search, oldest first, each with its misses and wait, the anime a check has seen (`known`) and the budget used this period. **Not `queues.json`**: those are the download queues the user makes, which order and rank the searches ([decisions/191](decisions/191-the-search-queue-runs-the-online-searches-on-its.md)) |
 | `queues.json` | `~/.autoAnimeDownloader/` | The **download queues** the user made: their order, each one's ranking and the anime it lists (`files.QueueStore`, set in `main.go` with `daemon.SetQueueStore`). The default queue is always in it, lists no anime (it holds every other) and ranks with `config.json`'s `priorities`. Not in `config.json`, because `PUT /config` writes the whole config a Settings tab loaded ([decisions/164](decisions/164-download-queues-search-in-their-order-and-rank.md)). They order the **search**, not the downloads: the download order is qBittorrent's own queue |
 | `lists.json` | `~/.autoAnimeDownloader/` | The **lists made in the app** (`files.ListStore`, set in `main.go` with `daemon.SetListStore`): each list's sources, anime picked one by one and exceptions, in the order made. What a source holds is not stored: it comes from the last check's fetch, in memory (`daemon.passMembership`, [decisions/199](decisions/199-a-list-made-in-the-app-is-its-sources-plus-the.md)) |
+| `filters.json` | `~/.autoAnimeDownloader/` | The **filters** (`files.FilterStore`, set in `main.go` with `daemon.SetFilterStore`): each filter's lists, priority, kinds, "when the name doesn't say" mode and fields ([decisions/200](decisions/200-a-release-is-taken-by-the-highest-priority-filter.md)) |
 | `nyaa-files/` | `~/.autoAnimeDownloader/` | One `<nyaa id>.json` per torrent file list read from Nyaa, kept forever ([decisions/163](decisions/163-a-megapack-is-a-torrent-whose-files-map-onto-two.md)) |
 | `placements.json` | `~/.autoAnimeDownloader/` | Where every file of each torrent the app added lives (`torrents/placement.go`), by hash, paths relative to the library or the torrent's download root. Client state the app keeps, outside the library, so it survives a library path change |
 | `session.db.retired` | `~/.autoAnimeDownloader/` | The built-in client's (rain's) resume database, renamed from `session.db` by `daemon.RetireRain` at the first start without rain; its presence is what makes that pass run once. Nothing reads it: kept only in case an import is ever built. There is no `session.db` or `queue.json` any more |
@@ -145,6 +146,9 @@ Key endpoints:
 | `PUT`/`DELETE` | `/api/v1/queues/{id}/limits` | `handleQueueLimits` | `endpoint_queue_limits.go` — PUT `{"max_episode_torrent_size_gb", "max_batch_torrent_size_gb", "min_seeders"}` (each optional) gives the queue its own hard limits, DELETE makes it follow `config.json`'s; 400 `DEFAULT_QUEUE_IS_GLOBAL` for the default queue. Every path that judges an anime does it with `DownloadQueue.Limited(configs)` ([decisions/197](decisions/197-the-pack-ceiling-is-a-queues-own-when-it-has-one.md)) |
 | `GET`/`POST` | `/api/v1/lists` | `handleLists` | `endpoint_lists.go` — every list with `members` (the media ids it holds now, `daemon.ListMembers`); POST `{"name"}` makes an empty one (409 `LIST_EXISTS` on a name taken, case-insensitive). CLI `lists`, `lists add` ([decisions/199](decisions/199-a-list-made-in-the-app-is-its-sources-plus-the.md)) |
 | `PUT`/`DELETE` | `/api/v1/lists/{id}` | `handleList` | PUT saves the **whole** list (name, sources, anime, except; the id stays), refusing a bad source (`ListSource.Validate`); DELETE removes it. CLI `lists rename`, `lists source add\|remove`, `lists anime add\|remove`, `lists except add\|remove`, `lists delete` |
+| `GET`/`POST` | `/api/v1/filters` | `handleFilters` | `endpoint_filters.go` — every filter; POST `{"name"}` makes one enabled, priority 0, on no list (409 `FILTER_EXISTS`). CLI `filters`, `filters add` ([decisions/200](decisions/200-a-release-is-taken-by-the-highest-priority-filter.md)) |
+| `PUT`/`DELETE` | `/api/v1/filters/{id}` | `handleFilter` | PUT saves the **whole** filter (`Filter.Validate`; every list it names must exist, 400 `LIST_NOT_FOUND`); DELETE removes it. Deleting a list takes it out of every filter (`daemon.DropListFromFilters`). CLI `filters rename\|enable\|disable\|priority\|lists\|set\|delete` |
+| `GET` | `/api/v1/animes/{id}/filters` | `handleAnimeFilters` | `{lists, filters}`: the lists that hold the anime now and the enabled filters that apply to it, best priority first (`daemon.AnimeListsAndFilters`). CLI `filters for` |
 | `GET`/`POST` | `/api/v1/sweep` | `handleSweep` | `endpoint_procurement.go` — GET: the last sweep (`read_at`, `rows`, `requests`, `oldest`, the categories it couldn't read), `next_at` (null while the loop is stopped), `running`, the `categories` the next one reads. POST: a sweep now, in the background, then a check; 409 `SWEEP_RUNNING` ([decisions/190](decisions/190-a-check-matches-the-stored-daily-sweep-not-nyaa.md)). CLI `sweep`, `sweep run` |
 | `GET` | `/api/v1/search-queue` | `handleSearchQueue` | `endpoint_procurement.go` — `budget`, `period`, `used`, `budget_left`, `spacing_seconds`, `next_search_at` (null with nothing waiting or the loop stopped), `open` (a window holds now), `running`, `last_search_at`, `entries` oldest first ([decisions/191](decisions/191-the-search-queue-runs-the-online-searches-on-its.md)). CLI `search-queue` |
 | `PUT` | `/api/v1/queues/{id}/priorities` | `handleQueuePriorities` | The queue's ranking, decoded over its saved one; for `default` it writes `config.json`'s `priorities` through `savePart`, like `PUT /config/priorities`. CLI `queues priorities set` (one queue or several) |
@@ -256,7 +260,7 @@ search Nyaa directly and skip the queue.
 **Queues inside the pass** (`queues.go`): the pass's anime run in `queueGroups`, one download queue
 after the other, waiting for a group before the next; each anime's searcher carries its queue's
 ranking (`nyaaSearcher.ranking`, nil for the default queue) and its Nyaa categories
-(`queueSearcher`, `searchSections`: the queue's own `nyaa_sections`, else config.json's). The manual
+(`queueSearcherFor`, `searchSections`: the queue's own `nyaa_sections`, else config.json's). The manual
 download, the standalone add, the debug run and the pickers find the anime's queue with
 `queueRanking` / `animeSearcher` / `animeSections`. A torrent's start doesn't follow the queue:
 downloads share `max_concurrent_downloads`
@@ -348,6 +352,19 @@ split too, or an unsure row becomes a candidate. Aliases reach the search throug
   `queue.Limited(configs)` ([decisions/197](decisions/197-the-pack-ceiling-is-a-queues-own-when-it-has-one.md))
 - With `disk_check` off, `checkRootBudgetSpace` keeps only "bigger than all the free space"
   ([decisions/198](decisions/198-with-the-disk-check-off-only-the-wont-fit-rule.md))
+- **Filters** (`filters.go`, [decisions/200](decisions/200-a-release-is-taken-by-the-highest-priority-filter.md)):
+  `queueSearcherFor` (and the sweep's `offlineSearcher`) builds the anime's `animeFilters` once:
+  `nyaaSearcher.filters` for the pass and `categoryFallback.counts` for the search, which only
+  decides what counts toward the pagination floor (`Scope.floorCount`) and what counts as "found
+  something" for the category walk. `processAnimeEpisodes` applies them after the ranking and
+  before the size and seeders limits, on the anime search, the per-episode search and the movie;
+  `apply` keeps the accepted releases sorted by the best accepting filter's priority; a pack that
+  covers the window keeps its episodes whatever their own releases' filters, and the unsure rows held
+  for review go through the filters too. A store that can't be read keeps its last good read
+  (`loadFilters`, `loadLists`, `standaloneIDs`). A nil
+  `animeFilters` (no filter, or the anime in none of their lists) changes nothing. The lists'
+  "added by hand" source reads the standalone file through `SetStandaloneSource`, since
+  `processAnimeEpisodes` has no FileManager
 - **Ask first** (`askfirst.go`, [decisions/196](decisions/196-a-download-over-the-ask-first-size-waits-for-the.md)):
   in `processAnimeEpisodes` the best candidate over `ask_first_above_gb` is held (`holdForApproval`,
   a `large` row in the review store) and the episode waits; it is checked before the per-episode

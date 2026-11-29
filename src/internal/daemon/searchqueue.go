@@ -560,7 +560,7 @@ func searchOneAnime(fm FileManagerInterface, backend torrents.TorrentBackend, st
 	seriesIndex := resolveSeriesIndex([]int{id}, saved)
 	all, _ := fm.LoadAllAnimeSettings()
 	settings := all[id]
-	searcher := animeSearcher(configs, id, settings.MatchAliases(configs.TypedAliases)...)
+	searcher := animeSearcher(configs, anime, settings.MatchAliases(configs.TypedAliases)...)
 	torrentsNow := backend.List()
 	var owned shokoOwned
 	if state != nil {

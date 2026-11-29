@@ -666,3 +666,23 @@ describe('TorrentPicker — above the size ceiling', () => {
     expect(JSON.stringify(addStandaloneAnime.mock.calls[0])).toContain('magnet:?xt=urn:btih:ccc')
   })
 })
+
+// Grouped by filter (decisions/200): the filter that takes a release is a chip, a release no
+// filter takes says so, is never recommended, and is still selectable.
+describe('TorrentPicker — filters', () => {
+  it('shows the filter or the refusing field on each row', async () => {
+    getTorrentCandidates.mockResolvedValue({
+      query: 'Frieren',
+      media: media(),
+      items: [
+        candidate({ filter: 'Dual audio', filter_priority: 20 }),
+        candidate({ name: 'Plain pack', nyaa_id: 444, magnet: 'magnet:?xt=urn:btih:ddd', rejected: true, failed_field: 'audio_languages' }),
+      ],
+    })
+    await mountPicker()
+    const options = screen.getAllByRole('option')
+    expect(within(options[0]).getByText('Filter: Dual audio')).toBeInTheDocument()
+    expect(within(options[1]).getByText('No filter takes it (audio_languages)')).toBeInTheDocument()
+    expect(within(options[1]).queryByText('Recommended')).toBeNull()
+  })
+})

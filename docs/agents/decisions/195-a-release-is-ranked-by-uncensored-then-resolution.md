@@ -77,3 +77,5 @@ tie's instability, both in `docs/backlog/` (the user's choice).
 - Decoding a `priorities set` file into a whole `Priorities` before sending it: the lists it leaves
   out would go as null and wipe the saved ones. The CLI sends the file as written, minus its nulls,
   inside the families too (`dropNullLists`).
+
+**Amendment (see [#200](200-a-release-is-taken-by-the-highest-priority-filter.md)):** the anime's filters come before this ranking: a release is taken by the highest-priority filter that accepts it, and this ranking orders only the releases one filter accepted.

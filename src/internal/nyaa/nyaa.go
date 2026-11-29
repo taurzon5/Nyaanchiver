@@ -60,19 +60,6 @@ type TorrentResult struct {
 	AboveCeiling bool `json:"above_ceiling,omitempty"`
 }
 
-// sureCount is how many results matched the title outright and fit the pack ceiling: the
-// pagination floor counts these only, so a page of unsure or oversized rows doesn't end the descent
-// before the real candidates.
-func sureCount(results []TorrentResult) int {
-	n := 0
-	for _, r := range results {
-		if !r.Unsure && !r.AboveCeiling {
-			n++
-		}
-	}
-	return n
-}
-
 var videoExtensions = map[string]bool{
 	".mkv": true, ".mp4": true, ".avi": true, ".mov": true, ".m4v": true,
 	".webm": true, ".flv": true, ".wmv": true, ".ts": true, ".mpg": true,
@@ -901,7 +888,7 @@ func ActiveMaxSearchPages() int {
 // accepted, so three giant packs on page 1 end the descent and the partial packs that would fit
 // stay on the following pages, never seen (One Piece: the 587 GiB / 171 GiB packs stop the search
 // before the 61 GiB / 20 GiB / 16 GiB ones). Flagging the packs above the ceiling here keeps the
-// counter honest — only packs the daemon can still use count (sureCount).
+// counter honest — only packs the daemon can still use count (Scope.floorCount).
 //
 // It is the fallback: a search whose Scope carries its own ceiling (a download queue's,
 // Scope.WithBatchCeiling, decisions/197) uses that one. 0 turns it off, and is the default: with no
@@ -1166,7 +1153,7 @@ func ScrapNyaa(scope Scope, animeName string, episode int, requestedSeason, requ
 			Int("episode", episode).
 			Msg("Searching Nyaa for single episode")
 
-		err := fetchSearchPages(scope, nyaaURL, enoughCandidates, func() int { return sureCount(results) }, parseRow)
+		err := fetchSearchPages(scope, nyaaURL, enoughCandidates, func() int { return scope.floorCount(results) }, parseRow)
 		if err != nil {
 			if firstErr == nil {
 				firstErr = err
@@ -1328,7 +1315,7 @@ func ScrapNyaaForAnime(scope Scope, animeName string, episodes []int, requestedS
 	// (maxBatchSizeBytes), and a pack above it is flagged AboveCeiling, not counted. The seeders filter
 	// stays only in the daemon: it doesn't truncate the search the same way, because Nyaa already
 	// returns results sorted by seeders desc.
-	if err := fetchSearchPages(scope, nyaaURL, enoughCandidates, func() int { return sureCount(results) }, parseRow); err != nil {
+	if err := fetchSearchPages(scope, nyaaURL, enoughCandidates, func() int { return scope.floorCount(results) }, parseRow); err != nil {
 		return nil, err
 	}
 	results = deduplicateByMagnet(results)
@@ -1406,7 +1393,7 @@ func ScrapNyaaForMovie(scope Scope, animeName string, isFormatMovie ...bool) ([]
 		results = append(results, tr)
 	}
 
-	if err := fetchSearchPages(scope, nyaaURL, enoughCandidates, func() int { return sureCount(results) }, parseRow); err != nil {
+	if err := fetchSearchPages(scope, nyaaURL, enoughCandidates, func() int { return scope.floorCount(results) }, parseRow); err != nil {
 		return nil, err
 	}
 

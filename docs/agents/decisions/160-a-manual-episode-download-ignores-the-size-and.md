@@ -35,3 +35,5 @@ the whole-title picker now lists the packs only the pack ceiling refuses, after 
 "download anyway".
 
 **Amendment (see [#198](198-with-the-disk-check-off-only-the-wont-fit-rule.md)):** with `disk_check` off, the disk guard a manual download keeps shrinks to "bigger than all the free space"; the user turned the rest off.
+
+**Amendment (see [#200](200-a-release-is-taken-by-the-highest-priority-filter.md)):** a hand pick ignores the filters too; the pickers list every candidate, grouped by the filter that takes it, the refused ones last and selectable.
