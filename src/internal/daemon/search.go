@@ -361,6 +361,9 @@ func withoutSeenMagnets(results []nyaa.TorrentResult) []nyaa.TorrentResult {
 type categoryFallback struct {
 	sections nyaa.Sections
 	keeps    func([]nyaa.TorrentResult) bool
+	// offline, when set, is the stored rows each category's search judges instead of Nyaa's pages:
+	// the check's rematch of the sweep (decisions/190).
+	offline *nyaa.Offline
 }
 
 // englishOnly is the search the app made before the categories: English-translated, any row.
@@ -419,7 +422,14 @@ func (f categoryFallback) run(search func(nyaa.Scope) ([]nyaa.TorrentResult, boo
 	withHeld := func(results []nyaa.TorrentResult) []nyaa.TorrentResult {
 		return withoutSeenMagnets(append(results, held...))
 	}
-	for _, scope := range f.sections.Scopes() {
+	scopes := f.sections.Scopes()
+	if f.offline != nil {
+		// Offline only the first category: "English found nothing" in a day of stored uploads is not
+		// "nothing on Nyaa", and a raw from that day would beat an older English release for good.
+		// The later categories are walked by the search queue's online search (decisions/190).
+		scopes = []nyaa.Scope{scopes[0].WithOffline(f.offline)}
+	}
+	for _, scope := range scopes {
 		results, answered := search(scope)
 		if f.found(results) {
 			return withHeld(results)

@@ -1,7 +1,8 @@
 # 135. The Nyaa request gap is one global slot held across the sleep, not a pause per search
 
 **Location:** `nyaa/pacing.go` — `waitForRequestSlot`, `SetRequestDelay`/`ActiveRequestDelay`,
-`paceMu`/`lastRequest`; the call at the top of `fetchNyaaPage` (`nyaa/nyaa.go`);
+`paceMu`/`lastRequest`; the call at the top of `fetchNyaaPage` (`nyaa/nyaa.go`) and of `ReadFeed` (`nyaa/rows.go`, the RSS
+feed, the one Nyaa request that isn't an HTML page);
 `files/filemanager.go` — `Config.NyaaRequestDelaySeconds`, `ApplyNyaaSettings`. Pinned by
 `TestWaitForRequestSlot_ConcurrentRequestsAreSpaced`,
 `TestWaitForRequestSlot_SecondRequestWaitsTheRestOfTheGap`,

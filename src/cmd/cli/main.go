@@ -112,6 +112,8 @@ func newApp() *cli.App {
 			shokoCommand(),
 			notificationsCommand(),
 			queuesCommand(),
+			sweepCommand(),
+			searchQueueCommand(),
 		},
 		// Tests (and main) inspect the returned error; the default handler would os.Exit.
 		ExitErrHandler: func(*cli.Context, error) {},

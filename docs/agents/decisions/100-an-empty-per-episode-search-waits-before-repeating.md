@@ -17,8 +17,23 @@ Two rules, both only for the per-episode fallback:
    it skip the per-episode search in that pass. Episodes are released in order; if 3 isn't there,
    4 almost never is.
 
+**Amended 2026-11-29 (the daily sweep):** a check no longer searches Nyaa at all
+([#190](190-a-check-matches-the-stored-daily-sweep-not-nyaa.md)): it matches the stored sweep with
+`misses` nil, since nothing goes online. The online search, anime search and per-episode fallback
+together, now runs only in the search queue's worker
+([#191](191-the-search-queue-runs-the-online-searches-on-its.md)), and these two rules apply inside
+it. The same backoff numbers now also apply **per anime**: an anime whose queued search leaves an
+episode missing waits 1h, 2h … 24h before its next one (`queueMissWait`). So "the anime search
+still runs every pass" below is no longer true: it runs when the queue gives the anime its turn,
+and a pack or a live episode that shows up between turns is caught by the next day's sweep. A
+newly aired episode the sweep doesn't bring is searched online only once it joins the queue,
+`search_queue_after_hours` (24) after it aired. The per-anime backoff is **persisted** on purpose
+(`Misses`/`RetryAt` in `search_queue.json`): a restart re-searching every queued anime at once would
+spend the day's budget on the anime least likely to have changed. The per-episode backoff below
+stays in memory, as before.
+
 **Why this doesn't lose episodes:** the anime search (`ScrapNyaaForAnime`, one query, packs AND
-loose episodes) still runs every pass. A pack or a live episode that shows up is caught there;
+loose episodes) still runs every pass (before 2026-11-29; see the amendment above). A pack or a live episode that shows up is caught there;
 the skipped episodes still get whatever it found. A newly aired episode has no miss recorded and
 is searched right away. A skipped episode keeps its report row with the stats of its last real
 search; one that was never searched itself (skipped because an earlier one is missing) reports

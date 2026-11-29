@@ -6,6 +6,14 @@ The pass reads `episodes.json` **once** at the start (phase 1) and only writes a
 
 Dropping, not queueing, is deliberate: the dropped pass would read exactly the state the in-flight pass is correcting, and the next loop tick covers what is left. Queueing would only postpone the same stale read.
 
+**Amended 2026-11-29:** the search queue's worker
+([#191](191-the-search-queue-runs-the-online-searches-on-its.md)) takes the same mutex and **waits**
+for it (`TryLock` every 5 s) before each queued search. That is no queue of passes: a queued search
+reads `episodes.json` inside the lock and writes only its own new records, so the stale read above
+doesn't apply. The other way round still drops: a check triggered while a queued search holds the
+lock (the loop's tick, `KickCheck` after a sweep, the check an add starts for its local look) is
+dropped like any concurrent pass, and the next tick covers it; a queued search takes seconds.
+
 **Don't "fix" by:**
 - Reloading `episodes.json` in the middle of the pass "to see what the other saved" — the window stays open between the read and the write, and the two writes still fight.
 - Swapping for `Lock()` (queue) — becomes a queue of redundant passes that run with stale state, each holding the next.

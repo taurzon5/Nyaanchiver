@@ -54,6 +54,9 @@ type TorrentResult struct {
 	// decisions/172): the daemon holds it for review and never downloads it on its own. It passed every
 	// other filter of the search, and doesn't count toward the pagination floor.
 	Unsure bool `json:"unsure,omitempty"`
+	// ReadAt is when a stored row was read off Nyaa (the sweep's time, decisions/190); zero for a row
+	// a search just fetched. The airing "wait N hours" rule measures against it (decisions/192).
+	ReadAt time.Time `json:"-"`
 }
 
 // sureCount is how many results matched the title outright: the pagination floor counts these
@@ -66,21 +69,6 @@ func sureCount(results []TorrentResult) int {
 		}
 	}
 	return n
-}
-
-// withRowInfo fills what the row itself says beyond its cells' text: the upload time (the date
-// cell's data-timestamp, else its text) and the trusted/remake class.
-func withRowInfo(t TorrentResult, row, cells *goquery.Selection) TorrentResult {
-	dateCell := cells.Eq(4)
-	if ts, err := strconv.ParseInt(dateCell.AttrOr("data-timestamp", ""), 10, 64); err == nil && ts > 0 {
-		t.Date = time.Unix(ts, 0).UTC()
-	} else if d, err := parseNyaaDate(strings.TrimSpace(dateCell.Text())); err == nil {
-		t.Date = d
-	}
-	class := " " + row.AttrOr("class", "") + " "
-	t.Trusted = strings.Contains(class, " success ")
-	t.Remake = strings.Contains(class, " danger ")
-	return t
 }
 
 var videoExtensions = map[string]bool{
@@ -937,10 +925,7 @@ func batchTooBig(size int64) bool {
 }
 
 // fetchSearchPages fetches page 1 of nyaaURL and goes on to the next ones WHILE there are rows and
-// accepted() is below floor, up to ActiveMaxSearchPages().
-//
-// parse receives the page document and returns how many ROWS it had (not how many were accepted):
-// an empty page means the query is over, and insisting would be a wasted fetch.
+// accepted() is below floor, up to ActiveMaxSearchPages(). Each row goes through parseRow.
 //
 // Adaptive because page 2 used to be fetched ALWAYS: on a search already solved on page 1 — most of
 // them — that was a wasted fetch, and that saving is what pays for the higher ceiling without
@@ -951,7 +936,17 @@ func batchTooBig(size int64) bool {
 //
 // It only returns an error if PAGE 1 fails (without it there's no search); a failure on a later
 // page silently ends the descent, which is the best-effort behavior page 2 already had.
-func fetchSearchPages(nyaaURL string, floor int, accepted func() int, parse func(*goquery.Document) int) error {
+//
+// A scope with stored rows (Scope.Offline) reads none of Nyaa: every stored row of its category goes
+// through parseRow, whatever the query, and the search's own title check does the matching — the
+// daily sweep's rematch (decisions/190).
+func fetchSearchPages(scope Scope, nyaaURL string, floor int, accepted func() int, parseRow func(Row)) error {
+	if scope.offline != nil {
+		for _, r := range scope.offline.rows(scope) {
+			parseRow(r)
+		}
+		return nil
+	}
 	maxPages := ActiveMaxSearchPages()
 	for page := 1; page <= maxPages; page++ {
 		pageURL := nyaaURL
@@ -967,26 +962,21 @@ func fetchSearchPages(nyaaURL string, floor int, accepted func() int, parse func
 			return nil
 		}
 
-		rows := parse(doc)
-		if rows == 0 || accepted() >= floor {
+		rows := listRows(doc, scope.category())
+		for _, r := range rows {
+			parseRow(r)
+		}
+		if len(rows) == 0 || accepted() >= floor {
 			return nil
 		}
 	}
 	return nil
 }
 
-// parsePagesWith returns the parse for fetchSearchPages from each search's parseRow.
-func parsePagesWith(parseRow func(int, *goquery.Selection)) func(*goquery.Document) int {
-	return func(doc *goquery.Document) int {
-		rows := doc.Find(".torrent-list tbody tr")
-		rows.Each(parseRow)
-		return rows.Length()
-	}
-}
-
 // fetchNyaaPage fetches a single Nyaa results page and returns the parsed document. Every Nyaa HTML
-// request (search pages and torrent detail pages) goes through here, which is why the request gap
-// (nyaa_request_delay_seconds, see pacing.go) is applied here and nowhere else.
+// request (search and listing pages, torrent detail pages) goes through here, which is why the
+// request gap (nyaa_request_delay_seconds, see pacing.go) is applied here; the RSS feed
+// (ReadFeed), the one request that isn't HTML, takes the same slot itself.
 func fetchNyaaPage(nyaaURL string) (*goquery.Document, error) {
 	waitForRequestSlot()
 	logger.Logger.Debug().Str("url", nyaaURL).Msg("Fetching Nyaa page")
@@ -1094,22 +1084,8 @@ func ScrapNyaa(scope Scope, animeName string, episode int, requestedSeason, requ
 
 	var results []TorrentResult
 
-	parseRow := func(_ int, s *goquery.Selection) {
-		// Find all the cells (td) in the current row
-		cells := s.Find("td")
-
-		// Extract each cell's data by position. Prefer the link's visible text (name with spaces). Some
-		// sites fill the title attribute with dots instead of spaces (the project's tests)
-		name := strings.TrimSpace(cells.Eq(1).Find("a").Not(".comments").Text())
-		torrentLink := cells.Eq(2).Find("a").Eq(1).AttrOr("href", "")
-
-		// Extract the size (cells.Eq(3) on Nyaa)
-		sizeStr := strings.TrimSpace(cells.Eq(3).Text())
-		size := parseSize(sizeStr)
-
-		seeders := strings.TrimSpace(cells.Eq(5).Text())
-		leechers := ParseSeeders(strings.TrimSpace(cells.Eq(6).Text()))
-
+	parseRow := func(r Row) {
+		name := r.Name
 		if name != "" {
 			logger.Logger.Debug().Str("name", name).Msg("Raw Nyaa row")
 		}
@@ -1177,21 +1153,10 @@ func ScrapNyaa(scope Scope, animeName string, episode int, requestedSeason, requ
 		}
 
 		// Add the result to the array
-		results = append(results, withRowInfo(TorrentResult{
-			Name:       name,
-			Seeders:    seeders,
-			Leechers:   leechers,
-			MagnetLink: torrentLink,
-			Episode:    animeEpisode,
-			Season:     season,
-			Part:       part,
-			Resolution: resolution,
-			Size:       size,
-			Fansub:     fansub,
-			DetailURL:  detailURL(cells.Eq(1).Find("a").Not(".comments").AttrOr("href", "")),
-			Category:   scope.category(),
-			Unsure:     verdict == MatchUnsure,
-		}, s, cells))
+		tr := r.result(scope)
+		tr.Episode, tr.Season, tr.Part, tr.Resolution, tr.Fansub = animeEpisode, season, part, resolution, fansub
+		tr.Unsure = verdict == MatchUnsure
+		results = append(results, tr)
 	}
 
 	var searched bool
@@ -1205,7 +1170,7 @@ func ScrapNyaa(scope Scope, animeName string, episode int, requestedSeason, requ
 			Int("episode", episode).
 			Msg("Searching Nyaa for single episode")
 
-		err := fetchSearchPages(nyaaURL, enoughCandidates, func() int { return sureCount(results) }, parsePagesWith(parseRow))
+		err := fetchSearchPages(scope, nyaaURL, enoughCandidates, func() int { return sureCount(results) }, parseRow)
 		if err != nil {
 			if firstErr == nil {
 				firstErr = err
@@ -1265,10 +1230,8 @@ func ScrapNyaaForAnime(scope Scope, animeName string, episodes []int, requestedS
 
 	var results []TorrentResult
 
-	parseRow := func(_ int, s *goquery.Selection) {
-		cells := s.Find("td")
-
-		name := strings.TrimSpace(cells.Eq(1).Find("a").Not(".comments").Text())
+	parseRow := func(r Row) {
+		name := r.Name
 		if name == "" {
 			return
 		}
@@ -1289,19 +1252,8 @@ func ScrapNyaaForAnime(scope Scope, animeName string, episodes []int, requestedS
 		part := ExtractPart(name)
 		res := ExtractResolution(name)
 
-		row := withRowInfo(TorrentResult{
-			Name:       name,
-			Seeders:    strings.TrimSpace(cells.Eq(5).Text()),
-			Leechers:   ParseSeeders(strings.TrimSpace(cells.Eq(6).Text())),
-			MagnetLink: cells.Eq(2).Find("a").Eq(1).AttrOr("href", ""),
-			Season:     season,
-			Part:       part,
-			Resolution: &res,
-			Size:       parseSize(strings.TrimSpace(cells.Eq(3).Text())),
-			Fansub:     extractFansub(name),
-			DetailURL:  detailURL(cells.Eq(1).Find("a").Not(".comments").AttrOr("href", "")),
-			Category:   scope.category(),
-		}, s, cells)
+		row := r.result(scope)
+		row.Season, row.Part, row.Resolution, row.Fansub = season, part, &res, extractFansub(name)
 
 		// A whole-series release often names nothing but the title and the source — old anime
 		// especially. Without this it fell through to the episode path, had no number, and the
@@ -1378,7 +1330,7 @@ func ScrapNyaaForAnime(scope Scope, animeName string, episodes []int, requestedS
 	// count — that's why the pack ceiling arrives here by push (maxBatchSizeBytes), the same way as
 	// max_search_pages. The seeders filter stays only in the daemon: it doesn't truncate the search
 	// the same way, because Nyaa already returns results sorted by seeders desc.
-	if err := fetchSearchPages(nyaaURL, enoughCandidates, func() int { return sureCount(results) }, parsePagesWith(parseRow)); err != nil {
+	if err := fetchSearchPages(scope, nyaaURL, enoughCandidates, func() int { return sureCount(results) }, parseRow); err != nil {
 		return nil, err
 	}
 	results = deduplicateByMagnet(results)
@@ -1420,16 +1372,8 @@ func ScrapNyaaForMovie(scope Scope, animeName string, isFormatMovie ...bool) ([]
 	var results []TorrentResult
 
 	// Parse the rows of the torrent table
-	parseRow := func(_ int, s *goquery.Selection) {
-		cells := s.Find("td")
-
-		name := strings.TrimSpace(cells.Eq(1).Find("a").Not(".comments").Text())
-		torrentLink := cells.Eq(2).Find("a").Eq(1).AttrOr("href", "")
-		sizeStr := strings.TrimSpace(cells.Eq(3).Text())
-		size := parseSize(sizeStr)
-		seeders := strings.TrimSpace(cells.Eq(5).Text())
-		leechers := ParseSeeders(strings.TrimSpace(cells.Eq(6).Text()))
-
+	parseRow := func(r Row) {
+		name := r.Name
 		if name != "" {
 			logger.Logger.Debug().Str("name", name).Msg("Raw Nyaa row")
 		}
@@ -1458,22 +1402,13 @@ func ScrapNyaaForMovie(scope Scope, animeName string, isFormatMovie ...bool) ([]
 		}
 
 		// Add the result
-		results = append(results, withRowInfo(TorrentResult{
-			Name:       name,
-			Seeders:    seeders,
-			Leechers:   leechers,
-			MagnetLink: torrentLink,
-			Resolution: resolution,
-			Size:       size,
-			Fansub:     fansub,
-			IsBatch:    false,
-			DetailURL:  detailURL(cells.Eq(1).Find("a").Not(".comments").AttrOr("href", "")),
-			Category:   scope.category(),
-			Unsure:     verdict == MatchUnsure,
-		}, s, cells))
+		tr := r.result(scope)
+		tr.Resolution, tr.Fansub = resolution, fansub
+		tr.Unsure = verdict == MatchUnsure
+		results = append(results, tr)
 	}
 
-	if err := fetchSearchPages(nyaaURL, enoughCandidates, func() int { return sureCount(results) }, parsePagesWith(parseRow)); err != nil {
+	if err := fetchSearchPages(scope, nyaaURL, enoughCandidates, func() int { return sureCount(results) }, parseRow); err != nil {
 		return nil, err
 	}
 

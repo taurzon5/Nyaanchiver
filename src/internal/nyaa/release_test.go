@@ -133,7 +133,7 @@ func TestExtractorFixes(t *testing.T) {
 
 // The row's upload time comes from the date cell's timestamp (else its text), and its class says
 // trusted (success) or remake (danger).
-func TestWithRowInfo(t *testing.T) {
+func TestRowFromSelection(t *testing.T) {
 	doc, err := goquery.NewDocumentFromReader(strings.NewReader(`<table><tbody>
 		<tr class="success"><td></td><td></td><td></td><td></td><td class="text-center" data-timestamp="1700000000">2023-11-14 22:13</td></tr>
 		<tr class="danger"><td></td><td></td><td></td><td></td><td>2020-01-02 10:00</td></tr>
@@ -142,9 +142,9 @@ func TestWithRowInfo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var got []TorrentResult
+	var got []Row
 	doc.Find("tr").Each(func(_ int, s *goquery.Selection) {
-		got = append(got, withRowInfo(TorrentResult{}, s, s.Find("td")))
+		got = append(got, rowFromSelection(s, CategoryEnglish))
 	})
 	if !got[0].Trusted || got[0].Remake || !got[0].Date.Equal(time.Unix(1700000000, 0)) {
 		t.Errorf("trusted row: %+v", got[0])

@@ -68,6 +68,13 @@ note that this change deleted).
 - **Ids, not names.** A queue keeps the id made from its first name (`QueueID`), so renaming
   rewrites nothing else.
 
+**Amended 2026-11-29:** the check no longer searches Nyaa
+([#190](190-a-check-matches-the-stored-daily-sweep-not-nyaa.md)); the online searches run in the
+search queue's worker ([#191](191-the-search-queue-runs-the-online-searches-on-its.md)), one anime at
+a time, and it keeps this order: of the anime whose wait is over, the first download queue's go
+first, oldest first within one (`dueEntry`). The check still walks `queueGroups`, now over stored
+rows.
+
 **Don't "fix" by:**
 - Moving the queues into `config.json`: a Settings save from an older tab deletes them.
 - Ordering the client's download queue by the anime's queue: the user decided downloads share one

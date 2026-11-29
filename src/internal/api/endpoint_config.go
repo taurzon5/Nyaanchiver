@@ -193,6 +193,11 @@ func handleUpdateConfig(server *Server) http.HandlerFunc {
 		}
 		config.NyaaSections = config.NyaaSections.Normalized()
 
+		if msg := config.ValidateProcurement(); msg != "" {
+			JSONError(w, http.StatusBadRequest, "VALIDATION_ERROR", msg)
+			return
+		}
+
 		// A download custom list names its AniList account: a bare list name would match a list of
 		// the same name on every account.
 		for _, src := range config.DownloadCustomLists {
@@ -238,6 +243,10 @@ func handleUpdateConfig(server *Server) http.HandlerFunc {
 				}
 			}
 		}
+
+		// The sweep hour, the budget and the windows apply now, not at the scheduler's next wake.
+		daemon.WakeSweepScheduler()
+		daemon.WakeSearchQueue()
 
 		JSONSuccess(w, http.StatusOK, map[string]any{"message": "Configuration updated successfully"})
 	}

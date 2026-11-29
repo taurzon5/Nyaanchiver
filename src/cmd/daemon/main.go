@@ -300,6 +300,10 @@ func main() {
 	daemon.SetReviewStore(daemon.NewReviewStore(filepath.Join(dataDir, daemon.ReviewsFileName)))
 	// The download queues: their order, rankings and members (decisions/164).
 	daemon.SetQueueStore(files.NewQueueStore(filepath.Join(dataDir, files.QueuesFileName)))
+	// The daily sweeps and the search queue: a check matches the stored sweeps, the queue searches
+	// Nyaa (decisions/190, decisions/191).
+	daemon.SetSweepStore(files.NewSweepStore(filepath.Join(dataDir, files.SweepsDirName)))
+	daemon.SetSearchQueueStore(files.NewSearchQueueStore(filepath.Join(dataDir, files.SearchQueueFileName)))
 	// Torrent file lists never change: each is read from Nyaa once and kept (decisions/163).
 	nyaa.SetFileListCacheDir(filepath.Join(dataDir, nyaa.FileListCacheFolder))
 

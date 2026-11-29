@@ -1,6 +1,6 @@
 # 57. Adaptive pagination: sequential, with a candidate floor, no per-anime budget
 
-**Location:** `nyaa/nyaa.go` — `fetchSearchPages`, `parsePagesWith`, `enoughCandidates`, `SetMaxSearchPages`/`ActiveMaxSearchPages`; `files/filemanager.go` — `Config.MaxSearchPages`, `ApplyNyaaSettings`.
+**Location:** `nyaa/nyaa.go` — `fetchSearchPages`, `listRows` (`nyaa/rows.go`), `parsePagesWith`, `enoughCandidates`, `SetMaxSearchPages`/`ActiveMaxSearchPages`; `files/filemanager.go` — `Config.MaxSearchPages`, `ApplyNyaaSettings`.
 
 **What it looks like:** one pagination helper used by the three searches (`ScrapNyaa`, `ScrapNyaaForAnime`, `ScrapNyaaForMovie` — at the time of this decision there were four, `ScrapNyaaForBatch` and `ScrapNyaaForMultipleEpisodes` later fused into `ScrapNyaaForAnime`), which descends page by page **sequentially** while it has fewer than 3 accepted candidates, with a configurable ceiling.
 
@@ -23,6 +23,10 @@ throttle" in (c) no longer holds when `nyaa_request_delay_seconds` is set: `fetc
 waits for a global slot before every request. The pagination rules (a), (b), (d), (e) and the
 reason for staying sequential still hold; the gap is applied in `fetchNyaaPage`, not in this
 helper. With the default `0` there is still no throttle.
+
+**Amended 2026-11-29:** a scope carrying stored rows (`Scope.WithOffline`, the daily sweep's
+rematch) fetches no page: every stored row goes through the scrape at once, so there is no
+descent and no floor ([#190](190-a-check-matches-the-stored-daily-sweep-not-nyaa.md)).
 
 **Don't "fix" by:**
 - Fetching pages 1..N in parallel "to make it faster" (see (a) and (c)).

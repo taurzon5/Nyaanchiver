@@ -154,6 +154,10 @@ known-groups table (§4) — so the picker and the anime page can say "assumed".
 
 ### 2. Fewer Nyaa requests — the daily sweep and the search queue
 
+> **Built 2026-11-29** as the procurement spec's step 2 (decisions/190–194), with its numbers: the
+> sweep at midnight, a 30-day catch-up, 200 searches a day, an episode queued a day after airing,
+> and no holding back of downloads.
+
 Two ways to find releases replace "search every anime with a pending episode on every check".
 
 **The daily sweep.** When a new day starts (midnight, local time), the app reads the previous

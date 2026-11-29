@@ -62,6 +62,11 @@ the anime.
   filter, and `animes --type blacklisted`, cover both; `app_blacklisted` tells the anime page which
   one it can lift.
 
+**Amended 2026-11-29:** the search queue's worker searches from the last check's snapshot of the
+anime ([decisions/191](191-the-search-queue-runs-the-online-searches-on-its.md)), so blacklisting
+takes the anime out of the search queue at once (`DropFromSearchQueue`, called by `BlacklistAnime`),
+and the worker reads the blacklist again before each search. Removing a standalone does the same.
+
 **Don't "fix" by:**
 
 - Folding it into `excluded_lists` (or making `excluded_lists` stop deleting): the two are different

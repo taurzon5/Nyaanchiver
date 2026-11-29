@@ -190,3 +190,8 @@ do not edit by hand.
 - [**#187** — KasmVNC is reached through the app's proxy, which holds its password; the display has a cookie](187-kasmvnc-is-reached-through-the-apps-proxy-which.md)
 - [**#188** — Firefox runs inside bubblewrap only where the system allows it, and says so when it doesn't](188-firefox-runs-inside-bubblewrap-only-where-the-system.md)
 - [**#189** — The Docker image's browser variant is a Debian stage placed before the Alpine one](189-the-docker-images-browser-variant-is-a-debian-stage.md)
+- [**#190** — A check matches the stored daily sweep, not Nyaa, through the searches' own scrapers](190-a-check-matches-the-stored-daily-sweep-not-nyaa.md)
+- [**#191** — The search queue runs the online searches on its own worker, one anime per slot of a budget](191-the-search-queue-runs-the-online-searches-on-its.md)
+- [**#192** — An airing episode's wait is measured from when its releases were read, and "pick, then upgrade" picks like the sweep until step 7](192-an-airing-episodes-wait-is-measured-from-when-its.md)
+- [**#193** — The right-away download reads Nyaa's RSS feed on every check, only for airing anime that have it on](193-the-right-away-download-reads-nyaas-rss-feed-on.md)
+- [**#194** — An anime the app hasn't seen gets a local look in every stored sweep, then joins the search queue at once](194-an-anime-the-app-hasnt-seen-gets-a-local-look.md)

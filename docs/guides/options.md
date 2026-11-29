@@ -666,6 +666,40 @@ browser, not in `config.json`.
 
 ### Torrent Search (advanced)
 
+<a id="when-to-look"></a>
+
+#### When to look
+
+A check doesn't search Nyaa. Once a day the app reads every upload Nyaa listed since the last
+read (about five requests across the three anime categories) and keeps them; every check matches
+your anime against the last day's uploads without a request. What that leaves missing waits in the
+**search queue**, which searches Nyaa one anime at a time on a budget. A release found by either one
+downloads at once. Hand actions skip the queue: the picker, a manual episode download, `animes
+debug` and **Download now** on the Add screen. The Status page shows the last read, the next one
+and the queue.
+
+| Option | Default | What it does |
+|---|---|---|
+| **Daily sweep hour** (`sweep_hour`) | `0` (midnight) | The local hour of the daily read of Nyaa's uploads. |
+| **Catch-up after downtime** (`sweep_catch_up_days`) | `30` | After the app was off, the read goes back to the last upload it read, at most this many days (1–60). Older episodes go to the search queue. |
+| **Keep sweeps** (`sweep_keep_days`) | `30` | How long the uploads read stay on disk (1–365). An anime you add, or that appears in your lists, is matched against all of them before it waits for a search. |
+| **Search budget** (`search_queue_budget`, `search_queue_period`) | `200` per `day` | How many searches the queue runs per day, week, month or year, spread evenly (200 a day is one about every 7 minutes). One search is one anime's whole search. |
+| **Search hours** (`search_queue_windows`) | any time | The hours the queue may search in, with the days they apply on; the budget spreads over them. A window ending before it starts runs past midnight. |
+| **Queue a missing episode after** (`search_queue_after_hours`) | `24` | How long after airing an episode the daily read hasn't brought waits before its online search. An old episode with no airing date, and an anime just added, are searched in their turn at once. |
+| **Airing episodes** (`airing_pick`, `airing_wait_hours`) | `upgrade` | When a new episode of an airing anime is picked: the first release, then an upgrade to an HEVC/AV1 encode (`upgrade`; the upgrade comes in a later version, until then it picks like `sweep`), whatever the daily read brings (`sweep`), or only from uploads read some hours after airing (`wait`, 6 hours by default), so the choice is made from the full first-day set. |
+| **Download airing episodes right away** (`right_away_airing`) | off | Reads Nyaa's RSS feed on every check and takes a new airing episode at once instead of waiting for the daily read. A download queue can set its own on the Priorities page. |
+
+An anime whose search leaves an episode missing waits 1 hour before its next search, then 2, 4,
+8, 16 and at most 24 hours. With several [download queues](#download-queues), the first queue's
+anime are searched first.
+
+Example: at most 200 searches a day, only between 2 and 6 in the morning.
+
+```bash
+autoanimedownloader config set search_queue_windows '[{"from":"02:00","to":"06:00"}]'
+autoanimedownloader search-queue
+```
+
 #### Minimum Seeders
 
 `min_seeders` · default `3`
@@ -762,7 +796,10 @@ then Raw. A later one is searched only when the earlier ones found nothing for t
 episode, that pack search, that movie). Releases below [Minimum Seeders](#minimum-seeders) or
 above the size limits count as nothing, so an old show whose English releases have died moves on to
 the next category. So with English on, an anime that has live English releases picks exactly as
-with English alone, and the extra searches only run for what English doesn't have. If Nyaa doesn't answer for a category, the later ones wait for the next check rather than
+with English alone, and the extra searches only run for what English doesn't have. The daily
+match against the uploads already read looks at the first category only: a day without an English
+release doesn't mean there is none on Nyaa, so the later categories wait for the search queue's
+online search. If Nyaa doesn't answer for a category, the later ones wait for the next check rather than
 stand in for a release that may exist.
 
 | Option | What it brings | What it costs |
@@ -1321,23 +1358,6 @@ Example: Japanese audio and English subtitles in 1080p, never a hardsub, for eve
 
 Example: you prefer the dual-audio BD, but not forever. A filter for dual-audio BD at priority 20,
 and a catch-all at priority 0 that accepts anything 14 days after airing.
-
-### Fewer Nyaa requests
-
-- **The daily sweep.** Once a day, the app reads the previous day's Nyaa uploads (two or three
-  pages) and matches them against your anime, instead of searching every anime on every check. A
-  new episode is found up to a day after release. After the app was off, it catches up 14 days
-  (*proposed*).
-- **The search queue.** The per-anime searches still needed (an anime just added, finished shows,
-  an episode the sweep missed 2 days (*proposed*) after airing, upgrade searches) wait in a queue
-  with a **budget per period** (searches per day, week, month or year) and **time windows** (hours,
-  days). It can also hold back the **downloads** it finds; by default they start at once. The
-  picker, manual downloads and `debug-anime` skip it.
-
-This search queue is not today's [download queues](#download-queues): those set the order anime are
-searched in; this one would set when searches may run at all.
-
-Example: at most 200 searches a day, only between 2 and 6 in the morning.
 
 ### Following a release
 

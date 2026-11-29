@@ -1,8 +1,8 @@
 # 101. The disk guard counts what the queue still has to write, not only free space
 
 **Location:** `daemon/diskbudget.go` (`diskBudget`, `newDiskBudget`, `add`); `checkRootBudgetSpace`'s
-reservations in `daemon/helpers.go`; built once per pass in `daemon/verification.go` and in
-`DownloadStandaloneAnime`; used by `packsThatFit`, `attemptDownloadWithRetries` and
+reservations in `daemon/helpers.go`; built once per pass in `daemon/verification.go`, in
+`DownloadStandaloneAnime` and in the search queue's `searchOneAnime` (`daemon/searchqueue.go`); used by `packsThatFit`, `attemptDownloadWithRetries` and
 `RedownloadMissingFiles`;
 `files.EpisodeStruct.TorrentSize`; `torrents.InfoHash`.
 

@@ -296,10 +296,11 @@ func jaccardThreshold(queryLen int) float64 {
 // A query written in Japanese, Chinese or Korean script (AniList's native title) is compared against
 // the name's words in that script only (cjkTitleTokens), with the same two checks.
 func titleMatchesQuery(torrentName, query string) bool {
-	if cjkQuery := cjkTitleTokens(query); len(cjkQuery) > 0 {
-		return tokensMatchQuery(cjkTitleTokens(torrentName), cjkQuery)
+	name, q := partsOf(torrentName), partsOf(query)
+	if cjkQuery := q.cjk; len(cjkQuery) > 0 {
+		return tokensMatchQuery(name.cjk, cjkQuery)
 	}
-	queryTokens := extractTitleTokens(query)
+	queryTokens := q.cut
 
 	// If query has no meaningful tokens, fall back to permissive match
 	if len(queryTokens) == 0 {
@@ -307,7 +308,7 @@ func titleMatchesQuery(torrentName, query string) bool {
 	}
 	xOptional := xJoinerOptional(query, queryTokens)
 
-	if tokensMatchQueryX(extractTitleTokens(torrentName), queryTokens, xOptional) {
+	if tokensMatchQueryX(name.cut, queryTokens, xOptional) {
 		return true
 	}
 
@@ -315,8 +316,8 @@ func titleMatchesQuery(torrentName, query string) bool {
 	// fails is what keeps today's behavior intact: the cut at the marker is what protects a short
 	// query from sinking in the Jaccard, and EMBER's Kimetsu no Yaiba pack (3-token query) matches on
 	// the cut and never gets here.
-	for _, alt := range secondAttemptCandidates(torrentName) {
-		if tokensMatchQueryX(titleTokens(alt), queryTokens, xOptional) {
+	for _, alt := range name.alts {
+		if tokensMatchQueryX(alt, queryTokens, xOptional) {
 			return true
 		}
 	}

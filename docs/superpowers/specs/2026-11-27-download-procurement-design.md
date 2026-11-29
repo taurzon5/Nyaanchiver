@@ -1,8 +1,10 @@
 # Download procurement: how the app finds and gets releases, decided step by step
 
 **Date:** 2026-11-27
-**Status:** all nine steps decided with the user on 2026-11-27; nothing built yet. First to build,
-the user's choice: **qBittorrent only** (step 8), the base the rest stands on
+**Status:** all nine steps decided with the user on 2026-11-27. Built: qBittorrent only (step 8),
+Nyaa's categories (step 1), matching with the review list (step 3), and the daily sweep, the search
+queue and the airing setting (step 2 with step 4's airing rule, decisions/190–194); the rest not
+started
 **Origin:** "i want to begin designing the app from how to procure the downloads, i want to give
 my input at each step so as to choose the optimal option and give me a chance to change how it is
 designed"
@@ -57,7 +59,11 @@ Erai-raws: airing shows only); a paid second path (Debrid, Usenet).
   "i want live action sourced from nyaa, we'll build it later"):
   [live-action-from-nyaa.md](../../backlog/live-action-from-nyaa.md).
 
-## Step 2. When to look — decided 2026-11-27
+## Step 2. When to look — decided 2026-11-27, built 2026-11-29
+
+> **Built:** the daily sweep, the search queue with its own worker, the airing setting of step 4
+> and the right-away download (decisions/190–194, decision 100 amended). Not built: the HEVC/AV1
+> upgrade half of the airing default, which comes with step 7.
 
 **Today:** every check (`check_interval`, 10 minutes) searches Nyaa once per anime with an aired
 episode not downloaded yet, up to `max_search_pages` pages, plus a per-episode search that backs
@@ -87,6 +93,36 @@ setting.
 - **Catching up after downtime:** at start the sweep reads back **to the last day it read** (the
   day the app was last online), so no day of uploads is skipped; it goes back **at most 30 days**,
   a setting, and anything older goes to the search queue.
+
+**Build details, decided 2026-11-29** (before building the sweep):
+
+- **Measured:** Nyaa's plain category listing (no query) does **not** stop at 1000 rows the way
+  searches do: `c=1_2` page 100 answered with uploads from 39 days back. English-translated runs
+  about 2.5 pages (75 rows each) a day, so a 30-day catch-up is about 75 requests, about 4 minutes
+  at 3 s apart. Catch-up reads the listing; it does not need the search queue.
+- **One search in the budget is one anime's whole online search** (every title variant, category
+  and page it takes), not one Nyaa request.
+- **The search queue has its own worker**, one search every period/budget (about 7 minutes at the
+  defaults), not spent inside the regular check. It must not overlap a check.
+- **Sweeps are kept on disk, a month by default** (the retention a setting). The last sweep is
+  matched again on every check, without going online, so a retry or a loosened filter finds the
+  day's uploads at once. The stored sweeps also serve catch-up and an anime just added (a local look
+  before its search waits in the queue).
+- **Right-away download for airing anime**, a separate option: the app reads Nyaa's RSS feed
+  (`?page=rss`, the 75 newest uploads of a category, about 9 hours of English-translated) on every
+  check and takes a matching airing episode at once instead of waiting a day for the sweep. Global
+  setting with a per-queue override, like the other procurement settings; **off by default** (the
+  1-day wait stays the default). The HEVC/AV1 replacement of that first release is built **later,
+  with the upgrades of step 7**, not with the sweep.
+- **Measured the same day:** a day of uploads is about 95 rows in Non-English-translated (`1_3`,
+  1.3 pages) and about 30 in Raw (`1_4`, under half a page), so a day across the three anime
+  categories is about 5 requests. The English RSS feed's 75 items spanned 6.3 hours.
+- **An anime the queue searched and still misses an episode** waits before its next search with
+  decisions/100's backoff, now per anime: 1 h, doubling to 24 h, reset when something is found.
+- **The airing setting ships with all three choices**, "pick, then upgrade" the default. Until
+  step 7 builds the upgrade it picks like "at the sweep".
+- **An anime added in the app follows the queue too** (a local look in the stored sweeps, then its
+  turn), unless the user clicks **Download now**, which searches at once as today.
 
 ## Step 3. Matching — decided 2026-11-27
 

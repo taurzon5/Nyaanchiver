@@ -81,8 +81,12 @@ func animesCommand() *cli.Command {
 				Name:      "add",
 				Usage:     "Add a standalone anime by AniList media id",
 				ArgsUsage: "<media_id>",
+				Description: "Without --magnet or --now the anime follows the search queue: the next check looks\n" +
+					"for it in the stored daily sweeps, and what they don't have waits for its turn in\n" +
+					"`search-queue`. --now searches Nyaa and downloads at once.",
 				Flags: []cli.Flag{
 					&cli.StringFlag{Name: "magnet", Usage: "Magnet URI (skips auto-pick)"},
+					&cli.BoolFlag{Name: "now", Usage: "Search Nyaa and download now instead of following the search queue"},
 					&cli.StringFlag{Name: "query", Usage: "With --magnet: the Nyaa query the magnet came from (same as candidates --query)"},
 					&cli.BoolFlag{Name: "unblacklist", Usage: "The anime is on the blacklist: take it off and add it"},
 					&cli.StringFlag{Name: "queue", Usage: "The download queue it goes in (a queue id from `queues`; default: the default queue)"},
@@ -443,6 +447,7 @@ func handleAnimesAdd(c *cli.Context) error {
 	}
 	req.Unblacklist = c.Bool("unblacklist")
 	req.Queue = c.String("queue")
+	req.Now = c.Bool("now")
 	added, err := getClient().AddStandaloneAnime(req)
 	var apiErr *api.APIError
 	if errors.As(err, &apiErr) && apiErr.Code == "BLACKLISTED" {
@@ -450,6 +455,10 @@ func handleAnimesAdd(c *cli.Context) error {
 	}
 	if err != nil {
 		return mapClientError(err)
+	}
+	if added.Queued && !outputJSON {
+		fmt.Println("Added. It follows the search queue: the stored sweeps are checked now, the rest waits its turn (`search-queue`).")
+		return nil
 	}
 	return printValue(added, "")
 }

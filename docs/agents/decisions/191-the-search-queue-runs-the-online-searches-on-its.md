@@ -1,0 +1,65 @@
+# 191. The search queue runs the online searches on its own worker, one anime per slot of a budget
+
+**Location:** `internal/daemon/searchqueue.go` — `observeQueue`, `eligibleEpisodes`,
+`queueMissWait`, `searchSpacing`, `openShare`, `nextSearchSlot`, `dueEntry`,
+`runSearchQueueWorker`, `searchQueueStep`, `runQueuedSearch`, `searchOneAnime`,
+`rememberAnimes`; `internal/files/search_queue.go` — `SearchQueueStore`, `SearchQueueState`,
+`SearchQueueEntry`; `internal/files/procurement.go` — `SearchWindow`, `PeriodStart`,
+`PeriodLength`, `Config.SearchOpen`, `Config.ValidateProcurement`; `internal/daemon/verification.go`
+— the observations and `observeQueue` after the anime loop; `internal/api/endpoint_procurement.go`
+— `GET /search-queue`; `cmd/cli/sweep.go` — `search-queue`. Tests: `TestObserveQueueJoiningRules`,
+`TestNextSearchSlot`, `TestQueueMissWait`, `TestDueEntryFollowsTheDownloadQueues`, `TestSearchWindowOpen`,
+`TestValidateProcurementFillsTheDefaults`, `TestSweepAndSearchQueueStatus`.
+
+**What it looks like:**
+- there are two "queues": the download queues the user makes (`queues.json`, decisions/164) and
+  this search queue (`search_queue.json`), unrelated;
+- the queue's worker searches while no check runs, one anime at a time, every few minutes, and
+  takes `verificationMu` itself;
+- one search in the budget is a whole anime's online search, however many requests it takes;
+- an episode joins only `search_queue_after_hours` (24) after it aired, but one with no airing date
+  joins at once;
+- the worker searches only anime a check has seen since the start (it has no anime list of its own);
+- a found release downloads at once, never waiting for the queue;
+- the worker writes the new episodes and held releases, never deletes anything;
+- a 0 budget, queue delay or airing wait saved through `PUT /config` becomes its default;
+- the oldest entry isn't always next: the first download queue's anime go first.
+
+**Why it's right:** the user decided on 2026-11-27 and 2026-11-29 (the download procurement spec,
+step 2): the per-anime search moves into a queue running **200 searches a day, spread evenly**,
+with the budget, its period and time windows settings; it holds back **searches only** ("queue is
+not meant for downloads but searching on nyaa"); an episode the sweep hasn't brought joins **1 day
+after it aired**; the queue has **its own worker**, one search every period/budget, not spent in the
+regular check, never overlapping one; **one search is one anime's whole online search**; an anime
+whose search leaves an episode missing waits with
+[#100](100-an-empty-per-episode-search-waits-before-repeating.md)'s backoff, now **per anime** (1 h,
+doubling to 24 h, reset when the search finds any of the episodes it was for).
+
+- **Spread over the open hours.** The spacing is the period's open time over the budget: 432 s for
+  200 a day with no window, 108 s with a 6-hour window. The budget left counts the searches since
+  the start of the calendar period (the day, the week from Monday, the month, the year).
+- **No airing date joins at once.** AniList keeps no `airingAt` for old episodes: they are backlog.
+- **The last check's anime.** The search needs the list entry (title, episodes, progress, the
+  account's status). The check has it, so the worker uses the check's snapshot; after a restart the
+  first check comes before any search.
+- **Rechecks the blacklist.** The snapshot is the last check's; blacklisting or removing an anime
+  takes it out of the queue at once, and the worker reads the blacklist again before each search
+  ([decisions/155](155-the-apps-blacklist-stops-checking-and-downloading.md)).
+- **Never deletes.** Pruning and the status rules compare every saved episode against what one pass
+  checked (`handleSavedEpisodes`): a single anime's search would delete the rest of the library, the
+  same reason `DownloadStandaloneAnime` doesn't.
+- **A 0 is the default** for the budget, `search_queue_after_hours` and `airing_wait_hours`, like
+  an empty `nyaa_sections`: `PUT /config` writes the whole body, and a body from before the setting
+  sends none; a 0 delay would queue every new episode at once. So both are at least 1.
+- **The download queues' order holds** ([#164](164-download-queues-search-in-their-order-and-rank.md)):
+  of the entries whose wait is over, the first download queue's are searched first, oldest first
+  within one (`dueEntry`).
+
+**Don't "fix" by:**
+- spending the budget inside the check: the user chose a worker of its own, and a check every
+  `check_interval` would bunch the searches;
+- counting Nyaa requests instead of anime: a search's request count depends on its titles,
+  categories and pages, and the user chose the anime;
+- letting the queue hold a found download back: the procurement spec dropped that option;
+- running `handleSavedEpisodes` after a queued search;
+- giving a new anime's or an undated episode's entry the 1-day wait.

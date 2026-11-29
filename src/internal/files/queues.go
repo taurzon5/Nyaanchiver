@@ -36,6 +36,9 @@ type DownloadQueue struct {
 	// NyaaSections is the queue's own Nyaa categories; nil follows config.json's nyaa_sections. Always nil on the default queue, which is the global setting, as
 	// its ranking is config.json's priorities (decisions/180).
 	NyaaSections *nyaa.Sections `json:"nyaa_sections,omitempty"`
+	// RightAway is the queue's own right-away download for airing anime (decisions/193); nil
+	// follows config.json's right_away_airing. Always nil on the default queue.
+	RightAway *bool `json:"right_away,omitempty"`
 	// Animes are the media ids in the queue. Always empty on the default queue: it holds every anime
 	// no other queue lists, the ones from AniList and MyAnimeList lists included.
 	Animes []int `json:"animes,omitempty"`
@@ -130,6 +133,7 @@ func withDefaultQueue(list []DownloadQueue) []DownloadQueue {
 		if list[i].IsDefault() {
 			list[i].Priorities = nil
 			list[i].NyaaSections = nil
+			list[i].RightAway = nil
 			list[i].Animes = nil
 			return list
 		}

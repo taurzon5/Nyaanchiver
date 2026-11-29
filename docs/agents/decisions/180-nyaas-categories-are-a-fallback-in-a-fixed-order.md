@@ -86,6 +86,14 @@ order**: a later category searched only when the earlier ones found nothing.
   field sends no categories; refusing that would break its save. `Normalized` reads none as
   English and `PUT /config` saves the normalized value.
 
+**Amended 2026-11-29:** a check matches the stored daily sweep instead of Nyaa
+([#190](190-a-check-matches-the-stored-daily-sweep-not-nyaa.md)), and there **only the first
+category** is judged (`categoryFallback.run` with `offline`): "English found nothing" in a day (or a
+month) of stored uploads is not "nothing on Nyaa", and a raw uploaded that day would beat an older
+English release for good. The fallback to the later categories runs in the search queue's online
+search ([#191](191-the-search-queue-runs-the-online-searches-on-its.md)), as before. A queue whose
+first category is raw judges raws offline.
+
 **Don't "fix" by:**
 - Searching every category each time and ranking them together: a raw or a release in another
   language would beat English ones the user can read, and every search would cost one request per

@@ -11,6 +11,10 @@
    title — and stays on the card. A later empty custom query does **not**: Enter on an empty
    field is a no-op, and a custom `q` that returns no packs keeps the picker open. The
    automatic-singles fall-through exists only for that first, daemon-query search.
+   **Since 2026-11-29** this is the **Download now** button's flow: Add's own button no longer
+   searches, it tracks the anime and lets it follow the search queue
+   ([decisions/194](194-an-anime-the-app-hasnt-seen-gets-a-local-look.md)); the empty first search
+   of Download now POSTs with `"now": true`.
 2. **Custom `q` drops variants.** A non-empty `q` is the Nyaa query as typed: no AniList
    title-variant loop, no season/part row filter. What still runs: `ShouldIgnore`, `min_seeders`,
    size ceiling, packs-only (or movie, when AniList format is `MOVIE`), Priorities ranking, cap 8,

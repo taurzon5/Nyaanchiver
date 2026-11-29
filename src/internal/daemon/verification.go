@@ -311,6 +311,14 @@ func AnimeVerification(ctx context.Context, fileManager FileManagerInterface, st
 	var animeWg sync.WaitGroup
 	start := time.Now()
 	queues := loadQueues()
+	// The check matches the stored sweeps, not Nyaa: the online search is the search queue's
+	// (decisions/190, decisions/191). Without a sweep store (the tests) it searches online as before.
+	offline := sweepStore.Load() != nil
+	var rows *checkRows
+	if offline {
+		rows = newCheckRows(configs, animes, queues, start)
+		rememberAnimes(animes)
+	}
 
 outer:
 	for _, group := range queueGroups(animes, queues) {
@@ -340,7 +348,11 @@ outer:
 				default:
 				}
 
-				searcher := queueSearcher(configs, queue, animeSettings[a.Media.Id].MatchAliases(configs.TypedAliases)...)
+				aliases := animeSettings[a.Media.Id].MatchAliases(configs.TypedAliases)
+				searcher := queueSearcher(configs, queue, aliases...)
+				if offline {
+					searcher = rows.offlineSearcher(configs, a, queue, aliases, time.Now())
+				}
 				resultCh <- processAnimeEpisodes(configs, backend, a, downloadedTorrents, savedEpisodes, seriesIndex, blockedMap, searcher, disk, shokoOwned{episodes: inShoko[a.Media.Id], trackInPacks: configs.KeepsShokoPackEpisodes(animeSettings[a.Media.Id])})
 			}(anime, queue)
 		}
@@ -355,12 +367,20 @@ outer:
 	var newEpisodes []files.EpisodeStruct
 	var checkedEpisodes []files.EpisodeKey
 	var issues []Issue
+	byID := make(map[int]anilist.MediaList, len(animes))
+	for _, a := range animes {
+		byID[a.Media.Id] = a
+	}
+	var observed []queueObservation
 	for r := range resultCh {
 		newEpisodes = append(newEpisodes, r.newEpisodes...)
 		checkedEpisodes = append(checkedEpisodes, r.checkedEpisodes...)
 		keysToDelete = append(keysToDelete, r.keysToDelete...)
 		issues = append(issues, r.issues...)
 		syncHeld(r)
+		if a, ok := byID[r.animeID]; ok && offline {
+			observed = append(observed, queueObservation{anime: a, missing: r.missing, isNew: rows.isNew(r.animeID)})
+		}
 	}
 
 	select {
@@ -369,6 +389,12 @@ outer:
 		state.SetLastCheckError(nil)
 		return
 	default:
+	}
+
+	// What the sweeps left missing joins the search queue; the anime the check no longer tracks
+	// leave it.
+	if offline {
+		observeQueue(configs, observed, true, time.Now())
 	}
 
 	// Phase 3: sequential cleanup (file writes must not overlap).

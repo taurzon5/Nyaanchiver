@@ -39,6 +39,11 @@ func createStartFunc(p StartLoopPayload) func(d time.Duration, c context.Context
 			}
 			p.State.SetStatus(StatusRunning)
 
+			// The daily sweep and the search queue run beside the checks and stop with the loop
+			// (decisions/190, decisions/191).
+			go runSweepScheduler(c, p.FileManager)
+			go runSearchQueueWorker(c, p)
+
 			for {
 				select {
 				case <-c.Done():
@@ -63,6 +68,9 @@ func createStartFunc(p StartLoopPayload) func(d time.Duration, c context.Context
 
 				select {
 				case <-time.After(d):
+					continue
+				case <-checkKick:
+					// A sweep just stored new uploads: match them now.
 					continue
 				case <-c.Done():
 					logger.Logger.Info().Msg("Verification loop stopped")

@@ -62,10 +62,8 @@ func (s matchScore) better(o matchScore) bool {
 // bestScore walks the same attempts as titleMatchesQuery (the cut name, then each second-attempt
 // candidate, each retried without an optional "x") and keeps the closest.
 func bestScore(torrentName string, queryTokens []string, xOptional bool) matchScore {
-	attempts := [][]string{extractTitleTokens(torrentName)}
-	for _, alt := range secondAttemptCandidates(torrentName) {
-		attempts = append(attempts, titleTokens(alt))
-	}
+	name := partsOf(torrentName)
+	attempts := append([][]string{name.cut}, name.alts...)
 	isX := func(t string) bool { return t == "x" }
 	bareQuery := slices.DeleteFunc(slices.Clone(queryTokens), isX)
 	var best matchScore
@@ -94,13 +92,14 @@ func titleVerdict(torrentName, query string, band unsureBand) MatchVerdict {
 	if titleMatchesQuery(torrentName, query) {
 		return MatchSure
 	}
-	if cjkQuery := cjkTitleTokens(query); len(cjkQuery) > 0 {
-		if band.holds(scoreTokens(cjkTitleTokens(torrentName), cjkQuery)) {
+	q := partsOf(query)
+	if cjkQuery := q.cjk; len(cjkQuery) > 0 {
+		if band.holds(scoreTokens(partsOf(torrentName).cjk, cjkQuery)) {
 			return MatchUnsure
 		}
 		return MatchNone
 	}
-	queryTokens := extractTitleTokens(query)
+	queryTokens := q.cut
 	if band.holds(bestScore(torrentName, queryTokens, xJoinerOptional(query, queryTokens))) {
 		return MatchUnsure
 	}

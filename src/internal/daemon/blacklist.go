@@ -22,6 +22,7 @@ type BlacklistInfo struct {
 // BlacklistAnime puts an anime on the app's blacklist and pauses its unfinished torrents. Already
 // on it: nothing changes, and the first blacklisting's paused list is kept.
 func BlacklistAnime(fm FileManagerInterface, backend torrents.TorrentBackend, animeID int, info BlacklistInfo, now time.Time) (*files.Blacklisting, error) {
+	DropFromSearchQueue(animeID)
 	settings, err := fm.LoadAnimeSettings(animeID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to load anime settings: %w", err)

@@ -101,6 +101,9 @@ func (s Sections) Scopes() []Scope {
 type Scope struct {
 	Category    string
 	TrustedOnly bool
+	// offline, when set, is the stored rows the search judges instead of fetching Nyaa's pages
+	// (WithOffline).
+	offline *Offline
 }
 
 // EnglishScope is the search the app made before the setting, and what a scope with no category

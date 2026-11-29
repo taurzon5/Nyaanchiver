@@ -102,6 +102,7 @@ autoanimedownloader animes candidate 154587 1790123
 autoanimedownloader animes add 154587
 autoanimedownloader animes add 154587 --magnet "magnet:?xt=…"
 autoanimedownloader animes add 154587 --magnet "magnet:?xt=…" --query "frieren s01"
+autoanimedownloader animes add 154587 --now   # search Nyaa and download at once instead of following the search queue
 autoanimedownloader animes add 154587 --unblacklist   # it is on the blacklist: take it off and add it
 autoanimedownloader animes remove 154587 --yes
 autoanimedownloader animes remove 154587 --yes --delete-episodes
@@ -192,6 +193,9 @@ autoanimedownloader queues priorities set --all top.json
 autoanimedownloader queues categories get raws
 autoanimedownloader queues categories set raws raw --trusted-only
 autoanimedownloader queues categories global raws
+autoanimedownloader queues right-away get airing
+autoanimedownloader queues right-away set airing on
+autoanimedownloader queues right-away global airing
 autoanimedownloader queues delete watch-first --yes
 autoanimedownloader animes queue 154587 watch-first
 autoanimedownloader animes add 154587 --queue watch-first
@@ -218,6 +222,39 @@ A queue follows the global setting (`config set nyaa_sections.categories …`) u
 its own (`--trusted-only` keeps only Nyaa's trusted uploaders); `global` makes it follow the global
 setting again. Both take several ids, or `--all` for every queue but the default one, which always
 follows the global setting. `get` says which set the queue uses and where it comes from.
+
+`queues right-away` is whether a queue's airing anime take an episode from Nyaa's RSS feed at once,
+on every check, instead of waiting for the daily sweep. A queue follows the global setting
+(`config set right_away_airing true`, off by default) until `set <id>... on|off` gives it its own;
+`global` makes it follow again. Same ids and `--all` as `queues categories`.
+
+## Sweep and search queue
+
+```bash
+autoanimedownloader sweep
+autoanimedownloader sweep run
+autoanimedownloader search-queue
+autoanimedownloader search-queue --json
+```
+
+A check doesn't search Nyaa. Once a day, at `sweep_hour` (midnight by default, local time), the
+**sweep** reads every upload Nyaa listed since the last one, in the first category of each Nyaa
+categories setting (the global one and each queue's own), and
+keeps it `sweep_keep_days`; every check matches the anime against the last day's sweeps without a
+request. After downtime the sweep reads back to the last upload it read, at most
+`sweep_catch_up_days`. `sweep` shows the last sweep (when, how many uploads, how many requests, how
+far back), the next one and the categories; `sweep run` sweeps now and checks after it.
+
+What the sweeps leave missing waits in the **search queue**: an episode `search_queue_after_hours`
+(24) after it aired, an old episode with no airing date and an anime the app hadn't seen at once.
+The queue's worker searches Nyaa one anime at a time, `search_queue_budget` (200) searches per
+`search_queue_period` (`day`), spread evenly over `search_queue_windows` (any time by default); a
+release it finds downloads at once. An anime whose search leaves an episode missing waits 1 h,
+then 2 h, 4 h … up to 24 h. `search-queue` shows the budget left, the next search and the anime
+waiting, oldest first. Hand actions skip the queue: the picker, `replace-episode`, `animes debug`,
+and `animes add --now`. An `animes add` without `--magnet` or `--now` follows the queue: the stored
+sweeps are checked at once and the rest waits its turn. The search queue is not the download queues
+(`queues`), which order and rank the searches.
 
 ## Blacklist
 

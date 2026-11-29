@@ -163,6 +163,36 @@ type Config struct {
 	// TypedAliases lets the anime page (and `animes aliases add`) take extra names to match an anime
 	// by. Off by default: aliases then come only from accepted reviews (decisions/173).
 	TypedAliases bool `json:"typed_aliases"`
+	// SweepHour is the local hour of the daily sweep, which reads the uploads Nyaa listed since the
+	// last one (decisions/190). 0 = midnight.
+	SweepHour int `json:"sweep_hour"`
+	// SweepCatchUpDays is how far back a sweep reads at most: after downtime it reads back to the
+	// last upload it read, never past this. Older episodes are left to the search queue.
+	SweepCatchUpDays int `json:"sweep_catch_up_days"`
+	// SweepKeepDays is how long the sweeps stay on disk (the sweeps/ folder), for the local look of
+	// an anime just added (decisions/194).
+	SweepKeepDays int `json:"sweep_keep_days"`
+	// SearchQueueBudget is how many anime searches the search queue runs per SearchQueuePeriod,
+	// spread evenly over the open hours (decisions/191). One search is one anime's whole online
+	// search, every title variant, category and page it takes.
+	SearchQueueBudget int `json:"search_queue_budget"`
+	// SearchQueuePeriod is the budget's period: day, week, month or year.
+	SearchQueuePeriod string `json:"search_queue_period"`
+	// SearchQueueWindows are the hours the search queue may search in. Empty = any time.
+	SearchQueueWindows []SearchWindow `json:"search_queue_windows"`
+	// SearchQueueAfterHours is how long after it aired an episode the sweep hasn't brought joins the
+	// search queue.
+	SearchQueueAfterHours int `json:"search_queue_after_hours"`
+	// AiringPick is when an airing episode is picked (decisions/192): "upgrade" (the first release,
+	// then an HEVC/AV1 encode once one is out; until the upgrades are built it picks like "sweep"),
+	// "sweep" (whatever the sweep brings) or "wait" (only from uploads read AiringWaitHours after it
+	// aired).
+	AiringPick      string `json:"airing_pick"`
+	AiringWaitHours int    `json:"airing_wait_hours"`
+	// RightAwayAiring reads Nyaa's RSS feed on every check and picks an airing episode at once
+	// instead of waiting for the sweep (decisions/193). A download queue can override it
+	// (DownloadQueue.RightAway).
+	RightAwayAiring bool `json:"right_away_airing"`
 	// MinFreeDiskGB is the slack the disk guard keeps on the library volume, in GiB (2^30).
 	// Adding a torrent is refused when free - reserved would fall below this. 0 disables the
 	// policy; a torrent bigger than free - reserved is still refused (decisions/093).
@@ -729,6 +759,15 @@ func DefaultConfig() *Config {
 		MinSeeders:              3,
 		MaxSearchPages:          5,
 		NyaaSections:            nyaa.DefaultSections(),
+		SweepHour:               0,
+		SweepCatchUpDays:        30,
+		SweepKeepDays:           30,
+		SearchQueueBudget:       200,
+		SearchQueuePeriod:       SearchPeriodDay,
+		SearchQueueWindows:      []SearchWindow{},
+		SearchQueueAfterHours:   24,
+		AiringPick:              AiringPickUpgrade,
+		AiringWaitHours:         6,
 		MinFreeDiskGB:           10,
 		EpisodeRetryLimit:       5,
 		MaxConcurrentDownloads:  3,

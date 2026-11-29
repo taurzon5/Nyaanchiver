@@ -571,3 +571,38 @@ func TestStandaloneRemove_ClearsTheAnimesBlocks(t *testing.T) {
 		}
 	}
 }
+
+// With the sweep and the search queue, an add without "now" searches nothing: it is tracked and
+// a check gives it its local look; "now" searches Nyaa at once (decisions/194).
+func TestStandaloneAdd_FollowsTheQueueUnlessNow(t *testing.T) {
+	defer mockStandaloneAniList(emptyListJSON, finished24MediaJSON)()
+	dir := t.TempDir()
+	daemon.SetSweepStore(files.NewSweepStore(dir + "/sweeps"))
+	daemon.SetSearchQueueStore(files.NewSearchQueueStore(dir + "/search_queue.json"))
+	t.Cleanup(func() { daemon.SetSweepStore(nil); daemon.SetSearchQueueStore(nil) })
+	searches := 0
+	defer nyaa.MockNyaaHttpGet(func(string) (*http.Response, error) {
+		searches++
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`<table class="torrent-list"><tbody></tbody></table>`)), Header: make(http.Header)}, nil
+	})()
+
+	fm := &mockFileManager{configs: standaloneConfig()}
+	server := standaloneWriteServer(fm)
+	rec := postStandaloneMagnet(t, server, StandaloneAnimeRequest{MediaID: 21})
+	server.checks.Wait()
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"queued":true`) {
+		t.Fatalf("want a queued add, got %d %s", rec.Code, rec.Body.String())
+	}
+	if searches != 0 {
+		t.Fatalf("a queued add searched Nyaa %d times", searches)
+	}
+	if len(fm.standaloneAnimes) != 1 {
+		t.Fatalf("the anime must be tracked, got %v", fm.standaloneAnimes)
+	}
+
+	fm2 := &mockFileManager{configs: standaloneConfig()}
+	rec = postStandaloneMagnet(t, standaloneWriteServer(fm2), StandaloneAnimeRequest{MediaID: 21, Now: true})
+	if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), `"queued":true`) || searches == 0 {
+		t.Fatalf("download now: %d %s, %d searches", rec.Code, rec.Body.String(), searches)
+	}
+}

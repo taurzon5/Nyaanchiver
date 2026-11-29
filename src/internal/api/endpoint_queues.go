@@ -26,6 +26,9 @@ type Queue struct {
 	// NyaaSections is the queue's own Nyaa categories; null follows config.json's nyaa_sections,
 	// and always on the default queue (decisions/180).
 	NyaaSections *nyaa.Sections `json:"nyaa_sections"`
+	// RightAway is the queue's own right-away download for airing anime; null follows
+	// config.json's right_away_airing, and always on the default queue (decisions/193).
+	RightAway *bool `json:"right_away"`
 }
 
 type queueNameRequest struct {
@@ -73,7 +76,7 @@ func writeQueueError(w http.ResponseWriter, err error) {
 func queuesOut(list []files.DownloadQueue, defaults nyaa.Priorities) []Queue {
 	out := make([]Queue, 0, len(list))
 	for _, q := range list {
-		item := Queue{ID: q.ID, Name: q.Name, Default: q.IsDefault(), Animes: q.Animes, Priorities: defaults, NyaaSections: q.NyaaSections}
+		item := Queue{ID: q.ID, Name: q.Name, Default: q.IsDefault(), Animes: q.Animes, Priorities: defaults, NyaaSections: q.NyaaSections, RightAway: q.RightAway}
 		if item.Animes == nil {
 			item.Animes = []int{}
 		}

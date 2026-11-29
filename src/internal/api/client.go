@@ -609,6 +609,39 @@ func (c *Client) SetQueueNyaaSections(id string, sections nyaa.Sections) error {
 	return c.send(http.MethodPut, "/api/v1/queues/"+url.PathEscape(id)+"/nyaa-sections", sections, nil)
 }
 
+// SetQueueRightAway gives a queue its own right-away download for airing anime (decisions/193).
+func (c *Client) SetQueueRightAway(id string, on bool) error {
+	return c.send(http.MethodPut, "/api/v1/queues/"+url.PathEscape(id)+"/right-away", map[string]bool{"on": on}, nil)
+}
+
+// ClearQueueRightAway makes a queue follow config.json's right_away_airing again.
+func (c *Client) ClearQueueRightAway(id string) error {
+	return c.send(http.MethodDelete, "/api/v1/queues/"+url.PathEscape(id)+"/right-away", nil, nil)
+}
+
+// GetSweep is the daily sweep's state (decisions/190).
+func (c *Client) GetSweep() (*daemon.SweepStatus, error) {
+	var out daemon.SweepStatus
+	if err := c.get("/api/v1/sweep", &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// RunSweep starts a sweep now; a check follows it.
+func (c *Client) RunSweep() error {
+	return c.send(http.MethodPost, "/api/v1/sweep", nil, nil)
+}
+
+// GetSearchQueue is the search queue's state (decisions/191).
+func (c *Client) GetSearchQueue() (*daemon.SearchQueueStatus, error) {
+	var out daemon.SearchQueueStatus
+	if err := c.get("/api/v1/search-queue", &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 // ClearQueueNyaaSections makes a queue follow the global Nyaa categories again.
 func (c *Client) ClearQueueNyaaSections(id string) error {
 	return c.send(http.MethodDelete, "/api/v1/queues/"+url.PathEscape(id)+"/nyaa-sections", nil, nil)

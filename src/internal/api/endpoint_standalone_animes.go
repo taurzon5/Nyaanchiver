@@ -31,6 +31,10 @@ type StandaloneAnimeRequest struct {
 	// Queue is the download queue the anime goes in (decisions/164): a queue id; empty = the default
 	// queue. Set before the first search, so that search ranks with the queue's priorities.
 	Queue string `json:"queue,omitempty"`
+	// Now searches Nyaa and downloads at once ("Download now"). Without it (and without a magnet)
+	// the anime follows the search queue: the next check looks for it in the stored sweeps, and what
+	// they don't have waits for its turn (decisions/194).
+	Now bool `json:"now,omitempty"`
 }
 
 type StandaloneAnimeAddResponse struct {
@@ -38,6 +42,9 @@ type StandaloneAnimeAddResponse struct {
 	// NOT_YET_RELEASED anime (or one whose next episode has not aired) is still tracked.
 	// The toast translates that, not an error code.
 	Added int `json:"added" example:"3"`
+	// Queued is an add without a magnet or "now": nothing was searched yet, the check that follows
+	// looks in the stored sweeps and puts the rest in the search queue.
+	Queued bool `json:"queued,omitempty"`
 }
 
 // blockReasonToErrorCode maps the block reason to the 409 error code. Same three reasons
@@ -192,6 +199,15 @@ func handleStandaloneAnimeAdd(server *Server) http.HandlerFunc {
 		liftBlacklist()
 		markAdded()
 
+		// Without "Download now" the anime follows the search queue: a check now gives it its local
+		// look in the stored sweeps and queues what they don't have (decisions/194). With no sweep
+		// store (no daemon main) there is no queue to follow, and it searches at once as before.
+		if !body.Now && daemon.SearchQueueAvailable() {
+			server.startCheck()
+			JSONSuccess(w, http.StatusOK, StandaloneAnimeAddResponse{Queued: true})
+			return
+		}
+
 		// Synchronous, matching the episode-download POST: it is a single Nyaa search, and
 		// returning the real number of queued episodes is worth more than an empty 202.
 		added, err := daemon.DownloadStandaloneAnime(server.FileManager, server.Torrents, config, body.MediaID, server.State.Shoko())
@@ -256,6 +272,8 @@ func removeStandaloneAnime(server *Server, id int, deleteEpisodes bool) (int, er
 		return 0, err
 	}
 	clearAnimeBlocks(server.FileManager, id)
+	// The search queue's worker searches from the last check's snapshot (decisions/191).
+	daemon.DropFromSearchQueue(id)
 
 	saved, err := server.FileManager.LoadSavedEpisodes()
 	if err != nil {
