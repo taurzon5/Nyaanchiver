@@ -53,6 +53,13 @@ day's uploads at once.
 - **Since the last upload read.** A newest-id point is gapless whatever the sweep hour, and a
   catch-up is the same read going further back (bounded by `sweep_catch_up_days`). A read that
   fails part way is thrown away: storing what it read would move the point past uploads never read.
+- **A row read twice is skipped.** An upload that arrives mid-read pushes every row down a page,
+  so the next page starts with rows already read: `ReadListing` keeps only ids below the lowest it
+  read (`TestReadListingSkipsARowPushedOntoTheNextPage`).
+- **Two wider windows.** An anime the app hasn't seen is matched
+  against every stored sweep ([#194](194-an-anime-the-app-hasnt-seen-gets-a-local-look.md)); an
+  airing anime with `airing_pick: "wait"` against the sweeps of the last two days plus the wait
+  ([#192](192-an-airing-episodes-wait-is-measured-from-when-its.md)).
 - **The last day's sweeps.** A sweep run by hand (`POST /sweep`) on top of the scheduled one reads
   only the uploads since; matching just the newest would hide the day's.
 - **A pack's page is still opened** when its name has no range (`PackFileRange`): the spec's "open a

@@ -309,6 +309,17 @@ type SearchQueueStatus struct {
 	Entries      []files.SearchQueueEntry `json:"entries"`
 }
 
+// checkRefusedDuringSearch is set by a check that found verificationMu held by a queued search.
+var checkRefusedDuringSearch atomic.Bool
+
+// queueSearchHolding is set while a queued search holds verificationMu: a check refused then is
+// kicked again when the search lets go. Not while the search only waits behind a running check:
+// a check refused because of that check is dropped as always (decisions/067).
+var queueSearchHolding atomic.Bool
+
+// queueSearchHoldsLock reports a queued search holding verificationMu.
+func queueSearchHoldsLock() bool { return queueSearchHolding.Load() }
+
 var (
 	queueStatusMu  sync.Mutex
 	queueRunning   bool
@@ -437,7 +448,19 @@ func runQueuedSearch(ctx context.Context, p StartLoopPayload, configs *files.Con
 			return
 		}
 	}
-	defer verificationMu.Unlock()
+	// Only the refusals from here on are this search's to answer for.
+	checkRefusedDuringSearch.Store(false)
+	queueSearchHolding.Store(true)
+	defer func() {
+		verificationMu.Unlock()
+		// A check refused while this search held the lock (a sweep's kick, an add's local look)
+		// runs now instead of a whole check_interval later (decisions/067). The flag goes off after
+		// the swap, so a check refused right before the unlock still sees it on.
+		if checkRefusedDuringSearch.Swap(false) {
+			KickCheck()
+		}
+		queueSearchHolding.Store(false)
+	}()
 	queueStatusMu.Lock()
 	queueSearching = true
 	queueStatusMu.Unlock()
@@ -450,43 +473,64 @@ func runQueuedSearch(ctx context.Context, p StartLoopPayload, configs *files.Con
 	logger.Logger.Info().Str("anime", entry.Name).Ints("episodes", entry.Episodes).Msg("Search queue: searching Nyaa")
 	missing, err := searchOneAnime(p.FileManager, p.Backend, p.State, configs, anime)
 	if err != nil {
-		logger.Logger.Warn().Err(err).Str("anime", entry.Name).Msg("Search queue: the search could not run; it waits for the next slot")
+		logger.Logger.Warn().Err(err).Str("anime", entry.Name).Dur("retry_in", queueErrorWait).
+			Msg("Search queue: the search could not run; it waits and the next anime goes first")
 	}
-	done := time.Now()
 	s := searchQueueStore.Load()
 	if s == nil {
 		return
 	}
-	_, saveErr := s.Update(func(st *files.SearchQueueState) {
-		period := files.PeriodStart(configs.SearchQueuePeriod, done)
-		if !st.PeriodStart.Equal(period) {
-			st.PeriodStart, st.Used = period, 0
-		}
-		st.Used++
-		st.LastSearchAt = done
-		i := slices.IndexFunc(st.Entries, func(e files.SearchQueueEntry) bool { return e.MediaID == entry.MediaID })
-		if i < 0 {
-			return
-		}
-		if err == nil && len(missing) == 0 {
-			st.Entries = slices.Delete(st.Entries, i, i+1)
-			return
-		}
-		e := &st.Entries[i]
-		e.LastSearchAt = done
-		if err == nil {
-			// Something found resets the backoff: the next search waits the first wait again.
-			if len(missing) < len(e.Episodes) {
-				e.Misses = 0
-			}
-			e.Episodes = missing
-			e.Misses++
-			e.RetryAt = done.Add(queueMissWait(e.Misses))
-		}
-	})
-	if saveErr != nil {
+	if _, saveErr := s.Update(func(st *files.SearchQueueState) {
+		applySearchResult(st, configs, entry.MediaID, anime, missing, err, time.Now())
+	}); saveErr != nil {
 		logger.Logger.Warn().Err(saveErr).Msg("Failed to save the search queue")
 	}
+}
+
+// queueErrorWait is how long an entry whose search could not run (qBittorrent down, episodes.json
+// unreadable) waits before its next try. Nothing reached Nyaa, so it costs no budget, and the wait
+// keeps it from taking every slot while the others wait behind it (decisions/191).
+const queueErrorWait = 30 * time.Minute
+
+// applySearchResult writes one queued search into the queue's state. A search that ran counts
+// against the budget and sets the spacing; the episodes it was for that are still missing keep the
+// entry, with the next wait, and finding any of them resets the backoff. One that couldn't run
+// (err) counts nothing and waits queueErrorWait.
+//
+// missing is every episode still missing after the search, those that aired too recently to be
+// queued included: only the eligible ones (search_queue_after_hours) are the queue's, the others
+// the next sweep's.
+func applySearchResult(st *files.SearchQueueState, configs *files.Config, id int, anime anilist.MediaList, missing []int, err error, done time.Time) {
+	i := slices.IndexFunc(st.Entries, func(e files.SearchQueueEntry) bool { return e.MediaID == id })
+	if err != nil {
+		if i >= 0 {
+			st.Entries[i].RetryAt = done.Add(queueErrorWait)
+		}
+		return
+	}
+	period := files.PeriodStart(configs.SearchQueuePeriod, done)
+	if !st.PeriodStart.Equal(period) {
+		st.PeriodStart, st.Used = period, 0
+	}
+	st.Used++
+	st.LastSearchAt = done
+	if i < 0 {
+		return
+	}
+	e := &st.Entries[i]
+	still := eligibleEpisodes(anime, missing, time.Duration(configs.SearchQueueAfterHours)*time.Hour, done)
+	if len(still) == 0 {
+		st.Entries = slices.Delete(st.Entries, i, i+1)
+		return
+	}
+	// Something found resets the backoff: the next search waits the first wait again.
+	if slices.ContainsFunc(e.Episodes, func(ep int) bool { return !slices.Contains(missing, ep) }) {
+		e.Misses = 0
+	}
+	e.LastSearchAt = done
+	e.Episodes = still
+	e.Misses++
+	e.RetryAt = done.Add(queueMissWait(e.Misses))
 }
 
 // searchOneAnime searches one anime online and downloads what it finds, the way a check did before

@@ -165,3 +165,23 @@ func BenchmarkOfflineAnimeSearch(b *testing.B) {
 		_, _ = ScrapNyaaForAnime(scope, "Sousou no Frieren", []int{1, 2, 3}, nil, nil)
 	}
 }
+
+// An upload arriving mid-read pushes a row onto the next page: it is read once.
+func TestReadListingSkipsARowPushedOntoTheNextPage(t *testing.T) {
+	now := time.Now()
+	serveListing(t, [][]Row{
+		{row(10, "a", now), row(9, "b", now)},
+		{row(9, "b", now), row(8, "c", now)},
+	}, 0)
+	rows, _, err := ReadListing(CategoryEnglish, 7, time.Time{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []int64
+	for _, r := range rows {
+		ids = append(ids, r.ID)
+	}
+	if fmt.Sprint(ids) != "[10 9 8]" {
+		t.Fatalf("ids %v", ids)
+	}
+}

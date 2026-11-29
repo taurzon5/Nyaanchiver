@@ -12,7 +12,12 @@ for it (`TryLock` every 5 s) before each queued search. That is no queue of pass
 reads `episodes.json` inside the lock and writes only its own new records, so the stale read above
 doesn't apply. The other way round still drops: a check triggered while a queued search holds the
 lock (the loop's tick, `KickCheck` after a sweep, the check an add starts for its local look) is
-dropped like any concurrent pass, and the next tick covers it; a queued search takes seconds.
+refused like any concurrent pass, but not lost: the refusal is remembered
+(`checkRefusedDuringSearch`, set only while `queueSearchHolding` is on, which the search turns on
+once it holds the lock) and the search kicks the loop for a check as it lets go (`KickCheck`). A
+check refused while the search only waits behind a running check, or refused by another check, is
+dropped as before: a check is never queued behind another check. One refused in the instant the
+search lets go may still wait for the next tick.
 
 **Don't "fix" by:**
 - Reloading `episodes.json` in the middle of the pass "to see what the other saved" — the window stays open between the read and the write, and the two writes still fight.

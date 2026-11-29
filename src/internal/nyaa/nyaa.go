@@ -54,9 +54,6 @@ type TorrentResult struct {
 	// decisions/172): the daemon holds it for review and never downloads it on its own. It passed every
 	// other filter of the search, and doesn't count toward the pagination floor.
 	Unsure bool `json:"unsure,omitempty"`
-	// ReadAt is when a stored row was read off Nyaa (the sweep's time, decisions/190); zero for a row
-	// a search just fetched. The airing "wait N hours" rule measures against it (decisions/192).
-	ReadAt time.Time `json:"-"`
 }
 
 // sureCount is how many results matched the title outright: the pagination floor counts these

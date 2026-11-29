@@ -34,9 +34,6 @@ type Row struct {
 	DetailURL string    `json:"detail_url,omitempty"`
 	// Category is the app's name of the Nyaa category the row was listed in (CategoryEnglish…).
 	Category string `json:"category"`
-	// ReadAt is when the app read the row off Nyaa: a stored sweep's time, the check's for the RSS
-	// feed. Not stored per row (the sweep file has it once).
-	ReadAt time.Time `json:"-"`
 }
 
 // result is the row as a search result of scope, before the search fills in what it parsed from
@@ -53,7 +50,6 @@ func (r Row) result(scope Scope) TorrentResult {
 		Trusted:    r.Trusted,
 		Remake:     r.Remake,
 		Category:   scope.category(),
-		ReadAt:     r.ReadAt,
 	}
 }
 
@@ -197,6 +193,9 @@ const maxListingPages = 200
 // afterID, and the sweep would remember a newest id with uploads missing below it.
 func ReadListing(category string, afterID int64, notBefore time.Time) ([]Row, int, error) {
 	var out []Row
+	// lowest is the oldest id read so far: an upload that arrives mid-read pushes every row down,
+	// so the next page starts with rows already read, which are skipped.
+	var lowest int64
 	for page := 1; page <= maxListingPages; page++ {
 		doc, err := fetchNyaaPage(listingURL(category, page))
 		if err != nil {
@@ -210,10 +209,14 @@ func ReadListing(category string, afterID int64, notBefore time.Time) ([]Row, in
 			if r.ID == 0 {
 				continue
 			}
+			if lowest != 0 && r.ID >= lowest {
+				continue
+			}
 			if r.ID <= afterID || (!notBefore.IsZero() && r.Date.Before(notBefore)) {
 				return out, page, nil
 			}
 			out = append(out, r)
+			lowest = r.ID
 		}
 	}
 	logger.Logger.Warn().Str("category", category).Int("pages", maxListingPages).

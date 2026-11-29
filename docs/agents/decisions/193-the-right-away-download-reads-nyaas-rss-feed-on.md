@@ -26,9 +26,15 @@ per-queue override, like the other procurement settings; **off by default**.
   first category of those anime's searches: the check's offline searches judge only the first
   category ([#180](180-nyaas-categories-are-a-fallback-in-a-fixed-order.md)'s amendment), so a feed of
   a later one would never be matched.
-- **Matched with the sweep.** The feed's rows join the last day's sweep rows for that anime, judged
+- **Matched with the sweep.** The feed's rows join the sweep rows the anime is matched against
+  ([#190](190-a-check-matches-the-stored-daily-sweep-not-nyaa.md),
+  [#192](192-an-airing-episodes-wait-is-measured-from-when-its.md),
+  [#194](194-an-anime-the-app-hasnt-seen-gets-a-local-look.md)), judged
   by the same scrapes; a row in both is one release (the magnet dedupes it). The airing wait
   ([#192](192-an-airing-episodes-wait-is-measured-from-when-its.md)) measures from the check's time.
+- **A new anime too.** An airing anime the app hasn't seen gets every stored sweep for its local
+  look ([#194](194-an-anime-the-app-hasnt-seen-gets-a-local-look.md)) and, with right-away on, the
+  feed on top (`TestNewRightAwayAnimeGetsTheFeed`).
 - **The magnet.** The feed gives the info hash, not a magnet; the app writes the magnet Nyaa's
   listing would (`dn`, then Nyaa's five trackers in its order).
 - **The HEVC/AV1 replacement** of a first release taken this way comes with step 7's upgrades.

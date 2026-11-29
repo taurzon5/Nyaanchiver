@@ -185,8 +185,8 @@ type Config struct {
 	SearchQueueAfterHours int `json:"search_queue_after_hours"`
 	// AiringPick is when an airing episode is picked (decisions/192): "upgrade" (the first release,
 	// then an HEVC/AV1 encode once one is out; until the upgrades are built it picks like "sweep"),
-	// "sweep" (whatever the sweep brings) or "wait" (only from uploads read AiringWaitHours after it
-	// aired).
+	// "sweep" (whatever the sweep brings) or "wait" (only once Nyaa was read AiringWaitHours after it
+	// aired, then from every release stored since).
 	AiringPick      string `json:"airing_pick"`
 	AiringWaitHours int    `json:"airing_wait_hours"`
 	// RightAwayAiring reads Nyaa's RSS feed on every check and picks an airing episode at once

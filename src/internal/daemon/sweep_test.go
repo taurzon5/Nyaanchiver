@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -192,7 +193,7 @@ func TestCheckMatchesTheSweepOffline(t *testing.T) {
 	anime := airingAnime(500, "Sousou no Frieren", now.Add(-50*time.Hour), now.Add(-26*time.Hour))
 	rows := newCheckRows(configs, []anilist.MediaList{anime}, nil, now)
 	rows.known = map[int]bool{500: true}
-	searcher := rows.offlineSearcher(configs, anime, files.DownloadQueue{ID: files.DefaultQueueID}, nil, now)
+	searcher := rows.offlineSearcher(configs, anime, files.DownloadQueue{ID: files.DefaultQueueID}, nil)
 	result := processAnimeEpisodes(configs, torrents.NewFakeBackend(), anime, nil, nil, nil, map[files.EpisodeKey]bool{}, searcher, nil, shokoOwned{})
 
 	if len(*asked) != 0 {
@@ -206,20 +207,55 @@ func TestCheckMatchesTheSweepOffline(t *testing.T) {
 	}
 }
 
-// "Wait N hours": a release read less than N hours after its episode aired isn't picked; one read
-// later is (decisions/192).
-func TestAiringWaitDropsRowsReadTooSoon(t *testing.T) {
-	aired := time.Now().Add(-10 * time.Hour)
+// "Wait N hours": an airing episode's releases are held back while the rows were read less than N
+// hours after it aired, and all of them count once a later read is (decisions/192).
+func TestAiringWaitHoldsTheEpisodeUntilALateEnoughRead(t *testing.T) {
+	aired := time.Now().Add(-30 * time.Hour)
 	anime := airingAnime(501, "Show", aired)
 	ep := 1
-	early := nyaa.TorrentResult{Name: "early", Episode: &ep, ReadAt: aired.Add(2 * time.Hour)}
-	late := nyaa.TorrentResult{Name: "late", Episode: &ep, ReadAt: aired.Add(7 * time.Hour)}
-	s := withAiringWait(searcherFor(nil, []nyaa.TorrentResult{early, late}, []nyaa.TorrentResult{early, late}, nil), anime, 6*time.Hour, time.Now())
-	if got := s.searchAnime(anime.Media.Title, nil, []int{1}); len(got) != 1 || got[0].Name != "late" {
-		t.Fatalf("anime search kept %v", got)
+	first := nyaa.TorrentResult{Name: "first wave", Episode: &ep}
+	rows := []nyaa.TorrentResult{first}
+	soon := withAiringWait(searcherFor(nil, rows, rows, nil), anime, 6*time.Hour, aired.Add(2*time.Hour))
+	if got := soon.searchAnime(anime.Media.Title, nil, []int{1}); len(got) != 0 {
+		t.Fatalf("read 2 h after airing kept %v", got)
 	}
-	if got := s.searchSingleEpisode(anime.Media.AiringSchedule.Nodes[0], anime.Media, 1); len(got) != 1 || got[0].Name != "late" {
-		t.Fatalf("episode search kept %v", got)
+	if got := soon.searchSingleEpisode(anime.Media.AiringSchedule.Nodes[0], anime.Media, 1); len(got) != 0 {
+		t.Fatalf("episode search read 2 h after airing kept %v", got)
+	}
+	later := withAiringWait(searcherFor(nil, rows, rows, nil), anime, 6*time.Hour, aired.Add(26*time.Hour))
+	if got := later.searchAnime(anime.Media.Title, nil, []int{1}); len(got) != 1 {
+		t.Fatalf("a read 26 h after airing must count the first wave, got %v", got)
+	}
+}
+
+// With "wait", the first-wave release a sweep read too soon is picked from that older sweep once a
+// later sweep is read long enough after airing, even past the one-day rematch window.
+func TestAiringWaitPicksTheFirstWaveFromAnEarlierSweep(t *testing.T) {
+	store, _ := withSweepStores(t)
+	now := time.Now()
+	aired := now.Add(-31 * time.Hour)
+	first := nyaa.Row{ID: 1, Name: "[SubsPlease] Sousou no Frieren - 01 (1080p) [AAAA].mkv", Magnet: fakeMagnet(1), Seeders: "90", Category: nyaa.CategoryEnglish, Date: aired.Add(time.Hour)}
+	if err := store.Save(files.SweepRun{ReadAt: aired.Add(4 * time.Hour), Rows: []nyaa.Row{first}}, 30); err != nil {
+		t.Fatal(err)
+	}
+	configs := files.DefaultConfig()
+	configs.AiringPick = files.AiringPickWait
+	anime := airingAnime(700, "Sousou no Frieren", aired)
+	def := files.DownloadQueue{ID: files.DefaultQueueID}
+	check := func() int {
+		rows := newCheckRows(configs, []anilist.MediaList{anime}, nil, now)
+		rows.known = map[int]bool{700: true}
+		res := processAnimeEpisodes(configs, torrents.NewFakeBackend(), anime, nil, nil, nil, map[files.EpisodeKey]bool{}, rows.offlineSearcher(configs, anime, def, nil), nil, shokoOwned{})
+		return len(res.newEpisodes)
+	}
+	if n := check(); n != 0 {
+		t.Fatalf("only a read 4 h after airing: %d downloaded", n)
+	}
+	if err := store.Save(files.SweepRun{ReadAt: aired.Add(28 * time.Hour)}, 30); err != nil {
+		t.Fatal(err)
+	}
+	if n := check(); n != 1 {
+		t.Fatalf("after a read 28 h after airing the first wave must be picked, got %d", n)
 	}
 }
 
@@ -325,7 +361,7 @@ func TestRightAwayReadsTheFeedForAiringAnime(t *testing.T) {
 	if feeds != 1 {
 		t.Fatalf("want one feed request, got %d", feeds)
 	}
-	result := processAnimeEpisodes(configs, torrents.NewFakeBackend(), anime, nil, nil, nil, map[files.EpisodeKey]bool{}, rows.offlineSearcher(configs, anime, def, nil, now), nil, shokoOwned{})
+	result := processAnimeEpisodes(configs, torrents.NewFakeBackend(), anime, nil, nil, nil, map[files.EpisodeKey]bool{}, rows.offlineSearcher(configs, anime, def, nil), nil, shokoOwned{})
 	if len(result.newEpisodes) != 1 {
 		t.Fatalf("want episode 1 from the feed, got %+v", result.newEpisodes)
 	}
@@ -372,5 +408,79 @@ func TestOfflineSearchJudgesOnlyTheFirstCategory(t *testing.T) {
 	fb.sections = nyaa.Sections{Categories: []string{nyaa.CategoryRaw}}
 	if got := searchNyaaForAnime(fb, anilist.Title{Romaji: &title}, matchNames{}, []int{2}); len(got) != 1 {
 		t.Fatalf("a raw-only queue found %v", got)
+	}
+}
+
+// A search that couldn't run costs no budget and waits; a search that ran counts, keeps only the
+// episodes that are the queue's, and finding one of them resets the backoff (decisions/191).
+func TestApplySearchResult(t *testing.T) {
+	now := time.Now()
+	configs := files.DefaultConfig()
+	anime := airingAnime(9, "Show", now.Add(-100*time.Hour), now.Add(-90*time.Hour), now.Add(-2*time.Hour))
+	entry := func() files.SearchQueueState {
+		return files.SearchQueueState{Entries: []files.SearchQueueEntry{{MediaID: 9, Episodes: []int{1, 2}, Misses: 3}}}
+	}
+
+	st := entry()
+	applySearchResult(&st, configs, 9, anime, nil, errors.New("qbittorrent down"), now)
+	if st.Used != 0 || !st.LastSearchAt.IsZero() || !st.Entries[0].RetryAt.Equal(now.Add(queueErrorWait)) || st.Entries[0].Misses != 3 {
+		t.Fatalf("failed search: %+v", st)
+	}
+
+	st = entry()
+	applySearchResult(&st, configs, 9, anime, []int{2, 3}, nil, now)
+	e := st.Entries[0]
+	if st.Used != 1 || !slices.Equal(e.Episodes, []int{2}) || e.Misses != 1 || !e.RetryAt.Equal(now.Add(time.Hour)) {
+		t.Fatalf("found episode 1: %+v", st)
+	}
+
+	st = entry()
+	applySearchResult(&st, configs, 9, anime, []int{1, 2}, nil, now)
+	if st.Entries[0].Misses != 4 {
+		t.Fatalf("found nothing: misses %d", st.Entries[0].Misses)
+	}
+
+	// Episode 3 aired 2 h ago: it is the next sweep's, not the queue's.
+	st = entry()
+	applySearchResult(&st, configs, 9, anime, []int{3}, nil, now)
+	if len(st.Entries) != 0 {
+		t.Fatalf("want the entry gone, got %+v", st.Entries)
+	}
+}
+
+// A check refused while a queued search holds the lock is remembered, so the search kicks it when
+// it lets go (decisions/067).
+func TestCheckRefusedDuringAQueuedSearchIsRemembered(t *testing.T) {
+	verificationMu.Lock()
+	queueSearchHolding.Store(true)
+	t.Cleanup(func() { queueSearchHolding.Store(false); checkRefusedDuringSearch.Store(false) })
+	AnimeVerification(t.Context(), nil, NewState(), nil, nil, nil)
+	verificationMu.Unlock()
+	if !checkRefusedDuringSearch.Load() {
+		t.Fatal("the refused check was not remembered")
+	}
+
+	// Refused because another check runs: dropped, not remembered.
+	checkRefusedDuringSearch.Store(false)
+	queueSearchHolding.Store(false)
+	verificationMu.Lock()
+	AnimeVerification(t.Context(), nil, NewState(), nil, nil, nil)
+	verificationMu.Unlock()
+	if checkRefusedDuringSearch.Load() {
+		t.Fatal("a check refused by another check was remembered")
+	}
+}
+
+// A new airing anime with right-away on gets the feed on its first check too.
+func TestNewRightAwayAnimeGetsTheFeed(t *testing.T) {
+	_, _ = withSweepStores(t)
+	now := time.Now()
+	configs := files.DefaultConfig()
+	configs.RightAwayAiring = true
+	anime := airingAnime(800, "Show", now.Add(-time.Hour))
+	rows := &checkRows{now: now, known: map[int]bool{}, feeds: map[string][]nyaa.Row{nyaa.CategoryEnglish: {{ID: 5, Name: "[A] Show - 01 (1080p)", Category: nyaa.CategoryEnglish}}}}
+	o, read := rows.offlineFor(configs, anime, files.DownloadQueue{ID: files.DefaultQueueID})
+	if o.Len() != 1 || !read.Equal(now) {
+		t.Fatalf("new right-away anime: %d rows, read %v", o.Len(), read)
 	}
 }

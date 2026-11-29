@@ -320,31 +320,31 @@ func KickCheck() {
 // last day's, so a sweep run by hand on top of the scheduled one doesn't hide the day's uploads.
 const sweepRematchWindow = 24 * time.Hour
 
-// sweepRows is the rows every check matches again, read at the check's start.
-func sweepRows(now time.Time) []nyaa.Row {
+// sweepRows is the rows every check matches again, read at the check's start, as a pool.
+func sweepRows(now time.Time) pool {
 	s := sweepStore.Load()
 	if s == nil {
-		return nil
+		return pool{offline: nyaa.NewOffline(nil)}
 	}
-	rows, err := s.Recent(now.Add(-sweepRematchWindow))
+	rows, readAt, err := s.Recent(now.Add(-sweepRematchWindow))
 	if err != nil {
 		logger.Logger.Warn().Err(err).Msg("Failed to read the stored sweeps; this check matches nothing offline")
-		return nil
+		return pool{offline: nyaa.NewOffline(nil)}
 	}
-	return rows
+	return newPool(rows, readAt)
 }
 
 // allSweepRows is every stored sweep's rows, for the local look of an anime just added
 // (decisions/194).
-func allSweepRows() []nyaa.Row {
+func allSweepRows() pool {
 	s := sweepStore.Load()
 	if s == nil {
-		return nil
+		return pool{offline: nyaa.NewOffline(nil)}
 	}
-	rows, err := s.All()
+	rows, readAt, err := s.All()
 	if err != nil {
 		logger.Logger.Warn().Err(err).Msg("Failed to read the stored sweeps for a new anime's local look")
-		return nil
+		return pool{offline: nyaa.NewOffline(nil)}
 	}
-	return rows
+	return newPool(rows, readAt)
 }

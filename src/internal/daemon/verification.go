@@ -47,6 +47,11 @@ var verificationMu sync.Mutex
 
 func AnimeVerification(ctx context.Context, fileManager FileManagerInterface, state *State, jobQueue *JobQueue, backend torrents.TorrentBackend, librarian files.Librarian) {
 	if !verificationMu.TryLock() {
+		// Held by a queued search: it kicks a check when it lets go, so this trigger isn't lost.
+		// Held by another check: dropped, as always (decisions/067).
+		if queueSearchHoldsLock() {
+			checkRefusedDuringSearch.Store(true)
+		}
 		logger.Logger.Info().Msg("Verification already running; skipping this trigger")
 		return
 	}
@@ -351,7 +356,7 @@ outer:
 				aliases := animeSettings[a.Media.Id].MatchAliases(configs.TypedAliases)
 				searcher := queueSearcher(configs, queue, aliases...)
 				if offline {
-					searcher = rows.offlineSearcher(configs, a, queue, aliases, time.Now())
+					searcher = rows.offlineSearcher(configs, a, queue, aliases)
 				}
 				resultCh <- processAnimeEpisodes(configs, backend, a, downloadedTorrents, savedEpisodes, seriesIndex, blockedMap, searcher, disk, shokoOwned{episodes: inShoko[a.Media.Id], trackInPacks: configs.KeepsShokoPackEpisodes(animeSettings[a.Media.Id])})
 			}(anime, queue)

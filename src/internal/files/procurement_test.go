@@ -62,17 +62,17 @@ func TestSweepStoreRecentAndKeep(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	rows, err := s.Recent(now.Add(-24 * time.Hour))
-	if err != nil || len(rows) != 1 || rows[0].ID != 3 || !rows[0].ReadAt.Equal(now.Add(-2*time.Hour)) {
+	rows, readAt, err := s.Recent(now.Add(-24 * time.Hour))
+	if err != nil || len(rows) != 1 || rows[0].ID != 3 || !readAt.Equal(now.Add(-2*time.Hour)) {
 		t.Fatalf("recent: %+v %v", rows, err)
 	}
-	if all, _ := s.All(); len(all) != 3 {
+	if all, _, _ := s.All(); len(all) != 3 {
 		t.Fatalf("all: %d", len(all))
 	}
 	if err := s.Save(SweepRun{ReadAt: now}, 2); err != nil {
 		t.Fatal(err)
 	}
-	if all, _ := s.All(); len(all) != 2 {
+	if all, _, _ := s.All(); len(all) != 2 {
 		t.Fatalf("after keep 2 days: %d rows", len(all))
 	}
 }

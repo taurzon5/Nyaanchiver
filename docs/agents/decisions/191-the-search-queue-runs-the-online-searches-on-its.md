@@ -2,13 +2,15 @@
 
 **Location:** `internal/daemon/searchqueue.go` — `observeQueue`, `eligibleEpisodes`,
 `queueMissWait`, `searchSpacing`, `openShare`, `nextSearchSlot`, `dueEntry`,
-`runSearchQueueWorker`, `searchQueueStep`, `runQueuedSearch`, `searchOneAnime`,
+`applySearchResult`, `queueErrorWait`, `runSearchQueueWorker`, `searchQueueStep`,
+`runQueuedSearch`, `searchOneAnime`,
 `rememberAnimes`; `internal/files/search_queue.go` — `SearchQueueStore`, `SearchQueueState`,
 `SearchQueueEntry`; `internal/files/procurement.go` — `SearchWindow`, `PeriodStart`,
 `PeriodLength`, `Config.SearchOpen`, `Config.ValidateProcurement`; `internal/daemon/verification.go`
 — the observations and `observeQueue` after the anime loop; `internal/api/endpoint_procurement.go`
 — `GET /search-queue`; `cmd/cli/sweep.go` — `search-queue`. Tests: `TestObserveQueueJoiningRules`,
-`TestNextSearchSlot`, `TestQueueMissWait`, `TestDueEntryFollowsTheDownloadQueues`, `TestSearchWindowOpen`,
+`TestNextSearchSlot`, `TestQueueMissWait`, `TestDueEntryFollowsTheDownloadQueues`,
+`TestApplySearchResult`, `TestCheckRefusedDuringAQueuedSearchIsRemembered`, `TestSearchWindowOpen`,
 `TestValidateProcurementFillsTheDefaults`, `TestSweepAndSearchQueueStatus`.
 
 **What it looks like:**
@@ -42,6 +44,13 @@ doubling to 24 h, reset when the search finds any of the episodes it was for).
 - **The last check's anime.** The search needs the list entry (title, episodes, progress, the
   account's status). The check has it, so the worker uses the check's snapshot; after a restart the
   first check comes before any search.
+- **A search that couldn't run costs nothing.** qBittorrent down or `episodes.json` unreadable stops
+  a queued search before any Nyaa request: it doesn't count against the budget or the spacing, and
+  the entry waits 30 minutes (`queueErrorWait`, the sweep's own retry wait) so the next anime goes
+  first instead of the same one taking every slot.
+- **Only the queue's episodes.** A search returns every episode still missing, one that aired an
+  hour ago included; the entry keeps only those past `search_queue_after_hours`, the others are the
+  next sweep's. The backoff resets when the search found any of the episodes the entry was for.
 - **Rechecks the blacklist.** The snapshot is the last check's; blacklisting or removing an anime
   takes it out of the queue at once, and the worker reads the blacklist again before each search
   ([decisions/155](155-the-apps-blacklist-stops-checking-and-downloading.md)).
@@ -62,4 +71,5 @@ doubling to 24 h, reset when the search finds any of the episodes it was for).
   categories and pages, and the user chose the anime;
 - letting the queue hold a found download back: the procurement spec dropped that option;
 - running `handleSavedEpisodes` after a queued search;
-- giving a new anime's or an undated episode's entry the 1-day wait.
+- giving a new anime's or an undated episode's entry the 1-day wait;
+- counting a search that never reached Nyaa against the budget, or leaving its entry due at once.

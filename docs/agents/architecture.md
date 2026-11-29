@@ -68,7 +68,7 @@ The daemon ships as a single self-contained binary, but it is **not** a torrent 
 | `pending_jobs.json` | `~/.autoAnimeDownloader/` | Persisted job queue (`organize` jobs) |
 | `releases.json` | `~/.autoAnimeDownloader/` | What each added torrent was, by info hash: release name, Nyaa page, seeders when chosen, how it came, the tags parsed from its name, the episodes added from it (`files.ReleaseStore`, written by `daemon.recordRelease` at every add, [decisions/150](decisions/150-what-a-torrent-was-is-recorded-once-per-info-hash.md)) |
 | `reviews.json` | `~/.autoAnimeDownloader/` | The releases held for review and the remembered rejections (`files.ReviewStore`, set in `main.go` with `daemon.SetReviewStore`). Written at the end of each anime's pass (`syncHeld`): new holds join, a hold whose episodes are no longer missing leaves ([decisions/172](decisions/172-a-close-but-unsure-name-is-held-for-review.md)) |
-| `sweeps/` | `~/.autoAnimeDownloader/` | The daily sweeps: one `<unix seconds>.json` per sweep (`files.SweepStore`), the uploads it read by category and, per category, the newest upload id read, where the next sweep stops. Kept `sweep_keep_days`. A check matches the last day's; an anime the app hadn't seen, all of them ([decisions/190](decisions/190-a-check-matches-the-stored-daily-sweep-not-nyaa.md), [decisions/194](decisions/194-an-anime-the-app-hasnt-seen-gets-a-local-look.md)). Disposable: deleting it costs one catch-up read |
+| `sweeps/` | `~/.autoAnimeDownloader/` | The daily sweeps: one `<unix seconds>.json` per sweep (`files.SweepStore`), the uploads it read by category and, per category, the newest upload id read, where the next sweep stops. Kept `sweep_keep_days`. A check matches the last day's; an anime the app hadn't seen, all of them; an airing anime with `airing_pick: "wait"`, the last two days plus the wait (decisions/192) ([decisions/190](decisions/190-a-check-matches-the-stored-daily-sweep-not-nyaa.md), [decisions/194](decisions/194-an-anime-the-app-hasnt-seen-gets-a-local-look.md)). Disposable: deleting it costs one catch-up read |
 | `search_queue.json` | `~/.autoAnimeDownloader/` | The **search queue** (`files.SearchQueueStore`): the anime waiting for an online search, oldest first, each with its misses and wait, the anime a check has seen (`known`) and the budget used this period. **Not `queues.json`**: those are the download queues the user makes, which order and rank the searches ([decisions/191](decisions/191-the-search-queue-runs-the-online-searches-on-its.md)) |
 | `queues.json` | `~/.autoAnimeDownloader/` | The **download queues** the user made: their order, each one's ranking and the anime it lists (`files.QueueStore`, set in `main.go` with `daemon.SetQueueStore`). The default queue is always in it, lists no anime (it holds every other) and ranks with `config.json`'s `priorities`. Not in `config.json`, because `PUT /config` writes the whole config a Settings tab loaded ([decisions/164](decisions/164-download-queues-search-in-their-order-and-rank.md)). They order the **search**, not the downloads: the download order is qBittorrent's own queue |
 | `nyaa-files/` | `~/.autoAnimeDownloader/` | One `<nyaa id>.json` per torrent file list read from Nyaa, kept forever ([decisions/163](decisions/163-a-megapack-is-a-torrent-whose-files-map-onto-two.md)) |
@@ -229,12 +229,14 @@ with no peers), `manual_download.go` (downloads coming from the API), `standalon
 
 **One pass at a time**: `AnimeVerification` takes `verificationMu.TryLock()` and returns immediately
 if another is already running (decisions/067). The search queue's worker takes the same mutex
-(waiting for it) for each search, so a queued search never overlaps a check.
+(waiting for it) for each search, so a queued search never overlaps a check; a check refused
+meanwhile (a sweep's kick, an add's local look) is kicked again when the search lets go.
 
 **The check doesn't search Nyaa.** Each anime's searcher is `checkRows.offlineSearcher`
 (`sweep_match.go`): the same searches over the last day's stored sweep (`categoryFallback.offline`
-→ `nyaa.Scope.WithOffline`), plus every stored sweep for an anime the queue hasn't seen and the RSS
-feed for an airing anime with right-away on. Only **without a sweep store** (the tests, which
+→ `nyaa.Scope.WithOffline`), every stored sweep instead for an anime the queue hasn't seen, the
+sweeps of the last two days plus the wait for an airing anime with `airing_pick: "wait"`
+(decisions/192), and the RSS feed on top for an airing anime with right-away on. Only **without a sweep store** (the tests, which
 never call `SetSweepStore`) does the check search online as before, so the golden set and the
 orchestration tests still exercise the online searches. After the anime loop `observeQueue`
 writes what stays missing into `search_queue.json`. Three goroutines run beside the loop and stop

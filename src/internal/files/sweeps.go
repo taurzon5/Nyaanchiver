@@ -87,9 +87,6 @@ func (s *SweepStore) read(name string) (*SweepRun, error) {
 	if err := json.Unmarshal(data, &run); err != nil {
 		return nil, fmt.Errorf("parse sweep %s: %w", name, err)
 	}
-	for i := range run.Rows {
-		run.Rows[i].ReadAt = run.ReadAt
-	}
 	return &run, nil
 }
 
@@ -121,19 +118,19 @@ func (s *SweepStore) lastLocked() (*SweepRun, error) {
 }
 
 // Recent is the rows of the sweeps read at since or later, oldest first, and always the newest
-// sweep's: what every check matches again without going online (decisions/190).
-func (s *SweepStore) Recent(since time.Time) ([]nyaa.Row, error) {
+// sweep's: what every check matches again without going online (decisions/190). readAt is the
+// newest of those sweeps' read times, also when it read no new upload (decisions/192).
+func (s *SweepStore) Recent(since time.Time) (rows []nyaa.Row, readAt time.Time, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	names, err := s.files()
 	if err != nil {
-		return nil, err
+		return nil, time.Time{}, err
 	}
 	if s.cache == nil {
 		s.cache = map[string]*SweepRun{}
 	}
 	keep := map[string]bool{}
-	var rows []nyaa.Row
 	for i, name := range names {
 		secs, _ := strconv.ParseInt(strings.TrimSuffix(name, ".json"), 10, 64)
 		if time.Unix(secs, 0).Before(since) && i != len(names)-1 {
@@ -148,33 +145,38 @@ func (s *SweepStore) Recent(since time.Time) ([]nyaa.Row, error) {
 		}
 		keep[name] = true
 		rows = append(rows, run.Rows...)
+		if run.ReadAt.After(readAt) {
+			readAt = run.ReadAt
+		}
 	}
 	for name := range s.cache {
 		if !keep[name] {
 			delete(s.cache, name)
 		}
 	}
-	return rows, nil
+	return rows, readAt, nil
 }
 
-// All is every stored sweep's rows, oldest sweep first: the local look of an anime just added
-// (decisions/194).
-func (s *SweepStore) All() ([]nyaa.Row, error) {
+// All is every stored sweep's rows, oldest sweep first, and the newest read time: the local look
+// of an anime just added (decisions/194).
+func (s *SweepStore) All() (rows []nyaa.Row, readAt time.Time, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	names, err := s.files()
 	if err != nil {
-		return nil, err
+		return nil, time.Time{}, err
 	}
-	var rows []nyaa.Row
 	for _, name := range names {
 		run, err := s.read(name)
 		if err != nil {
 			continue
 		}
 		rows = append(rows, run.Rows...)
+		if run.ReadAt.After(readAt) {
+			readAt = run.ReadAt
+		}
 	}
-	return rows, nil
+	return rows, readAt, nil
 }
 
 // Save writes run as the newest sweep and removes the sweeps older than keepDays (0 keeps one
@@ -196,9 +198,6 @@ func (s *SweepStore) Save(run SweepRun, keepDays int) error {
 	}
 	if err := os.Rename(tmp, filepath.Join(s.dir, name)); err != nil {
 		return fmt.Errorf("write sweep: %w", err)
-	}
-	for i := range run.Rows {
-		run.Rows[i].ReadAt = run.ReadAt
 	}
 	s.last, s.lastLoaded = &run, true
 
