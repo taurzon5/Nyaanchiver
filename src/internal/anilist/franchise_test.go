@@ -130,3 +130,29 @@ func TestSimilarFranchiseTitles(t *testing.T) {
 		}
 	}
 }
+
+// The main-title search (decisions/206) is only for an anime no other anime is related to: its
+// source novel and manga don't count, a prequel, a side story or a relation of unknown format does.
+func TestHasRelatedAnime(t *testing.T) {
+	edge := func(rel string, format MediaFormat) MediaRelationEdge {
+		return MediaRelationEdge{RelationType: rel, Node: MediaRelationNode{Format: format}}
+	}
+	cases := []struct {
+		name  string
+		edges []MediaRelationEdge
+		want  bool
+	}{
+		{"none", nil, false},
+		{"only its novel and manga (186541)", []MediaRelationEdge{edge("ADAPTATION", MediaFormatNovel), edge("ALTERNATIVE", MediaFormatManga)}, false},
+		{"a TV prequel", []MediaRelationEdge{edge("PREQUEL", MediaFormatTV)}, true},
+		{"a side story OVA", []MediaRelationEdge{edge("SIDE_STORY", MediaFormatOVA)}, true},
+		{"a relation of unknown format", []MediaRelationEdge{edge("SEQUEL", "")}, true},
+		{"a character link is no franchise", []MediaRelationEdge{edge("CHARACTER", MediaFormatTV)}, false},
+	}
+	for _, c := range cases {
+		m := Media{Relations: MediaRelations{Edges: c.edges}}
+		if got := m.HasRelatedAnime(); got != c.want {
+			t.Errorf("%s: want %v, got %v", c.name, c.want, got)
+		}
+	}
+}

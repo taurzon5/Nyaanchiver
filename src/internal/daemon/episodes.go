@@ -231,7 +231,7 @@ func processAnimeEpisodes(
 	}
 
 	if magnetsForEpisodes == nil && len(sel.toDownload) > 0 {
-		found, unsure := splitUnsure(searcher.searchAnime(anime.Media.Title, synonyms, episodeNumbers(sel.toDownload)))
+		found, unsure := splitUnsure(searcher.searchAnime(anime.Media, episodeNumbers(sel.toDownload)))
 		packs, singles, packStats := partitionSearchResults(configs, anime, animeSeason, rankSeriesResults(found, finished, searcher.ranking))
 		heldRows = append(heldRows, heldFromAnimeSearch(configs, anime, animeSeason, newPackAxis(anime, animePart, seriesIndex, totalEpisodes), unsure, episodeNumbers(sel.toDownload))...)
 

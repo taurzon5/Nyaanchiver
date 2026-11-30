@@ -216,14 +216,14 @@ func TestAiringWaitHoldsTheEpisodeUntilALateEnoughRead(t *testing.T) {
 	first := nyaa.TorrentResult{Name: "first wave", Episode: &ep}
 	rows := []nyaa.TorrentResult{first}
 	soon := withAiringWait(searcherFor(nil, rows, rows, nil), anime, 6*time.Hour, aired.Add(2*time.Hour))
-	if got := soon.searchAnime(anime.Media.Title, nil, []int{1}); len(got) != 0 {
+	if got := soon.searchAnime(anime.Media, []int{1}); len(got) != 0 {
 		t.Fatalf("read 2 h after airing kept %v", got)
 	}
 	if got := soon.searchSingleEpisode(anime.Media.AiringSchedule.Nodes[0], anime.Media, 1); len(got) != 0 {
 		t.Fatalf("episode search read 2 h after airing kept %v", got)
 	}
 	later := withAiringWait(searcherFor(nil, rows, rows, nil), anime, 6*time.Hour, aired.Add(26*time.Hour))
-	if got := later.searchAnime(anime.Media.Title, nil, []int{1}); len(got) != 1 {
+	if got := later.searchAnime(anime.Media, []int{1}); len(got) != 1 {
 		t.Fatalf("a read 26 h after airing must count the first wave, got %v", got)
 	}
 }

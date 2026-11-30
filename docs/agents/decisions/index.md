@@ -195,3 +195,4 @@ do not edit by hand.
 - [**#192** — An airing episode's wait is measured from when its releases were read, and "pick, then upgrade" picks like the sweep until step 7](192-an-airing-episodes-wait-is-measured-from-when-its.md)
 - [**#193** — The right-away download reads Nyaa's RSS feed on every check, only for airing anime that have it on](193-the-right-away-download-reads-nyaas-rss-feed-on.md)
 - [**#194** — An anime the app hasn't seen gets a local look in every stored sweep, then joins the search queue at once](194-an-anime-the-app-hasnt-seen-gets-a-local-look.md)
+- [**#206** — An anime with no related anime is also searched by its title up to the first comma or colon](206-a-title-is-also-searched-up-to-its-first-comma-or.md)

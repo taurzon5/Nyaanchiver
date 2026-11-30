@@ -44,6 +44,12 @@ say `S01E14-E25`, `S01 Part2` or nothing, which is the numbering the cour really
 - Matching a JoJo-shaped pattern ("Part N–Title") in `rePartPatterns`: the same regex reads torrent
   names, and the evidence that the number is the source's is the relation, not the punctuation.
 - Filtering source-title synonyms in `ExtractAnimeSeasonPart` itself: it takes titles and synonyms
-  only (the cour rule of the amendment needs nothing more, so it lives there), and the anime
-  search (`nyaaSearcher.searchAnime`) has no relations to pass — filtering at the `Media` keeps the
-  signatures as they are.
+  only (the cour rule of the amendment needs nothing more, so it lives there), and its callers
+  outside the pass (the pickers, the debug pass) have no relations at hand. Filtering at the
+  `Media`, through `OwnSynonyms`, is the one place every caller already goes through.
+
+**Amendment (see [#206](206-a-title-is-also-searched-up-to-its-first-comma-or.md)):** the anime search
+(`nyaaSearcher.searchAnime`) now takes the whole `Media`, not the synonyms: its relations decide
+the main-title search. It reads the synonyms through `OwnSynonyms` itself (`animeNames` in
+`search.go`); `processAnimeEpisodes` and `RunAnimeDebug` still read season and part once from the
+same `OwnSynonyms`.

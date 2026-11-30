@@ -103,7 +103,7 @@ func previewWholeTitle(configs *files.Config, mediaID int, query string, queue f
 		season, part := seasonPartOf(anime.Media)
 		if used == "" {
 			used, results, err = previewInSections(fallback, func(scope nyaa.Scope) (string, []nyaa.TorrentResult, error) {
-				return previewSearchWithVariants(anime.Media.Title, matchNames{aliases: aliases, synonyms: anime.Media.OwnSynonyms()}, func(title string) ([]nyaa.TorrentResult, error) {
+				return previewSearchWithVariants(anime.Media.Title, animeNames(anime.Media, aliases), func(title string) ([]nyaa.TorrentResult, error) {
 					return nyaa.ScrapNyaaForAnime(scope, title, nil, season, part)
 				}, nyaa.SortTorrentResults)
 			})
@@ -193,7 +193,7 @@ func wrapNyaaSearchError(err error) error {
 // they wait for review (decisions/172). The query it reports is the first variant, the one the
 // picker shows to edit.
 func previewSearchWithVariants(titles anilist.Title, names matchNames, searchFn nyaaSearchFunc, rank func([]nyaa.TorrentResult) []nyaa.TorrentResult) (string, []nyaa.TorrentResult, error) {
-	variants := withAliasVariants(buildTitleVariants(titles), names.aliases)
+	variants := names.variants(titles)
 	if len(variants) == 0 {
 		return "", nil, nil
 	}

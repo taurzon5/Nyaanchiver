@@ -327,7 +327,7 @@ func TestProcessAnimeEpisodes_LeavesOutTheUntickedTorrent(t *testing.T) {
 	other := nyaa.TorrentResult{Name: "[Group] Show - 02 [1080p].mkv", MagnetLink: "magnet:?xt=urn:btih:ffffffffffffffffffffffffffffffffffffffff", Size: 100, Seeders: "10"}
 	searcher := func(results ...nyaa.TorrentResult) nyaaSearcher {
 		return nyaaSearcher{
-			searchAnime:         func(anilist.Title, []string, []int) []nyaa.TorrentResult { return nil },
+			searchAnime:         func(anilist.Media, []int) []nyaa.TorrentResult { return nil },
 			searchSingleEpisode: func(anilist.AiringNode, anilist.Media, int) []nyaa.TorrentResult { return results },
 			searchMovie:         func(anilist.Title, bool) []nyaa.TorrentResult { return nil },
 		}

@@ -25,7 +25,10 @@ Zero results → the query is wrong (step 5). Results, but the anime still fails
 Built from the title variants: `search.go:buildTitleVariants` → `nyaa.GenerateSearchTitleVariants`
 (`nyaa/nyaa.go`), which tries clean romaji → original romaji → clean english → original english → romaji base
 title + English subtitle, the way Erai-raws names OVAs ("… Honki Dasu Part 2 - Eris the Goblin
-Slayer") → (last) the title without its "x" joiner ("spy family"). A "×" is cleaned to " x "
+Slayer") → the title without its "x" joiner ("spy family") → the native title. For an anime with no
+related anime, `matchNames.variants` (`search.go`) then adds each title cut at its first ", " or ": "
+when that leaves three words or more ("mezametara saikyou soubi to uchuusenmochi datta node",
+[decisions/206](../../../docs/agents/decisions/206-a-title-is-also-searched-up-to-its-first-comma-or.md)). A "×" is cleaned to " x "
 ([decisions/166](../../../docs/agents/decisions/166-an-x-joining-two-title-words-is-optional-in-title.md)). A one-episode entry (OVA, special) whose release has no number is found as an unlabeled
 pack, not an episode: see [decisions/123](../../../docs/agents/decisions/123-a-one-episode-entry-covers-episode-1-even-when-the.md).
 An entry AniList split off a shared base ("<Base> - 1st STAGE" / "<Base> - 2nd & 3rd STAGE") is
@@ -36,7 +39,7 @@ filter.
 
 Search [nyaa.si](https://nyaa.si) by hand with each variant. If none works: the anime may not be on
 Nyaa, or the fansub community uses another title — compare against what's actually posted, and
-consider a better variant (strip the subtitle after `:`, shorter prefixes).
+consider a better variant (shorter prefixes; the cut at the first comma or colon is searched only for an anime with no related anime, decisions/206 — for one that has, an alias does it).
 
 `searchNyaaWithVariants` (`daemon/search.go`) **searches every variant** (aliases last) and ranks the
 union ([decisions/076](../../../docs/agents/decisions/076-searchnyaawithvariants-stops-at-the-first-variant.md),

@@ -61,3 +61,7 @@ come after it.
 **Amendment (see #76):** every variant is searched now, so "searched last" no longer protects an
 earlier variant's result, and the cost paragraph above understates it: the native title costs one
 more search on every pass, not only when the others found nothing.
+
+**Amendment (see [#206](206-a-title-is-also-searched-up-to-its-first-comma-or.md)):** "last" is
+among the AniList title variants of `GenerateSearchTitleVariants`. For an anime with no related
+anime, the main-title cuts come after the native title, and the aliases after them.

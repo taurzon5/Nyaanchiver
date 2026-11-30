@@ -168,8 +168,8 @@ func withAiringWait(s nyaaSearcher, anime anilist.MediaList, wait time.Duration,
 	}
 	tooSoon := func(aired time.Time) bool { return read.Sub(aired) < wait }
 	anime0, single0 := s.searchAnime, s.searchSingleEpisode
-	s.searchAnime = func(titles anilist.Title, synonyms []string, episodes []int) []nyaa.TorrentResult {
-		return slices.DeleteFunc(anime0(titles, synonyms, episodes), func(tr nyaa.TorrentResult) bool {
+	s.searchAnime = func(media anilist.Media, episodes []int) []nyaa.TorrentResult {
+		return slices.DeleteFunc(anime0(media, episodes), func(tr nyaa.TorrentResult) bool {
 			if tr.IsBatch || tr.Episode == nil {
 				return false
 			}

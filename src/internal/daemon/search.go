@@ -28,7 +28,9 @@ type dropStats struct {
 type nyaaSearchFunc func(title string) ([]nyaa.TorrentResult, error)
 
 type nyaaSearcher struct {
-	searchAnime func(titles anilist.Title, synonyms []string, episodes []int) []nyaa.TorrentResult
+	// searchAnime takes the whole Media too: its relations decide the main-title search
+	// (decisions/206).
+	searchAnime func(media anilist.Media, episodes []int) []nyaa.TorrentResult
 	// searchSingleEpisode takes the whole Media, so no caller can pass the synonyms or relations
 	// empty and silently skip the offset and split-entry fallbacks.
 	searchSingleEpisode func(ep anilist.AiringNode, media anilist.Media, totalEpisodes int) []nyaa.TorrentResult
@@ -57,8 +59,8 @@ func defaultNyaaSearcher(fallback categoryFallback) nyaaSearcher {
 // every other title and matched like its titles (decisions/173).
 func defaultNyaaSearcherFor(fallback categoryFallback, aliases []string) nyaaSearcher {
 	return nyaaSearcher{
-		searchAnime: func(titles anilist.Title, synonyms []string, episodes []int) []nyaa.TorrentResult {
-			return searchNyaaForAnime(fallback, titles, matchNames{aliases: aliases, synonyms: synonyms}, episodes)
+		searchAnime: func(media anilist.Media, episodes []int) []nyaa.TorrentResult {
+			return searchNyaaForAnime(fallback, media.Title, animeNames(media, aliases), episodes)
 		},
 		searchSingleEpisode: func(ep anilist.AiringNode, media anilist.Media, totalEpisodes int) []nyaa.TorrentResult {
 			return searchNyaaForSingleEpisode(fallback, ep, media, aliases, totalEpisodes)
@@ -224,6 +226,37 @@ func buildTitleVariants(titles anilist.Title) []string {
 type matchNames struct {
 	aliases  []string
 	synonyms []string
+	// mainTitles also searches each title cut at its first comma or colon (nyaa.MainTitleVariants):
+	// only for an anime no other anime shares the name with, since a row matched against the cut
+	// matches outright (decisions/206).
+	mainTitles bool
+}
+
+// animeNames are a series' names for its searches: its own synonyms, its aliases, and the main-title
+// cut when no other anime is related to it (decisions/206).
+func animeNames(media anilist.Media, aliases []string) matchNames {
+	return matchNames{aliases: aliases, synonyms: media.OwnSynonyms(), mainTitles: !media.HasRelatedAnime()}
+}
+
+// variants is what a search asks Nyaa for: the title variants, the main-title cuts when allowed,
+// then the aliases (decisions/076, decisions/173, decisions/206).
+func (n matchNames) variants(titles anilist.Title) []string {
+	variants := buildTitleVariants(titles)
+	if n.mainTitles {
+		var romaji, english string
+		if titles.Romaji != nil {
+			romaji = *titles.Romaji
+		}
+		if titles.English != nil {
+			english = *titles.English
+		}
+		for _, short := range nyaa.MainTitleVariants(romaji, english) {
+			if !slices.ContainsFunc(variants, func(v string) bool { return strings.EqualFold(v, short) }) {
+				variants = append(variants, short)
+			}
+		}
+	}
+	return withAliasVariants(variants, n.aliases)
 }
 
 // titleSet is what a search's unsure rows are judged against again.
@@ -274,7 +307,7 @@ func hasSure(results []nyaa.TorrentResult) bool {
 // the live one. Each variant's rows are judged again against every name of the anime
 // (decisions/172); unsure ones come along, flagged, for review.
 func searchNyaaWithVariants(titles anilist.Title, names matchNames, searchFn nyaaSearchFunc, rank func([]nyaa.TorrentResult) []nyaa.TorrentResult, logLabel string) ([]nyaa.TorrentResult, bool) {
-	variants := withAliasVariants(buildTitleVariants(titles), names.aliases)
+	variants := names.variants(titles)
 	set := names.titleSet(titles)
 	answered := false
 	var all []nyaa.TorrentResult
@@ -471,7 +504,7 @@ func searchNyaaForSingleEpisode(fallback categoryFallback, ep anilist.AiringNode
 func searchSingleEpisodeIn(scope nyaa.Scope, ep anilist.AiringNode, media anilist.Media, aliases []string, totalEpisodes int) ([]nyaa.TorrentResult, bool) {
 	titles, relations, format := media.Title, media.Relations, media.Format
 	season, part := seasonPartOf(media)
-	names := matchNames{aliases: aliases, synonyms: media.OwnSynonyms()}
+	names := animeNames(media, aliases)
 
 	results, answered := searchNyaaWithVariants(titles, names, func(title string) ([]nyaa.TorrentResult, error) {
 		return nyaa.ScrapNyaa(scope, title, ep.Episode, season, part, totalEpisodes)

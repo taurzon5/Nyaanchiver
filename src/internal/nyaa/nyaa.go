@@ -244,6 +244,43 @@ func romajiBaseEnglishSubtitle(romaji, english string) (string, bool) {
 	return romajiBase + " - " + englishSub, true
 }
 
+// MainTitleVariants are the romaji and English titles cut at their first ", " or ": ", the way
+// groups shorten a light-novel title ("[Erai-raws] Mezametara Saikyou Soubi to Uchuusenmochi Datta
+// node - 09", "(Reborn as a Space Mercenary)"). Nyaa ANDs the words, so the whole title missed every
+// such release (186541, 2026-11-29). Not part of GenerateSearchTitleVariants: a row matched against
+// the cut matches outright, so the daemon searches it only for an anime no other anime shares the
+// main title with (decisions/206).
+func MainTitleVariants(romaji, english string) []string {
+	var out []string
+	for _, title := range []string{romaji, english} {
+		if short, ok := mainTitle(title); ok && !slices.Contains(out, short) {
+			out = append(out, short)
+		}
+	}
+	return out
+}
+
+// mainTitle is a title up to its first ", " or ": ", cleaned for the search ("Mezametara Saikyou
+// Soubi to Uchuusen-mochi datta node, Ikkodate…" → "mezametara saikyou soubi to uchuusenmochi datta
+// node"). False when the title has no such cut or the cut keeps fewer than three words: two words
+// ("Mushoku Tensei") would bring every season and spinoff of the franchise.
+func mainTitle(title string) (string, bool) {
+	cut := len(title)
+	for _, sep := range []string{", ", ": "} {
+		if i := strings.Index(title, sep); i > 0 && i < cut {
+			cut = i
+		}
+	}
+	if cut == len(title) {
+		return "", false
+	}
+	short := removeSpecialCharacters(title[:cut])
+	if len(strings.Fields(short)) < 3 {
+		return "", false
+	}
+	return short, true
+}
+
 // CutTitleSuffix cuts a title at its LAST " - ": "<base> - <suffix>". Both halves must be
 // non-empty.
 func CutTitleSuffix(title string) (base, suffix string, ok bool) {

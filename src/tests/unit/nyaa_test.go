@@ -2822,3 +2822,33 @@ func TestTitleMatchesQuery_OldUnmarkedReleases(t *testing.T) {
 		}
 	}
 }
+
+// Groups shorten a light-novel title at its first comma or colon: "[Erai-raws] Mezametara Saikyou
+// Soubi to Uchuusenmochi Datta node - 09", "[Judas] … (Reborn as a Space Mercenary) - S01E09". Nyaa
+// ANDs the query words, so the whole romaji and English titles found none of them (186541,
+// 2026-11-29). Each title cut there is a variant of its own (decisions/206), unless the cut leaves
+// under three words; the daemon searches them only for an anime with no related anime.
+func TestMainTitleVariants(t *testing.T) {
+	got := nyaa.MainTitleVariants(
+		"Mezametara Saikyou Soubi to Uchuusen-mochi datta node, Ikkodate Mezashite Youhei to shite Jiyuu ni Ikitai",
+		"Reborn as a Space Mercenary: I Woke Up Piloting the Strongest Starship!",
+	)
+	want := []string{"mezametara saikyou soubi to uchuusenmochi datta node", "reborn as a space mercenary"}
+	if !slices.Equal(got, want) {
+		t.Errorf("want %v, got %v", want, got)
+	}
+	// Two words before the colon: too broad a query, every season and spinoff would come.
+	if got := nyaa.MainTitleVariants("Mushoku Tensei: Isekai Ittara Honki Dasu", "Mushoku Tensei: Jobless Reincarnation"); len(got) != 0 {
+		t.Errorf("a two-word cut must not be a variant, got %v", got)
+	}
+	// A colon with no space after it is part of the name; a title with no cut has no variant.
+	if got := nyaa.MainTitleVariants("Re:Zero kara Hajimeru Isekai Seikatsu", "Frieren Beyond Journey's End"); len(got) != 0 {
+		t.Errorf("want no cut, got %v", got)
+	}
+	// The whole-title variants don't carry the cut: the daemon adds it only when allowed.
+	for _, v := range nyaa.GenerateSearchTitleVariants("Mezametara Saikyou Soubi to Uchuusen-mochi datta node, Ikkodate Mezashite Youhei to shite Jiyuu ni Ikitai", "", "") {
+		if v == want[0] {
+			t.Errorf("GenerateSearchTitleVariants must not cut the title, got %q", v)
+		}
+	}
+}

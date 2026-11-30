@@ -61,7 +61,7 @@ func seasonPackOnDisk() []files.EpisodeStruct {
 // downloaded.
 func countingSearcher(hit *bool) nyaaSearcher {
 	return nyaaSearcher{
-		searchAnime: func(_ anilist.Title, _ []string, _ []int) []nyaa.TorrentResult {
+		searchAnime: func(_ anilist.Media, _ []int) []nyaa.TorrentResult {
 			*hit = true
 			return []nyaa.TorrentResult{{Name: "[EMBER] Mushoku Tensei (2021) (Season 1) [Batch]", MagnetLink: "magnet:?xt=urn:btih:outro", IsBatch: true}}
 		},

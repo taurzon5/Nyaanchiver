@@ -54,7 +54,7 @@ func searcherFor(batch, multiple, single, movie []nyaa.TorrentResult) nyaaSearch
 	anime = append(anime, multiple...)
 
 	return nyaaSearcher{
-		searchAnime: func(anilist.Title, []string, []int) []nyaa.TorrentResult { return anime },
+		searchAnime: func(anilist.Media, []int) []nyaa.TorrentResult { return anime },
 		searchSingleEpisode: func(anilist.AiringNode, anilist.Media, int) []nyaa.TorrentResult {
 			return single
 		},

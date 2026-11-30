@@ -498,7 +498,7 @@ func TestProcessAnimeEpisodes_BatchNoRedownload(t *testing.T) {
 	// Nyaa mock: if the anime search is called, the test must fail
 	searchAnimeCalled := false
 	mockSearcher := nyaaSearcher{
-		searchAnime: func(_ anilist.Title, _ []string, _ []int) []nyaa.TorrentResult {
+		searchAnime: func(_ anilist.Media, _ []int) []nyaa.TorrentResult {
 			searchAnimeCalled = true
 			return []nyaa.TorrentResult{{MagnetLink: "magnet:?xt=urn:btih:fakehash", IsBatch: true}}
 		},
@@ -1059,7 +1059,7 @@ func TestProcessAnimeEpisodes_NoMagnets_SkipsNewEpisodeWebhook(t *testing.T) {
 	}
 
 	noResults := nyaaSearcher{
-		searchAnime: func(anilist.Title, []string, []int) []nyaa.TorrentResult { return nil },
+		searchAnime: func(anilist.Media, []int) []nyaa.TorrentResult { return nil },
 		searchSingleEpisode: func(anilist.AiringNode, anilist.Media, int) []nyaa.TorrentResult {
 			return nil
 		},

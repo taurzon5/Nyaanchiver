@@ -57,6 +57,24 @@ var franchiseRelations = map[string]bool{
 	"ALTERNATIVE": true, "PARENT": true, "SUMMARY": true,
 }
 
+// HasRelatedAnime reports another anime among m's franchise relations (a prequel, sequel, side
+// story, spinoff, alternative, parent or summary that isn't a manga, novel or one-shot). One that has
+// none shares its name with no other anime, so a search by its main title alone can't bring
+// another entry's episodes (decisions/206). A relation of unknown format counts as an anime.
+func (m Media) HasRelatedAnime() bool {
+	for _, edge := range m.Relations.Edges {
+		if !franchiseRelations[edge.RelationType] {
+			continue
+		}
+		switch edge.Node.Format {
+		case MediaFormatManga, MediaFormatNovel, MediaFormatOneShot:
+			continue
+		}
+		return true
+	}
+	return false
+}
+
 // franchiseMaxEntries caps a group: a long-runner with its movies and specials is well under it
 // (One Piece has about 40 anime entries), and a walk that reaches it has drifted.
 const franchiseMaxEntries = 120

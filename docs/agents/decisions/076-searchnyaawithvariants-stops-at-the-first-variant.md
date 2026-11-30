@@ -7,7 +7,8 @@
 for it.
 
 **What it looks like:** a search asks Nyaa once per title variant (clean and original romaji and
-English, the mixed romaji/English one, the x-less one, the native title, the aliases), keeps each
+English, the mixed romaji/English one, the x-less one, the native title, the main-title cut for
+an anime with no related anime, the aliases), keeps each
 release once (by magnet), and sorts the union by the ranking. It no longer stops at the first variant
 with a result: that was this entry's rule until 2026-11-27 (below).
 
@@ -50,3 +51,8 @@ paid for.
 
 **Don't "fix" by:** going back to stopping at the first result (the Kousetsu case), or stopping at the
 first live result (the pick would still depend on the variant order, not the ranking).
+
+**Amendment (see [#206](206-a-title-is-also-searched-up-to-its-first-comma-or.md)):** an anime with no
+related anime is also searched by each title cut at its first comma or colon, after the other title
+variants and before the aliases (`matchNames.variants` in `search.go`, which the pickers share).
+Everything above still holds: every variant is searched and the union ranked together.

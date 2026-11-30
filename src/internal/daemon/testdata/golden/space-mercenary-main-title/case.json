@@ -1,0 +1,42 @@
+{
+  "anime_id": 186541,
+  "note": "AniList's titles are the whole light-novel titles (\"Mezametara Saikyou Soubi to Uchuusen-mochi datta node, Ikkodate Mezashite Youhei to shite Jiyuu ni Ikitai\", \"Reborn as a Space Mercenary: I Woke Up Piloting the Strongest Starship!\"). Erai-raws, Judas and DKB name it by the part before the comma, so Nyaa (which ANDs the words) found none of them for the whole titles and the anime only saw the groups that write the full English title (ToonsHub, VARYG, AnoZu, Yameii). Pins that each title cut at its first comma or colon is searched too: every episode gets Erai-raws' 1080p WEB-DL under the default ranking.",
+  "searched": [
+    {
+      "episodes": "1",
+      "picked": "[Erai-raws] Mezametara Saikyou Soubi to Uchuusenmochi Datta node - 01 [1080p CR WEB-DL AVC AAC][MultiSub][559D3649]"
+    },
+    {
+      "episodes": "2",
+      "picked": "[Erai-raws] Mezametara Saikyou Soubi to Uchuusenmochi Datta node - 02 [1080p CR WEB-DL AVC AAC][MultiSub][B71E2092]"
+    },
+    {
+      "episodes": "3",
+      "picked": "[Erai-raws] Mezametara Saikyou Soubi to Uchuusenmochi Datta node - 03 [1080p CR WEB-DL AVC AAC][MultiSub][671360F2]"
+    },
+    {
+      "episodes": "4",
+      "picked": "[Erai-raws] Mezametara Saikyou Soubi to Uchuusenmochi Datta node - 04 [1080p CR WEB-DL AVC AAC][MultiSub][34B2E081]"
+    },
+    {
+      "episodes": "5",
+      "picked": "[Erai-raws] Mezametara Saikyou Soubi to Uchuusenmochi Datta node - 05 [1080p CR WEB-DL AVC AAC][MultiSub][381ABCA9]"
+    },
+    {
+      "episodes": "6",
+      "picked": "[Erai-raws] Mezametara Saikyou Soubi to Uchuusenmochi Datta node - 06 [1080p CR WEB-DL AVC AAC][MultiSub][7846FC86]"
+    },
+    {
+      "episodes": "7",
+      "picked": "[Erai-raws] Mezametara Saikyou Soubi to Uchuusenmochi Datta node - 07 [1080p CR WEB-DL AVC AAC][MultiSub][F9A7AD93]"
+    },
+    {
+      "episodes": "8",
+      "picked": "[Erai-raws] Mezametara Saikyou Soubi to Uchuusenmochi Datta node - 08 [1080p CR WEB-DL AVC AAC][MultiSub][40FD2CD7]"
+    },
+    {
+      "episodes": "9",
+      "picked": "[Erai-raws] Mezametara Saikyou Soubi to Uchuusenmochi Datta node - 09 [1080p CR WEB-DL AVC AAC][MultiSub][254F34D7]"
+    }
+  ]
+}

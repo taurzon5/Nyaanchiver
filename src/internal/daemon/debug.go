@@ -126,7 +126,7 @@ func RunAnimeDebug(animeId int, configs *files.Config, fileManager FileManagerIn
 	}
 	if magnetsForEpisodes == nil {
 		// Unsure rows are held for review by the pass, never candidates (decisions/172).
-		found, _ := splitUnsure(searcher.searchAnime(anime.Media.Title, synonyms, episodeNumbers(episodesToDownload)))
+		found, _ := splitUnsure(searcher.searchAnime(anime.Media, episodeNumbers(episodesToDownload)))
 		packs, singles, _ := partitionSearchResults(configs, anime, season, rankSeriesResults(found, details.isFinished, searcher.ranking))
 		if windowPacks, ok := packsForWindow(packs, mediaTotalEpisodes(anime), episodesToDownload); !isAnimeMovie(anime) && ok {
 			firstPending := episodesToDownload[0].Episode
