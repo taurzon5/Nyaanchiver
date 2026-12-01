@@ -1,4 +1,4 @@
-# 67. The verification pass is one at a time, and a concurrent one is dropped — not queued
+# 67. The verification pass is one at a time; a concurrent one is refused, and one more check runs after the current one
 
 `AnimeVerification` takes `verificationMu.TryLock()` and **returns immediately** if another pass is running.
 
@@ -16,10 +16,23 @@ refused like any concurrent pass, but not lost: the refusal is remembered
 (`checkRefusedDuringSearch`, set only while `queueSearchHolding` is on, which the search turns on
 once it holds the lock) and the search kicks the loop for a check as it lets go (`KickCheck`). A
 check refused while the search only waits behind a running check, or refused by another check, is
-dropped as before: a check is never queued behind another check. One refused in the instant the
+dropped as before: a check is never queued behind another check. *(Superseded on 2026-12-01, below:
+such a check now gets one kicked check when the running check lets go.)* One refused in the instant the
 search lets go may still wait for the next tick.
+
+**Amended 2026-12-01:** a check refused by **another check** is no longer dropped outright either:
+the refusal is remembered (`checkRefusedDuringCheck`) and the running check kicks the loop for
+**one** more check when it lets go (`releaseVerification`), however many were refused. In the test
+app on 2026-12-01 two anime were added a second apart: the second add's check was refused while the
+first ran, and that first pass had read the list before the second anime existed, so its local look
+in the stored sweeps ([#194](194-an-anime-the-app-hasnt-seen-gets-a-local-look.md)) waited a whole
+`check_interval`. The extra check starts after the first one's write, so it reads fresh state: the
+stale read above can't happen, and passes still never overlap. The flag is cleared when a check
+takes the lock (the refusals before it are covered by it). With the loop stopped, `KickCheck` has
+nothing to reach and the refusal is lost, as before. One refused in the instant the running check
+lets go (after it swapped the flag off) may still wait for the next tick, as for the search.
 
 **Don't "fix" by:**
 - Reloading `episodes.json` in the middle of the pass "to see what the other saved" — the window stays open between the read and the write, and the two writes still fight.
-- Swapping for `Lock()` (queue) — becomes a queue of redundant passes that run with stale state, each holding the next.
+- Swapping for `Lock()` (queue) — becomes a queue of redundant passes that run with stale state, each holding the next. The one kicked check after a refusal is not that: it is one, and it starts after the running pass has written.
 - Taking `TryLock` out because "`POST /check` already runs in a goroutine" — the goroutine is what creates the concurrency, not what solves it.

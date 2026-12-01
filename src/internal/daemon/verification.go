@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/rs/zerolog"
@@ -41,21 +42,40 @@ const maxConcurrentAnimes = 5
 // writes at the end (Phase 3), so two simultaneous passes — the loop's and POST /check's, or two
 // /check — see the same stale list and download everything again: that's how an anime already
 // covered by a pack got standalone torrents of the same episodes, and the second pass's write
-// overwrote the pack's records. A concurrent pass is DROPPED, not queued: it would read the same
-// state the running pass is already fixing, and the loop's next tick covers whatever is missing.
+// overwrote the pack's records. A concurrent pass never runs beside it: it is refused, and the
+// running pass kicks ONE more check when it lets go (releaseVerification), however many were
+// refused. Dropped outright, a trigger that came with new state (an anime just added, decisions/194)
+// waited a whole check_interval: the running pass had read the list before the anime existed.
 var verificationMu sync.Mutex
+
+// checkRefusedDuringCheck is set by a check refused while another check held verificationMu.
+var checkRefusedDuringCheck atomic.Bool
+
+// releaseVerification lets go of verificationMu after a check, and kicks one more check when one
+// was refused meanwhile (decisions/067). The kick reaches the loop; with the loop stopped there is
+// nothing to kick, as for every KickCheck.
+func releaseVerification() {
+	verificationMu.Unlock()
+	if checkRefusedDuringCheck.Swap(false) {
+		KickCheck()
+	}
+}
 
 func AnimeVerification(ctx context.Context, fileManager FileManagerInterface, state *State, jobQueue *JobQueue, backend torrents.TorrentBackend, librarian files.Librarian) {
 	if !verificationMu.TryLock() {
-		// Held by a queued search: it kicks a check when it lets go, so this trigger isn't lost.
-		// Held by another check: dropped, as always (decisions/067).
+		// Held by a queued search or by another check: whoever holds it kicks one more check when it
+		// lets go, so this trigger isn't lost (decisions/067).
 		if queueSearchHoldsLock() {
 			checkRefusedDuringSearch.Store(true)
+		} else {
+			checkRefusedDuringCheck.Store(true)
 		}
-		logger.Logger.Info().Msg("Verification already running; skipping this trigger")
+		logger.Logger.Info().Msg("Verification already running; one more check runs when it ends")
 		return
 	}
-	defer verificationMu.Unlock()
+	// The refusals before this check are covered by it: it reads the state they came with.
+	checkRefusedDuringCheck.Store(false)
+	defer releaseVerification()
 	passStarted := time.Now()
 
 	// Every pass that ran feeds check_failing — registered before the first abort so all of them

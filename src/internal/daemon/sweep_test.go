@@ -460,14 +460,31 @@ func TestCheckRefusedDuringAQueuedSearchIsRemembered(t *testing.T) {
 		t.Fatal("the refused check was not remembered")
 	}
 
-	// Refused because another check runs: dropped, not remembered.
+	// Refused because another check runs: the running check kicks one more when it ends, so an
+	// anime added meanwhile gets its local look at once (decisions/067, decisions/194).
 	checkRefusedDuringSearch.Store(false)
 	queueSearchHolding.Store(false)
+	t.Cleanup(func() { checkRefusedDuringCheck.Store(false) })
+	select {
+	case <-checkKick:
+	default:
+	}
 	verificationMu.Lock()
 	AnimeVerification(t.Context(), nil, NewState(), nil, nil, nil)
-	verificationMu.Unlock()
-	if checkRefusedDuringSearch.Load() {
-		t.Fatal("a check refused by another check was remembered")
+	AnimeVerification(t.Context(), nil, NewState(), nil, nil, nil)
+	if checkRefusedDuringSearch.Load() || !checkRefusedDuringCheck.Load() {
+		t.Fatal("a check refused by another check must be remembered as the check's, not the search's")
+	}
+	releaseVerification()
+	select {
+	case <-checkKick:
+	default:
+		t.Fatal("the running check must kick one more check when it lets go")
+	}
+	select {
+	case <-checkKick:
+		t.Fatal("two refusals kick one check, not two")
+	default:
 	}
 }
 

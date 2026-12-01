@@ -78,7 +78,7 @@ do not edit by hand.
 - [**#64** — The first-steps card steps are ticked by hand, not derived from daemon state](064-the-first-steps-card-steps-are-ticked-by-hand-not.md)
 - [**#65** — AniList budget is spent by the orphan refresh, not by the daemon pass — and a 200's `errors` field is not read](065-anilist-budget-is-spent-by-the-orphan-refresh-not.md)
 - [**#66** — A banner is degraded state; a toast is an action failure — and the banner has three sources with precedence, not three banners](066-a-banner-is-degraded-state-a-toast-is-an-action.md)
-- [**#67** — The verification pass is one at a time, and a concurrent one is dropped — not queued](067-the-verification-pass-is-one-at-a-time-and-a.md)
+- [**#67** — The verification pass is one at a time; a concurrent one is refused, and one more check runs after the current one](067-the-verification-pass-is-one-at-a-time-and-a.md)
 - [**#68** — A torrent's library names are fixed when it is added, never renumbered at organize, and a name collision inside one torrent uses its own path](068-pack-numbering-the-offset-is-guessed-from-the.md)
 - [**#69** — `codec` now applies to episodes, and a name with no codec tag ties instead of losing](069-codec-now-applies-to-episodes-and-a-name-with-no.md)
 - [**#70** — Resolution is canonicalized in the extractor, and codec presets are a frontend reordering](070-resolution-is-canonicalized-in-the-extractor-and.md)

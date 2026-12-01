@@ -233,7 +233,9 @@ with no peers), `manual_download.go` (downloads coming from the API), `standalon
 **One pass at a time**: `AnimeVerification` takes `verificationMu.TryLock()` and returns immediately
 if another is already running (decisions/067). The search queue's worker takes the same mutex
 (waiting for it) for each search, so a queued search never overlaps a check; a check refused
-meanwhile (a sweep's kick, an add's local look) is kicked again when the search lets go.
+meanwhile (a sweep's kick, an add's local look) is kicked again when the search lets go. A check
+refused by another check gets one kicked check when that check lets go (`releaseVerification`),
+however many were refused.
 
 **The check doesn't search Nyaa.** Each anime's searcher is `checkRows.offlineSearcher`
 (`sweep_match.go`): the same searches over the last day's stored sweep (`categoryFallback.offline`

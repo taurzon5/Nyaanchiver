@@ -321,8 +321,9 @@ type SearchQueueStatus struct {
 var checkRefusedDuringSearch atomic.Bool
 
 // queueSearchHolding is set while a queued search holds verificationMu: a check refused then is
-// kicked again when the search lets go. Not while the search only waits behind a running check:
-// a check refused because of that check is dropped as always (decisions/067).
+// kicked again when the search lets go. Not while the search only waits behind a running check: a
+// check refused because of that check is the running check's to kick (checkRefusedDuringCheck,
+// releaseVerification, decisions/067).
 var queueSearchHolding atomic.Bool
 
 // queueSearchHoldsLock reports a queued search holding verificationMu.
