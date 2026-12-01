@@ -61,8 +61,9 @@ Per-anime episode list, opened by clicking an anime on the Status page:
 - **Torrents** — below the episode table, one card per torrent that brought the anime's episodes:
   the release name (linked to its Nyaa page), the episodes it covers, its group and size, its state
   (downloading, seeding, in the library without seeding, not in the client, removed), how it came
-  (a check, a manual download, the picker, a pasted magnet, Find again, Get now), when it was added
-  and uploaded, the seeders when it was chosen, and chips for what its name says: resolution, source and service,
+  (a check, a manual download, the picker, a pasted magnet, To review, Find again, Get now), when it
+  was added and uploaded, the seeders when it was chosen, and chips for what its name says:
+  resolution, source and service,
   codecs, audio and subtitle languages. A value the name doesn't state is assumed (Japanese audio,
   WEB-DL, and English subtitles for a release from Nyaa's English-translated category) and its chip
   is dashed with a "?". A release from the Raw or Non-English-translated category starts with a

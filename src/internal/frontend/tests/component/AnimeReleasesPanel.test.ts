@@ -51,6 +51,23 @@ describe('AnimeReleasesPanel', () => {
     expect(old.textContent).toContain('Added before release details were kept')
   })
 
+  // Each way a torrent came has its own words: a release accepted on To review, found again or got
+  // now was not "Found by a check" (decisions/172, decisions/208, decisions/209).
+  it('names the To review, Find again and Get now origins', async () => {
+    const card = (hash: string, origin: 'review' | 'find_again' | 'get_now') => ({
+      hash, name: `[Trix] Show - ${hash}`, episodes: [1], origin, state: 'seeding' as const, progress: 1, recorded: true, release: {},
+    })
+    vi.mocked(client.getAnimeReleases).mockResolvedValue([card('a', 'review'), card('b', 'find_again'), card('c', 'get_now')])
+    render(AnimeReleasesPanel, { props: { animeId: 7 } })
+    await flush()
+
+    const cards = screen.getAllByTestId('release-card')
+    expect(cards[0].textContent).toContain('Accepted on To review')
+    expect(cards[1].textContent).toContain('Find again')
+    expect(cards[2].textContent).toContain('Get now')
+    for (const c of cards) expect(c.textContent).not.toContain('Found by a check')
+  })
+
   it('says when a release came from the Raw category (decisions/181)', async () => {
     vi.mocked(client.getAnimeReleases).mockResolvedValue([
       {

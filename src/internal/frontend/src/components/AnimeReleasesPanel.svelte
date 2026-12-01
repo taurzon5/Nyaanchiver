@@ -99,6 +99,8 @@
         return m.detail_releases_origin_picker();
       case "magnet":
         return m.detail_releases_origin_magnet();
+      case "review":
+        return m.detail_releases_origin_review();
       case "find_again":
         return m.detail_releases_origin_find_again();
       case "get_now":

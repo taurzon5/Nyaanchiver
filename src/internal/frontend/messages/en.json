@@ -587,6 +587,7 @@
   "detail_releases_origin_manual": "Manual episode download",
   "detail_releases_origin_picker": "Picked by hand",
   "detail_releases_origin_magnet": "Pasted magnet",
+  "detail_releases_origin_review": "Accepted on To review",
   "detail_releases_origin_find_again": "Find again",
   "detail_releases_origin_get_now": "Get now",
   "detail_releases_assumed": "Assumed: the name doesn't say",
