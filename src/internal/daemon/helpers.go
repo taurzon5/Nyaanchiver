@@ -238,6 +238,10 @@ func HandleTorrentFailure(hash string, cause error, backend torrents.TorrentBack
 		notifications.Notify(configs, notifications.DownloadFailed, failed)
 	}
 
+	// A release "Find again" took in place of another failed: the old records come back, after the
+	// webhook and the drop count read the failed torrent's own records (decisions/208).
+	revertReplacement(fileManager, hash)
+
 	if backend == nil {
 		return
 	}

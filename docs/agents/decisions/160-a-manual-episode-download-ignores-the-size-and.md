@@ -28,3 +28,6 @@ answers 409 `EPISODE_FILE_UNTICKED`; the file is ticked again from Downloads.
   big or poorly seeded would answer "no torrents found" while Nyaa has them.
 - Removing the disk guard from `addAndPrioritize` "for consistency": it is the one limit that
   protects the rest of the library.
+
+**Amendment (see [#208](208-find-again-keeps-the-old-release-until-the-new-one.md)):** Find again is not a click on a release: it asks the app to choose,
+so it keeps the check's size and seeder limits.

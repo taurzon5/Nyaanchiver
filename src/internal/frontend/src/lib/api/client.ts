@@ -961,6 +961,27 @@ export async function releaseEpisode(animeId: number, episodeNumber: number): Pr
   return apiRequest<void>('POST', `/animes/${animeId}/episodes/${episodeNumber}/release`)
 }
 
+/** What "Find again" did for one episode (decisions/208). */
+export interface FindAgainEpisode {
+  episode: number
+  outcome: 'replaced' | 'added' | 'same' | 'none'
+  name?: string
+}
+
+export interface FindAgainResult {
+  episodes: FindAgainEpisode[]
+}
+
+/** Searches Nyaa now for one episode and takes its best release; the old one stays until the new one is in the library. */
+export async function findAgainEpisode(animeId: number, episodeNumber: number): Promise<FindAgainResult> {
+  return apiRequest<FindAgainResult>('POST', `/animes/${animeId}/episodes/${episodeNumber}/find-again`)
+}
+
+/** The same for every aired episode of the anime, in one search; missing episodes download too. */
+export async function findAgainAnime(animeId: number): Promise<FindAgainResult> {
+  return apiRequest<FindAgainResult>('POST', `/animes/${animeId}/find-again`)
+}
+
 export async function redownloadEpisode(animeId: number, episodeNumber: number): Promise<void> {
   return apiRequest<void>('POST', `/animes/${animeId}/episodes/${episodeNumber}/redownload`)
 }

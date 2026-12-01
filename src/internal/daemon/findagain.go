@@ -1,0 +1,470 @@
+package daemon
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+	"sync/atomic"
+	"time"
+
+	"AutoAnimeDownloader/src/internal/anilist"
+	"AutoAnimeDownloader/src/internal/files"
+	"AutoAnimeDownloader/src/internal/logger"
+	"AutoAnimeDownloader/src/internal/nyaa"
+	"AutoAnimeDownloader/src/internal/torrents"
+)
+
+// Find again (decisions/208): the user asks the app to search Nyaa now for an episode or a whole
+// anime and take the best release by the anime's ranking, like a check would. An episode already
+// downloaded from that release is left alone; one downloaded from another release gets the new one,
+// and the old torrent and its files stay until the new one is in the library (replacements.json),
+// then go. A new torrent that fails gives the old records back.
+
+// replacementStore is replacements.json, set once at start (SetReplacementStore). Unset (tests,
+// debug): find again replaces at once, with nothing to wait on.
+var replacementStore atomic.Pointer[files.ReplacementStore]
+
+// SetReplacementStore is called once by the daemon's main.
+func SetReplacementStore(s *files.ReplacementStore) { replacementStore.Store(s) }
+
+// What find again did for one episode.
+const (
+	// FindAgainReplaced: a better release than the downloaded one; it downloads and the old one
+	// goes once it is in the library.
+	FindAgainReplaced = "replaced"
+	// FindAgainAdded: the episode wasn't downloaded; the best release downloads.
+	FindAgainAdded = "added"
+	// FindAgainSame: the downloaded release is still the best one.
+	FindAgainSame = "same"
+	// FindAgainNone: Nyaa has no release the anime's ranking and limits take.
+	FindAgainNone = "none"
+)
+
+// FindAgainEpisode is one episode's outcome.
+type FindAgainEpisode struct {
+	Episode int    `json:"episode"`
+	Outcome string `json:"outcome"`
+	// Name is the release: the new one for replaced and added, the kept one for same.
+	Name string `json:"name,omitempty"`
+}
+
+// FindAgainResult is a find again's outcome, episode by episode.
+type FindAgainResult struct {
+	Episodes []FindAgainEpisode `json:"episodes"`
+}
+
+// findPick is the release chosen for some episodes.
+type findPick struct {
+	tr       nyaa.TorrentResult
+	hash     string
+	batch    bool
+	info     nyaa.BatchInfo
+	episodes []int
+}
+
+// FindAgainEpisodeNow searches Nyaa for one episode and takes its best release.
+func FindAgainEpisodeNow(fm FileManagerInterface, backend torrents.TorrentBackend, configs *files.Config, animeID, episode int) (FindAgainResult, error) {
+	if _, err := backend.Ensure(configs.CompletedAnimePath); err != nil {
+		return FindAgainResult{}, err
+	}
+	details, err := resolveAnimeDetails(fm, animeID, configs)
+	if err != nil {
+		return FindAgainResult{}, err
+	}
+	node := findEpisodeNode(details.mediaList, episode)
+	if node == nil {
+		return FindAgainResult{}, fmt.Errorf("episode %d not found for anime %d", episode, animeID)
+	}
+	if err := (*diskBudget)(nil).check(configs, 0); err != nil {
+		return FindAgainResult{}, err
+	}
+	media := details.mediaList.Media
+	// The check's own search, size and seeder limits included: find again asks the app to choose,
+	// unlike a picker click (decisions/160). Unsure rows wait for review (decisions/172).
+	found, _ := splitUnsure(searchNyaaForSingleEpisode(animeFallback(configs, media.Id), *node, media, AnimeAliases(fm, configs, media.Id), anilist.LastAiredEpisode(details.mediaList)))
+	ranked := rankSeriesResults(found, details.isFinished, queueRanking(media.Id))
+	singles, _ := filterSearchResults(slices.DeleteFunc(ranked, func(tr nyaa.TorrentResult) bool { return tr.IsBatch }), configs.MaxEpisodeTorrentSizeGB, configs.MinSeeders)
+	var picks []findPick
+	if len(singles) > 0 {
+		picks = append(picks, findPick{tr: singles[0], episodes: []int{episode}})
+	}
+	// The episode's own click is the user's word: a block on it is lifted, like Download's.
+	return applyFindAgain(fm, backend, configs, details, []int{episode}, picks, true)
+}
+
+// FindAgainAnimeNow searches Nyaa once for the anime and takes the best release of every aired
+// episode from the first one the app considers (the watched ones before it are left out): the
+// downloaded ones and the missing ones.
+//
+// A blocked episode is left out (a block is the user's "no, really", decisions/032), and so is a
+// missing one Shoko already has (decisions/147). shokoService may be nil (no Shoko).
+func FindAgainAnimeNow(fm FileManagerInterface, backend torrents.TorrentBackend, shokoService *ShokoService, configs *files.Config, animeID int) (FindAgainResult, error) {
+	if _, err := backend.Ensure(configs.CompletedAnimePath); err != nil {
+		return FindAgainResult{}, err
+	}
+	details, err := resolveAnimeDetails(fm, animeID, configs)
+	if err != nil {
+		return FindAgainResult{}, err
+	}
+	if err := (*diskBudget)(nil).check(configs, 0); err != nil {
+		return FindAgainResult{}, err
+	}
+	saved, err := fm.LoadSavedEpisodes()
+	if err != nil {
+		return FindAgainResult{}, err
+	}
+	anime := details.mediaList
+	media := anime.Media
+	blocked := map[int]bool{}
+	if keys, err := fm.LoadBlockedEpisodes(); err == nil {
+		for _, k := range keys {
+			if k.AnimeID == animeID {
+				blocked[k.Episode] = true
+			}
+		}
+	}
+	downloaded := map[int]bool{}
+	for _, ep := range saved {
+		if ep.AnimeID == animeID {
+			downloaded[ep.EpisodeNumber] = true
+		}
+	}
+	var inShoko map[int]bool
+	var settings files.AnimeSettings
+	if s, err := fm.LoadAnimeSettings(animeID); err == nil && s != nil {
+		settings = *s
+	}
+	if shokoService != nil {
+		inShoko = map[int]bool{}
+		for ep := range shokoService.OwnedFor(configs, anime, settings) {
+			inShoko[ep] = true
+		}
+	}
+	var episodes []int
+	for _, n := range anilist.EpisodeList(anime, firstEpisodeToConsider(anime, saved)) {
+		if n.TimeUntilAiring > 0 || blocked[n.Episode] || (inShoko[n.Episode] && !downloaded[n.Episode]) {
+			continue
+		}
+		episodes = append(episodes, n.Episode)
+	}
+	if isAnimeMovie(anime) && len(episodes) == 0 {
+		episodes = []int{1}
+	}
+	if len(episodes) == 0 {
+		return FindAgainResult{}, nil
+	}
+	aliases := AnimeAliases(fm, configs, media.Id)
+	fallback := animeFallback(configs, media.Id)
+
+	var picks []findPick
+	if isAnimeMovie(anime) {
+		found, _ := splitUnsure(searchNyaaForMovie(fallback, media.Title, matchNames{aliases: aliases}, anime.Media.Format == anilist.MediaFormatMovie))
+		movies, _ := filterSearchResults(rankMovieResults(found, queueRanking(media.Id)), configs.MaxEpisodeTorrentSizeGB, configs.MinSeeders)
+		if len(movies) > 0 {
+			picks = append(picks, findPick{tr: movies[0], episodes: episodes})
+		}
+		return applyFindAgain(fm, backend, configs, details, episodes, picks, false)
+	}
+
+	season, part := seasonPartOf(media)
+	found, _ := splitUnsure(searchNyaaForAnime(fallback, media.Title, animeNames(media, aliases), episodes))
+	ranked := rankSeriesResults(found, details.isFinished, queueRanking(media.Id))
+	packs, singles, _ := partitionSearchResults(configs, anime, season, ranked)
+	allowed := map[string]bool{}
+	for _, tr := range singles {
+		allowed[tr.MagnetLink] = true
+	}
+	// Packs go through the check's own pack set and axis: the range from the name or, for up to
+	// maxPackDetailFetches packs, the file list, converted to this entry's numbering (decisions/079,
+	// decisions/084). A pack whose range stays unknown is left out: find again replaces what is
+	// there, so it takes no pack it can't place.
+	total := mediaTotalEpisodes(anime)
+	set := newPackSet(packs, func(tr nyaa.TorrentResult) (nyaa.BatchInfo, bool) { return nyaa.PackFileRange(tr.DetailURL, total) })
+	packIndex := map[string]int{}
+	for i, tr := range packs {
+		packIndex[tr.MagnetLink] = i
+	}
+	axis := newPackAxis(anime, part, resolveSeriesIndex([]int{animeID}, saved), total)
+	// Each episode takes the first release in ranking order that covers it: its own episode, or a
+	// pack whose range holds it. Episodes whose best is the same pack share it.
+	byMagnet := map[string]int{}
+	for _, ep := range episodes {
+		for _, tr := range ranked {
+			var info nyaa.BatchInfo
+			covers := false
+			if i, isPack := packIndex[tr.MagnetLink]; isPack {
+				if r := set.rangeOf(i); r.EndEpisode > 0 {
+					info, covers = axis.localRange(r, ep)
+				}
+			} else if allowed[tr.MagnetLink] {
+				covers = tr.Episode != nil && *tr.Episode == ep
+			}
+			if !covers {
+				continue
+			}
+			if i, ok := byMagnet[tr.MagnetLink]; ok {
+				picks[i].episodes = append(picks[i].episodes, ep)
+			} else {
+				byMagnet[tr.MagnetLink] = len(picks)
+				picks = append(picks, findPick{tr: tr, batch: tr.IsBatch, info: info, episodes: []int{ep}})
+			}
+			break
+		}
+	}
+	// The episodes Shoko already has that a chosen pack brings: with shoko_full_packs (or the anime's
+	// own choice) on they get records like the rest of the pack (decisions/149); off, the pack's
+	// files for them are removed by the check (decisions/153).
+	if configs.KeepsShokoPackEpisodes(settings) {
+		for _, n := range anilist.EpisodeList(anime, firstEpisodeToConsider(anime, saved)) {
+			if n.TimeUntilAiring > 0 || blocked[n.Episode] || !inShoko[n.Episode] || downloaded[n.Episode] {
+				continue
+			}
+			for i := range picks {
+				if picks[i].batch && n.Episode >= picks[i].info.StartEpisode && n.Episode <= picks[i].info.EndEpisode {
+					picks[i].episodes = append(picks[i].episodes, n.Episode)
+					episodes = append(episodes, n.Episode)
+					break
+				}
+			}
+		}
+	}
+	return applyFindAgain(fm, backend, configs, details, episodes, picks, false)
+}
+
+// applyFindAgain downloads each pick for its episodes that aren't on it already, and leaves the
+// episodes no pick covers as found nothing.
+// unblock lifts a block on the episodes it takes: the single episode's own click.
+func applyFindAgain(fm FileManagerInterface, backend torrents.TorrentBackend, configs *files.Config, details *animeDetails, episodes []int, picks []findPick, unblock bool) (FindAgainResult, error) {
+	animeID := details.mediaList.Media.Id
+	total := mediaTotalEpisodes(details.mediaList)
+	// The same season and series offset the check writes (episodes.go): the Shoko pack-file removal
+	// and ownership by coverage read a pack's files through them (decisions/153, decisions/078).
+	saved, err := fm.LoadSavedEpisodes()
+	if err != nil {
+		return FindAgainResult{}, err
+	}
+	animeSeason, _ := seasonPartOf(details.mediaList.Media)
+	seriesOffset := resolveSeriesIndex([]int{animeID}, saved)[animeID].Offset
+	current := map[int]files.EpisodeStruct{}
+	for _, ep := range saved {
+		if ep.AnimeID == animeID {
+			current[ep.EpisodeNumber] = ep
+		}
+	}
+	inClient := map[string]bool{}
+	for _, t := range backend.List() {
+		inClient[strings.ToLower(t.Hash)] = true
+	}
+
+	outcome := map[int]FindAgainEpisode{}
+	var firstErr error
+	for _, p := range picks {
+		hash, err := torrents.InfoHash(p.tr.MagnetLink)
+		if err != nil {
+			logger.Logger.Warn().Err(err).Str("torrent", p.tr.Name).Msg("Find again: the release's magnet has no readable hash")
+			continue
+		}
+		hash = strings.ToLower(hash)
+		var change []int
+		for _, ep := range p.episodes {
+			if cur, ok := current[ep]; ok && strings.EqualFold(cur.EpisodeHash, hash) {
+				outcome[ep] = FindAgainEpisode{Episode: ep, Outcome: FindAgainSame, Name: p.tr.Name}
+				continue
+			}
+			change = append(change, ep)
+		}
+		if len(change) == 0 {
+			continue
+		}
+		target := manualTarget(configs, details.mediaList, change[0], p.batch)
+		target.root = animeRoot(fm, animeID)
+		// A torrent the app already has, with this episode's file unticked, would record the episode
+		// with no file (decisions/165): checked whether or not it is in the client.
+		if repicksUnticked(backend, p.tr.MagnetLink, target) {
+			continue
+		}
+		if !inClient[hash] {
+			added, err := addAndPrioritize(backend, p.tr.MagnetLink, p.tr.Size, configs, target)
+			if err != nil || added == "" {
+				if firstErr == nil {
+					firstErr = fmt.Errorf("failed to add %s: %w", p.tr.Name, err)
+				}
+				continue
+			}
+			hash = strings.ToLower(added)
+		}
+		recordRelease(hash, p.tr, files.ReleaseOriginFindAgain, animeID, change...)
+
+		now := time.Now()
+		var records, old []files.EpisodeStruct
+		for _, ep := range change {
+			rec := files.EpisodeStruct{
+				AnimeID:            animeID,
+				AnimeTotalEpisodes: total,
+				AnimeSeason:        animeSeason,
+				SeriesOffset:       seriesOffset,
+				AnimeName:          details.title,
+				EpisodeHash:        hash,
+				EpisodeName:        fmt.Sprintf("%s - Episode %d", details.title, ep),
+				EpisodeNumber:      ep,
+				DownloadDate:       now,
+				ManuallyManaged:    true,
+			}
+			if p.batch {
+				rec.IsBatch, rec.BatchStart, rec.BatchEnd = true, p.info.StartEpisode, p.info.EndEpisode
+			}
+			records = append(records, rec)
+			if cur, ok := current[ep]; ok {
+				old = append(old, cur)
+				outcome[ep] = FindAgainEpisode{Episode: ep, Outcome: FindAgainReplaced, Name: p.tr.Name}
+			} else {
+				outcome[ep] = FindAgainEpisode{Episode: ep, Outcome: FindAgainAdded, Name: p.tr.Name}
+			}
+			if unblock {
+				if err := fm.UnblockEpisode(files.EpisodeKey{AnimeID: animeID, Episode: ep}); err != nil {
+					logger.Logger.Warn().Err(err).Int("episode", ep).Msg("Find again: failed to unblock the episode")
+				}
+			}
+		}
+		if len(old) > 0 {
+			if s := replacementStore.Load(); s != nil {
+				if err := s.Add(files.PendingReplacement{NewHash: hash, AnimeID: animeID, Old: old, CreatedAt: now}); err != nil {
+					return FindAgainResult{}, fmt.Errorf("failed to record the replacement: %w", err)
+				}
+			}
+		}
+		if err := fm.UpsertEpisodes(records); err != nil {
+			return FindAgainResult{}, fmt.Errorf("failed to save episodes: %w", err)
+		}
+		logger.Logger.Info().Int("anime_id", animeID).Ints("episodes", change).Str("torrent", p.tr.Name).Int("replaced", len(old)).
+			Msg("Find again: took a better release")
+	}
+
+	var result FindAgainResult
+	for _, ep := range episodes {
+		o, ok := outcome[ep]
+		if !ok {
+			o = FindAgainEpisode{Episode: ep, Outcome: FindAgainNone}
+			if cur, has := current[ep]; has {
+				o.Name = cur.EpisodeName
+			}
+		}
+		result.Episodes = append(result.Episodes, o)
+	}
+	if len(outcome) == 0 && firstErr != nil {
+		return result, firstErr
+	}
+	return result, nil
+}
+
+// completeReplacement is a new torrent in the library: the torrents it replaced go, with their
+// files, unless another record still points at one (a pack that holds other episodes stays). A file
+// handed to Shoko stays: Shoko owns it (decisions/152). Called by organizeTorrent once per hash.
+func completeReplacement(fm FileManagerInterface, backend torrents.TorrentBackend, librarian files.Librarian, newHash string) {
+	s := replacementStore.Load()
+	if s == nil {
+		return
+	}
+	r, err := s.Take(newHash)
+	if err != nil {
+		logger.Logger.Warn().Err(err).Str("hash", newHash).Msg("Find again: failed to read the pending replacement")
+		return
+	}
+	if r == nil {
+		return
+	}
+	saved, err := fm.LoadSavedEpisodes()
+	if err != nil {
+		logger.Logger.Warn().Err(err).Msg("Find again: failed to load saved episodes; the replaced torrents stay")
+		return
+	}
+	type oldTorrent struct{ shoko, released bool }
+	olds := map[string]oldTorrent{}
+	for _, old := range r.Old {
+		h := strings.ToLower(old.EpisodeHash)
+		if h == "" || h == strings.ToLower(newHash) {
+			continue
+		}
+		o := olds[h]
+		o.shoko = o.shoko || old.HandedToShoko
+		o.released = o.released || old.TorrentReleased
+		olds[h] = o
+	}
+	for h, o := range olds {
+		if slices.ContainsFunc(saved, func(e files.EpisodeStruct) bool { return strings.EqualFold(e.EpisodeHash, h) }) {
+			continue // a pack another episode still uses
+		}
+		if _, inClient := backend.Get(h); !inClient || o.released {
+			// Released after seeding: no torrent to remove, only its placed files, the way every
+			// removal treats a released record (decisions/137); files handed to Shoko are only
+			// forgotten, never deleted (decisions/152).
+			p, placed := backend.Placement(h)
+			if placed && p.Kept {
+				continue // a Kept placement's files are the user's: never deleted nor forgotten (decisions/137)
+			}
+			if placed && !o.shoko {
+				if err := torrents.RemovePlacedFiles(p); err != nil {
+					logger.Logger.Warn().Err(err).Str("hash", h).Msg("Find again: failed to delete the replaced release's files")
+					continue
+				}
+			}
+			if err := backend.ForgetPlacement(h); err != nil {
+				logger.Logger.Warn().Err(err).Str("hash", h).Msg("Find again: failed to forget the replaced release's placement")
+			}
+			logger.Logger.Info().Str("hash", h).Str("by", newHash).Msg("Find again: removed the replaced release")
+			continue
+		}
+		if o.shoko {
+			if err := backend.SetPlacementKept(h, true); err != nil {
+				logger.Logger.Warn().Err(err).Str("hash", h).Msg("Find again: failed to keep the files handed to Shoko; the replaced torrent stays")
+				continue
+			}
+		}
+		if err := RemoveTorrentWithEpisodes(fm, backend, librarian, h, RemoveTorrentOptions{KeepData: o.shoko}); err != nil {
+			logger.Logger.Warn().Err(err).Str("hash", h).Msg("Find again: failed to remove the replaced torrent")
+			continue
+		}
+		logger.Logger.Info().Str("hash", h).Str("by", newHash).Msg("Find again: removed the replaced torrent")
+	}
+}
+
+// pendingReplacedHashes are the old torrents a find again still waits to remove: no record points
+// at them, but the orphan sweep must not take their files while the new release downloads
+// (decisions/208).
+func pendingReplacedHashes() map[string]bool {
+	out := map[string]bool{}
+	s := replacementStore.Load()
+	if s == nil {
+		return out
+	}
+	list, err := s.All()
+	if err != nil {
+		logger.Logger.Warn().Err(err).Msg("Failed to read the pending replacements; the orphan sweep skips this pass")
+		out["*"] = true
+		return out
+	}
+	for _, r := range list {
+		for _, old := range r.Old {
+			out[strings.ToLower(old.EpisodeHash)] = true
+		}
+	}
+	return out
+}
+
+// revertReplacement is a new torrent that failed: the records it replaced are written back, so
+// their torrents (still in the client) are the episodes again.
+func revertReplacement(fm FileManagerInterface, newHash string) {
+	s := replacementStore.Load()
+	if s == nil {
+		return
+	}
+	r, err := s.Take(newHash)
+	if err != nil || r == nil {
+		return
+	}
+	if err := fm.UpsertEpisodes(r.Old); err != nil {
+		logger.Logger.Warn().Err(err).Str("hash", newHash).Msg("Find again: failed to restore the replaced episodes")
+		return
+	}
+	logger.Logger.Info().Str("hash", newHash).Int("episodes", len(r.Old)).Msg("Find again: the new release failed; the replaced episodes are back")
+}

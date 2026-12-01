@@ -32,7 +32,7 @@ var keyClasses = map[string]keyClass{
 	"username": pseudonymize, "usernames": pseudonymize, "mal_user": pseudonymize, "mal_usernames": pseudonymize,
 
 	"anime": title, "anime_name": title, "title": title, "term": title, "name": title,
-	"torrent": title, "torrents": title, "matched_torrents": title, "hash": title,
+	"torrent": title, "torrents": title, "matched_torrents": title, "hash": title, "by": title,
 	// Nyaa URLs: their query is the search term.
 	"url": title,
 	// Library paths end in the anime's folder and file names.
@@ -57,7 +57,7 @@ var keyClasses = map[string]keyClass{
 	"media_ids": keep, "media_status": keep, "method": keep, "min_seeders": keep, "new": keep,
 	"old": keep, "orphans": keep, "packs": keep, "pass_lists": keep, "pieces_have": keep,
 	"pieces_total": keep, "port": keep, "progress": keep, "redownloaded": keep, "resolved": keep, "results": keep,
-	"retry_in": keep, "save_path": keep, "saved_at": keep, "season": keep, "seed": keep,
+	"retry_in": keep, "replaced": keep, "save_path": keep, "saved_at": keep, "season": keep, "seed": keep,
 	"seeders": keep, "series_links": keep, "size_bytes": keep, "standalone_orphans": keep,
 	"start_episode": keep, "status": keep, "status_code": keep, "stalled_for": keep,
 	"time_until_airing": keep, "torrents_found": keep, "total_attempts": keep, "held": keep, "unsure": keep, "variants": keep,

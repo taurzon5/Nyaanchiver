@@ -22,7 +22,7 @@ import type { AnimeEpisodeInfo, TorrentInfo } from '../api/client.js'
  * step; this module only flags that requirement, it doesn't enforce it.
  */
 
-export type EpisodeActionId = 'download' | 'redownload' | 'delete' | 'release' | 'replace' | 'choose' | 'watchedHere'
+export type EpisodeActionId = 'download' | 'redownload' | 'delete' | 'release' | 'replace' | 'choose' | 'watchedHere' | 'findAgain'
 
 export interface Action {
   id: EpisodeActionId
@@ -47,6 +47,10 @@ const REPLACE: Action = { id: 'replace', labelKey: 'replace', variant: 'ghost' }
 // pasted magnet.
 const CHOOSE: Action = { id: 'choose', labelKey: 'choose', variant: 'ghost' }
 const WATCHED_HERE: Action = { id: 'watchedHere', labelKey: 'watchedHere', variant: 'ghost' }
+// Find again (decisions/208): search Nyaa now and take the best release by the ranking; the old
+// one stays until the new one is in the library. Only for a downloaded episode: a missing one has
+// Download, which is the same search.
+const FIND_AGAIN: Action = { id: 'findAgain', labelKey: 'findAgain', variant: 'ghost', destructive: true }
 
 export interface EpisodeActionOptions {
   /**
@@ -69,7 +73,7 @@ export interface EpisodeActionOptions {
 function classify(ep: AnimeEpisodeInfo, torrent: TorrentInfo | undefined): EpisodeActionSet {
   if (ep.is_manually_managed || ep.is_blocked) {
     // Row: "Blocked or manually managed"
-    return { principal: RELEASE, menu: [DOWNLOAD, DELETE] }
+    return { principal: RELEASE, menu: ep.is_downloaded ? [FIND_AGAIN, DOWNLOAD, DELETE] : [DOWNLOAD, DELETE] }
   }
 
   if (torrent && !torrent.completed && torrent.status === 'downloading') {
@@ -79,7 +83,7 @@ function classify(ep: AnimeEpisodeInfo, torrent: TorrentInfo | undefined): Episo
 
   if (ep.is_downloaded) {
     // Row: "Downloaded"
-    return { principal: REDOWNLOAD, menu: [CHOOSE, REPLACE, DELETE] }
+    return { principal: REDOWNLOAD, menu: [FIND_AGAIN, CHOOSE, REPLACE, DELETE] }
   }
 
   if (ep.in_shoko) {

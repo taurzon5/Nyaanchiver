@@ -99,3 +99,6 @@ nothing. The audio criterion only sorts movies, and the golden set picks the sam
 **Amendment (see #172):** one more add path records here, `AcceptHeld` (an accepted review: the
 episode path through `ManualDownloadEpisodeWithMagnet`, a pack or movie through `acceptPack`), with
 origin `review` (`PickedRelease.Origin`).
+
+**Amendment (see [#208](208-find-again-keeps-the-old-release-until-the-new-one.md)):** one more add path records here, `applyFindAgain` (Find again), with
+origin `find_again` (`files.ReleaseOriginFindAgain`).

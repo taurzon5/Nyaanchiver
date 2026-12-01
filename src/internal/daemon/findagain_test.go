@@ -1,0 +1,198 @@
+package daemon
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"AutoAnimeDownloader/src/internal/files"
+	"AutoAnimeDownloader/src/internal/nyaa"
+	"AutoAnimeDownloader/src/internal/torrents"
+)
+
+const findOldHash = "abcdefabcdefabcdefabcdefabcdefabcdefabcd"
+
+func withReplacementStore(t *testing.T) *files.ReplacementStore {
+	t.Helper()
+	s := files.NewReplacementStore(filepath.Join(t.TempDir(), files.ReplacementsFileName))
+	SetReplacementStore(s)
+	t.Cleanup(func() { SetReplacementStore(nil) })
+	return s
+}
+
+func findAgainSetup(t *testing.T, saved ...files.EpisodeStruct) (*orchestrationFM, *torrents.FakeBackend, *animeDetails) {
+	t.Helper()
+	lib := t.TempDir()
+	configs := directConfig(lib)
+	backend := torrents.NewFakeBackend()
+	backend.LibraryRoot = lib
+	backend.AddCompleted(findOldHash, lib)
+	fm := &orchestrationFM{saved: saved, configs: configs}
+	anime := airingAnime(42, "Show", time.Now().Add(-30*24*time.Hour), time.Now().Add(-23*24*time.Hour))
+	return fm, backend, &animeDetails{mediaList: anime, title: "Show"}
+}
+
+func newHashOf(t *testing.T, magnet string) string {
+	t.Helper()
+	h, err := torrents.InfoHash(magnet)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.ToLower(h)
+}
+
+// Find again takes a better release for a downloaded episode, and the old torrent stays until the
+// new one is organized, then goes with its files (decisions/208).
+func TestFindAgainKeepsTheOldReleaseUntilTheNewOneIsInTheLibrary(t *testing.T) {
+	store := withReplacementStore(t)
+	fm, backend, details := findAgainSetup(t, files.EpisodeStruct{AnimeID: 42, EpisodeNumber: 1, EpisodeHash: findOldHash})
+	better := nyaa.TorrentResult{Name: "[Judas] Show - 01 [1080p][HEVC]", MagnetLink: fakeMagnet(7)}
+	res, err := applyFindAgain(fm, backend, fm.configs, details, []int{1}, []findPick{{tr: better, episodes: []int{1}}}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Episodes) != 1 || res.Episodes[0].Outcome != FindAgainReplaced {
+		t.Fatalf("want replaced, got %+v", res.Episodes)
+	}
+	newHash := newHashOf(t, better.MagnetLink)
+	if !strings.EqualFold(fm.saved[0].EpisodeHash, newHash) {
+		t.Fatalf("the record must point at the new release, got %s", fm.saved[0].EpisodeHash)
+	}
+	if _, ok := backend.Get(findOldHash); !ok {
+		t.Fatal("the old torrent must stay until the new one is in the library")
+	}
+	if pending, _ := store.All(); len(pending) != 1 || len(pending[0].Old) != 1 {
+		t.Fatalf("want one pending replacement, got %+v", pending)
+	}
+
+	completeReplacement(fm, backend, files.NewLibrarian(files.NewOSFileSystem()), newHash)
+	if _, ok := backend.Get(findOldHash); ok {
+		t.Fatal("once the new release is in the library the old torrent must go")
+	}
+	if keep, removed := backend.RemovedKeepData[findOldHash]; !removed || keep {
+		t.Errorf("the old files go with it: removed=%v keepData=%v", removed, keep)
+	}
+	if pending, _ := store.All(); len(pending) != 0 {
+		t.Errorf("the replacement must be done, got %+v", pending)
+	}
+}
+
+// The downloaded release is still the best one: nothing is added and nothing replaced.
+func TestFindAgainLeavesTheBestReleaseAlone(t *testing.T) {
+	withReplacementStore(t)
+	same := nyaa.TorrentResult{Name: "[Judas] Show - 01", MagnetLink: "magnet:?xt=urn:btih:" + findOldHash}
+	fm, backend, details := findAgainSetup(t, files.EpisodeStruct{AnimeID: 42, EpisodeNumber: 1, EpisodeHash: findOldHash})
+	before := len(backend.List())
+	res, err := applyFindAgain(fm, backend, fm.configs, details, []int{1}, []findPick{{tr: same, episodes: []int{1}}}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Episodes[0].Outcome != FindAgainSame || len(backend.List()) != before {
+		t.Fatalf("want same and no new torrent, got %+v with %d torrents", res.Episodes, len(backend.List()))
+	}
+}
+
+// A new release that fails gives the replaced episodes their old records back.
+func TestFindAgainNewReleaseFailingRestoresTheOld(t *testing.T) {
+	withReplacementStore(t)
+	fm, backend, details := findAgainSetup(t, files.EpisodeStruct{AnimeID: 42, EpisodeNumber: 1, EpisodeHash: findOldHash})
+	better := nyaa.TorrentResult{Name: "[Judas] Show - 01", MagnetLink: fakeMagnet(8)}
+	if _, err := applyFindAgain(fm, backend, fm.configs, details, []int{1}, []findPick{{tr: better, episodes: []int{1}}}, false); err != nil {
+		t.Fatal(err)
+	}
+	revertReplacement(fm, newHashOf(t, better.MagnetLink))
+	if fm.saved[0].EpisodeHash != findOldHash {
+		t.Fatalf("the old record must be back, got %s", fm.saved[0].EpisodeHash)
+	}
+}
+
+// A pack whose other episodes still use it stays when one of its episodes gets a better release;
+// an episode nothing covers is reported as found nothing.
+func TestFindAgainKeepsAPackOtherEpisodesStillUse(t *testing.T) {
+	withReplacementStore(t)
+	fm, backend, details := findAgainSetup(t,
+		files.EpisodeStruct{AnimeID: 42, EpisodeNumber: 1, EpisodeHash: findOldHash, IsBatch: true},
+		files.EpisodeStruct{AnimeID: 42, EpisodeNumber: 2, EpisodeHash: findOldHash, IsBatch: true},
+	)
+	better := nyaa.TorrentResult{Name: "[Judas] Show - 01", MagnetLink: fakeMagnet(9)}
+	res, err := applyFindAgain(fm, backend, fm.configs, details, []int{1, 2}, []findPick{{tr: better, episodes: []int{1}}}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Episodes[0].Outcome != FindAgainReplaced || res.Episodes[1].Outcome != FindAgainNone {
+		t.Fatalf("want replaced then none, got %+v", res.Episodes)
+	}
+	completeReplacement(fm, backend, files.NewLibrarian(files.NewOSFileSystem()), newHashOf(t, better.MagnetLink))
+	if _, ok := backend.Get(findOldHash); !ok {
+		t.Fatal("the pack still holds episode 2: it must stay")
+	}
+}
+
+// A released release that find again replaced has no record and no torrent while the new one
+// downloads: the orphan sweep must not take its files (decisions/208), and once the new one is in
+// the library its files go, except files handed to Shoko, which are only forgotten.
+func TestFindAgainReleasedOldReleaseWaitsAndThenGoes(t *testing.T) {
+	store := withReplacementStore(t)
+	lib := t.TempDir()
+	configs := directConfig(lib)
+	backend := torrents.NewFakeBackend()
+	backend.LibraryRoot = lib
+	const released = "5000000000000000000000000000000000000005"
+	const shokoOwned = "6000000000000000000000000000000000000006"
+	releasedFile := placedOnDisk(t, backend, configs, released, 1)
+	shokoFile := placedOnDisk(t, backend, configs, shokoOwned, 2)
+	backend.AgePlacement(released, 2*orphanPlacementGrace)
+	backend.AgePlacement(shokoOwned, 2*orphanPlacementGrace)
+	const newHash = "7000000000000000000000000000000000000007"
+	if err := store.Add(files.PendingReplacement{NewHash: newHash, AnimeID: 3, Old: []files.EpisodeStruct{
+		{AnimeID: 3, EpisodeNumber: 1, EpisodeHash: released, TorrentReleased: true},
+		{AnimeID: 3, EpisodeNumber: 2, EpisodeHash: shokoOwned, TorrentReleased: true, HandedToShoko: true},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+
+	pruneOrphanPlacements(backend, nil, time.Now())
+	if _, err := os.Stat(releasedFile); err != nil {
+		t.Fatalf("the sweep took a replaced release's files while the new one downloads: %v", err)
+	}
+
+	fm := &orchestrationFM{configs: configs}
+	completeReplacement(fm, backend, files.NewLibrarian(files.NewOSFileSystem()), newHash)
+	if _, err := os.Stat(releasedFile); !os.IsNotExist(err) {
+		t.Errorf("once the new one is in the library the old files go: %v", err)
+	}
+	if _, err := os.Stat(shokoFile); err != nil {
+		t.Errorf("files handed to Shoko stay: %v", err)
+	}
+	if _, ok := backend.Placement(shokoOwned); ok {
+		t.Error("the Shoko release's placement is forgotten, not kept")
+	}
+}
+
+// A Kept placement's files are the user's (decisions/137): a replaced release out of the client
+// with a Kept placement keeps its files and its placement.
+func TestFindAgainNeverTouchesAKeptPlacement(t *testing.T) {
+	store := withReplacementStore(t)
+	lib := t.TempDir()
+	configs := directConfig(lib)
+	backend := torrents.NewFakeBackend()
+	backend.LibraryRoot = lib
+	const kept = "8000000000000000000000000000000000000008"
+	keptFile := placedOnDisk(t, backend, configs, kept, 1)
+	if err := backend.SetPlacementKept(kept, true); err != nil {
+		t.Fatal(err)
+	}
+	const newHash = "9000000000000000000000000000000000000009"
+	if err := store.Add(files.PendingReplacement{NewHash: newHash, AnimeID: 3, Old: []files.EpisodeStruct{{AnimeID: 3, EpisodeNumber: 1, EpisodeHash: kept, TorrentReleased: true}}}); err != nil {
+		t.Fatal(err)
+	}
+	completeReplacement(&orchestrationFM{configs: configs}, backend, files.NewLibrarian(files.NewOSFileSystem()), newHash)
+	if _, err := os.Stat(keptFile); err != nil {
+		t.Errorf("a Kept placement's file must stay: %v", err)
+	}
+	if _, ok := backend.Placement(kept); !ok {
+		t.Error("a Kept placement must not be forgotten")
+	}
+}

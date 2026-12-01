@@ -26,6 +26,8 @@ const (
 	ReleaseOriginMagnet = "magnet"
 	// ReleaseOriginReview: the user accepted it on the To review page (decisions/172).
 	ReleaseOriginReview = "review"
+	// ReleaseOriginFindAgain: the user's "Find again" picked it from a search (decisions/208).
+	ReleaseOriginFindAgain = "find_again"
 )
 
 // ReleaseRecord is what the app knew about a torrent when it added it: the release, how it came,

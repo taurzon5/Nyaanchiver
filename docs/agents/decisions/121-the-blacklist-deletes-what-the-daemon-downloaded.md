@@ -55,3 +55,6 @@ anime out of the pass and deletes nothing.
 the blacklist delete `manually_managed` records; keeping the standalone record of a blacklisted
 anime "to remember the intent", since the files already carry it; letting a standalone record survive
 once the anime shows up blacklisted in a processed list.
+
+**Amendment (see [#208](208-find-again-keeps-the-old-release-until-the-new-one.md)):** Find again also writes `manually_managed` records, like a manual
+download.

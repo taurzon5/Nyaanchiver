@@ -20,6 +20,9 @@
     batchRedownloadEpisodes,
     releaseEpisode,
     redownloadEpisode,
+    findAgainEpisode,
+    findAgainAnime,
+    type FindAgainResult,
     replaceEpisodeWithMagnet,
     updateAnimeSettings,
     deleteAnime,
@@ -79,6 +82,10 @@
   let confirmOpen = false;
   let pendingDeleteEp: AnimeEpisodeInfo | null = null;
   let confirmRedownloadOpen = false;
+  // Find again can delete the current release once a better one is downloaded: a confirm first,
+  // like Redownload. pendingFindAgainEp null = the whole anime.
+  let confirmFindAgainOpen = false;
+  let pendingFindAgainEp: AnimeEpisodeInfo | null = null;
   let pendingRedownloadEp: AnimeEpisodeInfo | null = null;
 
   // Bulk selection state
@@ -295,6 +302,7 @@
     replace: m.detail_btn_replace,
     choose: m.detail_btn_choose_torrent,
     watchedHere: m.detail_btn_watched_here,
+    findAgain: m.detail_btn_find_again,
   };
 
   function actionLabel(action: Action): string {
@@ -319,6 +327,57 @@
       case "replace": return handleReplace(ep);
       case "choose": return push(`/status/${animeId}/episodes/${ep.episode_number}/torrents`);
       case "watchedHere": return saveProgress(ep.episode_number);
+      case "findAgain": return askFindAgain(ep);
+    }
+  }
+
+  // Find again (decisions/208): one toast says what changed. Nothing changed: the best release by
+  // the ranking is the one already there, so a different result needs different priorities.
+  function findAgainToast(result: FindAgainResult) {
+    const changed = result.episodes.filter((e) => e.outcome === "replaced" || e.outcome === "added").length;
+    const none = result.episodes.filter((e) => e.outcome === "none").length;
+    if (changed > 0) {
+      toast.success(m.detail_toast_find_again_changed({ count: changed }));
+    } else if (none === result.episodes.length) {
+      toast.info(m.detail_toast_find_again_none());
+    } else {
+      toast.info(m.detail_toast_find_again_same());
+    }
+  }
+
+  function askFindAgain(ep: AnimeEpisodeInfo | null) {
+    pendingFindAgainEp = ep;
+    confirmFindAgainOpen = true;
+  }
+
+  function confirmFindAgain() {
+    const ep = pendingFindAgainEp;
+    pendingFindAgainEp = null;
+    return ep ? handleFindAgainEpisode(ep) : handleFindAgainAnime();
+  }
+
+  async function handleFindAgainEpisode(ep: AnimeEpisodeInfo) {
+    actionLoading = { ...actionLoading, [ep.episode_number]: true };
+    try {
+      findAgainToast(await findAgainEpisode(animeId, ep.episode_number));
+      await loadData(animeId);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err));
+    } finally {
+      actionLoading = { ...actionLoading, [ep.episode_number]: false };
+    }
+  }
+
+  let findAgainLoading = false;
+  async function handleFindAgainAnime() {
+    findAgainLoading = true;
+    try {
+      findAgainToast(await findAgainAnime(animeId));
+      await loadData(animeId);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err));
+    } finally {
+      findAgainLoading = false;
     }
   }
 
@@ -851,6 +910,15 @@
 />
 
 <ConfirmDialog
+  bind:open={confirmFindAgainOpen}
+  title={pendingFindAgainEp ? m.detail_find_again_confirm_title_ep({ number: pendingFindAgainEp.episode_number }) : m.detail_find_again_confirm_title()}
+  message={m.detail_find_again_confirm_msg()}
+  confirmLabel={m.detail_find_again_btn()}
+  cancelLabel={m.common_cancel()}
+  on:confirm={confirmFindAgain}
+/>
+
+<ConfirmDialog
   bind:open={confirmRedownloadOpen}
   title={m.detail_redownload_confirm_title()}
   message={pendingRedownloadEp ? m.detail_redownload_confirm_msg({ number: pendingRedownloadEp.episode_number }) : ""}
@@ -1021,6 +1089,11 @@
         {#if anime}
           <Button variant="warn" disabled={animeDeleteLoading} on:click={openAnimeDelete}>
             {$locale && m.detail_delete_btn()}
+          </Button>
+        {/if}
+        {#if anime}
+          <Button variant="ghost" disabled={findAgainLoading} on:click={() => askFindAgain(null)}>
+            {$locale && (findAgainLoading ? m.detail_find_again_searching() : m.detail_find_again_btn())}
           </Button>
         {/if}
         <Button variant="ghost" on:click={() => push("/status/" + animeId + "/torrents")}>

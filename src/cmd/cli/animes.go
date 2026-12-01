@@ -192,6 +192,18 @@ func animesCommand() *cli.Command {
 				Action:    handleAnimesDownload,
 			},
 			{
+				Name:      "find-again",
+				Usage:     "Search Nyaa now and take the best release of an anime, or of one episode",
+				ArgsUsage: "<id>",
+				Description: "One search for the whole anime (or, with --episode, for that episode), ranked by the\n" +
+					"anime's queue like a check. An episode already on the best release is left alone; one on\n" +
+					"another release gets the best one, and the old torrent and its files stay until the new\n" +
+					"one is in the library. Missing episodes download too. Same result as before? Check the\n" +
+					"priorities (`priorities`, `queues`) for different results.",
+				Flags:  []cli.Flag{yesFlag(), &cli.IntFlag{Name: "episode", Usage: "Only this episode"}},
+				Action: handleAnimesFindAgain,
+			},
+			{
 				Name:      "redownload",
 				Usage:     "Redownload one or more episodes",
 				ArgsUsage: "<id> <episode> [<episode> ...]",
@@ -749,6 +761,43 @@ func handleAnimesDebug(c *cli.Context) error {
 	}
 	fmt.Printf("%s (%d)\n", summary.AnimeName, summary.AnimeID)
 	return writeSliceTable(summary.Episodes, "No episodes selected")
+}
+
+func handleAnimesFindAgain(c *cli.Context) error {
+	// It removes the old release and its files once the new one is in the library (decisions/104).
+	if err := requireYes(c); err != nil {
+		return err
+	}
+	if err := requireArgs(c, 1, "animes find-again <id> [--episode N] --yes"); err != nil {
+		return err
+	}
+	id, err := parsePositiveInt(c.Args().Get(0), "id")
+	if err != nil {
+		return err
+	}
+	var result *daemon.FindAgainResult
+	if ep := c.Int("episode"); ep > 0 {
+		result, err = getClient().FindAgainEpisode(id, ep)
+	} else {
+		result, err = getClient().FindAgainAnime(id)
+	}
+	if err != nil {
+		return mapClientError(err)
+	}
+	if outputJSON {
+		outputJSONResponse(result)
+		return nil
+	}
+	if err := writeSliceTable(result.Episodes, "No aired episodes"); err != nil {
+		return err
+	}
+	for _, e := range result.Episodes {
+		if e.Outcome != daemon.FindAgainSame {
+			return nil
+		}
+	}
+	fmt.Println("Already the best releases. Check the priorities for different results.")
+	return nil
 }
 
 func handleAnimesDownload(c *cli.Context) error {

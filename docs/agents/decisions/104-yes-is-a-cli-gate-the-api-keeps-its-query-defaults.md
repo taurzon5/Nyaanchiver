@@ -26,3 +26,6 @@ again and needs no `--yes`.
 
 **Don't "fix" by:** prompting when stdin is not a TTY, defaulting `--yes` on in scripts, or adding
 `confirm=true` to the API.
+
+**Amendment (see [#208](208-find-again-keeps-the-old-release-until-the-new-one.md)):** `animes find-again` needs `--yes` too: it removes the old release
+and its files once the new one is in the library. The web UI asks the same in a confirm dialog.

@@ -46,3 +46,7 @@ The min-max of **restart** packs is lifted by [#116](116-restart-per-season-pack
 **Amendment (see [#123](123-a-one-episode-entry-covers-episode-1-even-when-the.md)):** "an unresolved range stores ZERO" still holds for every
 entry with more than one episode. For an AniList entry with exactly **one** episode the standalone
 magnet path records episode 1 instead — there is no range to invent.
+
+**Amendment (see [#208](208-find-again-keeps-the-old-release-until-the-new-one.md)):** Find again leaves out a pack whose range stays unknown after the file
+list. Unlike a pass, it replaces what is already there, so a pack it can't place on the entry's
+episodes would replace them blind; a down Nyaa only means nothing is replaced this time.

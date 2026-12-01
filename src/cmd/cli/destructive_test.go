@@ -12,6 +12,7 @@ func TestDestructiveCommandsRequireYes(t *testing.T) {
 	}{
 		{[]string{"animes", "remove", "1"}, "pass --yes (optional: --delete-episodes --blacklist)"},
 		{[]string{"animes", "redownload", "1", "2"}, "pass --yes"},
+		{[]string{"animes", "find-again", "1"}, "pass --yes"},
 		{[]string{"animes", "delete", "1", "2"}, "pass --yes"},
 		{[]string{"animes", "replace", "1", "--magnet", "magnet:?xt=urn:btih:abc"}, "pass --yes"},
 		{[]string{"animes", "replace-episode", "1", "2", "--magnet", "magnet:?xt=urn:btih:abc"}, "pass --yes"},

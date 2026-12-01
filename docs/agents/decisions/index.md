@@ -197,3 +197,4 @@ do not edit by hand.
 - [**#194** — An anime the app hasn't seen gets a local look in every stored sweep, then joins the search queue at once](194-an-anime-the-app-hasnt-seen-gets-a-local-look.md)
 - [**#206** — An anime with no related anime is also searched by its title up to the first comma or colon](206-a-title-is-also-searched-up-to-its-first-comma-or.md)
 - [**#207** — A parenthesized group before the marker that is one of the anime's titles is dropped for a second look](207-a-parenthesized-group-before-the-marker-that-is-one.md)
+- [**#208** — Find again keeps the old release until the new one is in the library](208-find-again-keeps-the-old-release-until-the-new-one.md)

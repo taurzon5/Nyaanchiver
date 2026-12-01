@@ -352,6 +352,12 @@ func pruneOrphanPlacements(backend torrents.TorrentBackend, saved []files.Episod
 			referenced[ep.EpisodeHash] = true
 		}
 	}
+	// A find again's old release waits for the new one with no record (decisions/208): its files
+	// are not abandoned. "*" is a store that couldn't be read: sweep nothing this pass.
+	pending := pendingReplacedHashes()
+	if pending["*"] {
+		return
+	}
 	for _, p := range backend.Placements() {
 		_, inSession := backend.Get(p.Hash)
 		// Removed by hand with keep_data: the files are the user's. A Kept placement is never swept
@@ -361,7 +367,7 @@ func pruneOrphanPlacements(backend torrents.TorrentBackend, saved []files.Episod
 			continue
 		}
 		// Unresolved paths (no session yet) would be relative to the process's working dir.
-		if inSession || referenced[p.Hash] || now.Sub(p.CreatedAt) < orphanPlacementGrace || !filepath.IsAbs(p.SeriesDir) {
+		if inSession || referenced[p.Hash] || pending[strings.ToLower(p.Hash)] || now.Sub(p.CreatedAt) < orphanPlacementGrace || !filepath.IsAbs(p.SeriesDir) {
 			continue
 		}
 		if err := torrents.RemovePlacedFiles(p); err != nil {

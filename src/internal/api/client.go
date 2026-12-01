@@ -403,6 +403,24 @@ func (c *Client) DownloadEpisode(id, episode int) error {
 	return c.send(http.MethodPost, episodePath(id, episode)+"/download", nil, nil)
 }
 
+// FindAgainEpisode searches Nyaa now for one episode and takes its best release (decisions/208).
+func (c *Client) FindAgainEpisode(id, episode int) (*daemon.FindAgainResult, error) {
+	var out daemon.FindAgainResult
+	if err := c.send(http.MethodPost, episodePath(id, episode)+"/find-again", nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// FindAgainAnime searches Nyaa now for a whole anime and takes each episode's best release.
+func (c *Client) FindAgainAnime(id int) (*daemon.FindAgainResult, error) {
+	var out daemon.FindAgainResult
+	if err := c.send(http.MethodPost, "/api/v1/animes/"+strconv.Itoa(id)+"/find-again", nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 func (c *Client) RedownloadEpisode(id, episode int) error {
 	return c.send(http.MethodPost, episodePath(id, episode)+"/redownload", nil, nil)
 }

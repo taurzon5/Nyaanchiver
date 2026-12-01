@@ -1,0 +1,68 @@
+# 208. Find again keeps the old release until the new one is in the library
+
+**Location:** `internal/daemon/findagain.go` — `FindAgainEpisodeNow`, `FindAgainAnimeNow`,
+`applyFindAgain`, `completeReplacement`, `revertReplacement`; `internal/files/replacements.go` —
+`ReplacementStore` (`replacements.json`); the hooks in `organizeTorrent` (`jobs.go`, right after the
+records are written) and `HandleTorrentFailure` (`helpers.go`); `internal/api/endpoint_find_again.go`;
+`cmd/cli/animes.go` — `animes find-again`. Tests: `TestFindAgainKeepsTheOldReleaseUntilTheNewOneIsInTheLibrary`,
+`TestFindAgainLeavesTheBestReleaseAlone`, `TestFindAgainNewReleaseFailingRestoresTheOld`,
+`TestFindAgainKeepsAPackOtherEpisodesStillUse`, `TestFindAgainReleasedOldReleaseWaitsAndThenGoes`,
+`TestFindAgainNeverTouchesAKeptPlacement`, `TestAnimesFindAgain`, the `AnimeDetail — find again`
+component test.
+
+**What it looks like:**
+- a torrent that no episode record points at stays in qBittorrent, files and all, for as long as
+  another torrent downloads; every other replace path (Replace, Redownload) deletes first;
+- the replaced records are kept whole in a side file, not in `downloaded_episodes`;
+- an episode whose best release is the one it has gets nothing, not a redownload.
+
+**Why it's right:** the user asked on 2026-11-30 for a "find again option for episodes and series as
+a whole", after the test app took Doomdos' 7-seeder 2160p re-uploads for 207329's first episodes, and
+chose: a better release replaces the old one **after the new one finishes** (never left with
+nothing when the new one stalls), the same best release changes **nothing** and says to check the
+priorities for different results, and the series version is **one search** over every aired episode,
+missing ones included.
+
+- **One record per episode** (`EpisodeKey`): the new release takes the record at once, so the check
+  sees the episode as present and searches nothing else; the old torrent is detached and nothing
+  removes it on its own: `reconcileLibrary` skips a torrent with no record, and
+  `pruneOrphanPlacements` treats the old hashes waiting in `replacements.json` as referenced (a
+  released old release is out of the client, and the sweep would otherwise take its files).
+  `replacements.json` remembers what to remove.
+- **Once the new torrent is organized** (`organizeTorrent`, once per hash), its replaced torrents go
+  with their files, except a pack another record still uses and files handed to Shoko (kept, like
+  every removal, decisions/152). One released after seeding is no longer in the client: its placed
+  files are removed and its placement forgotten (only forgotten when handed to Shoko), as every
+  removal treats a released record (decisions/137).
+- **A new torrent that fails** (`HandleTorrentFailure`) writes the old records back, after the
+  `download_failed` webhook and the drop count read the failed torrent's records (decisions/128);
+  their torrents are still in the client, so the episodes are present again (decisions/024).
+- **The check's choice, not a click's:** the same search, ranking and size/seeder limits as a check
+  (unlike the pickers, decisions/160), and unsure rows still wait for review (decisions/172). The
+  records are `ManuallyManaged`, like a manual download's.
+- **Series:** one anime search; each episode takes the first release in ranking order that covers it
+  (its own episode, or a pack whose range holds it), and episodes whose best is the same pack share
+  one torrent. Packs go through the check's `packSet` and `packAxis`: the range from the name or the
+  file list (`maxPackDetailFetches`), converted to the entry's numbering and stored that way
+  (decisions/079, decisions/084); a pack whose range stays unknown is left out. Blocked episodes are
+  left out (a block is the user's "no, really", decisions/032), and so are missing episodes Shoko
+  already has (decisions/147), unless a chosen pack brings them and shoko_full_packs keeps them: then
+  they get records like the rest of the pack (decisions/149). The single episode's own Find again
+  lifts its block, like Download. Records carry the entry's total, season and series offset, like the
+  check's (decisions/153), and `repicksUnticked` runs before any add or reuse (decisions/165). A
+  replaced release with a Kept placement is never touched (decisions/137).
+- **Asked first:** the web UI confirms before it searches, and the CLI needs `--yes`
+  (decisions/104): the current release and its files can be deleted.
+
+**Known limits:** the new file for an episode whose old file still exists gets the torrent's short
+hash in its name (`planFiles` avoids the collision, and the map is frozen once the metadata arrives,
+decisions/136). The disk guard counts both releases while they overlap.
+
+**Don't "fix" by:**
+- deleting the old release before adding the new one, like Replace: the user chose to keep it until
+  the new one is done;
+- downloading the same release again when it is still the best: "Find again" is not Redownload;
+- letting the pass remove a torrent no record points at: it is the old release waiting here;
+- searching each episode on its own for the series: the user chose one search;
+- comparing a pack's name range with the entry's episode numbers directly: a cour-1 pack would
+  "cover" a cour-2 entry's episodes (decisions/079).

@@ -57,3 +57,8 @@ persist, expire, and expose in the UI (otherwise a permanently blacklisted episo
 silent failure). Build it against a real report, not preemptively. Also don't go back to log-only
 in `onFailed` for any other failure; don't make `keepData` a fixed `true` (zero-progress files
 become permanent junk) or a fixed `false` (a transient error costs the whole download).
+
+**Amendment (see [#208](208-find-again-keeps-the-old-release-until-the-new-one.md)):** one failed torrent is not re-added: a release Find again took in place of
+another. `HandleTorrentFailure` writes the replaced records back (after the webhook and the drop
+count, which read the failed torrent's own records), so the episodes are on their old torrents again
+and the next pass finds nothing missing.

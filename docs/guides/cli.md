@@ -120,6 +120,8 @@ autoanimedownloader animes episodes 154587
 autoanimedownloader animes releases 154587   # the torrents that brought its episodes, with their tags
 autoanimedownloader animes debug 154587
 autoanimedownloader animes download 154587 3
+autoanimedownloader animes find-again 154587 --yes               # search now, take each episode's best release
+autoanimedownloader animes find-again 154587 --episode 3 --yes   # the same for one episode
 autoanimedownloader animes redownload 154587 3 --yes
 autoanimedownloader animes redownload 154587 3 4 5 --yes
 autoanimedownloader animes delete 154587 3 --yes
@@ -128,6 +130,13 @@ autoanimedownloader animes release 154587 3
 autoanimedownloader animes replace 154587 --magnet "magnet:?xt=…" --yes
 autoanimedownloader animes replace-episode 154587 3 --magnet "magnet:?xt=…" --yes
 ```
+
+`find-again` searches Nyaa now (the whole anime in one search, or one episode with `--episode`) and
+takes each episode's best release by the anime's queue ranking and limits, like a check. An episode
+already on that release is left alone (`same`); one on another release gets it (`replaced`): the old
+torrent and its files stay until the new one is in the library, then go, and come back if it fails.
+Missing episodes download too (`added`). Every episode the same? Check the priorities (`priorities`,
+`queues`) for different results.
 
 `debug` runs the daemon's `--debug-anime` pass inside the running daemon: it prints which episodes
 would be searched and how many magnets each found, downloads nothing, and leaves the full trace in
@@ -426,6 +435,7 @@ These require `--yes`. Optional flags map 1:1 onto API query params (the param n
 |---|---|
 | `animes remove` | `--delete-episodes` (`delete_files`) `--blacklist` |
 | `animes redownload` | |
+| `animes find-again` | `--episode` (one episode instead of the whole anime) |
 | `animes delete` | |
 | `animes replace` | `--magnet` (required) |
 | `animes replace-episode` | `--magnet` (required) |

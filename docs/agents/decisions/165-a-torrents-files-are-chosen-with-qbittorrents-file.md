@@ -125,3 +125,5 @@ Trade-offs accepted:
 - Skipping in the pass now: the pass still takes whole packs, and the season-range hold
   ([#83](083-the-pack-names-range-is-the-first-plausible-match.md)) stays until the pass chooses
   files itself (spec step 3, with "Download related seasons").
+
+**Amendment (see [#208](208-find-again-keeps-the-old-release-until-the-new-one.md)):** Find again checks `repicksUnticked` too before adding a release.

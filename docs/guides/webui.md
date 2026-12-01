@@ -45,7 +45,13 @@ Per-anime episode list, opened by clicking an anime on the Status page:
   downloading the anime and pauses its unfinished downloads; its files stay. A blacklisted anime
   shows **Blacklisted** here and on the Status page, with **Remove from blacklist** in the header
 - Per-episode actions: download, delete, re-download, replace with a manual magnet link (the
-  per-episode modal stays here)
+  per-episode modal stays here), and **Find again** on a downloaded episode
+- **Find again** (header, and in a downloaded episode's ⋯ menu) searches Nyaa now and takes the best
+  release by the anime's ranking and limits, like a check: an episode already on it is left alone;
+  one on another release gets the new one, and the old torrent and its files stay until the new one
+  is downloaded, then go (and come back if it fails). From the header it covers every aired episode
+  in one search, missing ones included (not blocked ones, nor ones Shoko already has). It asks first.
+  "Already the best release" means a different result needs different priorities
 - **Torrents** — below the episode table, one card per torrent that brought the anime's episodes:
   the release name (linked to its Nyaa page), the episodes it covers, its group and size, its state
   (downloading, seeding, in the library without seeding, not in the client, removed), how it came

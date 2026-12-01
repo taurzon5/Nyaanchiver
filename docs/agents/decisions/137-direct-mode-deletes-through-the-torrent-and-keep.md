@@ -117,3 +117,9 @@ redownload's `missingBytes` leave it out.
 - Filtering manual deletes; keeping the episode limit's delete side under keep forever.
 - Gating `LiftsEpisodeLimit` or the dimming on anything but `auto_delete_downloads`: there is no
   mode left to gate on, and the hardlink installs keep their limit through the load-time carry-over.
+
+**Amendment (see [#208](208-find-again-keeps-the-old-release-until-the-new-one.md)):** a find again's old release has no record while the new one downloads,
+and may be released (out of the client): `pruneOrphanPlacements` treats the old hashes waiting in
+`replacements.json` as referenced, so it doesn't sweep them. Once the new one is organized,
+`completeReplacement` removes a released old release's placed files and forgets its placement, the
+way every removal treats a released record (only forgetting it when it was handed to Shoko).

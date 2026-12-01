@@ -74,8 +74,17 @@ describe('episodeActions', () => {
     const ep = makeEpisode({ is_aired: true, is_downloaded: true })
     const result = episodeActions(ep, undefined)
     expect(result.principal).toEqual({ id: 'redownload', labelKey: 'redownload', variant: 'ghost', destructive: true })
-    expect(result.menu.map((a) => a.id)).toEqual(['choose', 'replace', 'delete'])
+    expect(result.menu.map((a) => a.id)).toEqual(['findAgain', 'choose', 'replace', 'delete'])
     expect(result.menu.find((a) => a.id === 'delete')?.destructive).toBe(true)
+  })
+
+  // Find again (decisions/208) is for a downloaded episode, the app's own or one it took by hand:
+  // a missing one has Download, the same search.
+  it('offers find again on a downloaded episode only', () => {
+    const managed = episodeActions(makeEpisode({ is_aired: true, is_downloaded: true, is_manually_managed: true }), undefined)
+    expect(managed.menu.map((a) => a.id)).toContain('findAgain')
+    const missing = episodeActions(makeEpisode({ is_aired: true, is_downloaded: false }), undefined)
+    expect(missing.menu.map((a) => a.id)).not.toContain('findAgain')
   })
 
   // Row 4: "Blocked or manually managed" -> principal: Release (ghost), menu: download + delete(destructive)

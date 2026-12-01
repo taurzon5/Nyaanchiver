@@ -310,3 +310,31 @@ func TestAnimesReleases(t *testing.T) {
 		}
 	}
 }
+
+// `animes find-again` asks for the whole anime, or one episode with --episode, and says when every
+// episode was already on its best release (decisions/208).
+func TestAnimesFindAgain(t *testing.T) {
+	var paths []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		paths = append(paths, r.Method+" "+r.URL.Path)
+		w.Header().Set("Content-Type", "application/json")
+		data := map[string]any{"episodes": []map[string]any{{"episode": 5, "outcome": "same", "name": "[Judas] Show - 05"}}}
+		_ = json.NewEncoder(w).Encode(api.SuccessResponse{Success: true, Data: data})
+	}))
+	defer srv.Close()
+
+	stdout, _, err := runCLI(t, "--endpoint", srv.URL, "animes", "find-again", "21", "--yes")
+	if err != nil {
+		t.Fatalf("find-again: %v", err)
+	}
+	if !strings.Contains(stdout, "Check the priorities") {
+		t.Errorf("an all-same answer must point at the priorities:\n%s", stdout)
+	}
+	if _, _, err := runCLI(t, "--endpoint", srv.URL, "animes", "find-again", "21", "--episode", "5", "--yes"); err != nil {
+		t.Fatalf("find-again --episode: %v", err)
+	}
+	want := []string{"POST /api/v1/animes/21/find-again", "POST /api/v1/animes/21/episodes/5/find-again"}
+	if strings.Join(paths, "\n") != strings.Join(want, "\n") {
+		t.Errorf("requests:\n got: %q\nwant: %q", paths, want)
+	}
+}

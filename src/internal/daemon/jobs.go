@@ -494,6 +494,8 @@ func organizeTorrent(hash string, backend torrents.TorrentBackend, librarian fil
 	// library — would duplicate the notification.
 	// In the library: whatever kept these episodes from downloading is over.
 	clearStuck(matched)
+	// A release "Find again" took in place of another: the old torrent goes now (decisions/208).
+	completeReplacement(fm, backend, librarian, hash)
 
 	if partiallyOrganized {
 		logger.Logger.Debug().Str("hash", hash).Msg("Organize: group was already partially organized, skipping the completion webhook")
