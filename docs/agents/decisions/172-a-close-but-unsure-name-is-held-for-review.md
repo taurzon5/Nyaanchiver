@@ -75,3 +75,10 @@ upload against every anime, is where they reach that far.
 - Letting a synonym match outright: another entry's synonym would download that entry.
 - Stopping the variant search early (#76): the unsure rows of the later variants would be lost
   with their sure ones.
+
+**Amendment (see [#207](207-a-parenthesized-group-before-the-marker-that-is-one.md)):** the re-judge
+(`TitleSet.Verdict`) also looks at a name without a parenthesized group before its marker when that
+group is itself one of the anime's titles ("[Judas] <romaji> (<English>) - S01E09"). A group that
+names nothing of the anime stays, so the band and the rule above are unchanged for every other name.
+And, for an anime that searches them ([#206](206-a-title-is-also-searched-up-to-its-first-comma-or.md)),
+the main-title cuts are among the names an unsure row may match outright.

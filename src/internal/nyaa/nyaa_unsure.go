@@ -127,12 +127,49 @@ func (ts TitleSet) Verdict(name string) MatchVerdict {
 			return best
 		}
 	}
+	// A name carrying two of the anime's titles before the marker ("[Judas] <romaji> (<English>) -
+	// S01E09"): the second dilutes the first's Jaccard. When a parenthesized group is itself one of
+	// the anime's titles, the name without it gets the same look (decisions/207). A group that names
+	// nothing of the anime (an arc's "(Hashira Geiko-hen)") stays, so a bare base title never takes
+	// an arc's episodes.
+	if rest, ok := ts.withoutTitleGroup(name); ok {
+		for _, title := range ts.Titles {
+			if hasMatchWords(title) && titleMatchesQuery(rest, title) {
+				return MatchSure
+			}
+		}
+	}
 	for _, synonym := range ts.Synonyms {
 		if hasMatchWords(synonym) && titleMatchesQuery(name, synonym) {
 			return MatchUnsure
 		}
 	}
 	return best
+}
+
+// withoutTitleGroup is name without the parenthesized groups before its episode marker that match
+// one of the titles on their own; false when none does.
+func (ts TitleSet) withoutTitleGroup(name string) (string, bool) {
+	marker := firstMarkerIndex(name)
+	if marker <= 0 {
+		return "", false
+	}
+	head := name[:marker]
+	dropped := false
+	head = reParenGroup.ReplaceAllStringFunc(head, func(g string) string {
+		inner := reParenGroup.FindStringSubmatch(g)[1]
+		for _, title := range ts.Titles {
+			if hasMatchWords(title) && len(titleTokens(inner)) > 0 && titleMatchesQuery(inner, title) {
+				dropped = true
+				return " "
+			}
+		}
+		return g
+	})
+	if !dropped {
+		return "", false
+	}
+	return head + name[marker:], true
 }
 
 func hasMatchWords(title string) bool {

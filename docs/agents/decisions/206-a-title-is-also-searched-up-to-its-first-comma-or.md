@@ -1,8 +1,9 @@
 # 206. An anime with no related anime is also searched by its title up to the first comma or colon
 
 **Location:** `internal/nyaa/nyaa.go` — `MainTitleVariants` and `mainTitle` (the cut and the
-three-word floor); `internal/daemon/search.go` — `animeNames` (the gate) and `matchNames.variants`
-(the cut after the other title variants, before the aliases); `internal/anilist/franchise.go` —
+three-word floor); `internal/daemon/search.go` — `animeNames` (the gate), `matchNames.variants`
+(the cut after the other title variants, before the aliases), `matchNames.titleSet` (the cut is
+also a title an unsure row is judged against again) and `matchNames.mainTitleCuts`; `internal/anilist/franchise.go` —
 `Media.HasRelatedAnime`. `searchAnime` takes the whole `Media` for it, like `searchSingleEpisode`.
 Pinned by `TestMainTitleVariants` (`src/tests/unit/nyaa_test.go`), `TestHasRelatedAnime`
 (`anilist/franchise_test.go`) and the golden case `space-mercenary-main-title`.
@@ -20,6 +21,10 @@ query words, so both romaji variants returned 0 rows, and the anime saw only the
 the whole English title (ToonsHub, VARYG, AnoZu, Yameii): 7 candidates an episode, none HEVC. The
 cut "mezametara saikyou soubi to uchuusenmochi datta node" returned 63 rows, Erai-raws, Judas and
 DKB among them: 12 candidates an episode.
+
+Where the cut is searched it is also one of the titles an unsure row is judged against again
+(`matchNames.titleSet`), which is what lets [#207](207-a-parenthesized-group-before-the-marker-that-is-one.md)
+recognize "(Reborn as a Space Mercenary)" in Judas' two-title name as the anime's own.
 
 The gate: a row is judged against the query that brought it (`titleVerdict`), so a row that holds
 every word of the cut matches **outright**, not as unsure ([#172](172-a-close-but-unsure-name-is-held-for-review.md)).

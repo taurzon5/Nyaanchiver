@@ -243,14 +243,7 @@ func animeNames(media anilist.Media, aliases []string) matchNames {
 func (n matchNames) variants(titles anilist.Title) []string {
 	variants := buildTitleVariants(titles)
 	if n.mainTitles {
-		var romaji, english string
-		if titles.Romaji != nil {
-			romaji = *titles.Romaji
-		}
-		if titles.English != nil {
-			english = *titles.English
-		}
-		for _, short := range nyaa.MainTitleVariants(romaji, english) {
+		for _, short := range n.mainTitleCuts(titles) {
 			if !slices.ContainsFunc(variants, func(v string) bool { return strings.EqualFold(v, short) }) {
 				variants = append(variants, short)
 			}
@@ -267,9 +260,28 @@ func (n matchNames) titleSet(titles anilist.Title) nyaa.TitleSet {
 			set.Titles = append(set.Titles, *t)
 		}
 	}
+	// The main-title cuts match like titles where they are searched (decisions/206): an unsure row
+	// is judged against them too, and a "(Reborn as a Space Mercenary)" in a two-title name is
+	// recognized as the anime's own name (decisions/207).
+	if n.mainTitles {
+		set.Titles = append(set.Titles, n.mainTitleCuts(titles)...)
+	}
 	set.Titles = append(set.Titles, n.aliases...)
 	set.Synonyms = n.synonyms
 	return set
+}
+
+// mainTitleCuts is the romaji and English titles cut at their first comma or colon
+// (nyaa.MainTitleVariants).
+func (n matchNames) mainTitleCuts(titles anilist.Title) []string {
+	var romaji, english string
+	if titles.Romaji != nil {
+		romaji = *titles.Romaji
+	}
+	if titles.English != nil {
+		english = *titles.English
+	}
+	return nyaa.MainTitleVariants(romaji, english)
 }
 
 // rejudgeUnsure gives each unsure row a second look against every name of the anime: the scraper

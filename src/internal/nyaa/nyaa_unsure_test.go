@@ -140,3 +140,26 @@ func TestUnsureBandKeepsSureAndFar(t *testing.T) {
 		}
 	}
 }
+
+// Judas writes both titles before the episode marker: "<whole romaji> (<English>) - S01E09". The
+// English in parentheses dilutes the romaji's Jaccard, so the release was only unsure and held for
+// review while DKB, the same encode without the English, was taken (186541, 2026-11-30). A group
+// that is itself one of the anime's names is dropped for a second look (decisions/207). A group that
+// isn't (an arc's subtitle) stays: a bare base title must not match an arc's episodes.
+func TestTitleSetDropsAParenthesizedNameBeforeTheMarker(t *testing.T) {
+	set := TitleSet{Titles: []string{
+		"Mezametara Saikyou Soubi to Uchuusen-mochi datta node, Ikkodate Mezashite Youhei to shite Jiyuu ni Ikitai",
+		"Reborn as a Space Mercenary: I Woke Up Piloting the Strongest Starship!",
+		"mezametara saikyou soubi to uchuusenmochi datta node",
+		"reborn as a space mercenary",
+	}}
+	judas := "[Judas] Mezametara Saikyou Soubi to Uchuusenmochi Datta node, Ikkodate Mezashite Youhei toshite Jiyuu ni Ikitai (Reborn as a Space Mercenary) - S01E09 [1080p][HEVC x265 10bit][Dual-Audio][Multi-Subs] (Weekly)"
+	if got := set.Verdict(judas); got != MatchSure {
+		t.Errorf("Judas' two-title name: want sure, got %v", got)
+	}
+
+	arc := TitleSet{Titles: []string{"Kimetsu no Yaiba"}}
+	if got := arc.Verdict("[Group] Kimetsu no Yaiba (Hashira Geiko-hen) - 05 [1080p]"); got == MatchSure {
+		t.Errorf("an arc's subtitle in parentheses must not be dropped: got sure for the base title")
+	}
+}
