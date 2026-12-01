@@ -811,6 +811,7 @@
   "block_standalone": "Already added",
   "block_library_not_configured": "Configure the library before adding animes.",
   "chip_standalone": "Standalone",
+  "chip_queue": "Queue {name}",
   "detail_delete_btn": "Delete",
   "detail_delete_title": "Delete {name}?",
   "detail_delete_msg_standalone": "It's removed from the app and no longer checked for new episodes.",

@@ -17,7 +17,9 @@
     stopDaemon,
     getTorrents,
     getLastCheck,
+    getQueues,
     type CheckReport,
+    type Queue,
     type StatusResponse,
     type StatusDisk,
     type AnimeInfo,
@@ -58,6 +60,7 @@
   } from "../lib/utils/status.js";
   import { totalSpeeds } from "../lib/utils/torrents.js";
   import { deriveAnimeChip, type AnimeChipState } from "../lib/domain/animeState.js";
+  import { queueOfAnime } from "../lib/domain/queues.js";
   import { formatRelative, nextAiringIn } from "../lib/utils/relativeTime.js";
   import { issueMessage, batchNote } from "../lib/domain/checkIssue.js";
   import { passErrorMessage } from "../lib/domain/passError.js";
@@ -489,6 +492,9 @@
         // has the "Next ep." label on top, and repeating it there would read "Next ep. | Next ep.
         // in 2 days". The mobile card, which has no column header, builds the whole sentence.
         nextAiringWhen: nextAiringIn(anime.next_airing_at, now, $locale),
+        // Which download queue the anime searches in: shown once there is more than the default
+        // one, like the picker on the anime page.
+        queueName: queues.length > 1 && anime.anime_id ? queueOfAnime(queues, anime.anime_id)?.name : undefined,
         href: anime.anime_id ? `#/status/${anime.anime_id}` : undefined,
         lastDownload: formatTimeAgo(anime.last_download_date) || formatDate(anime.last_download_date),
       };
@@ -541,10 +547,22 @@
     return getAnimes({ onFailedAccounts: (keys) => (failedAccounts = keys) });
   }
 
+  // The download queues (decisions/164), for the queue chip on each row. Read with the anime list,
+  // so a move on the anime page shows on the next poll. A failure only hides the chips.
+  let queues: Queue[] = [];
+  async function loadQueues() {
+    try {
+      queues = (await getQueues()) ?? [];
+    } catch {
+      queues = [];
+    }
+  }
+
   async function loadAnimes() {
     if (!configLoaded) {
       loadConfig().catch((err) => console.error("Failed to load config:", err));
     }
+    loadQueues();
     try {
       animes = await fetchAnimes();
     } catch (err) {
@@ -608,6 +626,7 @@
   async function loadInitialData() {
     try {
       loading = true;
+      loadQueues();
       // The config on its own: its failure must not cost the animes, and the poll retries it.
       const [statusData, animesData] = await Promise.all([
         getStatus(),
@@ -1434,6 +1453,9 @@
                 {#if row.anime.is_standalone}
                   <Chip variant="neutral">{$locale && m.chip_standalone()}</Chip>
                 {/if}
+                {#if row.queueName}
+                  <Chip variant="neutral">{$locale && m.chip_queue({ name: row.queueName })}</Chip>
+                {/if}
               </span>
               <TripleProgressBar
                 watched={row.breakdown.watched}
@@ -1473,6 +1495,9 @@
                     <Chip variant={row.chip.variant} dimmed={row.chip.dimmed}>{row.chipText}</Chip>
                     {#if row.anime.is_standalone}
                       <Chip variant="neutral">{$locale && m.chip_standalone()}</Chip>
+                    {/if}
+                    {#if row.queueName}
+                      <Chip variant="neutral">{$locale && m.chip_queue({ name: row.queueName })}</Chip>
                     {/if}
                   </div>
                   <div class="mt-2">
