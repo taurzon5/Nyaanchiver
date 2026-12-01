@@ -80,8 +80,8 @@ cleanup and just removes the torrent. "Keep forever" filters the delete list ins
   (`RemoveEpisodesWithLinks`, `RemoveTorrentWithEpisodes`) never go through it.
 - **The limit goes with it.** Under keep forever nothing watched ever leaves, so a per-anime limit
   that also deletes unwatched episodes above it contradicts the choice; the user asked for it off.
-  `effectiveMax`/`windowEnd` treat keep forever like `max_episodes_per_anime: 0`, including the
-  open pack window. The brakes left are `max_batch_torrent_size_gb` and the disk guard. The settings
+  `effectiveMax`/`windowEnd` treat keep forever like `max_episodes_per_anime: 0`: no ceiling, and a
+  pack window that ends at the last episode to download (`packWindowEnd`, [#60](060-the-pack-window-covers-from-the-first-pending.md)). The brakes left are `max_batch_torrent_size_gb` and the disk guard. The settings
   page greys out the limit and dims the Cleanup block on the same check, meaning "deletes nothing
   you download now": the hardlink-era records it still prunes are not new downloads.
 - **`DirectLibrary` on the record.** `BackfillShowNFOs` writes the nfo in the folder of

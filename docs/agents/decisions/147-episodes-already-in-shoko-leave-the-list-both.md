@@ -59,7 +59,8 @@ Pinned by:
     remove them), they are removed: skipped with qBittorrent, deleted once downloaded otherwise
     ([#153](153-a-packs-episodes-already-in-shoko-are-removed-for.md)).
   - An owned episode inside the window still takes a slot of the window, as the window is
-    `windowEnd(firstPending)`.
+    `windowEnd(firstPending)`, cut at the last episode to download (`packWindowEnd`,
+    [#60](060-the-pack-window-covers-from-the-first-pending.md)): owned episodes after the last missing one no longer stretch it.
   - Both waited for per-file selection. **Amendment (see #153):** qBittorrent's file priorities
     now skip the files of episodes in Shoko for an anime that removes them ([#153](153-a-packs-episodes-already-in-shoko-are-removed-for.md)); the
     window and the pack choice are unchanged.

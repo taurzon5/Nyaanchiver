@@ -104,9 +104,19 @@ func effectiveMax(configs *files.Config, episodes []anilist.AiringNode) int {
 	return configs.MaxEpisodesPerAnime
 }
 
-// windowEnd is the last episode the packs must cover in this cycle: the other side of
-// max_episodes_per_anime. With the ceiling off the window is open, which is expensive on purpose
-// (the brakes become max_batch_torrent_size_gb, per torrent, and checkRootBudgetSpace).
+// packWindowEnd is where the packs' cover stops: the window's end, or the last episode to download
+// when that comes first (decisions/060). Past it there is nothing to cover, and a pack whose range
+// stays unknown counts as covering whatever the cursor asks (packSet.covering): BOCCHI THE ROCK!
+// (130003, 2026-12-01) took the Trix pack "for episode 13" next to the Judas 1-12 that already had
+// every episode, and held disk space for it. toDownload is in increasing order and never empty.
+func packWindowEnd(configs *files.Config, toDownload []anilist.AiringNode) int {
+	return min(windowEnd(configs, toDownload[0].Episode), toDownload[len(toDownload)-1].Episode)
+}
+
+// windowEnd is the other side of max_episodes_per_anime from firstPending; math.MaxInt with the
+// ceiling off, which downloads every missing episode on purpose (the brakes become
+// max_batch_torrent_size_gb, per torrent, and checkRootBudgetSpace). The packs cover up to
+// packWindowEnd, which also stops at the last episode to download.
 func windowEnd(configs *files.Config, firstPending int) int {
 	if configs.MaxEpisodesPerAnime <= 0 || configs.LiftsEpisodeLimit() {
 		return math.MaxInt
@@ -247,7 +257,7 @@ func processAnimeEpisodes(
 			}
 			order := rootOrder(configs, backend, packTarget, disk.override(anime.Media.Id))
 			orderFor := func(magnet string) []files.DownloadRoot { return placedOrder(configs, backend, magnet, order) }
-			batches := chooseCoveringPacks(configs, disk, orderFor, windowPacks, packDetail(searcher, totalEpisodes), axis, firstPending, windowEnd(configs, firstPending))
+			batches := chooseCoveringPacks(configs, disk, orderFor, windowPacks, packDetail(searcher, totalEpisodes), axis, firstPending, packWindowEnd(configs, sel.toDownload))
 			switch {
 			case batches.len() > 0:
 				logger.Logger.Info().

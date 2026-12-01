@@ -2,7 +2,7 @@
 
 **See also:** [#59](059-batch-eligibility-stopped-being-metadata-and.md) — pack eligibility is the filtered search result, not a count cap (`max_batch_episodes`, removed). Entries 59-62 document the current design.
 
-**Location (historical):** when this decision was written, `daemon/episodes.go` had `willBatchAnime` and `resolveSearchStrategy`; both were removed by the batch-by-filter spec. What exists today: `daemon/episodes.go` — `selectEpisodes`, `effectiveMax`, `windowEnd`, `partitionSearchResults`, `pickBatches`, `packSet.covering`, `assignBatches`; `daemon/search.go` — `filterBySize`; `daemon/helpers.go` — `checkRootBudgetSpace`/`ErrInsufficientDiskSpace`, `daemon/diskbudget.go` (the per-pass budget); `daemon/jobs.go` — `partiallyOrganized`; `api/endpoint_status.go` — `disk_low`.
+**Location (historical):** when this decision was written, `daemon/episodes.go` had `willBatchAnime` and `resolveSearchStrategy`; both were removed by the batch-by-filter spec. What exists today: `daemon/episodes.go` — `selectEpisodes`, `effectiveMax`, `windowEnd`, `packWindowEnd`, `partitionSearchResults`, `pickBatches`, `packSet.covering`, `assignBatches`; `daemon/search.go` — `filterBySize`; `daemon/helpers.go` — `checkRootBudgetSpace`/`ErrInsufficientDiskSpace`, `daemon/diskbudget.go` (the per-pass budget); `daemon/jobs.go` — `partiallyOrganized`; `api/endpoint_status.go` — `disk_low`.
 
 **What it looks like:** a per-anime limit that sometimes does not apply, a size filter that lets size zero through, a disk guard that only bars `Add`, and a "disk low" boolean computed on the server for the frontend.
 
@@ -29,3 +29,8 @@ What decides pack eligibility today is **no longer** a count cap on the anime's 
 - Consolidating the disk guard into a `return` at the top of the verification pass (see (d)).
 - Moving the guard into the torrent backend's `Add` (`QBitBackend.Add`) "because it's one site": the `torrents` package does not know `files.Config`, and passing config there inverts the dependency.
 - Reintroducing a hardcoded ratio in `lib/utils/status.ts` to save a field on the response (see (e)).
+
+**Amendment (see [#60](060-the-pack-window-covers-from-the-first-pending.md)):** the window `pickBatches` covers is cut at the last episode to
+download (`packWindowEnd`), with the cap on as well as off: an airing anime with fewer aired
+episodes, or with saved or adopted episodes taking slots, has a window that ends at its last
+missing episode, not at `firstPending + max - 1`.

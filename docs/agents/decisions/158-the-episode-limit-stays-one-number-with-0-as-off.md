@@ -43,3 +43,6 @@ open its picks would move, so `runGoldenPass` pins `12`.
 - Putting the default back to 12 "to be safe": the user asked for off by default.
 - Deriving the switch from `max_episodes_per_anime !== 0` again: typing `0` hides the field.
 - Removing the `12` pin from the golden set without recording the set again.
+
+**Amendment (see [#60](060-the-pack-window-covers-from-the-first-pending.md)):** with `0` the pack window no longer stays open: it ends at the
+last episode to download (`packWindowEnd`). `0` still means no ceiling.

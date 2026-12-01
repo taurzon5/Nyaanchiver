@@ -411,3 +411,33 @@ func TestProcessAnimeEpisodes_SeasonRangePackCoversTheWindowFromItsFileList(t *t
 		}
 	}
 }
+
+// The cover stops at the last episode to download: past it a pack of unknown range would be picked
+// "for episode 13" of a 12-episode anime, next to the 1-12 that already has everything (BOCCHI THE
+// ROCK!, 130003). With the ceiling off the window is otherwise open (decisions/060).
+func TestPackWindowEnd_StopsAtTheLastEpisodeToDownload(t *testing.T) {
+	configs := &files.Config{MaxEpisodesPerAnime: 0}
+	eps := make([]anilist.AiringNode, 12)
+	for i := range eps {
+		eps[i] = anilist.AiringNode{Episode: i + 1}
+	}
+	if got := packWindowEnd(configs, eps); got != 12 {
+		t.Fatalf("ceiling off: want the window to end at episode 12, got %d", got)
+	}
+	if got := packWindowEnd(&files.Config{MaxEpisodesPerAnime: 5, AutoDeleteDownloads: true}, eps); got != 5 {
+		t.Fatalf("ceiling 5: want the window to end at episode 5, got %d", got)
+	}
+
+	known := pack("[Judas] Anime (Season 1) [1080p] (Batch)", 1)
+	unknown := pack("[Trix] Anime Season 1 (BD 1080p AV1) (Batch)", 2)
+	detail := func(tr nyaa.TorrentResult) (nyaa.BatchInfo, bool) {
+		if tr.Name == known.Name {
+			return nyaa.BatchInfo{StartEpisode: 1, EndEpisode: 12}, true
+		}
+		return nyaa.BatchInfo{}, false
+	}
+	got := batchNames(pickBatches(newPackSet([]nyaa.TorrentResult{known, unknown}, detail), packAxis{}, 1, packWindowEnd(configs, eps)))
+	if len(got) != 1 || got[0] != known.Name {
+		t.Errorf("want only the 1-12 pack, got %v", got)
+	}
+}
