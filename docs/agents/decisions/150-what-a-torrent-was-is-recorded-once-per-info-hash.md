@@ -65,7 +65,8 @@ Pinned by:
   ([#69](069-codec-now-applies-to-episodes-and-a-name-with-no.md)). With the default list (`h.264`
   first) it now beats a tagged HEVC release where `fansub` used to decide; with an HEVC-first list,
   the reverse. That is the fix the spec asked for. The golden set's six cases pick the same
-  torrents, which shows no case regressed, not that nothing moves.
+  torrents, which shows no case regressed, not that nothing moves. `H.265`/`H265` (HEVC) and `H264`
+  (H.264) were added the same way on 2026-12-01 ([#208](208-find-again-keeps-the-old-release-until-the-new-one.md)); they can move a pick too.
   **Amendment (2026-11-26):** the extractors read underscores as spaces (`underscoresAsSpaces`), so
   an underscore-joined name (`(Hi10)_Gosick_-_01_(BD_720p_AAC)`) now carries its resolution, source,
   codec and audio, and so do `ParseRelease`'s own tags; the group keeps the raw name. This **can move

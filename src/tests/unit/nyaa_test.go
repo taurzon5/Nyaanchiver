@@ -2852,3 +2852,25 @@ func TestMainTitleVariants(t *testing.T) {
 		}
 	}
 }
+
+// H.265 is HEVC and H264 is H.264, however a group writes them. ToonsHub's "H.265" was read as no
+// codec, which ties with every codec: with codec first in the ranking, AV1 beat HEVC, the untagged
+// ToonsHub tied both and won on source, and lost to Judas on group, a circle the sort resolved by
+// arrival order (207329, 2026-12-01).
+func TestExtractCodecReadsEveryWayOfWritingIt(t *testing.T) {
+	cases := map[string]string{
+		"[ToonsHub] Show S01E07 1080p BILI WEB-DL AAC2.0 H.265 (Multi-Subs)":    "HEVC",
+		"[Group] Show - 07 [1080p H265]":                                        "HEVC",
+		"[Judas] Show - S01E07 [1080p][HEVC x265 10bit]":                        "HEVC",
+		"[Yameii] Show - S01E07 [English Dub] [CR WEB-DL 1080p H264 AAC]":       "H.264",
+		"[ToonsHub] Show S01E07 1080p CR WEB-DL DUAL AAC2.0 H.264 (Dual-Audio)": "H.264",
+		"[Erai-raws] Show - 07 [1080p CR WEB-DL AVC AAC][MultiSub]":             "H.264",
+		"[Trix] Show S01E07 [WEBRip 1080p AV1 Opus]":                            "AV1",
+		"[SubsPlease] Show - 07 (1080p) [ABCD1234].mkv":                         "",
+	}
+	for name, want := range cases {
+		if got := nyaa.ExtractCodec(name); got != want {
+			t.Errorf("ExtractCodec(%q) = %q, want %q", name, got, want)
+		}
+	}
+}

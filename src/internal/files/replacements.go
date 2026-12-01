@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 )
@@ -79,6 +80,11 @@ func (s *ReplacementStore) All() ([]PendingReplacement, error) {
 // Add records r. A replacement already pending for the same new torrent gets r's old records
 // added (one pack replacing several episodes found one by one); an old record is kept once per
 // episode, the first one: it is what was there before any of them.
+//
+// An old record whose torrent is itself a pending replacement's new torrent (find again run twice
+// before the first new release finished) carries that replacement's old records for the same
+// episodes along: the first release goes when r's torrent is in the library, with the dropped one in
+// between. Left behind, it waited on a torrent that would never finish (207329, 2026-12-01).
 func (s *ReplacementStore) Add(r PendingReplacement) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -86,6 +92,24 @@ func (s *ReplacementStore) Add(r PendingReplacement) error {
 	if err != nil {
 		return err
 	}
+	var carried []EpisodeStruct
+	for _, old := range r.Old {
+		for j := range list {
+			if !strings.EqualFold(list[j].NewHash, old.EpisodeHash) || strings.EqualFold(list[j].NewHash, r.NewHash) {
+				continue
+			}
+			list[j].Old = slices.DeleteFunc(list[j].Old, func(o EpisodeStruct) bool {
+				if o.Key() == old.Key() {
+					carried = append(carried, o)
+					return true
+				}
+				return false
+			})
+		}
+	}
+	list = slices.DeleteFunc(list, func(p PendingReplacement) bool { return len(p.Old) == 0 })
+	// The carried records come first: they are what the episodes had before any find again.
+	r.Old = append(carried, r.Old...)
 	i := slices.IndexFunc(list, func(p PendingReplacement) bool { return p.NewHash == r.NewHash })
 	if i < 0 {
 		list = append(list, r)

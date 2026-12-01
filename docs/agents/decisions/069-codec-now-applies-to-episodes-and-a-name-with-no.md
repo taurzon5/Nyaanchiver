@@ -39,3 +39,11 @@ instead of solving it).
 **Amendment (see [#150](150-what-a-torrent-was-is-recorded-once-per-info-hash.md)):** `AVC` now
 reads as H.264. Erai-raws writes `[1080p CR WEB-DL AVC AAC]`, so its names carry a codec and no
 longer get the tie: the codec list decides between them and a tagged release, where `fansub` used to.
+
+**Amendment (see [#208](208-find-again-keeps-the-old-release-until-the-new-one.md)):** `H.265` and `H265` now read as HEVC, and `H264` (no dot) as H.264.
+ToonsHub writes "1080p BILI WEB-DL AAC2.0 H.265" and Yameii "H264": their names carry a codec and no
+longer get the tie, so picks can move (the codec list decides where the group list used to). The
+reason it mattered: the empty-codec tie is not transitive. With codec first in a ranking, Trix's AV1
+beat Judas' HEVC on codec, the untagged ToonsHub tied both, beat Trix on source and lost to Judas on
+group: a circle, which the stable sort settles by arrival order (207329, 2026-12-01). A name with no
+codec tag at all (SubsPlease) still ties, so such a circle can still happen with it.

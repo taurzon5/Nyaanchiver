@@ -163,10 +163,12 @@ var (
 		re    *regexp.Regexp
 		codec string
 	}{
-		{regexp.MustCompile(`(?i)HEVC|\s*x265\s*`), "HEVC"},
+		// H.265 is HEVC's other name: ToonsHub writes "1080p BILI WEB-DL AAC2.0 H.265". Unread, it was
+		// "no codec", which ties with every codec and made the sort go in circles (207329, 2026-12-01).
+		{regexp.MustCompile(`(?i)HEVC|\s*x265\s*|\bh\.?265\b`), "HEVC"},
 		{regexp.MustCompile(`(?i)AV1`), "AV1"},
-		// AVC is H.264's other name: Erai-raws writes "[1080p CR WEB-DL AVC AAC]".
-		{regexp.MustCompile(`(?i)H\.264|\s*x264\s*|\bAVC\b`), "H.264"},
+		// AVC is H.264's other name: Erai-raws writes "[1080p CR WEB-DL AVC AAC]"; Yameii writes "H264".
+		{regexp.MustCompile(`(?i)H\.?264|\s*x264\s*|\bAVC\b`), "H.264"},
 		{regexp.MustCompile(`(?i)XviD`), "XviD"},
 	}
 

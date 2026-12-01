@@ -452,8 +452,11 @@ func pendingReplacedHashes() map[string]bool {
 }
 
 // revertReplacement is a new torrent that failed: the records it replaced are written back, so
-// their torrents (still in the client) are the episodes again.
-func revertReplacement(fm FileManagerInterface, newHash string) {
+// their torrents (still in the client) are the episodes again. A chained find again's middle
+// release (replaced before it finished, files.ReplacementStore.Add) is no record's any more and no
+// pending replacement's: it leaves the client with its files, or nothing would ever remove it.
+// backend nil (tests without one): the middle torrents stay.
+func revertReplacement(fm FileManagerInterface, backend torrents.TorrentBackend, newHash string) {
 	s := replacementStore.Load()
 	if s == nil {
 		return
@@ -462,9 +465,35 @@ func revertReplacement(fm FileManagerInterface, newHash string) {
 	if err != nil || r == nil {
 		return
 	}
-	if err := fm.UpsertEpisodes(r.Old); err != nil {
+	// One record per episode, the first: a chained find again keeps the episode's original release
+	// first, and that is the one that was complete (files.ReplacementStore.Add).
+	var restore []files.EpisodeStruct
+	for _, old := range r.Old {
+		if !slices.ContainsFunc(restore, func(e files.EpisodeStruct) bool { return e.Key() == old.Key() }) {
+			restore = append(restore, old)
+		}
+	}
+	if err := fm.UpsertEpisodes(restore); err != nil {
 		logger.Logger.Warn().Err(err).Str("hash", newHash).Msg("Find again: failed to restore the replaced episodes")
 		return
 	}
-	logger.Logger.Info().Str("hash", newHash).Int("episodes", len(r.Old)).Msg("Find again: the new release failed; the replaced episodes are back")
+	logger.Logger.Info().Str("hash", newHash).Int("episodes", len(restore)).Msg("Find again: the new release failed; the replaced episodes are back")
+	if backend == nil {
+		return
+	}
+	saved, err := fm.LoadSavedEpisodes()
+	if err != nil {
+		return
+	}
+	for _, old := range r.Old {
+		h := old.EpisodeHash
+		if h == "" || strings.EqualFold(h, newHash) || slices.ContainsFunc(saved, func(e files.EpisodeStruct) bool { return strings.EqualFold(e.EpisodeHash, h) }) {
+			continue // restored, or a pack another record still uses
+		}
+		if err := backend.Remove(h, false); err != nil {
+			logger.Logger.Debug().Err(err).Str("hash", h).Msg("Find again: the dropped middle release was not in the client")
+			continue
+		}
+		logger.Logger.Info().Str("hash", h).Msg("Find again: removed a release a later find again had already replaced")
+	}
 }

@@ -102,7 +102,7 @@ func TestFindAgainNewReleaseFailingRestoresTheOld(t *testing.T) {
 	if _, err := applyFindAgain(fm, backend, fm.configs, details, []int{1}, []findPick{{tr: better, episodes: []int{1}}}, false); err != nil {
 		t.Fatal(err)
 	}
-	revertReplacement(fm, newHashOf(t, better.MagnetLink))
+	revertReplacement(fm, backend, newHashOf(t, better.MagnetLink))
 	if fm.saved[0].EpisodeHash != findOldHash {
 		t.Fatalf("the old record must be back, got %s", fm.saved[0].EpisodeHash)
 	}
@@ -194,5 +194,35 @@ func TestFindAgainNeverTouchesAKeptPlacement(t *testing.T) {
 	}
 	if _, ok := backend.Placement(kept); !ok {
 		t.Error("a Kept placement must not be forgotten")
+	}
+}
+
+// Find again twice before the first new release finished: the episode's original release waits on
+// the newest one, goes with it, and is the one a failure brings back (207329, 2026-12-01).
+func TestFindAgainTwiceCarriesTheOriginalReleaseForward(t *testing.T) {
+	store := withReplacementStore(t)
+	fm, backend, details := findAgainSetup(t, files.EpisodeStruct{AnimeID: 42, EpisodeNumber: 1, EpisodeHash: findOldHash})
+	first := nyaa.TorrentResult{Name: "[Judas] Show - 01", MagnetLink: fakeMagnet(10)}
+	second := nyaa.TorrentResult{Name: "[Trix] Show - 01 [AV1]", MagnetLink: fakeMagnet(11)}
+	for _, tr := range []nyaa.TorrentResult{first, second} {
+		if _, err := applyFindAgain(fm, backend, fm.configs, details, []int{1}, []findPick{{tr: tr, episodes: []int{1}}}, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pending, _ := store.All()
+	if len(pending) != 1 || pending[0].NewHash != newHashOf(t, second.MagnetLink) || len(pending[0].Old) != 2 || pending[0].Old[0].EpisodeHash != findOldHash {
+		t.Fatalf("want one replacement by the newest release holding the original first, got %+v", pending)
+	}
+
+	revertReplacement(fm, backend, newHashOf(t, second.MagnetLink))
+	if fm.saved[0].EpisodeHash != findOldHash {
+		t.Fatalf("a failure brings back the original release, got %s", fm.saved[0].EpisodeHash)
+	}
+	// The dropped middle release is no record's and no replacement's: it leaves the client.
+	if _, ok := backend.Get(newHashOf(t, first.MagnetLink)); ok {
+		t.Error("the middle release must leave the client when the newest one fails")
+	}
+	if _, ok := backend.Get(findOldHash); !ok {
+		t.Error("the original release stays: it is the episode again")
 	}
 }

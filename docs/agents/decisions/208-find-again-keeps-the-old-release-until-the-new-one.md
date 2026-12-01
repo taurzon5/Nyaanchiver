@@ -7,7 +7,8 @@ records are written) and `HandleTorrentFailure` (`helpers.go`); `internal/api/en
 `cmd/cli/animes.go` — `animes find-again`. Tests: `TestFindAgainKeepsTheOldReleaseUntilTheNewOneIsInTheLibrary`,
 `TestFindAgainLeavesTheBestReleaseAlone`, `TestFindAgainNewReleaseFailingRestoresTheOld`,
 `TestFindAgainKeepsAPackOtherEpisodesStillUse`, `TestFindAgainReleasedOldReleaseWaitsAndThenGoes`,
-`TestFindAgainNeverTouchesAKeptPlacement`, `TestAnimesFindAgain`, the `AnimeDetail — find again`
+`TestFindAgainNeverTouchesAKeptPlacement`, `TestFindAgainTwiceCarriesTheOriginalReleaseForward`,
+`TestAnimesFindAgain`, the `AnimeDetail — find again`
 component test.
 
 **What it looks like:**
@@ -34,6 +35,12 @@ missing ones included.
   every removal, decisions/152). One released after seeding is no longer in the client: its placed
   files are removed and its placement forgotten (only forgotten when handed to Shoko), as every
   removal treats a released record (decisions/137).
+- **Find again twice before the first new release finished** (`ReplacementStore.Add`): the second
+  replaces a torrent that is itself a pending replacement's new one. That replacement's old records
+  for the same episodes move to the newest one, first in its list, so the original release goes when
+  the newest is in the library, with the dropped one in between; left where it was, it waited on a
+  torrent that would never finish (207329, 2026-12-01). A failure brings back the original, and the
+  dropped middle release, no record's and no replacement's any more, leaves the client with its files.
 - **A new torrent that fails** (`HandleTorrentFailure`) writes the old records back, after the
   `download_failed` webhook and the drop count read the failed torrent's records (decisions/128);
   their torrents are still in the client, so the episodes are present again (decisions/024).
