@@ -338,3 +338,26 @@ func TestAnimesFindAgain(t *testing.T) {
 		t.Errorf("requests:\n got: %q\nwant: %q", paths, want)
 	}
 }
+
+// `animes get-now <id> <episode>` asks the daemon to take a waiting episode now (decisions/209).
+func TestAnimesGetNow(t *testing.T) {
+	var paths []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		paths = append(paths, r.Method+" "+r.URL.Path)
+		w.Header().Set("Content-Type", "application/json")
+		data := map[string]any{"episodes": []map[string]any{{"episode": 9, "outcome": "added", "name": "[Trix] Show - 09"}}}
+		_ = json.NewEncoder(w).Encode(api.SuccessResponse{Success: true, Data: data})
+	}))
+	defer srv.Close()
+
+	stdout, _, err := runCLI(t, "--endpoint", srv.URL, "animes", "get-now", "21", "9")
+	if err != nil {
+		t.Fatalf("get-now: %v", err)
+	}
+	if !strings.Contains(stdout, "[Trix] Show - 09") {
+		t.Errorf("want the release in the output:\n%s", stdout)
+	}
+	if want := "POST /api/v1/animes/21/episodes/9/get-now"; strings.Join(paths, "\n") != want {
+		t.Errorf("requests: got %q, want %q", paths, want)
+	}
+}

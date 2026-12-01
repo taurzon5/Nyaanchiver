@@ -1,12 +1,14 @@
 package daemon
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"AutoAnimeDownloader/src/internal/anilist"
 	"AutoAnimeDownloader/src/internal/files"
 	"AutoAnimeDownloader/src/internal/nyaa"
 	"AutoAnimeDownloader/src/internal/torrents"
@@ -49,7 +51,7 @@ func TestFindAgainKeepsTheOldReleaseUntilTheNewOneIsInTheLibrary(t *testing.T) {
 	store := withReplacementStore(t)
 	fm, backend, details := findAgainSetup(t, files.EpisodeStruct{AnimeID: 42, EpisodeNumber: 1, EpisodeHash: findOldHash})
 	better := nyaa.TorrentResult{Name: "[Judas] Show - 01 [1080p][HEVC]", MagnetLink: fakeMagnet(7)}
-	res, err := applyFindAgain(fm, backend, fm.configs, details, []int{1}, []findPick{{tr: better, episodes: []int{1}}}, false)
+	res, err := applyFindAgain(fm, backend, fm.configs, details, []int{1}, []findPick{{tr: better, episodes: []int{1}}}, findHow{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,7 +87,7 @@ func TestFindAgainLeavesTheBestReleaseAlone(t *testing.T) {
 	same := nyaa.TorrentResult{Name: "[Judas] Show - 01", MagnetLink: "magnet:?xt=urn:btih:" + findOldHash}
 	fm, backend, details := findAgainSetup(t, files.EpisodeStruct{AnimeID: 42, EpisodeNumber: 1, EpisodeHash: findOldHash})
 	before := len(backend.List())
-	res, err := applyFindAgain(fm, backend, fm.configs, details, []int{1}, []findPick{{tr: same, episodes: []int{1}}}, false)
+	res, err := applyFindAgain(fm, backend, fm.configs, details, []int{1}, []findPick{{tr: same, episodes: []int{1}}}, findHow{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,7 +101,7 @@ func TestFindAgainNewReleaseFailingRestoresTheOld(t *testing.T) {
 	withReplacementStore(t)
 	fm, backend, details := findAgainSetup(t, files.EpisodeStruct{AnimeID: 42, EpisodeNumber: 1, EpisodeHash: findOldHash})
 	better := nyaa.TorrentResult{Name: "[Judas] Show - 01", MagnetLink: fakeMagnet(8)}
-	if _, err := applyFindAgain(fm, backend, fm.configs, details, []int{1}, []findPick{{tr: better, episodes: []int{1}}}, false); err != nil {
+	if _, err := applyFindAgain(fm, backend, fm.configs, details, []int{1}, []findPick{{tr: better, episodes: []int{1}}}, findHow{}); err != nil {
 		t.Fatal(err)
 	}
 	revertReplacement(fm, backend, newHashOf(t, better.MagnetLink))
@@ -117,7 +119,7 @@ func TestFindAgainKeepsAPackOtherEpisodesStillUse(t *testing.T) {
 		files.EpisodeStruct{AnimeID: 42, EpisodeNumber: 2, EpisodeHash: findOldHash, IsBatch: true},
 	)
 	better := nyaa.TorrentResult{Name: "[Judas] Show - 01", MagnetLink: fakeMagnet(9)}
-	res, err := applyFindAgain(fm, backend, fm.configs, details, []int{1, 2}, []findPick{{tr: better, episodes: []int{1}}}, false)
+	res, err := applyFindAgain(fm, backend, fm.configs, details, []int{1, 2}, []findPick{{tr: better, episodes: []int{1}}}, findHow{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -205,7 +207,7 @@ func TestFindAgainTwiceCarriesTheOriginalReleaseForward(t *testing.T) {
 	first := nyaa.TorrentResult{Name: "[Judas] Show - 01", MagnetLink: fakeMagnet(10)}
 	second := nyaa.TorrentResult{Name: "[Trix] Show - 01 [AV1]", MagnetLink: fakeMagnet(11)}
 	for _, tr := range []nyaa.TorrentResult{first, second} {
-		if _, err := applyFindAgain(fm, backend, fm.configs, details, []int{1}, []findPick{{tr: tr, episodes: []int{1}}}, false); err != nil {
+		if _, err := applyFindAgain(fm, backend, fm.configs, details, []int{1}, []findPick{{tr: tr, episodes: []int{1}}}, findHow{}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -225,4 +227,98 @@ func TestFindAgainTwiceCarriesTheOriginalReleaseForward(t *testing.T) {
 	if _, ok := backend.Get(findOldHash); !ok {
 		t.Error("the original release stays: it is the episode again")
 	}
+}
+
+// Get now takes a waiting episode's best release as the check's own download: not a manual one,
+// so the check's deletes still apply to it (decisions/209).
+func TestGetNowRecordsTheEpisodeAsTheChecksOwn(t *testing.T) {
+	withReplacementStore(t)
+	fm, backend, details := findAgainSetup(t)
+	best := nyaa.TorrentResult{Name: "[Trix] Show - 01 [1080p AV1]", MagnetLink: fakeMagnet(11)}
+	res, err := applyFindAgain(fm, backend, fm.configs, details, []int{1}, []findPick{{tr: best, episodes: []int{1}}}, findHow{automatic: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Episodes) != 1 || res.Episodes[0].Outcome != FindAgainAdded {
+		t.Fatalf("want added, got %+v", res.Episodes)
+	}
+	if len(fm.upserted) != 1 || len(fm.upserted[0]) != 1 {
+		t.Fatalf("want one record saved, got %+v", fm.upserted)
+	}
+	if rec := fm.upserted[0][0]; rec.ManuallyManaged || !strings.EqualFold(rec.EpisodeHash, newHashOf(t, best.MagnetLink)) {
+		t.Errorf("want the check's own record on the new torrent, got %+v", rec)
+	}
+}
+
+// Get now never replaces: an episode a check took between the click and the search is left alone.
+func TestGetNowLeavesAnEpisodeWithARecordAlone(t *testing.T) {
+	store := withReplacementStore(t)
+	fm, backend, details := findAgainSetup(t, files.EpisodeStruct{AnimeID: 42, EpisodeNumber: 1, EpisodeHash: findOldHash})
+	before := len(backend.List())
+	other := nyaa.TorrentResult{Name: "[Judas] Show - 01", MagnetLink: fakeMagnet(12)}
+	res, err := applyFindAgain(fm, backend, fm.configs, details, []int{1}, []findPick{{tr: other, episodes: []int{1}}}, findHow{automatic: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Episodes[0].Outcome != FindAgainSame || len(backend.List()) != before || fm.saved[0].EpisodeHash != findOldHash {
+		t.Fatalf("want the episode left alone, got %+v, %d torrents, hash %s", res.Episodes, len(backend.List()), fm.saved[0].EpisodeHash)
+	}
+	if pending, _ := store.All(); len(pending) != 0 {
+		t.Errorf("no replacement may be pending, got %+v", pending)
+	}
+}
+
+// Get now is refused for an episode the app isn't waiting for: downloaded or blocked.
+func TestGetEpisodeNowRefusesAnEpisodeNotWaiting(t *testing.T) {
+	fm, backend, _ := findAgainSetup(t, files.EpisodeStruct{AnimeID: 42, EpisodeNumber: 1, EpisodeHash: findOldHash})
+	if _, err := GetEpisodeNow(fm, backend, fm.configs, 42, 1); !errors.Is(err, ErrEpisodeNotWaiting) {
+		t.Errorf("a downloaded episode: want ErrEpisodeNotWaiting, got %v", err)
+	}
+	fm.blocked = []files.EpisodeKey{{AnimeID: 42, Episode: 2}}
+	if _, err := GetEpisodeNow(fm, backend, fm.configs, 42, 2); !errors.Is(err, ErrEpisodeNotWaiting) {
+		t.Errorf("a blocked episode: want ErrEpisodeNotWaiting, got %v", err)
+	}
+	// An anime the last check didn't follow: its record would be the check's to delete.
+	RememberCheckedAnimes(nil)
+	if _, err := GetEpisodeNow(fm, backend, fm.configs, 42, 3); !errors.Is(err, ErrEpisodeNotWaiting) {
+		t.Errorf("an anime the check doesn't follow: want ErrEpisodeNotWaiting, got %v", err)
+	}
+	// A watched episode: the check starts after it.
+	followed := airingAnime(42, "Show", time.Now().Add(-30*24*time.Hour), time.Now().Add(-23*24*time.Hour))
+	followed.Progress = 3
+	RememberCheckedAnimes([]anilist.MediaList{followed})
+	t.Cleanup(func() { RememberCheckedAnimes(nil) })
+	if _, err := GetEpisodeNow(fm, backend, fm.configs, 42, 3); !errors.Is(err, ErrEpisodeNotWaiting) {
+		t.Errorf("a watched episode: want ErrEpisodeNotWaiting, got %v", err)
+	}
+}
+
+// A Download clicked while Get now was adding its torrent keeps its manual record: Get now's
+// upsert leaves an episode that gained a record alone (decisions/027).
+func TestGetNowDoesNotOverwriteARecordSavedMeanwhile(t *testing.T) {
+	withReplacementStore(t)
+	inner, backend, details := findAgainSetup(t, files.EpisodeStruct{AnimeID: 42, EpisodeNumber: 1, EpisodeHash: findOldHash, ManuallyManaged: true})
+	// The first read (before the torrent is added) doesn't see the record yet; later ones do.
+	fm := &laterRecordFM{orchestrationFM: inner}
+	best := nyaa.TorrentResult{Name: "[Trix] Show - 01", MagnetLink: fakeMagnet(13)}
+	if _, err := applyFindAgain(fm, backend, inner.configs, details, []int{1}, []findPick{{tr: best, episodes: []int{1}}}, findHow{automatic: true}); err != nil {
+		t.Fatal(err)
+	}
+	if !inner.saved[0].ManuallyManaged || inner.saved[0].EpisodeHash != findOldHash {
+		t.Errorf("the manual record must survive, got %+v", inner.saved[0])
+	}
+}
+
+// laterRecordFM hides the saved records from the first read only.
+type laterRecordFM struct {
+	*orchestrationFM
+	reads int
+}
+
+func (m *laterRecordFM) LoadSavedEpisodes() ([]files.EpisodeStruct, error) {
+	m.reads++
+	if m.reads == 1 {
+		return nil, nil
+	}
+	return m.orchestrationFM.LoadSavedEpisodes()
 }

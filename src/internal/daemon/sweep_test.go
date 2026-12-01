@@ -379,7 +379,7 @@ func TestRightAwayReadsTheFeedForAiringAnime(t *testing.T) {
 // (decisions/164), and skips one still waiting out its misses.
 func TestDueEntryFollowsTheDownloadQueues(t *testing.T) {
 	now := time.Now()
-	rememberAnimes([]anilist.MediaList{airingAnime(1, "a"), airingAnime(2, "b"), airingAnime(3, "c")})
+	RememberCheckedAnimes([]anilist.MediaList{airingAnime(1, "a"), airingAnime(2, "b"), airingAnime(3, "c")})
 	queues := []files.DownloadQueue{{ID: "first", Animes: []int{3}}, {ID: files.DefaultQueueID}}
 	st := files.SearchQueueState{Entries: []files.SearchQueueEntry{
 		{MediaID: 1, JoinedAt: now.Add(-3 * time.Hour)},

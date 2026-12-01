@@ -421,6 +421,16 @@ func (c *Client) FindAgainAnime(id int) (*daemon.FindAgainResult, error) {
 	return &out, nil
 }
 
+// GetEpisodeNow searches Nyaa now for an episode the app is waiting for and downloads its best
+// release, as the check would have (decisions/209).
+func (c *Client) GetEpisodeNow(id, episode int) (*daemon.FindAgainResult, error) {
+	var out daemon.FindAgainResult
+	if err := c.send(http.MethodPost, episodePath(id, episode)+"/get-now", nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 func (c *Client) RedownloadEpisode(id, episode int) error {
 	return c.send(http.MethodPost, episodePath(id, episode)+"/redownload", nil, nil)
 }

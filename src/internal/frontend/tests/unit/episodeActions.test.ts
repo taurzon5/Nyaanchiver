@@ -49,6 +49,16 @@ describe('episodeActions', () => {
     expect(result.menu.find((a) => a.id === 'delete')?.destructive).toBe(true)
   })
 
+  // An aired episode the app waits for (the next sweep or the search queue): Get now leads, and
+  // Download, which marks it manual, moves to the menu (decisions/209).
+  it('aired, missing and waiting -> principal: getNow, menu: download, choose, replace', () => {
+    for (const waiting of ['sweep', 'queue'] as const) {
+      const result = episodeActions(makeEpisode({ is_aired: true, is_downloaded: false, waiting }), undefined)
+      expect(result.principal?.id).toBe('getNow')
+      expect(result.menu.map((a) => a.id)).toEqual(['download', 'choose', 'replace'])
+    }
+  })
+
   // Row 2: "Aired and not downloaded" -> principal: Download (solid), menu: replace
   it('an aired, not-yet-downloaded episode has Download as the principal action (solid) and replace in the menu', () => {
     const ep = makeEpisode({ is_aired: true, is_downloaded: false })

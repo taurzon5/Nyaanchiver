@@ -28,6 +28,9 @@ const (
 	ReleaseOriginReview = "review"
 	// ReleaseOriginFindAgain: the user's "Find again" picked it from a search (decisions/208).
 	ReleaseOriginFindAgain = "find_again"
+	// ReleaseOriginGetNow: the user's "Get now" on an episode waiting for the sweep or the search
+	// queue picked it from a search (decisions/209).
+	ReleaseOriginGetNow = "get_now"
 )
 
 // ReleaseRecord is what the app knew about a torrent when it added it: the release, how it came,

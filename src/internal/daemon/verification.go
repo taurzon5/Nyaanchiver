@@ -342,7 +342,7 @@ func AnimeVerification(ctx context.Context, fileManager FileManagerInterface, st
 	var rows *checkRows
 	if offline {
 		rows = newCheckRows(configs, animes, queues, start)
-		rememberAnimes(animes)
+		RememberCheckedAnimes(animes)
 	}
 
 outer:

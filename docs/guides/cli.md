@@ -120,6 +120,7 @@ autoanimedownloader animes episodes 154587
 autoanimedownloader animes releases 154587   # the torrents that brought its episodes, with their tags
 autoanimedownloader animes debug 154587
 autoanimedownloader animes download 154587 3
+autoanimedownloader animes get-now 154587 9   # an episode waiting for the sweep: download it now
 autoanimedownloader animes find-again 154587 --yes               # search now, take each episode's best release
 autoanimedownloader animes find-again 154587 --episode 3 --yes   # the same for one episode
 autoanimedownloader animes redownload 154587 3 --yes
@@ -137,6 +138,14 @@ already on that release is left alone (`same`); one on another release gets it (
 torrent and its files stay until the new one is in the library, then go, and come back if it fails.
 Missing episodes download too (`added`). Every episode the same? Check the priorities (`priorities`,
 `queues`) for different results.
+
+`get-now` is for an aired episode the app hasn't downloaded yet and is waiting for: the next sweep,
+or the search queue (`animes episodes` shows it in the `waiting` column, with the next sweep's time).
+It searches Nyaa now and downloads the best release the way a check would (ranking, filters,
+limits), and the episode stays the app's own download, unlike `download`, which ignores the limits
+and marks it manual. It never replaces a release and spends no search-queue budget. It is refused for
+an episode downloaded, blocked, watched, not yet aired or already in Shoko, and for an anime the
+checks don't follow (another list status, blacklisted); use `download` there.
 
 `debug` runs the daemon's `--debug-anime` pass inside the running daemon: it prints which episodes
 would be searched and how many magnets each found, downloads nothing, and leaves the full trace in

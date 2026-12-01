@@ -22,7 +22,7 @@ import type { AnimeEpisodeInfo, TorrentInfo } from '../api/client.js'
  * step; this module only flags that requirement, it doesn't enforce it.
  */
 
-export type EpisodeActionId = 'download' | 'redownload' | 'delete' | 'release' | 'replace' | 'choose' | 'watchedHere' | 'findAgain'
+export type EpisodeActionId = 'download' | 'redownload' | 'delete' | 'release' | 'replace' | 'choose' | 'watchedHere' | 'findAgain' | 'getNow'
 
 export interface Action {
   id: EpisodeActionId
@@ -51,6 +51,11 @@ const WATCHED_HERE: Action = { id: 'watchedHere', labelKey: 'watchedHere', varia
 // one stays until the new one is in the library. Only for a downloaded episode: a missing one has
 // Download, which is the same search.
 const FIND_AGAIN: Action = { id: 'findAgain', labelKey: 'findAgain', variant: 'ghost', destructive: true }
+
+// Get now (decisions/209): an episode the app waits for (the next sweep or the search queue) is
+// searched now and downloaded the way the check would, as the app's own download. Download, which
+// ignores the limits and marks the episode manual, stays in the menu.
+const GET_NOW: Action = { id: 'getNow', labelKey: 'getNow', variant: 'solid' }
 
 export interface EpisodeActionOptions {
   /**
@@ -90,6 +95,11 @@ function classify(ep: AnimeEpisodeInfo, torrent: TorrentInfo | undefined): Episo
     // Already in the user's Shoko library: the app doesn't download it on its own, and Download
     // stays in the menu only, for a copy the user really wants (the Shoko spec §3).
     return { principal: undefined, menu: [DOWNLOAD, CHOOSE] }
+  }
+
+  if (ep.is_aired && ep.waiting) {
+    // Row: "Aired, not downloaded, and waiting for the sweep or the search queue"
+    return { principal: GET_NOW, menu: [DOWNLOAD, CHOOSE, REPLACE] }
   }
 
   if (ep.is_aired) {

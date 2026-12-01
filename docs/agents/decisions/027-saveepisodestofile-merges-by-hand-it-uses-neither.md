@@ -20,3 +20,11 @@ are the torrent's own placed files now ([#136](136-direct-mode-places-a-torrent-
 either way they belong to the previous release, so the merge still resets them.
 
 **Don't "fix" by:** collapsing the daemon's merge into either primitive; "simplifying" `mergeSavedEpisode` to `merged.ManuallyManaged = existing.ManuallyManaged` (breaks manual download setting the flag on a fresh record); or switching the API handlers to `SaveEpisodesToFile` "for consistency with the daemon". If a future `ManualDownload*` variant stops setting `ManuallyManaged`, the handlers must move to the daemon's merge rather than keep the bare upsert.
+
+**Amendment (see [#209](209-get-now-takes-a-waiting-episode-the-way-the-check.md)):** a second bare `UpsertEpisodes` writes a record with
+`ManuallyManaged: false`: Get now, in `applyFindAgain` with `findHow.automatic`. Instead of the
+merge it re-reads the saved episodes right before the upsert and drops any episode that gained a
+record meanwhile (a Download clicked while Get now was adding its torrent), so it never overwrites
+a record and its flag. The window left is the time between that read and the write; the torrent
+Get now added then stays in the client with no record. Pinned by
+`TestGetNowDoesNotOverwriteARecordSavedMeanwhile`.

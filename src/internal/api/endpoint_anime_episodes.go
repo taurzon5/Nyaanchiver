@@ -2,6 +2,7 @@ package api
 
 import (
 	"AutoAnimeDownloader/src/internal/anilist"
+	"AutoAnimeDownloader/src/internal/daemon"
 	"AutoAnimeDownloader/src/internal/files"
 	"AutoAnimeDownloader/src/internal/logger"
 	"net/http"
@@ -48,6 +49,10 @@ type AnimeEpisodeInfo struct {
 	// HandedToShoko: the app downloaded this episode into one of Shoko's import folders, for Shoko to import.
 	// Without InShoko the page says "Waiting for Shoko" (decisions/152).
 	HandedToShoko bool `json:"handed_to_shoko,omitempty"`
+	// Waiting is what an aired episode the app hasn't downloaded waits for: "sweep" (the next sweep,
+	// at the anime's NextSweepAt) or "queue" (the search queue). The page offers Get now on it
+	// (decisions/209). Omitted for every other episode, and on a daemon without the sweep.
+	Waiting string `json:"waiting,omitempty"`
 }
 
 // AnimeShokoInfo is how the anime lines up with Shoko, from the last pass: "matched" (with the
@@ -83,6 +88,9 @@ type AnimeDetailResponse struct {
 	Accounts []AnimeListAccount `json:"accounts,omitempty"`
 	// Shoko is absent when Shoko is off or the last pass didn't see the anime.
 	Shoko *AnimeShokoInfo `json:"shoko,omitempty"`
+	// NextSweepAt is when the next sweep runs, for the episodes waiting for it; omitted while the
+	// sweep scheduler isn't running.
+	NextSweepAt *time.Time `json:"next_sweep_at,omitempty"`
 }
 
 // AnimeListAccount is one account's own list entry for the anime.
@@ -198,6 +206,16 @@ func handleAnimeEpisodes(server *Server) http.HandlerFunc {
 		// The list comes from the builder, not from the raw airingSchedule: the screen also has to show
 		// the episodes AniList already dropped from the schedule (One Piece 1 to 1122, a whole old
 		// anime), otherwise the user has nowhere to click to download them by hand.
+		// The episodes the app still waits for (decisions/209): only on a daemon with the sweep, and
+		// of an anime the last check followed.
+		waitsWithSweep := daemon.SearchQueueAvailable() && daemon.FollowedByCheck(id)
+		queued := map[int]bool{}
+		if waitsWithSweep {
+			for _, ep := range daemon.QueuedEpisodes(id) {
+				queued[ep] = true
+			}
+		}
+
 		allNodes := anilist.EpisodeList(*mediaList, 1)
 		episodes := make([]AnimeEpisodeInfo, 0, len(allNodes))
 		shokoStatus, inShoko := server.State.Shoko().AnimeStatus(id)
@@ -228,6 +246,13 @@ func handleAnimeEpisodes(server *Server) http.HandlerFunc {
 				info.ShokoFileUnavailable = !f.Accessible
 			}
 
+			if waitsWithSweep && info.IsAired && !info.IsWatched && !info.IsDownloaded && !info.IsBlocked && !info.InShoko {
+				info.Waiting = daemon.WaitingSweep
+				if queued[node.Episode] {
+					info.Waiting = daemon.WaitingQueue
+				}
+			}
+
 			episodes = append(episodes, info)
 		}
 
@@ -249,6 +274,9 @@ func handleAnimeEpisodes(server *Server) http.HandlerFunc {
 			CoverImage:    coverImage,
 			Episodes:      episodes,
 			Accounts:      listAccounts(mediaList.Accounts),
+		}
+		if waitsWithSweep {
+			response.NextSweepAt = daemon.GetSweepStatus(config).NextAt
 		}
 		if inShoko {
 			m := shokoStatus.Match

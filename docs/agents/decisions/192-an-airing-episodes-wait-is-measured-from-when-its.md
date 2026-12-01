@@ -19,7 +19,8 @@ and `All` (the newest sweep's read time, also when it read no new upload). Tests
   not only the last day's;
 - a sweep that read no new upload still moves the read time;
 - the wait holds back episode releases only; a pack of an airing anime is never held back;
-- the wait applies only to the check's offline searches, not to the search queue or a hand pick.
+- the wait applies only to the check's offline searches, not to the search queue, a hand pick, or
+  Get now ([#209](209-get-now-takes-a-waiting-episode-the-way-the-check.md)): the user clicked to have the episode now.
 
 **Why it's right:** the user decided on 2026-11-27 (the download procurement spec, step 4) that
 when an airing episode is picked is a setting with three choices — wait 6 h after airing (an

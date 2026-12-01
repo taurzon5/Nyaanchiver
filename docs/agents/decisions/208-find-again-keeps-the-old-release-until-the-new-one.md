@@ -46,7 +46,9 @@ missing ones included.
   their torrents are still in the client, so the episodes are present again (decisions/024).
 - **The check's choice, not a click's:** the same search, ranking and size/seeder limits as a check
   (unlike the pickers, decisions/160), and unsure rows still wait for review (decisions/172). The
-  records are `ManuallyManaged`, like a manual download's.
+  records are `ManuallyManaged`, like a manual download's. Get now, which shares this code
+  (`findHow.automatic`), records the check's own instead and never replaces
+  ([#209](209-get-now-takes-a-waiting-episode-the-way-the-check.md)).
 - **Series:** one anime search; each episode takes the first release in ranking order that covers it
   (its own episode, or a pack whose range holds it), and episodes whose best is the same pack share
   one torrent. Packs go through the check's `packSet` and `packAxis`: the range from the name or the

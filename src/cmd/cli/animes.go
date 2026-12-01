@@ -192,6 +192,16 @@ func animesCommand() *cli.Command {
 				Action:    handleAnimesDownload,
 			},
 			{
+				Name:      "get-now",
+				Usage:     "Download an episode the app is waiting for now, instead of after the next sweep",
+				ArgsUsage: "<id> <episode>",
+				Description: "For an aired episode the app hasn't downloaded yet, which waits for the next sweep or the\n" +
+					"search queue (`animes episodes` shows it under waiting). Searches Nyaa now and downloads the best\n" +
+					"release the way a check would: the anime's ranking, filters and limits. Unlike `download`, the\n" +
+					"episode stays the app's own, not a manual download. Spends no search queue budget.",
+				Action: handleAnimesGetNow,
+			},
+			{
 				Name:      "find-again",
 				Usage:     "Search Nyaa now and take the best release of an anime, or of one episode",
 				ArgsUsage: "<id>",
@@ -652,6 +662,11 @@ func handleAnimesEpisodes(c *cli.Context) error {
 	if err := writeSliceTable(detail.Episodes, "No episodes found"); err != nil {
 		return err
 	}
+	// The episodes waiting for the sweep get it at this time; `animes get-now` takes one now
+	// (decisions/209).
+	if detail.NextSweepAt != nil && slices.ContainsFunc(detail.Episodes, func(e api.AnimeEpisodeInfo) bool { return e.Waiting == daemon.WaitingSweep }) {
+		fmt.Printf("\nNext sweep: %s (`animes get-now <id> <episode>` downloads one now)\n", detail.NextSweepAt.Local().Format("2006-01-02 15:04"))
+	}
 	// The anime page's "on lists" panel: every configured account that has it, in any status.
 	if len(detail.Accounts) > 0 {
 		fmt.Println("\nOn lists:")
@@ -798,6 +813,22 @@ func handleAnimesFindAgain(c *cli.Context) error {
 	}
 	fmt.Println("Already the best releases. Check the priorities for different results.")
 	return nil
+}
+
+func handleAnimesGetNow(c *cli.Context) error {
+	id, ep, err := animeEpisodeArgs(c, "animes get-now <id> <episode>")
+	if err != nil {
+		return err
+	}
+	result, err := getClient().GetEpisodeNow(id, ep)
+	if err != nil {
+		return mapClientError(err)
+	}
+	if outputJSON {
+		outputJSONResponse(result)
+		return nil
+	}
+	return writeSliceTable(result.Episodes, "No aired episodes")
 }
 
 func handleAnimesDownload(c *cli.Context) error {

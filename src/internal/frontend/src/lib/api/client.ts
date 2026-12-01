@@ -799,6 +799,11 @@ export interface AnimeEpisodeInfo {
   shoko_file_unavailable?: boolean
   /** Downloaded into one of Shoko's import folders, for Shoko to import; without in_shoko, "Waiting for Shoko". */
   handed_to_shoko?: boolean
+  /**
+   * An aired episode the app hasn't downloaded: what it waits for, the next sweep (at the
+   * response's next_sweep_at) or the search queue. The page offers Get now on it (decisions/209).
+   */
+  waiting?: 'sweep' | 'queue'
 }
 
 export interface AnimeDetailResponse {
@@ -817,6 +822,8 @@ export interface AnimeDetailResponse {
   accounts?: AnimeListAccount[]
   /** How the anime lines up with Shoko in the last pass; absent with Shoko off. */
   shoko?: AnimeShokoInfo
+  /** When the next sweep runs, for the episodes waiting for it; absent while it isn't scheduled. */
+  next_sweep_at?: string
 }
 
 /** "matched" (series and offset), "partial" (check it by hand) or "none"; by_hand = set on this page. */
@@ -978,6 +985,15 @@ export async function findAgainEpisode(animeId: number, episodeNumber: number): 
 }
 
 /** The same for every aired episode of the anime, in one search; missing episodes download too. */
+/**
+ * Get now (decisions/209): search Nyaa now for an episode the app is waiting for and download its
+ * best release, as the check would have after the next sweep. 409 EPISODE_NOT_WAITING when it is
+ * already downloaded, blocked or not aired.
+ */
+export async function getEpisodeNow(animeId: number, episodeNumber: number): Promise<FindAgainResult> {
+  return apiRequest<FindAgainResult>('POST', `/animes/${animeId}/episodes/${episodeNumber}/get-now`)
+}
+
 export async function findAgainAnime(animeId: number): Promise<FindAgainResult> {
   return apiRequest<FindAgainResult>('POST', `/animes/${animeId}/find-again`)
 }
@@ -1030,7 +1046,7 @@ export interface ReleaseTags {
 }
 
 export type ReleaseState = 'downloading' | 'queued' | 'seeding' | 'stopped' | 'released' | 'missing' | 'removed'
-export type ReleaseOrigin = 'search' | 'manual' | 'picker' | 'magnet'
+export type ReleaseOrigin = 'search' | 'manual' | 'picker' | 'magnet' | 'review' | 'find_again' | 'get_now'
 
 /** One torrent that brought an anime's episodes. recorded false: added before release details were kept. */
 export interface AnimeReleaseCard {

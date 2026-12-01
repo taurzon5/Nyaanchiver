@@ -102,4 +102,5 @@ episode path through `ManualDownloadEpisodeWithMagnet`, a pack or movie through 
 origin `review` (`PickedRelease.Origin`).
 
 **Amendment (see [#208](208-find-again-keeps-the-old-release-until-the-new-one.md)):** one more add path records here, `applyFindAgain` (Find again), with
-origin `find_again` (`files.ReleaseOriginFindAgain`).
+origin `find_again` (`files.ReleaseOriginFindAgain`), and Get now through the same function, with
+origin `get_now` (`files.ReleaseOriginGetNow`, [#209](209-get-now-takes-a-waiting-episode-the-way-the-check.md)).

@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -62,8 +63,55 @@ type findPick struct {
 	episodes []int
 }
 
+// findHow is how a search for some episodes records what it takes.
+type findHow struct {
+	// unblock lifts a block on the episodes it takes: the single episode's own Find again.
+	unblock bool
+	// automatic records them as the check's own downloads instead of ManuallyManaged, and leaves
+	// an episode that has a record alone: Get now (decisions/209).
+	automatic bool
+}
+
+// ErrEpisodeNotWaiting: Get now is only for an aired episode the app is still waiting for, not one
+// already downloaded, blocked, watched, not aired yet, or of an anime the checks don't follow
+// (decisions/209).
+var ErrEpisodeNotWaiting = errors.New("the episode isn't one the app is waiting for")
+
 // FindAgainEpisodeNow searches Nyaa for one episode and takes its best release.
 func FindAgainEpisodeNow(fm FileManagerInterface, backend torrents.TorrentBackend, configs *files.Config, animeID, episode int) (FindAgainResult, error) {
+	// The episode's own click is the user's word: a block on it is lifted, like Download's.
+	return findEpisodeNow(fm, backend, configs, animeID, episode, findHow{unblock: true})
+}
+
+// GetEpisodeNow searches Nyaa now for an aired episode the app is waiting for (the next sweep or the
+// search queue) and downloads its best release, as the check would have once the sweep brought it:
+// the same search, ranking and limits, and a record the check treats as its own (decisions/209).
+func GetEpisodeNow(fm FileManagerInterface, backend torrents.TorrentBackend, configs *files.Config, animeID, episode int) (FindAgainResult, error) {
+	saved, err := fm.LoadSavedEpisodes()
+	if err != nil {
+		return FindAgainResult{}, err
+	}
+	key := files.EpisodeKey{AnimeID: animeID, Episode: episode}
+	if slices.ContainsFunc(saved, func(ep files.EpisodeStruct) bool { return ep.Key() == key }) {
+		return FindAgainResult{}, fmt.Errorf("%w: episode %d is already downloaded", ErrEpisodeNotWaiting, episode)
+	}
+	if blocked, err := fm.LoadBlockedEpisodes(); err == nil && slices.Contains(blocked, key) {
+		return FindAgainResult{}, fmt.Errorf("%w: episode %d is blocked", ErrEpisodeNotWaiting, episode)
+	}
+	// Only what a check would take: an anime it follows (a list status it downloads, not
+	// blacklisted), from the episode after the watched ones. Any other record the check treats as
+	// its own would be deleted by the next check (decisions/209).
+	followed, ok := snapshotOf(animeID)
+	if !ok {
+		return FindAgainResult{}, fmt.Errorf("%w: the checks don't follow this anime (or none has run since the start)", ErrEpisodeNotWaiting)
+	}
+	if episode <= followed.Progress {
+		return FindAgainResult{}, fmt.Errorf("%w: episode %d is watched", ErrEpisodeNotWaiting, episode)
+	}
+	return findEpisodeNow(fm, backend, configs, animeID, episode, findHow{automatic: true})
+}
+
+func findEpisodeNow(fm FileManagerInterface, backend torrents.TorrentBackend, configs *files.Config, animeID, episode int, how findHow) (FindAgainResult, error) {
 	if _, err := backend.Ensure(configs.CompletedAnimePath); err != nil {
 		return FindAgainResult{}, err
 	}
@@ -74,6 +122,9 @@ func FindAgainEpisodeNow(fm FileManagerInterface, backend torrents.TorrentBacken
 	node := findEpisodeNode(details.mediaList, episode)
 	if node == nil {
 		return FindAgainResult{}, fmt.Errorf("episode %d not found for anime %d", episode, animeID)
+	}
+	if how.automatic && node.TimeUntilAiring > 0 {
+		return FindAgainResult{}, fmt.Errorf("%w: episode %d hasn't aired yet", ErrEpisodeNotWaiting, episode)
 	}
 	if err := (*diskBudget)(nil).check(configs, 0); err != nil {
 		return FindAgainResult{}, err
@@ -88,8 +139,7 @@ func FindAgainEpisodeNow(fm FileManagerInterface, backend torrents.TorrentBacken
 	if len(singles) > 0 {
 		picks = append(picks, findPick{tr: singles[0], episodes: []int{episode}})
 	}
-	// The episode's own click is the user's word: a block on it is lifted, like Download's.
-	return applyFindAgain(fm, backend, configs, details, []int{episode}, picks, true)
+	return applyFindAgain(fm, backend, configs, details, []int{episode}, picks, how)
 }
 
 // FindAgainAnimeNow searches Nyaa once for the anime and takes the best release of every aired
@@ -163,7 +213,7 @@ func FindAgainAnimeNow(fm FileManagerInterface, backend torrents.TorrentBackend,
 		if len(movies) > 0 {
 			picks = append(picks, findPick{tr: movies[0], episodes: episodes})
 		}
-		return applyFindAgain(fm, backend, configs, details, episodes, picks, false)
+		return applyFindAgain(fm, backend, configs, details, episodes, picks, findHow{})
 	}
 
 	season, part := seasonPartOf(media)
@@ -228,13 +278,12 @@ func FindAgainAnimeNow(fm FileManagerInterface, backend torrents.TorrentBackend,
 			}
 		}
 	}
-	return applyFindAgain(fm, backend, configs, details, episodes, picks, false)
+	return applyFindAgain(fm, backend, configs, details, episodes, picks, findHow{})
 }
 
 // applyFindAgain downloads each pick for its episodes that aren't on it already, and leaves the
 // episodes no pick covers as found nothing.
-// unblock lifts a block on the episodes it takes: the single episode's own click.
-func applyFindAgain(fm FileManagerInterface, backend torrents.TorrentBackend, configs *files.Config, details *animeDetails, episodes []int, picks []findPick, unblock bool) (FindAgainResult, error) {
+func applyFindAgain(fm FileManagerInterface, backend torrents.TorrentBackend, configs *files.Config, details *animeDetails, episodes []int, picks []findPick, how findHow) (FindAgainResult, error) {
 	animeID := details.mediaList.Media.Id
 	total := mediaTotalEpisodes(details.mediaList)
 	// The same season and series offset the check writes (episodes.go): the Shoko pack-file removal
@@ -271,6 +320,11 @@ func applyFindAgain(fm FileManagerInterface, backend torrents.TorrentBackend, co
 				outcome[ep] = FindAgainEpisode{Episode: ep, Outcome: FindAgainSame, Name: p.tr.Name}
 				continue
 			}
+			if cur, ok := current[ep]; ok && how.automatic {
+				// A check took it between the click and the search: Get now never replaces.
+				outcome[ep] = FindAgainEpisode{Episode: ep, Outcome: FindAgainSame, Name: cur.EpisodeName}
+				continue
+			}
 			change = append(change, ep)
 		}
 		if len(change) == 0 {
@@ -293,7 +347,11 @@ func applyFindAgain(fm FileManagerInterface, backend torrents.TorrentBackend, co
 			}
 			hash = strings.ToLower(added)
 		}
-		recordRelease(hash, p.tr, files.ReleaseOriginFindAgain, animeID, change...)
+		origin := files.ReleaseOriginFindAgain
+		if how.automatic {
+			origin = files.ReleaseOriginGetNow
+		}
+		recordRelease(hash, p.tr, origin, animeID, change...)
 
 		now := time.Now()
 		var records, old []files.EpisodeStruct
@@ -308,7 +366,7 @@ func applyFindAgain(fm FileManagerInterface, backend torrents.TorrentBackend, co
 				EpisodeName:        fmt.Sprintf("%s - Episode %d", details.title, ep),
 				EpisodeNumber:      ep,
 				DownloadDate:       now,
-				ManuallyManaged:    true,
+				ManuallyManaged:    !how.automatic,
 			}
 			if p.batch {
 				rec.IsBatch, rec.BatchStart, rec.BatchEnd = true, p.info.StartEpisode, p.info.EndEpisode
@@ -320,7 +378,7 @@ func applyFindAgain(fm FileManagerInterface, backend torrents.TorrentBackend, co
 			} else {
 				outcome[ep] = FindAgainEpisode{Episode: ep, Outcome: FindAgainAdded, Name: p.tr.Name}
 			}
-			if unblock {
+			if how.unblock {
 				if err := fm.UnblockEpisode(files.EpisodeKey{AnimeID: animeID, Episode: ep}); err != nil {
 					logger.Logger.Warn().Err(err).Int("episode", ep).Msg("Find again: failed to unblock the episode")
 				}
@@ -333,11 +391,20 @@ func applyFindAgain(fm FileManagerInterface, backend torrents.TorrentBackend, co
 				}
 			}
 		}
+		if how.automatic {
+			// Download clicked on the same episode while this one was adding its torrent: its manual
+			// record wins, this upsert would drop its flag (decisions/027).
+			if fresh, err := fm.LoadSavedEpisodes(); err == nil {
+				records = slices.DeleteFunc(records, func(r files.EpisodeStruct) bool {
+					return slices.ContainsFunc(fresh, func(ep files.EpisodeStruct) bool { return ep.Key() == r.Key() })
+				})
+			}
+		}
 		if err := fm.UpsertEpisodes(records); err != nil {
 			return FindAgainResult{}, fmt.Errorf("failed to save episodes: %w", err)
 		}
 		logger.Logger.Info().Int("anime_id", animeID).Ints("episodes", change).Str("torrent", p.tr.Name).Int("replaced", len(old)).
-			Msg("Find again: took a better release")
+			Msg("Find again: took a release")
 	}
 
 	var result FindAgainResult

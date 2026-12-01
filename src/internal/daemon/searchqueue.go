@@ -32,6 +32,42 @@ func SetSearchQueueStore(s *files.SearchQueueStore) { searchQueueStore.Store(s) 
 // the app then follows the queue unless the user asks for "Download now".
 func SearchQueueAvailable() bool { return searchQueueStore.Load() != nil && sweepStore.Load() != nil }
 
+// What an aired episode the app hasn't downloaded is waiting for, on the anime page next to Get now
+// (decisions/209).
+const (
+	// WaitingSweep: the next sweep, which the check after it matches.
+	WaitingSweep = "sweep"
+	// WaitingQueue: the search queue's online search for the anime.
+	WaitingQueue = "queue"
+)
+
+// QueuedEpisodes is the episodes the search queue holds for the anime, as the last check saw them;
+// nil when it isn't queued or there is no queue.
+func QueuedEpisodes(mediaID int) []int {
+	s := searchQueueStore.Load()
+	if s == nil {
+		return nil
+	}
+	st, err := s.Load()
+	if err != nil {
+		return nil
+	}
+	for _, e := range st.Entries {
+		if e.MediaID == mediaID {
+			return e.Episodes
+		}
+	}
+	return nil
+}
+
+// FollowedByCheck reports an anime the last check followed: on a list status the app downloads,
+// not blacklisted. Only its episodes wait for the sweep (decisions/209); before the first check
+// since the start, none does.
+func FollowedByCheck(mediaID int) bool {
+	_, ok := snapshotOf(mediaID)
+	return ok
+}
+
 // queueSnapshots is the last check's list entry of each anime, by media id: the worker searches
 // with it (title, episodes, progress) and runs only for anime a check has seen since the start.
 var queueSnapshots struct {
@@ -39,7 +75,9 @@ var queueSnapshots struct {
 	byID map[int]anilist.MediaList
 }
 
-func rememberAnimes(animes []anilist.MediaList) {
+// RememberCheckedAnimes keeps the check's list entries (the anime it follows). The check calls it;
+// it is exported for the API tests of what waits for the sweep (decisions/209).
+func RememberCheckedAnimes(animes []anilist.MediaList) {
 	queueSnapshots.Lock()
 	defer queueSnapshots.Unlock()
 	queueSnapshots.byID = make(map[int]anilist.MediaList, len(animes))

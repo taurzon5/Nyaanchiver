@@ -116,6 +116,7 @@ func (s *Server) SetupRoutes() *http.ServeMux {
 	apiMux.HandleFunc("/api/v1/animes/{id}/episodes/{episodeNumber}/release", handleReleaseEpisode(s))
 	apiMux.HandleFunc("/api/v1/animes/{id}/episodes/{episodeNumber}/replace", handleReplaceEpisodeWithMagnet(s))
 	apiMux.HandleFunc("/api/v1/animes/{id}/episodes/{episodeNumber}/find-again", handleFindAgainEpisode(s))
+	apiMux.HandleFunc("/api/v1/animes/{id}/episodes/{episodeNumber}/get-now", handleGetEpisodeNow(s))
 	apiMux.HandleFunc("/api/v1/animes/{id}/episodes/{episodeNumber}/torrent-candidates", handleEpisodeTorrentCandidates(s))
 	apiMux.HandleFunc("/api/v1/animes/{id}/episodes/{episodeNumber}", handleDeleteEpisode(s))
 	apiMux.HandleFunc("/api/v1/animes/{id}/episodes/batch-delete", handleBatchDeleteEpisodes(s))

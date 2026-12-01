@@ -25,7 +25,10 @@ type orchestrationFM struct {
 	upserted [][]files.EpisodeStruct
 	deleted  []files.EpisodeKey
 	configs  *files.Config
+	blocked  []files.EpisodeKey
 }
+
+func (m *orchestrationFM) LoadBlockedEpisodes() ([]files.EpisodeKey, error) { return m.blocked, nil }
 
 func (m *orchestrationFM) LoadSavedEpisodes() ([]files.EpisodeStruct, error) { return m.saved, nil }
 func (m *orchestrationFM) LoadConfigs() (*files.Config, error)               { return m.configs, nil }

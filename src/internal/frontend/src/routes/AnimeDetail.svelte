@@ -22,6 +22,7 @@
     redownloadEpisode,
     findAgainEpisode,
     findAgainAnime,
+    getEpisodeNow,
     type FindAgainResult,
     replaceEpisodeWithMagnet,
     updateAnimeSettings,
@@ -289,6 +290,10 @@
     if (ep.is_downloaded) return formatDate(ep.download_date);
     if (ep.in_shoko && ep.shoko_file) return ep.shoko_file;
     if (!ep.is_aired) return formatTimeUntilAiring(ep.time_until_airing, ep.is_aired);
+    if (ep.waiting === "queue") return m.detail_waiting_queue();
+    if (ep.waiting === "sweep") {
+      return detail?.next_sweep_at ? m.detail_waiting_sweep_at({ time: formatDate(detail.next_sweep_at) }) : m.detail_waiting_sweep();
+    }
     return "—";
   }
 
@@ -303,6 +308,7 @@
     choose: m.detail_btn_choose_torrent,
     watchedHere: m.detail_btn_watched_here,
     findAgain: m.detail_btn_find_again,
+    getNow: m.detail_btn_get_now,
   };
 
   function actionLabel(action: Action): string {
@@ -328,6 +334,27 @@
       case "choose": return push(`/status/${animeId}/episodes/${ep.episode_number}/torrents`);
       case "watchedHere": return saveProgress(ep.episode_number);
       case "findAgain": return askFindAgain(ep);
+      case "getNow": return handleGetNow(ep);
+    }
+  }
+
+  // Get now (decisions/209): nothing is replaced, so no confirm step.
+  async function handleGetNow(ep: AnimeEpisodeInfo) {
+    actionLoading = { ...actionLoading, [ep.episode_number]: true };
+    try {
+      const result = await getEpisodeNow(animeId, ep.episode_number);
+      if (result.episodes.some((e) => e.outcome === "added")) {
+        toast.success(m.detail_toast_get_now_added({ number: ep.episode_number }));
+      } else if (result.episodes.some((e) => e.outcome === "same")) {
+        toast.info(m.detail_toast_get_now_already({ number: ep.episode_number }));
+      } else {
+        toast.info(m.detail_toast_get_now_none({ number: ep.episode_number }));
+      }
+      await loadData(animeId);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : m.detail_toast_dl_error());
+    } finally {
+      actionLoading = { ...actionLoading, [ep.episode_number]: false };
     }
   }
 

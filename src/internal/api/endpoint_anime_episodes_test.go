@@ -2,12 +2,14 @@ package api
 
 import (
 	"AutoAnimeDownloader/src/internal/anilist"
+	"AutoAnimeDownloader/src/internal/daemon"
 	"AutoAnimeDownloader/src/internal/files"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -315,5 +317,72 @@ func TestHandleAnimeEpisodes_ListsEachAccountsEntry(t *testing.T) {
 	}
 	if !askedFormat {
 		t.Error("the entry query must ask for score(format: POINT_10_DECIMAL), the raw score and the user's score format")
+	}
+}
+
+// With the sweep, an aired episode the app hasn't downloaded says what it waits for: the search
+// queue when its entry holds it, the next sweep otherwise; a downloaded one says nothing
+// (decisions/209).
+func TestHandleAnimeEpisodes_SaysWhatAMissingEpisodeWaitsFor(t *testing.T) {
+	defer mockAnimeDetail()()
+	dir := t.TempDir()
+	queue := files.NewSearchQueueStore(filepath.Join(dir, "search_queue.json"))
+	if _, err := queue.Update(func(st *files.SearchQueueState) {
+		st.Entries = []files.SearchQueueEntry{{MediaID: 21, Episodes: []int{2}, Reason: files.SearchReasonMissing}}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	daemon.SetSearchQueueStore(queue)
+	daemon.SetSweepStore(files.NewSweepStore(filepath.Join(dir, "sweeps")))
+	daemon.RememberCheckedAnimes([]anilist.MediaList{{Media: anilist.Media{Id: 21}}})
+	t.Cleanup(func() { daemon.SetSearchQueueStore(nil); daemon.SetSweepStore(nil); daemon.RememberCheckedAnimes(nil) })
+
+	fm := &mockFileManager{episodes: []files.EpisodeStruct{{EpisodeNumber: 1, AnimeID: 21, EpisodeHash: "0123456789abcdef0123456789abcdef01234567"}}}
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/animes/21/episodes", nil)
+	req.SetPathValue("id", "21")
+	handleAnimeEpisodes(&Server{FileManager: fm})(w, req)
+
+	var response struct {
+		Data AnimeDetailResponse `json:"data"`
+	}
+	if err := json.NewDecoder(w.Body).Decode(&response); err != nil {
+		t.Fatal(err)
+	}
+	got := map[int]string{}
+	for _, e := range response.Data.Episodes {
+		got[e.EpisodeNumber] = e.Waiting
+	}
+	if got[1] != "" || got[2] != daemon.WaitingQueue {
+		t.Errorf("want episode 1 nothing and episode 2 %q, got %v", daemon.WaitingQueue, got)
+	}
+
+	daemon.SetSearchQueueStore(files.NewSearchQueueStore(filepath.Join(dir, "empty.json")))
+	fm.episodes = nil
+	w = httptest.NewRecorder()
+	handleAnimeEpisodes(&Server{FileManager: fm})(w, req)
+	response.Data = AnimeDetailResponse{}
+	if err := json.NewDecoder(w.Body).Decode(&response); err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range response.Data.Episodes {
+		if e.Waiting != daemon.WaitingSweep {
+			t.Errorf("episode %d: want %q off the queue, got %q", e.EpisodeNumber, daemon.WaitingSweep, e.Waiting)
+		}
+	}
+
+	// An anime the last check didn't follow (another list status, blacklisted) waits for nothing:
+	// no sweep will bring it.
+	daemon.RememberCheckedAnimes(nil)
+	w = httptest.NewRecorder()
+	handleAnimeEpisodes(&Server{FileManager: fm})(w, req)
+	response.Data = AnimeDetailResponse{}
+	if err := json.NewDecoder(w.Body).Decode(&response); err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range response.Data.Episodes {
+		if e.Waiting != "" {
+			t.Errorf("episode %d of an anime the check doesn't follow: want no waiting, got %q", e.EpisodeNumber, e.Waiting)
+		}
 	}
 }
