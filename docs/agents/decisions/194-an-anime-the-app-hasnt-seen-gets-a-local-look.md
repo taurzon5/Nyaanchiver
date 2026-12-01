@@ -1,11 +1,13 @@
 # 194. An anime the app hasn't seen gets a local look in every stored sweep, then joins the search queue at once
 
-**Location:** `internal/daemon/sweep_match.go` — `checkRows.isNew`, `allRows`, `offlineFor`;
+**Location:** `internal/daemon/sweep_match.go` — `checkRows.isNew`, `awaitingFirst`, `allRows`, `offlineFor`,
+`withinStoredWindow` (and `pool.from`);
 `internal/daemon/searchqueue.go` — `knownAnimes`, `observeQueue` (`isNew`, `waitingFirst`);
 `internal/files/search_queue.go` — `SearchQueueState.Known`, `SearchReasonNew`;
 `internal/files/sweeps.go` — `SweepStore.All`; `internal/api/endpoint_standalone_animes.go` —
 `StandaloneAnimeRequest.Now`, `StandaloneAnimeAddResponse.Queued`; `cmd/cli/animes.go` —
-`animes add --now`. Tests: `TestObserveQueueJoiningRules`,
+`animes add --now`. Tests: `TestObserveQueueJoiningRules`, `TestNewAnimeLocalLookLeavesEpisodesOlderThanTheStore`,
+`TestNewRightAwayAnimeTakesTheFeedBeforeTheFirstSweep`, `TestNewAnimeWaitingForItsFirstSearchKeepsTheWindow`,
 `TestStandaloneAdd_FollowsTheQueueUnlessNow`.
 
 **What it looks like:**
@@ -33,7 +35,25 @@ unless user clicks on download now".
   episode missing join the queue: the backlog the queue exists for. The first sweep reads the whole
   catch-up window (no newest id yet), and its rows are the last day's for a day.
 
+- **Only the episodes the store covers** (amended 2026-11-30, on the user's word). The local look
+  takes only the episodes that aired at or after the oldest upload among the rows it judges, the
+  start of the window they cover (`pool.from`: the stored sweeps, plus the RSS feed for a
+  right-away anime, so before the first sweep such an anime still takes its newest episode from the
+  feed). An older episode after the watched ones, or one with no airing date, is left missing and
+  the search queue searches it online; while the anime has such an episode no pack and no movie is
+  taken from the store either (a movie has no airing date, so a new movie always goes online). The
+  window holds on every check until the anime's first online search (its queue entry is still
+  "new" with no search: `checkRows.awaitingFirst`), not only on the first: a later day's sweep can
+  bring an old episode's late re-upload too. Its start is the earlier of the store's oldest upload
+  and the oldest row judged. The store holds only an old episode's late re-uploads: 207329 (The Laid-Off
+  Cheat-Granting Mage), added on 2026-11-30 with episodes aired October 6 to November 24 and a
+  store reaching back to about October 31, took Doomdos' 2160p re-uploads of episodes 1–4 (7
+  seeders, stuck in metadata) at once, and they never reached the online search, while Judas'
+  300-seeder releases sat outside the store. Episodes 5–8 got Judas from the store.
+
 **Don't "fix" by:**
+- letting the local look take an episode that aired before the store's window: a release found
+  there is downloaded at once, and the online search, which sees the good releases, never runs;
 - searching an anime added in the app at once without "now": the user chose the queue;
 - matching every anime against every stored sweep on every check: a month is about 10 000 rows;
 - giving a new anime the 1-day wait, or dropping its entry before its first search.

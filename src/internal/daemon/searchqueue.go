@@ -56,22 +56,30 @@ func snapshotOf(id int) (anilist.MediaList, bool) {
 }
 
 // knownAnimes is the media ids a check has seen, read at the check's start: one that isn't gets its
-// local look in every stored sweep (decisions/194). nil when there's no store: nothing is new.
-func knownAnimes() map[int]bool {
+// local look in every stored sweep (decisions/194). nil when there's no store: nothing is new. The
+// second map is the anime still waiting for their first online search: until it runs, their old
+// episodes stay out of the checks' offline matches too (decisions/194).
+func knownAnimes() (known, awaitingFirst map[int]bool) {
 	s := searchQueueStore.Load()
 	if s == nil {
-		return nil
+		return nil, nil
 	}
 	st, err := s.Load()
 	if err != nil {
 		logger.Logger.Warn().Err(err).Msg("Failed to read the search queue; no anime gets a new anime's local look this check")
-		return nil
+		return nil, nil
 	}
-	known := make(map[int]bool, len(st.Known))
+	known = make(map[int]bool, len(st.Known))
 	for _, id := range st.Known {
 		known[id] = true
 	}
-	return known
+	awaitingFirst = map[int]bool{}
+	for _, e := range st.Entries {
+		if e.Reason == files.SearchReasonNew && e.LastSearchAt.IsZero() {
+			awaitingFirst[e.MediaID] = true
+		}
+	}
+	return known, awaitingFirst
 }
 
 // queueObservation is what a check saw of one anime: the episodes still missing after matching

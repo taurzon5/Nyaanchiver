@@ -24,6 +24,9 @@ type checkRows struct {
 	feeds map[string][]nyaa.Row
 	// known is the anime the queue has seen; nil = no queue: nothing is new.
 	known map[int]bool
+	// awaitingFirst is the anime that joined the queue as new and haven't had their first online
+	// search yet (decisions/194).
+	awaitingFirst map[int]bool
 
 	allOnce  sync.Once
 	all      pool
@@ -38,10 +41,19 @@ type pool struct {
 	rows    []nyaa.Row
 	offline *nyaa.Offline
 	read    time.Time
+	// from is the oldest upload among the rows: the start of the window they cover. An episode that
+	// aired before it may have its releases outside them (decisions/194).
+	from time.Time
 }
 
 func newPool(rows []nyaa.Row, read time.Time) pool {
-	return pool{rows: rows, offline: nyaa.NewOffline(rows), read: read}
+	p := pool{rows: rows, offline: nyaa.NewOffline(rows), read: read}
+	for _, r := range rows {
+		if !r.Date.IsZero() && (p.from.IsZero() || r.Date.Before(p.from)) {
+			p.from = r.Date
+		}
+	}
+	return p
 }
 
 // rightAway reports whether queue's anime take an airing episode from the RSS feed: the queue's
@@ -66,7 +78,8 @@ func waitsForTheFullSet(configs *files.Config, anime anilist.MediaList) bool {
 // newCheckRows reads what the check matches: the stored sweeps (no network) and, when an airing
 // anime has the right-away download on, one RSS request per category its searches read.
 func newCheckRows(configs *files.Config, animes []anilist.MediaList, queues []files.DownloadQueue, now time.Time) *checkRows {
-	c := &checkRows{now: now, sweep: sweepRows(now), known: knownAnimes(), feeds: map[string][]nyaa.Row{}}
+	c := &checkRows{now: now, sweep: sweepRows(now), feeds: map[string][]nyaa.Row{}}
+	c.known, c.awaitingFirst = knownAnimes()
 	var categories []string
 	for _, a := range animes {
 		if !isAiring(a) {
@@ -120,8 +133,9 @@ func (c *checkRows) waitRows(wait time.Duration) pool {
 	return c.wait
 }
 
-// offlineFor is the rows anime's searches judge in this check, and when they were last read.
-func (c *checkRows) offlineFor(configs *files.Config, anime anilist.MediaList, queue files.DownloadQueue) (*nyaa.Offline, time.Time) {
+// offlineFor is the rows anime's searches judge in this check: their rows, when they were last read
+// and the oldest upload among them (pool.from).
+func (c *checkRows) offlineFor(configs *files.Config, anime anilist.MediaList, queue files.DownloadQueue) pool {
 	base := c.sweep
 	switch {
 	case c.isNew(anime.Media.Id):
@@ -130,13 +144,13 @@ func (c *checkRows) offlineFor(configs *files.Config, anime anilist.MediaList, q
 		base = c.waitRows(time.Duration(configs.AiringWaitHours) * time.Hour)
 	}
 	if !isAiring(anime) || !rightAway(configs, queue) {
-		return base.offline, base.read
+		return base
 	}
 	feed, ok := c.feeds[searchSections(configs, queue).Normalized().Categories[0]]
 	if !ok {
-		return base.offline, base.read
+		return base
 	}
-	return nyaa.NewOffline(append(slices.Clone(base.rows), feed...)), c.now
+	return newPool(append(slices.Clone(base.rows), feed...), c.now)
 }
 
 // offlineSearcher is the check's searcher for anime: queue's ranking and categories, judging the
@@ -144,14 +158,66 @@ func (c *checkRows) offlineFor(configs *files.Config, anime anilist.MediaList, q
 // still read from its Nyaa page when its name has no range: the page opened only when needed.
 func (c *checkRows) offlineSearcher(configs *files.Config, anime anilist.MediaList, queue files.DownloadQueue, aliases []string) nyaaSearcher {
 	fb := fallbackFor(configs, searchSections(configs, queue))
-	var read time.Time
-	fb.offline, read = c.offlineFor(configs, anime, queue)
+	rows := c.offlineFor(configs, anime, queue)
+	fb.offline = rows.offline
 	s := defaultNyaaSearcherFor(fb, aliases)
 	s.ranking = queue.Priorities
 	s.misses = nil
-	if waitsForTheFullSet(configs, anime) {
-		s = withAiringWait(s, anime, time.Duration(configs.AiringWaitHours)*time.Hour, read)
+	if id := anime.Media.Id; c.isNew(id) || c.awaitingFirst[id] {
+		// Until its first online search, a new anime's old episodes stay out of every check, not
+		// only the first: a late re-upload in a later day's sweep is the same trap. The window is
+		// what the store and the rows judged cover: every stored sweep, and the RSS feed on top for
+		// a right-away anime, which covers its newest episode even before the first sweep.
+		s = withinStoredWindow(s, anime, earliest(c.allRows().from, rows.from))
 	}
+	if waitsForTheFullSet(configs, anime) {
+		s = withAiringWait(s, anime, time.Duration(configs.AiringWaitHours)*time.Hour, rows.read)
+	}
+	return s
+}
+
+// earliest is the earlier of two times, a zero one left out.
+func earliest(a, b time.Time) time.Time {
+	switch {
+	case a.IsZero():
+		return b
+	case b.IsZero() || a.Before(b):
+		return a
+	}
+	return b
+}
+
+// withinStoredWindow keeps a new anime's local look to the episodes that aired inside the window
+// the stored sweeps cover, from on (decisions/194). An episode that aired before it, or has no
+// airing date, had its releases uploaded before the store begins, so the store only holds its late
+// re-uploads: 207329's October episodes took Doomdos' 2160p re-uploads (7 seeders) while Judas'
+// 300-seeder releases sat outside it. Such an episode is left missing, and the search queue
+// searches it online. Only the episodes after the watched ones count. While the anime has such an
+// episode, no pack or movie is taken from the store either: the online search sees every one (a
+// movie has no airing date, so it always goes online).
+func withinStoredWindow(s nyaaSearcher, anime anilist.MediaList, from time.Time) nyaaSearcher {
+	old := map[int]bool{}
+	for _, n := range anilist.EpisodeList(anime, firstEpisodeToConsider(anime, nil)) {
+		if n.AiringAt <= 0 || from.IsZero() || time.Unix(n.AiringAt, 0).Before(from) {
+			old[n.Episode] = true
+		}
+	}
+	if len(old) == 0 {
+		return s
+	}
+	anime0, single0 := s.searchAnime, s.searchSingleEpisode
+	s.searchAnime = func(media anilist.Media, episodes []int) []nyaa.TorrentResult {
+		return slices.DeleteFunc(anime0(media, episodes), func(tr nyaa.TorrentResult) bool {
+			return tr.IsBatch || tr.Episode == nil || old[*tr.Episode]
+		})
+	}
+	s.searchSingleEpisode = func(ep anilist.AiringNode, media anilist.Media, totalEpisodes int) []nyaa.TorrentResult {
+		if old[ep.Episode] {
+			return nil
+		}
+		return single0(ep, media, totalEpisodes)
+	}
+	s.searchMovie = func(anilist.Title, bool) []nyaa.TorrentResult { return nil }
 	return s
 }
 

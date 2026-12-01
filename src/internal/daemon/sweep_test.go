@@ -479,8 +479,94 @@ func TestNewRightAwayAnimeGetsTheFeed(t *testing.T) {
 	configs.RightAwayAiring = true
 	anime := airingAnime(800, "Show", now.Add(-time.Hour))
 	rows := &checkRows{now: now, known: map[int]bool{}, feeds: map[string][]nyaa.Row{nyaa.CategoryEnglish: {{ID: 5, Name: "[A] Show - 01 (1080p)", Category: nyaa.CategoryEnglish}}}}
-	o, read := rows.offlineFor(configs, anime, files.DownloadQueue{ID: files.DefaultQueueID})
+	got := rows.offlineFor(configs, anime, files.DownloadQueue{ID: files.DefaultQueueID})
+	o, read := got.offline, got.read
 	if o.Len() != 1 || !read.Equal(now) {
 		t.Fatalf("new right-away anime: %d rows, read %v", o.Len(), read)
+	}
+}
+
+// A new anime's local look (decisions/194) takes only the episodes that aired inside the window the
+// stored sweeps cover: an older episode's good releases were uploaded before it, so the store only
+// has its late re-uploads. Added on 2026-11-30, 207329's October episodes took Doomdos' 2160p
+// re-uploads (7 seeders) and never reached the online search, while Judas' 300-seeder releases sat
+// outside the store. The old episode is left missing, for the search queue.
+func TestNewAnimeLocalLookLeavesEpisodesOlderThanTheStore(t *testing.T) {
+	store, _ := withSweepStores(t)
+	now := time.Now()
+	anime := airingAnime(207329, "Tsuihou sareta Cheat Fuyo Majutsushi", now.Add(-40*24*time.Hour), now.Add(-5*24*time.Hour))
+	reupload := nyaa.Row{ID: 2, Name: "[Doomdos] Tsuihou sareta Cheat Fuyo Majutsushi - S01E01 [2160p IQ WEB-DL]", Magnet: fakeMagnet(2), Seeders: "7", Category: nyaa.CategoryEnglish, Date: now.Add(-3 * 24 * time.Hour)}
+	recent := nyaa.Row{ID: 1, Name: "[Judas] Tsuihou sareta Cheat Fuyo Majutsushi - S01E02 [1080p][HEVC x265 10bit]", Magnet: fakeMagnet(1), Seeders: "300", Category: nyaa.CategoryEnglish, Date: now.Add(-5*24*time.Hour + time.Hour)}
+	// A catch-up reads a month back: the store's oldest upload is the start of its window.
+	oldest := nyaa.Row{ID: 0, Name: "[Group] Another Show - 03 [1080p]", Magnet: fakeMagnet(3), Seeders: "50", Category: nyaa.CategoryEnglish, Date: now.Add(-30 * 24 * time.Hour)}
+	if err := store.Save(files.SweepRun{ReadAt: now.Add(-time.Hour), Rows: []nyaa.Row{reupload, recent, oldest}}, 30); err != nil {
+		t.Fatal(err)
+	}
+	configs := files.DefaultConfig()
+	rows := newCheckRows(configs, []anilist.MediaList{anime}, nil, now)
+	rows.known = map[int]bool{}
+	searcher := rows.offlineSearcher(configs, anime, files.DownloadQueue{ID: files.DefaultQueueID}, nil)
+	res := processAnimeEpisodes(configs, torrents.NewFakeBackend(), anime, nil, nil, nil, map[files.EpisodeKey]bool{}, searcher, nil, shokoOwned{})
+	if len(res.newEpisodes) != 1 || res.newEpisodes[0].EpisodeNumber != 2 {
+		t.Fatalf("want only episode 2 from the store, got %+v", res.newEpisodes)
+	}
+	if !slices.Contains(res.missing, 1) {
+		t.Fatalf("episode 1 aired before the store: it must stay missing for the search queue, missing=%v", res.missing)
+	}
+}
+
+// Before the first sweep the store is empty, but a new right-away anime still takes its newest
+// episode from the RSS feed: the window is the rows it judges, the feed's included (decisions/193,
+// decisions/194). An older episode stays missing for the search queue.
+func TestNewRightAwayAnimeTakesTheFeedBeforeTheFirstSweep(t *testing.T) {
+	_, _ = withSweepStores(t)
+	now := time.Now()
+	configs := files.DefaultConfig()
+	configs.RightAwayAiring = true
+	anime := airingAnime(801, "Show", now.Add(-8*24*time.Hour), now.Add(-2*time.Hour))
+	feed := []nyaa.Row{
+		{ID: 9, Name: "[SubsPlease] Show - 02 (1080p) [AAAA].mkv", Magnet: fakeMagnet(9), Seeders: "200", Category: nyaa.CategoryEnglish, Date: now.Add(-time.Hour)},
+		// The feed's 75 newest uploads span about 6 hours (measured 2026-11-29).
+		{ID: 8, Name: "[Other] Another - 05 (1080p) [BBBB].mkv", Magnet: fakeMagnet(8), Seeders: "50", Category: nyaa.CategoryEnglish, Date: now.Add(-6 * time.Hour)},
+	}
+	rows := &checkRows{now: now, known: map[int]bool{}, feeds: map[string][]nyaa.Row{nyaa.CategoryEnglish: feed}}
+	searcher := rows.offlineSearcher(configs, anime, files.DownloadQueue{ID: files.DefaultQueueID}, nil)
+	res := processAnimeEpisodes(configs, torrents.NewFakeBackend(), anime, nil, nil, nil, map[files.EpisodeKey]bool{}, searcher, nil, shokoOwned{})
+	if len(res.newEpisodes) != 1 || res.newEpisodes[0].EpisodeNumber != 2 {
+		t.Fatalf("want episode 2 from the feed, got %+v", res.newEpisodes)
+	}
+	if !slices.Contains(res.missing, 1) {
+		t.Fatalf("episode 1 is older than the feed: it must stay missing, missing=%v", res.missing)
+	}
+}
+
+// The window holds until the new anime's first online search, not only on its first check: a later
+// day's sweep can bring a late re-upload of an old episode too.
+func TestNewAnimeWaitingForItsFirstSearchKeepsTheWindow(t *testing.T) {
+	store, _ := withSweepStores(t)
+	now := time.Now()
+	anime := airingAnime(207330, "Tsuihou sareta Cheat Fuyo Majutsushi", now.Add(-40*24*time.Hour))
+	oldest := nyaa.Row{ID: 1, Name: "[Group] Another Show - 03 [1080p]", Magnet: fakeMagnet(1), Seeders: "50", Category: nyaa.CategoryEnglish, Date: now.Add(-30 * 24 * time.Hour)}
+	if err := store.Save(files.SweepRun{ReadAt: now.Add(-25 * time.Hour), Rows: []nyaa.Row{oldest}}, 30); err != nil {
+		t.Fatal(err)
+	}
+	reupload := nyaa.Row{ID: 2, Name: "[Doomdos] Tsuihou sareta Cheat Fuyo Majutsushi - S01E01 [2160p IQ WEB-DL]", Magnet: fakeMagnet(2), Seeders: "7", Category: nyaa.CategoryEnglish, Date: now.Add(-2 * time.Hour)}
+	if err := store.Save(files.SweepRun{ReadAt: now.Add(-time.Hour), Rows: []nyaa.Row{reupload}}, 30); err != nil {
+		t.Fatal(err)
+	}
+	configs := files.DefaultConfig()
+	rows := newCheckRows(configs, []anilist.MediaList{anime}, nil, now)
+	rows.known = map[int]bool{207330: true}
+	check := func() int {
+		searcher := rows.offlineSearcher(configs, anime, files.DownloadQueue{ID: files.DefaultQueueID}, nil)
+		return len(processAnimeEpisodes(configs, torrents.NewFakeBackend(), anime, nil, nil, nil, map[files.EpisodeKey]bool{}, searcher, nil, shokoOwned{}).newEpisodes)
+	}
+	rows.awaitingFirst = map[int]bool{207330: true}
+	if n := check(); n != 0 {
+		t.Fatalf("waiting for its first search, the old episode's re-upload was taken: %d", n)
+	}
+	rows.awaitingFirst = map[int]bool{}
+	if n := check(); n != 1 {
+		t.Fatalf("after its first search the day's sweep counts as for any anime, got %d", n)
 	}
 }
