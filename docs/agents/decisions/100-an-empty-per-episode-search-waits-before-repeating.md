@@ -46,3 +46,8 @@ memory: a restart forgets it, at the price of one full round of searches.
 **Don't "fix" by:** applying it to the manual download (the button would do nothing for up to a
 day — `misses` is nil there) or to `RunAnimeDebug` (a diagnostic must show every episode's search —
 the one deliberate gap in [#58](058-runanimedebug-mirrors-processanimeepisodes.md)'s mirror); or persisting it to disk.
+
+**Amendment (see [#210](210-an-episode-the-stored-sweeps-lack-is-waiting-not.md)):** on a check that matches the stored sweeps, a
+`no_torrent_found` episode nothing has searched Nyaa for since it aired is reported as waiting
+(`awaiting_sweep` or `awaiting_search_queue`, in the report's `waiting` list), not as a problem.
+`no_torrent_found` stays for an online search that found nothing, the search queue's included.

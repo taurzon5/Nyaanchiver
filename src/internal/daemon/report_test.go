@@ -1,10 +1,13 @@
 package daemon
 
 import (
+	"AutoAnimeDownloader/src/internal/anilist"
 	"AutoAnimeDownloader/src/internal/files"
+	"AutoAnimeDownloader/src/internal/notifications"
 
 	"errors"
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 )
@@ -159,4 +162,51 @@ func TestSearchIssue_CascadePrecedence(t *testing.T) {
 			t.Errorf("no_torrent_found has no detail, got %+v", got)
 		}
 	})
+}
+
+// An offline check's "not found" is split by what has searched Nyaa for the episode since it
+// aired: nothing and not queued → awaiting_sweep; queued, not searched since → awaiting_search_queue;
+// searched by the queue since → no_torrent_found. Other codes pass through (decisions/210).
+func TestSplitWaitingSaysNotFoundOnlyAfterNyaaWasSearched(t *testing.T) {
+	now := time.Now()
+	anime := airingAnime(7, "Show", now.Add(-72*time.Hour), now.Add(-48*time.Hour), now.Add(-2*time.Hour))
+	st := files.SearchQueueState{Entries: []files.SearchQueueEntry{
+		// Searched 60 h ago: after episode 1 aired, before episode 2.
+		{MediaID: 7, Episodes: []int{1, 2}, LastSearchAt: now.Add(-60 * time.Hour), Misses: 1},
+	}}
+	issues := []Issue{
+		{AnimeID: 7, Code: IssueNoTorrentFound, Episodes: []int{1}},
+		{AnimeID: 7, Code: IssueNoTorrentFound, Episodes: []int{2}},
+		{AnimeID: 7, Code: IssueNoTorrentFound, Episodes: []int{3}},
+		{AnimeID: 7, Code: IssueNoSeeders, Episodes: []int{3}},
+	}
+	rest, waiting := splitWaiting(issues, st, map[int]anilist.MediaList{7: anime})
+
+	codes := func(list []Issue) map[string][]int {
+		out := map[string][]int{}
+		for _, in := range list {
+			out[in.Code] = append(out[in.Code], in.Episodes...)
+		}
+		return out
+	}
+	gotRest, gotWaiting := codes(rest), codes(waiting)
+	if !slices.Equal(gotRest[IssueNoTorrentFound], []int{1}) || !slices.Equal(gotRest[IssueNoSeeders], []int{3}) {
+		t.Errorf("problems: want ep 1 not found (searched) and ep 3 no seeders, got %v", gotRest)
+	}
+	if !slices.Equal(gotWaiting[IssueAwaitingSearchQueue], []int{2}) || !slices.Equal(gotWaiting[IssueAwaitingSweep], []int{3}) {
+		t.Errorf("waiting: want ep 2 on the queue and ep 3 for the sweep, got %v", gotWaiting)
+	}
+}
+
+// The episode_stuck clock still counts a waiting episode as not found, so the two-day alert keeps
+// its timing (decisions/128, decisions/210).
+func TestWaitingEpisodesStartTheStuckClock(t *testing.T) {
+	s := &notifications.AlertState{}
+	start := time.Now().Add(-3 * 24 * time.Hour)
+	waiting := []Issue{{AnimeID: 7, AnimeName: "Show", Code: IssueAwaitingSweep, Episodes: []int{3}}}
+	trackEpisodeStuck(s, asNotFound(waiting), map[int]bool{7: true}, start)
+	items := trackEpisodeStuck(s, asNotFound(waiting), map[int]bool{7: true}, time.Now())
+	if len(items) != 1 || items[0].Number != 3 {
+		t.Fatalf("want episode 3 announced as stuck, got %+v", items)
+	}
 }

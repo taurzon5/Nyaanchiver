@@ -33,3 +33,8 @@ found" and "insufficient disk space" (the reason constants are gone). The releas
   it matters, and the report screen shows it immediately.
 - Keying the dedup on the reason text: every stall has a new duration in it, so nothing would dedup.
 - Deduping per episode only: a new torrent failing after a dead one was replaced is news.
+
+**Amendment (see [#210](210-an-episode-the-stored-sweeps-lack-is-waiting-not.md)):** on a check that matches the stored sweeps, an
+episode nothing has searched Nyaa for since it aired is in the report's `waiting` list (API, CLI
+`last-check`) and on the anime page's row, not on the report screen. `episode_stuck` still covers it:
+the clock counts it as not found (`asNotFound`).

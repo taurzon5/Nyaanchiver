@@ -55,7 +55,9 @@ autoanimedownloader check
 and the newer version the daemon's update check found (`latest_version`, `latest_version_url`;
 empty when there is none or `check_for_updates` is off). When there is one, the table is followed
 by `Update available: v2.11.0 (<release page>)`; `--json` carries just the two fields.
-`last-check` is why the last automatic pass did not download. `check` triggers a pass now.
+`last-check` is why the last automatic pass did not download. Its `waiting` list is the episodes the stored sweeps
+don't have yet and nothing has searched Nyaa for: they wait for the next sweep or the search queue
+(`animes get-now` takes one now), and are not problems. `check` triggers a pass now.
 
 ## Configuration
 

@@ -317,7 +317,10 @@ var diskSpace = files.DiskSpace
 // passAlerts is what a finished pass hands the alerts.
 type passAlerts struct {
 	problems []Issue
-	limits   []Issue
+	// waiting is the report's waiting episodes: no problem, but the episode_stuck clock counts them
+	// as not found (decisions/210).
+	waiting []Issue
+	limits  []Issue
 	// watching is every anime the pass covered (media id) — an anime outside it left every
 	// download status, and its alerts are dropped.
 	watching map[int]bool
@@ -344,7 +347,7 @@ func alertsAfterPass(cfg *files.Config, in passAlerts) {
 		seeding := !s.Seeded
 		s.Seeded = true
 		limitItems = trackEpisodeLimit(s, in.limits, seeding)
-		stuckItems = trackEpisodeStuck(s, in.problems, in.watching, in.now)
+		stuckItems = trackEpisodeStuck(s, append(slices.Clone(in.problems), asNotFound(in.waiting)...), in.watching, in.now)
 		completeItems = trackSeasonComplete(s, in.animes, library, seeding)
 		// Not seeded: a 60-day-old backlog is real news, and it goes out as one message.
 		backlogItems = trackUnwatchedBacklog(s, in.animes, library, in.now)

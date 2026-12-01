@@ -1,8 +1,10 @@
 package daemon
 
 import (
+	"AutoAnimeDownloader/src/internal/anilist"
 	"AutoAnimeDownloader/src/internal/files"
 
+	"slices"
 	"sort"
 	"time"
 )
@@ -18,6 +20,18 @@ const (
 	// of the same anime is still missing (decisions/100). Without its own code it fell into
 	// no_torrent_found, which claims a search that never happened.
 	IssueAwaitingEarlierEpisode = "awaiting_earlier_episode"
+)
+
+// WAITING codes: an episode a check that matched the stored sweeps (decisions/190) didn't find, and
+// that nothing has searched Nyaa for since it aired (decisions/210). Not a problem: the next sweep
+// or the search queue brings it, and "no torrent found on Nyaa" would claim a search that never
+// happened. Once the queue's search for it misses, it is no_torrent_found again.
+const (
+	// IssueAwaitingSweep: not on the search queue (it aired less than search_queue_after_hours ago):
+	// the next sweep reads it.
+	IssueAwaitingSweep = "awaiting_sweep"
+	// IssueAwaitingSearchQueue: on the search queue, not searched since it aired.
+	IssueAwaitingSearchQueue = "awaiting_search_queue"
 )
 
 // LIMIT code: the config working as configured. Different visual weight in the UI because the user
@@ -42,7 +56,7 @@ const (
 type Issue struct {
 	AnimeID   int    `json:"anime_id" example:"269"`
 	AnimeName string `json:"anime_name" example:"Bleach"`
-	// Episodes is only filled in a PROBLEM: a problem happens to an episode (it was searched, the
+	// Episodes is filled in a PROBLEM and in a WAITING issue (decisions/210): a problem happens to an episode (it was searched, the
 	// candidates were evaluated, that episode didn't download). The limit is the opposite — the
 	// daemon stopped considering episodes when it hit the count, so there are no "affected
 	// episodes", there's a quantity left over (Downloaded/Pending).
@@ -71,6 +85,10 @@ type CheckReport struct {
 	PassErrorCode string  `json:"pass_error_code" example:"anilist"`
 	Problems      []Issue `json:"problems"`
 	Limits        []Issue `json:"limits"`
+	// Waiting are the episodes the stored sweeps didn't have and nothing searched Nyaa for yet
+	// (IssueAwaitingSweep, IssueAwaitingSearchQueue): no problem, so no "could not download" notice
+	// (decisions/210).
+	Waiting []Issue `json:"waiting"`
 }
 
 // isLimitCode separates the two categories. Today there's a single limit code; the function exists
@@ -120,6 +138,67 @@ func aggregateIssues(raw []Issue) (problems, limits []Issue) {
 	sortIssues(problems)
 	sortIssues(limits)
 	return problems, limits
+}
+
+// splitWaiting takes out of an offline check's issues the no_torrent_found episodes nothing has
+// searched Nyaa for since they aired (decisions/210): on the search queue (st, after the check's
+// observeQueue) without a search since the episode aired → awaiting_search_queue; not on it →
+// awaiting_sweep. An episode the queue searched since it aired stays no_torrent_found: Nyaa was
+// asked. animes gives the airing times; an episode with none counts as aired long ago.
+func splitWaiting(issues []Issue, st files.SearchQueueState, animes map[int]anilist.MediaList) (rest, waiting []Issue) {
+	entries := make(map[int]files.SearchQueueEntry, len(st.Entries))
+	for _, e := range st.Entries {
+		entries[e.MediaID] = e
+	}
+	for _, in := range issues {
+		if in.Code != IssueNoTorrentFound {
+			rest = append(rest, in)
+			continue
+		}
+		airedAt := map[int]int64{}
+		if a, ok := animes[in.AnimeID]; ok {
+			for _, n := range anilist.EpisodeList(a, 1) {
+				airedAt[n.Episode] = n.AiringAt
+			}
+		}
+		entry, queued := entries[in.AnimeID]
+		var found, sweep, queue []int
+		for _, ep := range in.Episodes {
+			switch {
+			case !queued || !slices.Contains(entry.Episodes, ep):
+				sweep = append(sweep, ep)
+			case !entry.LastSearchAt.IsZero() && entry.LastSearchAt.After(time.Unix(airedAt[ep], 0)):
+				found = append(found, ep)
+			default:
+				queue = append(queue, ep)
+			}
+		}
+		for _, part := range []struct {
+			code string
+			eps  []int
+			out  *[]Issue
+		}{{IssueNoTorrentFound, found, &rest}, {IssueAwaitingSweep, sweep, &waiting}, {IssueAwaitingSearchQueue, queue, &waiting}} {
+			if len(part.eps) == 0 {
+				continue
+			}
+			cp := in
+			cp.Code, cp.Episodes = part.code, part.eps
+			*part.out = append(*part.out, cp)
+		}
+	}
+	return rest, waiting
+}
+
+// asNotFound is waiting issues as no_torrent_found, for the episode_stuck clock: it starts when the
+// episode first goes missing after airing, as it did before the waiting codes (decisions/128,
+// decisions/210).
+func asNotFound(waiting []Issue) []Issue {
+	out := make([]Issue, len(waiting))
+	for i, w := range waiting {
+		out[i] = w
+		out[i].Code = IssueNoTorrentFound
+	}
+	return out
 }
 
 // sortIssues sorts by anime name, with the code as tiebreaker — stable and predictable, without

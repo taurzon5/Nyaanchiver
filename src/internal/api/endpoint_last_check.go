@@ -30,6 +30,9 @@ func handleLastCheck(server *Server) http.HandlerFunc {
 		if report.Limits == nil {
 			report.Limits = []daemon.Issue{}
 		}
+		if report.Waiting == nil {
+			report.Waiting = []daemon.Issue{}
+		}
 		if err := server.State.GetLastCheckError(); err != nil {
 			report.PassError = err.Error()
 			report.PassErrorCode = server.State.GetLastCheckErrorCode()

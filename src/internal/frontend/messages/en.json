@@ -905,6 +905,8 @@
     }
   ],
   "lastcheck_awaiting_earlier_episode": "Not searched yet: an earlier episode is still missing.",
+  "lastcheck_awaiting_sweep": "Not in the stored sweeps yet: the next sweep reads it.",
+  "lastcheck_awaiting_search_queue": "Waiting for the search queue to search Nyaa.",
   "lastcheck_max_episodes_per_anime": "Per-anime limit reached: {downloaded} downloaded, {pending} still waiting.",
   "lastcheck_batch_no_result": "No batch torrent was found for this anime.",
   "lastcheck_batch_above_size_limit": "A batch was found but it is above the batch size ceiling.",

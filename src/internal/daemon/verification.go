@@ -447,11 +447,21 @@ outer:
 	// AFTER SetLastCheckError, never before: it clears the report (see state.go). The cancellation
 	// above also calls SetLastCheckError(nil) and returns, so an interrupted pass leaves no report —
 	// which is right, it was incomplete.
+	// What the stored sweeps didn't have and nothing searched Nyaa for yet is waiting, not "not
+	// found" (decisions/210): read against the queue as this check left it.
+	var waitingIssues []Issue
+	if s := searchQueueStore.Load(); offline && s != nil {
+		if st, err := s.Load(); err == nil {
+			issues, waitingIssues = splitWaiting(issues, st, byID)
+		}
+	}
 	problems, limits := aggregateIssues(issues)
+	waiting, _ := aggregateIssues(waitingIssues)
 	state.SetLastCheckReport(CheckReport{
 		FinishedAt: time.Now(),
 		Problems:   problems,
 		Limits:     limits,
+		Waiting:    waiting,
 	})
 
 	// The alerts about the pass as a whole, from what it just found (daemon/health.go).
@@ -466,7 +476,7 @@ outer:
 		pruneOrphanPlacements(backend, afterPass, time.Now())
 		pruneStagingLeftovers(backend, configs.StagingPath(), time.Now())
 	}
-	alertsAfterPass(configs, passAlerts{problems: problems, limits: limits, watching: watching, animes: animes, saved: afterPass,
+	alertsAfterPass(configs, passAlerts{problems: problems, waiting: waiting, limits: limits, watching: watching, animes: animes, saved: afterPass,
 		listsComplete: passLists.allRecordedSince(listDownload, configuredAccounts(configs), passStarted),
 		now:           time.Now(),
 	})

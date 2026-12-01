@@ -24,6 +24,10 @@ export function issueMessage(issue: Issue): string {
       return m.lastcheck_torrent_rejected({ candidates: issue.candidates ?? 0 })
     case 'awaiting_earlier_episode':
       return m.lastcheck_awaiting_earlier_episode()
+    case 'awaiting_sweep':
+      return m.lastcheck_awaiting_sweep()
+    case 'awaiting_search_queue':
+      return m.lastcheck_awaiting_search_queue()
     case 'max_episodes_per_anime':
       return m.lastcheck_max_episodes_per_anime({
         downloaded: issue.downloaded ?? 0,

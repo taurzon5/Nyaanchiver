@@ -585,6 +585,11 @@ export interface CheckReport {
   pass_error_code?: string
   problems: Issue[]
   limits: Issue[]
+  /**
+   * Episodes the stored sweeps didn't have and nothing searched Nyaa for yet (awaiting_sweep,
+   * awaiting_search_queue): not problems (decisions/210). Absent from an older daemon.
+   */
+  waiting?: Issue[]
 }
 
 export async function getStatus(opts: { silent?: boolean } = {}): Promise<StatusResponse> {

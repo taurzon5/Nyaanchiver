@@ -37,6 +37,8 @@ describe('issueMessage', () => {
       'disk_full',
       'torrent_rejected',
       'awaiting_earlier_episode',
+      'awaiting_sweep',
+      'awaiting_search_queue',
       'max_episodes_per_anime',
     ]
     for (const code of codes) {
