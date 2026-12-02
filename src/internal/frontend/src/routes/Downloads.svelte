@@ -6,7 +6,8 @@
   // what's visible, `busy` per hash — and, above all, the VIEW STATE IN THE URL, which now also
   // carries which groups are collapsed (see the `ViewState` comment in torrentFilters.ts).
   import { onMount, onDestroy } from "svelte";
-  import { querystring, replace } from "svelte-spa-router";
+  import { replace } from "svelte-spa-router";
+  import { querystring } from "../lib/stores/route.svelte.js";
   import { ChevronDown, ChevronRight, ChevronsUp, Pause, Play, RefreshCw, Trash2 } from "@lucide/svelte";
   import {
     getAnimes,

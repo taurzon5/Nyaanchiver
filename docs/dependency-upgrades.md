@@ -94,6 +94,21 @@ mobile) — bad timing right after the round of UI fixes going into 2.9.0.
 Svelte 5 rewrite. Touches every route (`src/App.svelte`, `src/lib/navItems.ts`,
 every `push(...)` and `params` reader) and the tests that set `window.location.hash`.
 
+- [x] svelte-spa-router ^4.0.2 → ^5.1.1. `push`/`pop`/`replace`, the `routes` object and the
+      `params` prop kept their API; `App.svelte` types its routes as `RouteDefinition`;
+      `navItems.ts` needed nothing (plain paths)
+- [x] The `location`/`querystring` stores are gone: `lib/stores/route.svelte.ts` rebuilds them over
+      the router's runes, not with `toStore`, which goes stale after a screen unmounts
+      ([decisions/220](agents/decisions/220-the-route-reaches-the-screens-as-stores-read.md))
+- [x] Tests that set a route before rendering use `setHash` (`tests/route.ts`): version 5 only
+      learns the route from the `hashchange` event, which jsdom fires later
+- [x] The unsaved-changes guard still runs ahead of the router, which now adds its listener at
+      module load: capture before bubble at the target
+      ([decisions/129](agents/decisions/129-unsaved-changes-means-different-from-what-was.md));
+      its unit test now adds the stand-in router first
+- [x] Visual pass and navigation in the sandbox (every nav item, back/forward, an anime detail
+      route, the unsaved-changes prompt) in Firefox
+
 ### F5 — test DOM stack
 
 - [x] jsdom 25 → 31 (31.0.1; was 30 in October); `@testing-library/jest-dom` went to 8 with F2.

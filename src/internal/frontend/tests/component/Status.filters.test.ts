@@ -4,6 +4,7 @@ import { tick } from 'svelte'
 import Status from '../../src/routes/Status.svelte'
 import * as client from '../../src/lib/api/client.js'
 import type { AnimeInfo, StatusResponse } from '../../src/lib/api/client.js'
+import { setHash } from '../route'
 
 vi.mock('../../src/lib/api/client.js', () => ({
   getStatus: vi.fn(),
@@ -82,7 +83,7 @@ async function renderStatus(
 
 describe('Status — type filters', () => {
   beforeEach(() => {
-    window.location.hash = '#/status'
+    setHash('#/status')
   })
 
   it('keeps the type radiogroup and the type ActionMenu in the DOM together', async () => {
@@ -143,7 +144,7 @@ describe('Status — type filters', () => {
   })
 
   it('restores search, unwatched and type from the hash', async () => {
-    window.location.hash = '#/status?type=airing&unwatched=1&q=Airing'
+    setHash('#/status?type=airing&unwatched=1&q=Airing')
     await renderStatus()
     expect((screen.getByPlaceholderText(/search animes|buscar animes/i) as HTMLInputElement).value).toBe('Airing')
     expect(screen.getByRole('button', { name: /unwatched|não vistos/i }).getAttribute('aria-pressed')).toBe('true')
@@ -169,7 +170,7 @@ describe('Status — type filters', () => {
 
 describe('Status — user filter', () => {
   beforeEach(() => {
-    window.location.hash = '#/status'
+    setHash('#/status')
   })
 
   const acc = (source: 'anilist' | 'mal', username: string, watched: number, pending: number) => ({
@@ -244,7 +245,7 @@ describe('Status — user filter', () => {
   })
 
   it('restores the accounts from the hash and ignores one no longer configured', async () => {
-    window.location.hash = '#/status?account=anilist%3Abob&account=anilist%3Agone'
+    setHash('#/status?account=anilist%3Abob&account=anilist%3Agone')
     await renderStatus(users, { anilist_usernames: ['alice', 'bob'] })
     expect(screen.getByRole('button', { name: /^bob$/ })).toBeTruthy()
     expect(screen.queryByText('Loose Show')).toBeNull()
@@ -255,7 +256,7 @@ describe('Status — user filter', () => {
   })
 
   it('keeps the URL selection when the config fails to load instead of showing everything', async () => {
-    window.location.hash = '#/status?account=anilist%3Abob'
+    setHash('#/status?account=anilist%3Abob')
     await renderStatus(users, new Error('boom'))
     expect(screen.getAllByText('Bob Show').length).toBeGreaterThan(0)
     expect(screen.queryByText('Loose Show')).toBeNull()
@@ -263,7 +264,7 @@ describe('Status — user filter', () => {
   })
 
   it('shows the control for a URL selection while the config fails, so it can be unpicked', async () => {
-    window.location.hash = '#/status?account=anilist%3Abob'
+    setHash('#/status?account=anilist%3Abob')
     await renderStatus(users, new Error('boom'))
     await fireEvent.click(screen.getByRole('button', { name: /^bob$/ }))
     await pick(/^bob /)
@@ -271,7 +272,7 @@ describe('Status — user filter', () => {
   })
 
   it('ignores a URL selection when fewer than two accounts are configured', async () => {
-    window.location.hash = '#/status?account=anilist%3Aalice'
+    setHash('#/status?account=anilist%3Aalice')
     await renderStatus(users, { anilist_usernames: ['alice'] })
     // No control on screen, so nothing may be hidden behind it.
     expect(screen.getAllByText('Loose Show').length).toBeGreaterThan(0)
@@ -279,7 +280,7 @@ describe('Status — user filter', () => {
   })
 
   it('matches a URL username in another case and keeps the configured spelling', async () => {
-    window.location.hash = '#/status?account=anilist%3ABOB'
+    setHash('#/status?account=anilist%3ABOB')
     await renderStatus(users, { anilist_usernames: ['alice', 'bob'] })
     expect(screen.queryByText('Loose Show')).toBeNull()
     expect(screen.getAllByText('Bob Show').length).toBeGreaterThan(0)
@@ -289,7 +290,7 @@ describe('Status — user filter', () => {
 
   it("says the picked account's list failed instead of showing an empty filter as if it had nothing", async () => {
     const notice = /couldn't load the list of carol|não foi possível carregar a lista de carol/i
-    window.location.hash = '#/status?account=anilist%3Acarol'
+    setHash('#/status?account=anilist%3Acarol')
     await renderStatus(users, { anilist_usernames: ['alice', 'bob', 'carol'] }, ['anilist:carol'])
     expect(screen.getByText(notice)).toBeTruthy()
   })
@@ -302,7 +303,7 @@ describe('Status — user filter', () => {
 
 describe('Status — review fixes (20, 21, 22)', () => {
   beforeEach(() => {
-    window.location.hash = '#/status'
+    setHash('#/status')
   })
 
   it('20: a filter that matches nothing says so, not `No animes match ""`, and offers Clear filters', async () => {

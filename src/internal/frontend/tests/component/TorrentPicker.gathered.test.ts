@@ -5,6 +5,7 @@ import * as client from '../../src/lib/api/client.js'
 import { pickerCache } from '../../src/lib/stores/pickerCache.js'
 import { locale } from '../../src/lib/stores/locale.js'
 import * as router from 'svelte-spa-router'
+import { setHash } from '../route'
 
 vi.mock('../../src/lib/api/client.js', async () => {
   const actual = await vi.importActual<typeof client>('../../src/lib/api/client.js')
@@ -48,7 +49,7 @@ describe('TorrentPicker with a gathered release (the in-app browser spec, step 4
       id: 'nyaa-777', name: 'Frieren BD Remux', magnet: 'magnet:?xt=urn:btih:ccc', nyaa_id: 777, size_bytes: 74e9, seeders: 39,
       page_url: 'https://nyaa.si/', first_seen: '', last_seen: '', starred: false,
     })
-    window.location.hash = '#/add/154587/torrents?gathered=nyaa-777'
+    setHash('#/add/154587/torrents?gathered=nyaa-777')
     render(TorrentPicker)
     const options = await screen.findAllByRole('option')
     expect(options).toHaveLength(2)
@@ -67,7 +68,7 @@ describe('TorrentPicker with a gathered release (the in-app browser spec, step 4
       id: 'btih-ddd', name: 'Elsewhere', magnet: 'magnet:?xt=urn:btih:ddd', page_url: 'https://example.org/',
       first_seen: '', last_seen: '', starred: false,
     })
-    window.location.hash = '#/add/154587/torrents?gathered=btih-ddd'
+    setHash('#/add/154587/torrents?gathered=btih-ddd')
     render(TorrentPicker)
     await screen.findByText('Elsewhere')
     await screen.findByTestId('picker-gathered-no-nyaa')
@@ -82,7 +83,7 @@ describe('TorrentPicker with a gathered release, edge cases', () => {
       id: 'nyaa-777', name: 'Frieren BD Remux', magnet: 'magnet:?xt=urn:btih:ccc', nyaa_id: 777,
       page_url: 'https://nyaa.si/', first_seen: '', last_seen: '', starred: false,
     })
-    window.location.hash = '#/add/154587/torrents?gathered=nyaa-777'
+    setHash('#/add/154587/torrents?gathered=nyaa-777')
     render(TorrentPicker)
     await screen.findByText('Frieren BD Remux')
     expect(screen.getAllByRole('alert').length).toBeGreaterThan(0)
@@ -93,7 +94,7 @@ describe('TorrentPicker with a gathered release, edge cases', () => {
       id: 'nyaa-777', name: 'Frieren BD Remux', magnet: 'magnet:?xt=urn:btih:ccc', nyaa_id: 777,
       page_url: 'https://nyaa.si/', first_seen: '', last_seen: '', starred: false,
     })
-    window.location.hash = '#/add/154587/torrents?gathered=nyaa-777&unblacklist=1'
+    setHash('#/add/154587/torrents?gathered=nyaa-777&unblacklist=1')
     render(TorrentPicker)
     await screen.findByText('Frieren BD Remux')
     await fireEvent.click(screen.getByRole('button', { name: 'Download this' }))
@@ -106,7 +107,7 @@ describe('TorrentPicker with a gathered release, edge cases', () => {
       id: 'nyaa-777', name: 'Frieren Raw', magnet: 'magnet:?xt=urn:btih:ccc', nyaa_id: 777, category: 'Anime - Raw',
       page_url: 'https://nyaa.si/', first_seen: '', last_seen: '', starred: false,
     })
-    window.location.hash = '#/add/154587/torrents?gathered=nyaa-777&unblacklist=1'
+    setHash('#/add/154587/torrents?gathered=nyaa-777&unblacklist=1')
     render(TorrentPicker)
     await screen.findByText('Frieren Raw')
     await fireEvent.click(screen.getByRole('button', { name: 'Download this' }))

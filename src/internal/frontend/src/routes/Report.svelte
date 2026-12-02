@@ -4,7 +4,7 @@
   // attaches it (decisions/102). Opened from the MoreMenu, the tray, the Report link of an
   // unexpected error toast (?error=&context=&anime=) and a pending crash (?crash=1).
   import { onMount } from "svelte";
-  import { querystring } from "svelte-spa-router";
+  import { querystring } from "../lib/stores/route.svelte.js";
   import { AlertTriangle, Download, ExternalLink } from "@lucide/svelte";
   import { dismissPendingCrash, getDiagnostics, getStatus, type DiagnosticsReport } from "../lib/api/client.js";
   import Button from "../components/ui/Button.svelte";

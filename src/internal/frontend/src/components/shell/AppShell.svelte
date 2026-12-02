@@ -12,7 +12,7 @@
   // duplicate those ids and leave two identical interactive elements for screen readers /
   // role tests. With the JS swap, only one of the two is mounted at a time.
   import { onDestroy, onMount } from 'svelte'
-  import { location } from 'svelte-spa-router'
+  import { location } from '../../lib/stores/route.svelte.js'
   import SystemBanner from './SystemBanner.svelte'
   import Toasts from '../Toasts.svelte'
   import NavRail from './NavRail.svelte'

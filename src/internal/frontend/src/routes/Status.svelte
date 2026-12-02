@@ -6,7 +6,8 @@
   // The artboard 1b "Queue and problems" section was DROPPED on purpose (spec §9.1): it's redundant
   // with the Downloads screen, which exists precisely for that.
   import { onMount, onDestroy } from "svelte";
-  import { querystring, replace } from "svelte-spa-router";
+  import { replace } from "svelte-spa-router";
+  import { querystring } from "../lib/stores/route.svelte.js";
   import { ChevronDown, ChevronRight, Eye, Search, User, X } from "@lucide/svelte";
   import {
     getStatus,

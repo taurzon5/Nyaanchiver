@@ -34,16 +34,18 @@ describe('setUnsaved', () => {
 describe('installUnsavedGuard', () => {
   let uninstall: () => void
   let confirmLeave: ReturnType<typeof vi.fn>
-  // Stands in for svelte-spa-router: a bubble-phase hashchange listener registered after the guard.
+  // Stands in for svelte-spa-router: a bubble-phase hashchange listener registered BEFORE the guard,
+  // as version 5 does when its module loads. The guard still runs first: at the target, capture
+  // listeners run before bubble ones whatever the registration order.
   let routerSaw: string[]
   const router = () => routerSaw.push(window.location.hash)
 
   beforeEach(() => {
     history.replaceState(null, '', '#/config')
-    confirmLeave = vi.fn(() => false)
-    uninstall = installUnsavedGuard(confirmLeave as () => boolean)
     routerSaw = []
     window.addEventListener('hashchange', router)
+    confirmLeave = vi.fn(() => false)
+    uninstall = installUnsavedGuard(confirmLeave as () => boolean)
   })
 
   afterEach(() => {

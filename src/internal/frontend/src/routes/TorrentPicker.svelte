@@ -7,7 +7,8 @@
   // in the list, marked "From the browser", and is marked sent to this anime after the download.
   import { onDestroy, onMount } from "svelte";
   import { get } from "svelte/store";
-  import { location, pop, push, querystring } from "svelte-spa-router";
+  import { pop, push } from "svelte-spa-router";
+  import { location, querystring } from "../lib/stores/route.svelte.js";
   import { ExternalLink, Search } from "@lucide/svelte";
   import {
     ApiError,

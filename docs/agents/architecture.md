@@ -1306,7 +1306,11 @@ There is no component library: daisyUI was removed (decisions/091). Button, moda
 chip and the like live in `components/ui/`; color comes from `lib/design/tokens.css`, which is the
 single source of truth and switches themes through its own `[data-theme]`.
 
-**Routes** (hash router): `Status.svelte` (`#/`), `AddAnime.svelte` (`#/add`), `TorrentPicker.svelte`
+**Routes** (hash router, svelte-spa-router 5): screens read the route through the `location` and
+`querystring` stores of `lib/stores/route.svelte.ts`, not the router's rune state, and import
+`push`/`pop`/`replace` from `svelte-spa-router` itself
+([decisions/220](decisions/220-the-route-reaches-the-screens-as-stores-read.md)).
+`Status.svelte` (`#/`), `AddAnime.svelte` (`#/add`), `TorrentPicker.svelte`
 (`#/add/:id/torrents` and `#/status/:id/torrents` — longer paths are registered first in
 `App.svelte` or svelte-spa-router would let `/status/:id` swallow the picker), `Downloads.svelte`
 (`#/downloads`), `AnimeDetail.svelte` (`#/status/:id`), `Config.svelte` (`#/config`),
