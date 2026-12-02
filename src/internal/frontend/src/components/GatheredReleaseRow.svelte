@@ -25,7 +25,7 @@
 
 <li class="flex min-w-0 flex-col gap-1.5 rounded-field border border-default bg-card px-3 py-2.5" data-testid="gathered-release">
   <div class="flex min-w-0 items-start gap-2">
-    <p class="min-w-0 flex-1 break-words text-copy text-heading" title={release.name}>{release.name}</p>
+    <p class="min-w-0 flex-1 wrap-break-word text-copy text-heading" title={release.name}>{release.name}</p>
     {#if release.clicked_at}
       <Chip variant="accent">{$locale && m.gathered_clicked_chip()}</Chip>
     {/if}

@@ -816,7 +816,7 @@
                 <div
                   data-torrent-row
                   class="{ROW_GRID} border-t border-divider py-2.5 {ROW_INDENT} {selected.has(t.hash)
-                    ? 'bg-accent-tint/[.06]'
+                    ? 'bg-accent-tint/6'
                     : ''}"
                 >
                   <Checkbox

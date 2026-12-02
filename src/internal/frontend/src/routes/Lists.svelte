@@ -279,7 +279,7 @@
                 </select>
               {:else if d.kind === "custom"}
                 <input type="text" list="lists-custom-names" bind:value={d.custom} placeholder={$locale && m.lists_custom_placeholder()}
-                  aria-label={$locale && m.lists_custom_placeholder()} class="min-w-[10rem] rounded-field border border-default bg-control px-2 py-1.5 text-sm text-body" />
+                  aria-label={$locale && m.lists_custom_placeholder()} class="min-w-40 rounded-field border border-default bg-control px-2 py-1.5 text-sm text-body" />
               {/if}
               <Button variant="ghost" disabled={busy[l.id] || (d.kind !== "hand" && !d.account)} on:click={() => addSource(l)}>{$locale && m.lists_source_add()}</Button>
             </div>

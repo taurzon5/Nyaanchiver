@@ -9,29 +9,192 @@
 
 @import './lib/design/tokens.css';
 
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+/* `source('.')`: class names are looked for under src/ only, as Tailwind 3's `content` did. */
+@import 'tailwindcss' source('.');
 
-/* Background and color on html: AppShell already paints `bg-window` on its wrapper, but
-   nothing covers the area behind it (overscroll) nor the instant before the shell mounts.
-   This used to come from daisyUI's `base: true` and moved here when daisyUI left. */
-html {
-  background-color: var(--bg-window);
-  color: var(--text-secondary);
-  font-family: 'Manrope', ui-sans-serif, system-ui, sans-serif;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+/* `dark:` follows the app's own theme attribute, not `prefers-color-scheme` (tokens.css switches
+   themes through `[data-theme]`). */
+@custom-variant dark (&:where([data-theme='aad-dark'], [data-theme='aad-dark'] *));
+
+/*
+ * Semantic colors (phase 0 of the UI redesign). Source of truth: src/lib/design/tokens.css.
+ *
+ * Accent/status colors are `rgb(var(--x-rgb))`, so Tailwind's opacity modifier works on them
+ * (`bg-ok/12`, `border-ok-tint/28`): Tailwind 4 mixes the color with `transparent` at that
+ * percentage, any integer, no scale to extend. Surfaces and text don't need variable opacity, so
+ * they use `var(--x)` directly.
+ *
+ * `heading`/`body` correspond to --text-primary/--text-secondary from tokens.css. The names were
+ * born this way so they wouldn't collide with daisyUI's `primary`/`secondary`, which reserved
+ * those two keys for its brand palette. daisyUI is gone, but the names stay: renaming today would
+ * touch every screen without changing a pixel.
+ */
+@theme {
+  /* backgrounds */
+  --color-window: var(--bg-window);
+  --color-surface: var(--bg-surface);
+  --color-card: var(--bg-card);
+  --color-sunken: var(--bg-sunken);
+  --color-control: var(--bg-control);
+  --color-menu: var(--bg-menu);
+
+  /* borders (already rgba() in the token, don't need the opacity modifier) */
+  --color-default: var(--border-default);
+  --color-divider: var(--border-divider);
+
+  /* text — see the note above about the heading/body names */
+  --color-heading: var(--text-primary);
+  --color-body: var(--text-secondary);
+  --color-tertiary: var(--text-tertiary);
+  --color-subtle: var(--text-subtle);
+
+  /* accent and status — solid text/border/fill */
+  --color-accent: rgb(var(--accent-rgb));
+  --color-ok: rgb(var(--ok-rgb));
+  --color-warn: rgb(var(--warn-rgb));
+  --color-danger: rgb(var(--danger-rgb));
+  --color-neutral: rgb(var(--neutral-rgb));
+
+  /* variants for tinted backgrounds/borders (7–16% / 22–32% opacity — see tokens.css) */
+  --color-accent-tint: rgb(var(--accent-tint-rgb));
+  --color-ok-tint: rgb(var(--ok-tint-rgb));
+  --color-warn-tint: rgb(var(--warn-tint-rgb));
+  --color-danger-tint: rgb(var(--danger-tint-rgb));
+
+  /* text on solid accent/status */
+  --color-on-accent: var(--on-accent);
+  --color-on-ok: var(--on-ok);
+  --color-on-warn: var(--on-warn);
+  --color-on-danger: var(--on-danger);
+
+  /* progress-bar track (§4.2) */
+  --color-track: var(--progress-track);
+
+  /* text of the active rail/tab bar/MoreMenu item (§5, Phase 1) — a token because the spec pins
+     a literal hex (#c5bcfa) only for the dark theme; see tokens.css. */
+  --color-nav-active: var(--nav-active-text);
+
+  --font-sans: 'Manrope', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+
+  /* §4.2 — spacing: the 18/22/26px steps (`p-4.5`, `gap-5.5`, `w-6.5`), pinned in px. */
+  --spacing-4_5: 18px;
+  --spacing-5_5: 22px;
+  --spacing-6_5: 26px;
+
+  /* §4.2 — radii. Own names (don't override md/lg/xl/2xl) so screens that still use Tailwind's
+     default radii aren't affected. */
+  --radius-badge: 6px;
+  --radius-control: 9px;
+  --radius-field: 12px;
+  --radius-card: 16px;
+  --radius-modal: 18px;
+  --radius-pill: 999px;
+
+  /* §4.2 — elevation (modal, menu), varies by theme via tokens.css. */
+  --shadow-elevation: var(--elevation-shadow);
+
+  /* §4.3 — type scale, as `text-*` utilities. The spec gives ranges, not unique values.
+     `line-height` is not given by the spec, so it is left out (the text inherits it) instead of
+     inventing a value. `mono label` also asks for uppercase — that is `uppercase` applied by the
+     consumer together with `text-mono-label`.
+
+     RAISED by ~1px (small text) to ~2px (large numbers) over the spec values, at the user's
+     request: at the previous size the whole UI read as too small. The entire scale went up
+     together, so the proportions between title / body / secondary stay the same as the handoff.
+     The few sizes written by hand as `text-[Npx]` on the screens went up in the same ratio. */
+
+  /* screen title: spec 20–22px/800, -.01em */
+  --text-screen-title: 24px;
+  --text-screen-title--letter-spacing: -0.01em;
+  --text-screen-title--font-weight: 800;
+  /* hero number: spec 46px/600, -.03em */
+  --text-hero-number: 48px;
+  --text-hero-number--letter-spacing: -0.03em;
+  --text-hero-number--font-weight: 600;
+  /* card number: spec 22–30px/650 (650 is literal from the spec; there is no 650 weight loaded —
+     the browser matches the nearest available weight) */
+  --text-card-number: 32px;
+  --text-card-number--font-weight: 650;
+  /* card title: spec 14–15px/700 */
+  --text-card-title: 16px;
+  --text-card-title--font-weight: 700;
+  /* body: spec 13–13.5px/600 */
+  --text-copy: 14.5px;
+  --text-copy--font-weight: 600;
+  /* secondary: spec 12–12.5px/500 */
+  --text-caption: 13.5px;
+  --text-caption--font-weight: 500;
+  /* mono label: spec 10.5–11px/600, letter-spacing .10–.12em, uppercase */
+  --text-mono-label: 12px;
+  --text-mono-label--letter-spacing: 0.12em;
+  --text-mono-label--font-weight: 600;
 }
 
-#app {
-  min-height: 100vh;
+/*
+ * `space-y-*` with Tailwind 3's rule (decisions/219). Tailwind 4 puts the gap as a margin-bottom
+ * on every child but the last; Tailwind 3 put it as a margin-top on every child but the first.
+ * The two only look the same when every child is block-level: an inline `<label>` above a
+ * `<select>` ignores its margin-bottom (the gap vanishes), and an inline-flex Toggle, Checkbox or
+ * Button sits a few pixels off. Tailwind 4 still emits its own rule, so this one also zeroes that
+ * margin-bottom: its `:where()` has no specificity, and `:not(x-none)` (no such element) lifts
+ * this one to a type selector's — above that, below the child's own `mb-*`.
+ */
+@utility space-y-* {
+  & > :not([hidden]) ~ :not([hidden]) {
+    margin-top: calc(var(--spacing) * --value(number));
+  }
+
+  :where(& > :not(:last-child)):not(x-none) {
+    margin-bottom: 0;
+  }
 }
 
+@layer base {
+  /* Tailwind 3's preflight defaults that Tailwind 4 changed, kept so the app looks the same
+     (decisions/219): a bare `border` was gray-200 (now `currentColor`), placeholders were
+     gray-400 (now the text color at 50%), and buttons had a pointer cursor (now the default
+     arrow). The two greys are Tailwind 3's values, not app colors, so they are not tokens. */
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: #e5e7eb;
+  }
+
+  input::placeholder,
+  textarea::placeholder {
+    opacity: 1;
+    color: #9ca3af;
+  }
+
+  button:not(:disabled),
+  [role='button']:not(:disabled) {
+    cursor: pointer;
+  }
+
+  /* Background and color on html: AppShell already paints `bg-window` on its wrapper, but
+     nothing covers the area behind it (overscroll) nor the instant before the shell mounts.
+     This used to come from daisyUI's `base: true` and moved here when daisyUI left. */
+  html {
+    background-color: var(--bg-window);
+    color: var(--text-secondary);
+    font-family: 'Manrope', ui-sans-serif, system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  #app {
+    min-height: 100vh;
+  }
+}
 
 /* Tooltip — replaces daisyUI's `.tooltip`/`data-tip`, which left. Kept with the SAME
    class and attribute contract (`class="tooltip tooltip-left" data-tip="..."`) so the
-   14 call sites don't have to change. Only the four directions the app uses exist here. */
+   14 call sites don't have to change. Only the four directions the app uses exist here.
+   Plain classes in the components layer (not `@utility`), so a utility on the same element
+   still wins, as it did in Tailwind 3 (decisions/219). */
 @layer components {
   .tooltip {
     position: relative;

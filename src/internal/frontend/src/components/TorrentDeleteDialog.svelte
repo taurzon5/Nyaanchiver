@@ -71,7 +71,7 @@
   <div class="space-y-3.5">
     <Checkbox bind:checked={deleteFiles} label={(T && T.checkboxFiles) || ""} />
     <Checkbox bind:checked={blockRedownload} label={blockLabel} />
-    <p class="!mt-4 text-caption leading-snug {blockRedownload ? 'text-subtle' : 'text-warn'}">
+    <p class="mt-4! text-caption leading-snug {blockRedownload ? 'text-subtle' : 'text-warn'}">
       {consequence}
     </p>
   </div>

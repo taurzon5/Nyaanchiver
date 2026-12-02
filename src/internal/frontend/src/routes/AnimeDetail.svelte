@@ -1032,7 +1032,7 @@
     type="text"
     bind:value={replaceEpMagnet}
     placeholder={m.detail_replace_magnet_placeholder()}
-    class="mt-4 w-full rounded-field border border-default bg-control px-3 py-2 text-copy text-heading outline-none placeholder:font-normal placeholder:text-subtle focus:border-accent"
+    class="mt-4 w-full rounded-field border border-default bg-control px-3 py-2 text-copy text-heading outline-hidden placeholder:font-normal placeholder:text-subtle focus:border-accent"
     on:keydown={(e) => { if (e.key === 'Enter') confirmReplaceEp(); }}
   />
   <div class="mt-4 flex justify-end gap-2">
@@ -1108,7 +1108,7 @@
                 type="number"
                 min="0"
                 bind:value={progressInput}
-                class="w-20 rounded-field border border-default bg-control px-2 py-1 text-copy text-heading outline-none focus:border-accent"
+                class="w-20 rounded-field border border-default bg-control px-2 py-1 text-copy text-heading outline-hidden focus:border-accent"
                 on:keydown={(e) => { if (e.key === 'Enter') saveProgress(progressInput); }}
               />
               <Button variant="ghost" disabled={progressSaving} on:click={() => saveProgress(progressInput)}>
@@ -1169,7 +1169,7 @@
       <!-- Multi-select bar. Delete and Redownload go through the batch endpoints (one request for
            the whole selection); Download and Release still fire one request per episode. -->
       {#if selectedEpisodes.size > 0}
-        <div class="flex flex-wrap items-center gap-2 border-b border-accent bg-accent-tint/[.09] px-4 py-2.5">
+        <div class="flex flex-wrap items-center gap-2 border-b border-accent bg-accent-tint/9 px-4 py-2.5">
           <span class="mr-auto text-copy text-accent">
             {$locale && m.detail_bulk_selected({ count: selectedEpisodes.size })}
           </span>
@@ -1242,7 +1242,7 @@
           {@const isSelected = row.kind === "episode" && selectedEpisodes.has(row.ep.episode_number)}
           <div
             data-episode-row
-            class="{EP_GRID} border-b border-divider px-4 py-3 last:border-b-0 {isSelected ? 'bg-accent-tint/[.06]' : ''}"
+            class="{EP_GRID} border-b border-divider px-4 py-3 last:border-b-0 {isSelected ? 'bg-accent-tint/6' : ''}"
           >
             {#if row.kind === "episode"}
               <Checkbox
@@ -1340,7 +1340,7 @@
         {#each rows || [] as row (row.key)}
           {@const isLoading = !!actionLoading[row.ep.episode_number]}
           {@const isSelected = row.kind === "episode" && selectedEpisodes.has(row.ep.episode_number)}
-          <div data-episode-row class="p-4 {isSelected ? 'bg-accent-tint/[.06]' : ''}">
+          <div data-episode-row class="p-4 {isSelected ? 'bg-accent-tint/6' : ''}">
             <div class="flex items-start gap-3">
               {#if row.kind === "episode"}
                 <Checkbox

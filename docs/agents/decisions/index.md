@@ -133,7 +133,7 @@ do not edit by hand.
 - [**#119** — `disable_seeding` means almost no upload (qBittorrent's upload floor), and a released torrent is not a lost one](119-disable-seeding-means-no-upload-at-all-and-a.md)
 - [**#120** — `OpenBrowser` is a no-op inside a test binary](120-openbrowser-is-a-no-op-inside-a-test-binary.md)
 - [**#121** — The blacklist deletes what the daemon downloaded and spares what the user downloaded by hand](121-the-blacklist-deletes-what-the-daemon-downloaded.md)
-- [**#122** — The Tailwind opacity scale is extended with 12, 16, 28 and 32](122-the-tailwind-opacity-scale-is-extended-with-12-16.md)
+- [**#122** — Opacity modifiers need no scale: Tailwind 4 generates any /N, so the 12/16/28/32 keys left](122-the-tailwind-opacity-scale-is-extended-with-12-16.md)
 - [**#123** — A one-episode entry covers episode 1 even when the magnet declares no range](123-a-one-episode-entry-covers-episode-1-even-when-the.md)
 - [**#124** — A torrent is one notification: a pack goes out as one item naming only the anime, not one webhook per record](124-a-torrent-is-one-notification-a-pack-goes-out-as.md)
 - [**#125** — The dashboard user filter re-projects progress onto the selected accounts, not just their membership](125-the-dashboard-user-filter-re-projects-progress.md)
@@ -212,3 +212,4 @@ do not edit by hand.
 - [**#216** — A name that doesn't say its subtitle languages is judged by its Nyaa description's listing, read a few at a time and kept](216-a-name-that-doesnt-say-its-subtitle-languages-is.md)
 - [**#217** — The CLI runs on urfave/cli v3 but keeps v2's help, local flags and usage errors](217-the-cli-runs-on-urfavecli-v3-but-keeps-v2s-help.md)
 - [**#218** — App state lives in one SQLite database, one row per record, imported once from the JSON files](218-app-state-lives-in-one-sqlite-database-one-row-per.md)
+- [**#219** — The Tailwind 4 build keeps Tailwind 3's look: space-y's rule, the preflight defaults and the tooltip's layer](219-the-tailwind-4-build-keeps-tailwind-3s-look-space.md)

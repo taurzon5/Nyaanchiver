@@ -72,6 +72,23 @@ CSS-first config rewrite (`bunx @tailwindcss/upgrade`). Touches `postcss.config.
 `src/app.css`, `src/lib/design/tokens.css`. Needs a full visual pass (desktop +
 mobile) — bad timing right after the round of UI fixes going into 2.9.0.
 
+- [x] tailwindcss ^3.4.19 → ^4.3.5 through `@tailwindcss/postcss` 4.3.5; autoprefixer dropped
+      (Tailwind 4 prefixes itself). `tailwind.config.js` is gone: the theme is the `@theme` block
+      in `src/app.css`, with the config's comments carried over
+- [x] The upgrade tool's class renames kept (`outline-none` → `outline-hidden`, `shadow-sm` →
+      `shadow-xs`, `rounded` → `rounded-sm`, `break-words` → `wrap-break-word`, arbitrary values
+      to bare ones); its `app.css` rewritten by hand (it had moved `html`/`#app` into the
+      utilities layer and the tooltip into `@utility`, which changes which class wins)
+- [x] Tailwind 3 defaults kept in `@layer base`: bare `border` color (#e5e7eb), placeholder color
+      (#9ca3af), pointer cursor on buttons. `space-y-*` keeps Tailwind 3's rule
+      ([decisions/219](agents/decisions/219-the-tailwind-4-build-keeps-tailwind-3s-look-space.md));
+      the opacity scale keys and their guard test left ([decisions/122](agents/decisions/122-the-tailwind-opacity-scale-is-extended-with-12-16.md), reversed)
+- [x] Visual pass: every route at 1280 and 375px in both themes, plus menus, hover, focus,
+      tooltip and an open toggle, against the Tailwind 3 build — the same, down to anti-aliasing
+      at rounded ring corners and one Config divider a few grey levels off. Behavior change kept:
+      Tailwind 4's `hover:` only applies on devices that can hover, so a tap no longer leaves a
+      sticky hover on phones. Tailwind 4 needs Safari 16.4+, Chrome 111+, Firefox 128+
+
 ### F4 — svelte-spa-router 4 → 5
 
 Svelte 5 rewrite. Touches every route (`src/App.svelte`, `src/lib/navItems.ts`,

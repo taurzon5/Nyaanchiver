@@ -6,7 +6,7 @@
   // concern, same boundary as the domain module it pairs with).
   //
   // Opacity follows spec §4.1: tinted backgrounds 7-16%, tinted borders 22-32%. `neutral` has
-  // no dedicated "-tint" token (see tailwind.config.js semanticColors) — it uses its own solid
+  // no dedicated "-tint" token (see the `@theme` colors in app.css) — it uses its own solid
   // color at the same opacities, which is the same visual effect the tint tokens produce for
   // the other four variants (tint === the base color for aad-dark; only aad-light splits them).
   export let variant: 'accent' | 'ok' | 'warn' | 'danger' | 'neutral' = 'neutral'

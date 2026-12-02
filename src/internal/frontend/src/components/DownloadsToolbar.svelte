@@ -64,7 +64,7 @@
       placeholder={(T && T.searchPlaceholder) || ""}
       value={query}
       on:input={(e) => dispatch("search", e.currentTarget.value)}
-      class="w-full min-w-0 bg-transparent text-copy text-heading outline-none placeholder:font-normal placeholder:text-subtle"
+      class="w-full min-w-0 bg-transparent text-copy text-heading outline-hidden placeholder:font-normal placeholder:text-subtle"
     />
     {#if query}
       <!-- The tooltip comes from the wrapper's `data-tip` (CSS in src/app.css, which replaced daisyUI's). -->

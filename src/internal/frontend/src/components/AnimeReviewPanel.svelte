@@ -130,7 +130,7 @@
         <ul class="flex flex-col gap-1">
           {#each rejected as r (r.at + (r.title ?? r.name))}
             <li class="flex items-center gap-2 text-caption text-body">
-              <span class="min-w-0 flex-1 break-words">
+              <span class="min-w-0 flex-1 wrap-break-word">
                 {$locale && (r.title ? m.review_rejected_by_title({ title: r.title }) : m.review_rejected_by_name({ name: r.name ?? "" }))}
               </span>
               <Button variant="ghost" on:click={() => undo(r)}>{$locale && m.review_undo()}</Button>

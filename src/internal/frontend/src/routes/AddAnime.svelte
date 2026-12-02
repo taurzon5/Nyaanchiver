@@ -313,7 +313,7 @@
         bind:value={term}
         placeholder={$locale && m.add_search_placeholder()}
         aria-label={$locale && m.add_search_placeholder()}
-        class="w-full bg-transparent text-copy text-heading outline-none placeholder:font-normal placeholder:text-subtle"
+        class="w-full bg-transparent text-copy text-heading outline-hidden placeholder:font-normal placeholder:text-subtle"
       />
     </label>
     <Button type="submit" disabled={term.trim().length < MIN_TERM || searching}>

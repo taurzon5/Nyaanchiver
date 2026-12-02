@@ -20,9 +20,10 @@ src/internal/
   anilist/           → GraphQL client for Anilist API
   nyaa/              → HTML scraper for Nyaa torrent site
   torrents/          → qBittorrent Web API backend (QBitBackend) and the placements, behind a TorrentBackend interface
-  frontend/          → Svelte 5 + Vite + Tailwind 3 web UI (compiled to Go embed). No
+  frontend/          → Svelte 5 + Vite + Tailwind 4 web UI (compiled to Go embed). No
                        component library: the primitives live in components/ui/ and the
-                       colors in lib/design/tokens.css (decisions/091)
+                       colors in lib/design/tokens.css (decisions/091). There is no
+                       tailwind.config.js: the theme is the `@theme` block in src/app.css
   notifications/     → Webhook template interpolation and HTTP firing. Called by daemon on the episode events and the alerts (`daemon/health.go`); by job queue on DownloadCompleted.
   logger/            → zerolog-based structured logger (console + rotating file)
   datadir/           → The data dir path (~/.autoAnimeDownloader, %APPDATA%\.autoAnimeDownloader) — leaf package
@@ -1366,7 +1367,10 @@ lives only there).
 **UI layer rules:**
 
 - **No `ui/` component contains a hex literal** — they all consume the semantic Tailwind names
-  backed by `lib/design/tokens.css`
+  backed by `lib/design/tokens.css`, which `src/app.css` maps to Tailwind in its `@theme` block
+- **`space-y-*` follows Tailwind 3's rule, not Tailwind 4's** (a margin-top on all but the first
+  child), restored by the `@utility space-y-*` block in `src/app.css`: about 20 containers have an
+  inline child, which Tailwind 4's margin-bottom would move ([decisions/219](decisions/219-the-tailwind-4-build-keeps-tailwind-3s-look-space.md))
 - `lib/navItems.ts` is the **single source** of the navigation list, read by `NavRail`/`NavTabBar`/`MoreMenu`
 - `AppShell` picks `NavRail` vs `NavTabBar` by `matchMedia` in JS, **not** by `hidden md:flex` — the
   CSS version would keep both mounted, duplicating ids

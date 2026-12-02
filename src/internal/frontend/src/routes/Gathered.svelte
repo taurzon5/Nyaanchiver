@@ -151,7 +151,7 @@
     on:input={onSearch}
     aria-label={$locale && m.gathered_search()}
     placeholder={$locale && m.gathered_search()}
-    class="w-full rounded-field border border-default bg-control px-3 py-2 text-copy text-heading outline-none focus:border-accent"
+    class="w-full rounded-field border border-default bg-control px-3 py-2 text-copy text-heading outline-hidden focus:border-accent"
   />
 
   {#if loading}

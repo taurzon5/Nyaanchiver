@@ -192,7 +192,7 @@
         id="theme-select"
         value={$theme}
         on:change={(e) => theme.set(e.currentTarget.value as Theme)}
-        class="w-[80px] rounded-control border border-default bg-control text-heading outline-none transition-colors focus:border-accent px-1.5 py-1 text-[11px]"
+        class="w-[80px] rounded-control border border-default bg-control text-heading outline-hidden transition-colors focus:border-accent px-1.5 py-1 text-[11px]"
       >
         <option value={THEMES.LIGHT}>{T.themeLight}</option>
         <option value={THEMES.DARK}>{T.themeDark}</option>

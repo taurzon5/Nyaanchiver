@@ -32,7 +32,7 @@
     /** Unit next to the control (e.g. "min", "%", "GiB"). aria-hidden: it's already in the hint. */
     export let suffix: string = "";
 
-    $: inputClass = `${inline ? "w-full md:w-24" : "w-full"} rounded-field border bg-control px-3 py-2 text-copy text-heading outline-none transition-colors placeholder:font-normal placeholder:text-subtle focus:border-accent disabled:cursor-not-allowed disabled:opacity-50 ${error ? "border-danger" : "border-default"}`;
+    $: inputClass = `${inline ? "w-full md:w-24" : "w-full"} rounded-field border bg-control px-3 py-2 text-copy text-heading outline-hidden transition-colors placeholder:font-normal placeholder:text-subtle focus:border-accent disabled:cursor-not-allowed disabled:opacity-50 ${error ? "border-danger" : "border-default"}`;
 
     $: inputId = id || `input-${Math.random().toString(36).slice(2, 11)}`;
     $: hintId = `${inputId}-hint`;

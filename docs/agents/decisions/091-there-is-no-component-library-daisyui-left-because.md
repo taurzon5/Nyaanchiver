@@ -1,9 +1,9 @@
 # 91. There is no component library: daisyUI left because it was a second color vocabulary
 
-**Location:** `frontend/tailwind.config.js` (`plugins: []`), `frontend/src/app.css` (base of `html`
-and `.tooltip`), `frontend/src/components/ui/` (the primitives), `frontend/src/lib/design/tokens.css`
+**Location:** `frontend/src/app.css` (no `@plugin`; base of `html` and `.tooltip`; Tailwind 4 has
+no `tailwind.config.js`), `frontend/src/components/ui/` (the primitives), `frontend/src/lib/design/tokens.css`
 (the single source of truth for colour). Negative fact: **there is no** `daisyui` in
-`package.json`, nor a `daisyui:` block in the config, nor a
+`package.json`, nor a `daisyui` plugin in `app.css`, nor a
 `.btn`/`.card`/`.modal-*`/`.alert`/`.checkbox`/`.select` class on any screen.
 
 **What it looks like:** impoverishment. A ready-made component library left and in its place came
@@ -19,7 +19,7 @@ a manual hex copy, not a source.
 Three pieces of evidence that the duplication was real and charged a toll:
 
 1. **There were two tests just to watch it.** In `tests/unit/designTokens.consistency.test.ts`,
-   they compared each colour of `tokens.css` with the hex copy in `tailwind.config.js`, because
+   they compared each colour of `tokens.css` with the hex copy in the then `tailwind.config.js`, because
    daisyUI v4 compiles theme keys to OKLCH at build time and cannot consume `var(--x)`. The file
    **still exists** with the invariant that remains (the two theme blocks need to exist and be
    filled); only the two comparison tests were deleted.
@@ -48,7 +48,8 @@ opacities), and ~6px of shift on the checkbox rows.
 
 **Don't "fix" by:**
 - Re-adding daisyUI (or swapping for another component lib) to "not write CSS": the hand-written
-  CSS is ~40 lines of tooltip; the rest is reuse of `components/ui/`.
+  CSS is ~40 lines of tooltip, plus what keeps Tailwind 3's look under Tailwind 4 (#219); the rest
+  is reuse of `components/ui/`.
 - Reintroducing `bg-base-*`/`text-base-content`: those classes no longer exist, and the vocabulary
   is `bg-card`/`bg-sunken`/`text-heading`/`text-body`/`text-subtle`.
 - Taking `background-color`/`color` off `html` in `app.css`: `AppShell` paints its wrapper, but
@@ -56,3 +57,8 @@ opacities), and ~6px of shift on the checkbox rows.
   daisyUI's `base: true`.
 - Swapping `app.css`'s `.tooltip` for `title=""`: the native one has a ~1s delay and does not
   style, and they are 14 sites on a hot screen.
+
+**Amendment (see [#219](219-the-tailwind-4-build-keeps-tailwind-3s-look-space.md)):** since the
+Tailwind 4 upgrade, `app.css` also holds two grey hex values in `@layer base` (`#e5e7eb` for a bare
+border, `#9ca3af` for placeholders). They are Tailwind 3's own preflight defaults, kept so nothing
+shifts, not app colors: `tokens.css` is still the single source of every color the app chooses.

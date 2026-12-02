@@ -303,7 +303,7 @@
                       <button
                         type="button"
                         on:click={() => testWebhookHandler(hook.name)}
-                        class="inline-flex items-center px-2 py-1 rounded text-xs border border-default text-body hover:bg-control transition-colors"
+                        class="inline-flex items-center px-2 py-1 rounded-sm text-xs border border-default text-body hover:bg-control transition-colors"
                       >
                         {T && T.btnTest}
                       </button>
@@ -313,21 +313,21 @@
                     <button
                       type="button"
                       on:click={() => editWebhook(i)}
-                      class="inline-flex items-center px-2 py-1 rounded text-xs border border-default text-body hover:bg-control transition-colors"
+                      class="inline-flex items-center px-2 py-1 rounded-sm text-xs border border-default text-body hover:bg-control transition-colors"
                     >
                       {T && T.btnEdit}
                     </button>
                     <button
                       type="button"
                       on:click={() => duplicateWebhook(i)}
-                      class="inline-flex items-center px-2 py-1 rounded text-xs border border-default text-body hover:bg-control transition-colors"
+                      class="inline-flex items-center px-2 py-1 rounded-sm text-xs border border-default text-body hover:bg-control transition-colors"
                     >
                       {T && T.btnDuplicate}
                     </button>
                     <button
                       type="button"
                       on:click={() => removeWebhook(i)}
-                      class="inline-flex items-center px-2 py-1 rounded text-xs border border-danger-tint/28 text-danger hover:bg-danger-tint/12 transition-colors"
+                      class="inline-flex items-center px-2 py-1 rounded-sm text-xs border border-danger-tint/28 text-danger hover:bg-danger-tint/12 transition-colors"
                     >
                       {T && T.btnRemove}
                     </button>
@@ -372,7 +372,7 @@
                     placeholder={$locale && m.notifications_name_placeholder()}
                     aria-invalid={nameTaken}
                     aria-describedby={nameTaken ? 'webhook-name-error' : undefined}
-                    class="block rounded-md border-default bg-control text-heading shadow-sm focus:border-accent text-sm px-3 py-2"
+                    class="block rounded-md border-default bg-control text-heading shadow-xs focus:border-accent text-sm px-3 py-2"
                   />
                   {#if nameTaken}
                     <p id="webhook-name-error" class="text-xs text-danger">{$locale && m.notifications_err_name_taken({ name: newWebhook.name.trim() })}</p>
@@ -383,7 +383,7 @@
                   <select
                     id="webhook-method"
                     bind:value={newWebhook.method}
-                    class="block rounded-md border-default bg-control text-heading shadow-sm focus:border-accent text-sm px-3 py-2"
+                    class="block rounded-md border-default bg-control text-heading shadow-xs focus:border-accent text-sm px-3 py-2"
                   >
                     <option>POST</option>
                     <option>GET</option>
@@ -399,7 +399,7 @@
                   type="text"
                   bind:value={newWebhook.url}
                   placeholder="https://ntfy.sh/my-topic"
-                  class="block w-full rounded-md border-default bg-control text-heading shadow-sm focus:border-accent text-sm px-3 py-2"
+                  class="block w-full rounded-md border-default bg-control text-heading shadow-xs focus:border-accent text-sm px-3 py-2"
                 />
               </div>
 
@@ -433,7 +433,7 @@
                   type="button"
                   on:click={addHeaderRow}
                   aria-label={$locale && m.notifications_add_header()}
-                  class="self-start px-2 py-1 rounded border border-default text-xs text-body hover:bg-control"
+                  class="self-start px-2 py-1 rounded-sm border border-default text-xs text-body hover:bg-control"
                 >+</button>
               </div>
 
@@ -444,7 +444,7 @@
                   bind:value={newWebhook.body}
                   rows="3"
                   placeholder={bodyPlaceholder}
-                  class="block w-full rounded-md border-default bg-control text-heading shadow-sm focus:border-accent text-sm px-3 py-2 font-mono"
+                  class="block w-full rounded-md border-default bg-control text-heading shadow-xs focus:border-accent text-sm px-3 py-2 font-mono"
                 ></textarea>
                 <p class="text-xs text-subtle">{$locale && m.notifications_vars_hint({ vars: templateVars })}</p>
               </div>
@@ -534,7 +534,7 @@
                     <code class="text-xs font-mono break-all text-subtle">{key}: {value}</code>
                   {/each}
                   {#if preview.body}
-                    <pre class="text-xs font-mono whitespace-pre-wrap break-all bg-control rounded p-2 text-body">{preview.body}</pre>
+                    <pre class="text-xs font-mono whitespace-pre-wrap break-all bg-control rounded-sm p-2 text-body">{preview.body}</pre>
                   {/if}
                 </div>
               {/if}

@@ -127,7 +127,7 @@
                width (beside it, a long state label left the name a third). -->
           <div class="flex flex-col-reverse items-start gap-1.5 sm:flex-row sm:justify-between sm:gap-2">
             <div class="min-w-0 w-full sm:w-auto sm:flex-1">
-              <p class="break-words text-copy font-semibold text-heading">
+              <p class="wrap-break-word text-copy font-semibold text-heading">
                 {#if card.detail_url}
                   <a href={card.detail_url} target="_blank" rel="noopener noreferrer" class="hover:underline">{card.name || card.hash}</a>
                 {:else}

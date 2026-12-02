@@ -134,7 +134,7 @@
           id="theme-select-mobile"
           value={$theme}
           on:change={(e) => theme.set(e.currentTarget.value as Theme)}
-          class="w-full rounded-control border border-default bg-control text-heading outline-none transition-colors focus:border-accent px-2 py-1.5 text-copy"
+          class="w-full rounded-control border border-default bg-control text-heading outline-hidden transition-colors focus:border-accent px-2 py-1.5 text-copy"
         >
           <option value={THEMES.LIGHT}>{T.themeLight}</option>
           <option value={THEMES.DARK}>{T.themeDark}</option>

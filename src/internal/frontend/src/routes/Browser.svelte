@@ -205,7 +205,7 @@
 
     {#if clicked}
       <div class="flex flex-wrap items-center gap-3 rounded-card border border-accent bg-card px-3 py-2.5" role="status" data-testid="browser-clicked">
-        <p class="min-w-0 flex-1 break-words text-copy text-heading">{$locale && m.browser_clicked({ name: clicked.name })}</p>
+        <p class="min-w-0 flex-1 wrap-break-word text-copy text-heading">{$locale && m.browser_clicked({ name: clicked.name })}</p>
         <Button variant="solid" on:click={() => { sending = clicked; clicked = null; }}>{$locale && m.browser_clicked_send()}</Button>
         <Button variant="ghost" on:click={() => (clicked = null)}>{$locale && m.browser_clicked_dismiss()}</Button>
       </div>

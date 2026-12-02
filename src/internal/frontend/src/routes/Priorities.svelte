@@ -507,7 +507,7 @@
             bind:value={newQueueName}
             placeholder={$locale && m.queues_new_placeholder()}
             aria-label={$locale && m.queues_new_placeholder()}
-            class="flex-1 block rounded-md border-default bg-control text-heading shadow-sm focus:border-accent sm:text-sm px-3 py-2"
+            class="flex-1 block rounded-md border-default bg-control text-heading shadow-xs focus:border-accent sm:text-sm px-3 py-2"
           />
           <button
             type="submit"
@@ -598,7 +598,7 @@
                   ] as f (f.key)}
                     {@const own = shownLimits?.[f.key as LimitKey]}
                     <label class="flex flex-wrap items-center gap-2 text-sm text-body">
-                      <span class="min-w-[10rem] flex-1">{$locale && f.label()}</span>
+                      <span class="min-w-40 flex-1">{$locale && f.label()}</span>
                       <input
                         type="number"
                         min="0"
