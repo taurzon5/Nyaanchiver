@@ -1,7 +1,7 @@
 # 136. Direct mode places a torrent before the add and freezes its file map the first time it learns the file list
 
 **Location:** `internal/torrents/placement.go` — `placementStore` (`register` keeps the first
-placement, `placements.json` in the data dir), `planFiles`, `Placement.Resolve`;
+placement, the `placements` table of `state.db`, [#218](218-app-state-lives-in-one-sqlite-database-one-row-per.md)), `planFiles`, `Placement.Resolve`;
 `internal/torrents/qbittorrent.go` — `QBitBackend.applyPlacement` (freezes the map the first time
 qBittorrent lists the torrent's files, then renames each file to it, [#142](142-qbittorrent-stops-each-placed-torrent-at-its.md)),
 `FinalizePlacement` (renames the `.part` files through qBittorrent while it runs);

@@ -1,19 +1,16 @@
 package files
 
 import (
-	"encoding/json"
-	"errors"
 	"fmt"
-	"io/fs"
-	"os"
 	"strings"
 	"sync"
 	"unicode"
 
 	"AutoAnimeDownloader/src/internal/nyaa"
+	"AutoAnimeDownloader/src/internal/state"
 )
 
-// QueuesFileName is the queues' store in the data folder. Not in config.json: PUT /config writes
+// QueuesFileName is the file the queues table imports once (decisions/218). Not in config.json: PUT /config writes
 // the whole config the Settings page loaded, so a queue made in another tab would be lost
 // (decisions/164).
 const QueuesFileName = "queues.json"
@@ -145,14 +142,20 @@ func FindQueue(list []DownloadQueue, id string) (DownloadQueue, bool) {
 	return DownloadQueue{}, false
 }
 
-// QueueStore is queues.json. Every change goes through it under one lock.
+// QueueStore is the queues table, one row per queue by id, in the queues' order (queues.json until
+// decisions/218). Every change goes through it under one lock.
 type QueueStore struct {
-	path string
-	mu   sync.Mutex
+	table *state.Table
+	mu    sync.Mutex
 }
 
-// NewQueueStore opens the store at path (created on the first save).
-func NewQueueStore(path string) *QueueStore { return &QueueStore{path: path} }
+func queueKey(_ int, q DownloadQueue) string { return q.ID }
+
+// NewQueueStore opens the store in the database of path's folder; path is the queues.json it
+// imports once.
+func NewQueueStore(path string) *QueueStore {
+	return &QueueStore{table: state.ForFile(path, state.List, state.ParseList(queueKey))}
+}
 
 // All is the queues in their order, the default queue always among them (first when the file
 // doesn't place it).
@@ -163,14 +166,13 @@ func (s *QueueStore) All() ([]DownloadQueue, error) {
 }
 
 func (s *QueueStore) loadLocked() ([]DownloadQueue, error) {
-	var list []DownloadQueue
-	data, err := os.ReadFile(s.path)
-	switch {
-	case errors.Is(err, fs.ErrNotExist):
-	case err != nil:
+	rows, err := s.table.Rows()
+	if err != nil {
 		return nil, fmt.Errorf("read queues: %w", err)
-	case len(data) > 0:
-		if err := json.Unmarshal(data, &list); err != nil {
+	}
+	var list []DownloadQueue
+	if len(rows) > 0 {
+		if list, err = state.Decode[DownloadQueue](rows); err != nil {
 			return nil, fmt.Errorf("parse queues: %w", err)
 		}
 	}
@@ -205,15 +207,11 @@ func (s *QueueStore) Update(change func([]DownloadQueue) ([]DownloadQueue, error
 		return nil, err
 	}
 	next = withDefaultQueue(next)
-	data, err := json.MarshalIndent(next, "", "  ")
+	rows, err := state.Encode(next, queueKey)
 	if err != nil {
 		return nil, err
 	}
-	tmp := s.path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o644); err != nil {
-		return nil, fmt.Errorf("write queues: %w", err)
-	}
-	if err := os.Rename(tmp, s.path); err != nil {
+	if err := s.table.Save(rows); err != nil {
 		return nil, fmt.Errorf("write queues: %w", err)
 	}
 	return next, nil

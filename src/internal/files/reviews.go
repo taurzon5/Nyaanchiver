@@ -1,15 +1,14 @@
 package files
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
-	"os"
 	"slices"
 	"sort"
 	"sync"
 	"time"
+
+	"AutoAnimeDownloader/src/internal/state"
 )
 
 // HeldRelease is a release whose name came close to an anime's title without matching it
@@ -61,9 +60,10 @@ type reviewFile struct {
 	Rejected []Rejection   `json:"rejected"`
 }
 
-// ReviewStore is reviews.json: the releases held for review and the remembered rejections.
+// ReviewStore is the reviews table (reviews.json until decisions/218): the releases held for review
+// and the remembered rejections, in one row.
 type ReviewStore struct {
-	path string
+	table *state.Table
 	// titleKey turns a title into what two titles are compared by (nyaa.TitleKey). files can't call
 	// nyaa's matcher on its own terms for this, so the daemon hands it in.
 	titleKey func(string) string
@@ -77,23 +77,13 @@ func NewReviewStore(path string, titleKey func(string) string) *ReviewStore {
 	if titleKey == nil {
 		titleKey = func(s string) string { return s }
 	}
-	return &ReviewStore{path: path, titleKey: titleKey}
+	return &ReviewStore{table: state.ForFile(path, state.Doc, state.ParseDoc[reviewFile]()), titleKey: titleKey}
 }
 
 func (s *ReviewStore) load() (reviewFile, error) {
-	var f reviewFile
-	data, err := os.ReadFile(s.path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return f, nil
-	}
+	f, err := state.LoadDoc[reviewFile](s.table)
 	if err != nil {
-		return f, err
-	}
-	if len(data) == 0 {
-		return f, nil
-	}
-	if err := json.Unmarshal(data, &f); err != nil {
-		return reviewFile{}, fmt.Errorf("reviews.json: %w", err)
+		return reviewFile{}, fmt.Errorf("reviews: %w", err)
 	}
 	return f, nil
 }
@@ -105,15 +95,7 @@ func (s *ReviewStore) save(f reviewFile) error {
 	if f.Rejected == nil {
 		f.Rejected = []Rejection{}
 	}
-	data, err := json.MarshalIndent(f, "", "  ")
-	if err != nil {
-		return err
-	}
-	tmp := s.path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o644); err != nil {
-		return fmt.Errorf("write reviews: %w", err)
-	}
-	if err := os.Rename(tmp, s.path); err != nil {
+	if err := state.SaveDocValue(s.table, f); err != nil {
 		return fmt.Errorf("write reviews: %w", err)
 	}
 	return nil

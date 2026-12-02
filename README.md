@@ -125,6 +125,14 @@ connection**. The app only touches torrents in its own category (`autoanimedownl
 > **Upgrading from a very old version that had `save_path`?** Its automatic migration was
 > **removed**: those torrents download again from scratch.
 
+> **Upgrading from a version that kept its state in JSON files?** At the first start the app moves
+> its state (the downloaded episodes, the torrents' records and file placements, the queues, lists
+> and filters, the anime settings…) into one database, `state.db`, in the data folder, and keeps
+> each old file beside it renamed `<name>.migrated`. Nothing to run by hand, and `config.json`
+> stays a file. **Going back to an older version** on the same data folder: it finds no JSON files
+> and starts empty. To go back, stop the app and rename the `.migrated` files to their old names;
+> what changed since the upgrade is lost.
+
 ## Installation
 
 ### Linux

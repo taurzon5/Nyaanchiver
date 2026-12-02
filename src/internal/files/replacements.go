@@ -1,19 +1,17 @@
 package files
 
 import (
-	"encoding/json"
-	"errors"
 	"fmt"
-	"io/fs"
-	"os"
 	"slices"
 	"strings"
 	"sync"
 	"time"
+
+	"AutoAnimeDownloader/src/internal/state"
 )
 
-// ReplacementsFileName is the pending "find again" replacements in the data folder
-// (decisions/208): a better release found for episodes already downloaded, whose old release stays
+// ReplacementsFileName is the file the replacements table imports once (decisions/218): the
+// pending "find again" replacements (decisions/208): a better release found for episodes already downloaded, whose old release stays
 // until the new one is in the library.
 const ReplacementsFileName = "replacements.json"
 
@@ -50,43 +48,42 @@ func (r PendingReplacement) FilesOf(hash string) []ReplacedFile {
 	return out
 }
 
-// ReplacementStore is replacements.json. Every change goes through it under one lock.
+// ReplacementStore is the replacements table, one row per new torrent by its hash
+// (replacements.json until decisions/218). Every change goes through it under one lock.
 type ReplacementStore struct {
-	path string
-	mu   sync.Mutex
+	table *state.Table
+	mu    sync.Mutex
 }
 
-// NewReplacementStore opens the store at path (created on the first save).
-func NewReplacementStore(path string) *ReplacementStore { return &ReplacementStore{path: path} }
+func replacementKey(_ int, r PendingReplacement) string { return r.NewHash }
+
+// NewReplacementStore opens the store in the database of path's folder; path is the
+// replacements.json it imports once.
+func NewReplacementStore(path string) *ReplacementStore {
+	return &ReplacementStore{table: state.ForFile(path, state.List, state.ParseList(replacementKey))}
+}
 
 func (s *ReplacementStore) loadLocked() ([]PendingReplacement, error) {
-	var list []PendingReplacement
-	data, err := os.ReadFile(s.path)
-	switch {
-	case errors.Is(err, fs.ErrNotExist):
-	case err != nil:
+	rows, err := s.table.Rows()
+	if err != nil {
 		return nil, fmt.Errorf("read replacements: %w", err)
-	case len(data) > 0:
-		if err := json.Unmarshal(data, &list); err != nil {
-			return nil, fmt.Errorf("parse replacements: %w", err)
-		}
+	}
+	if len(rows) == 0 {
+		return nil, nil
+	}
+	list, err := state.Decode[PendingReplacement](rows)
+	if err != nil {
+		return nil, fmt.Errorf("parse replacements: %w", err)
 	}
 	return list, nil
 }
 
 func (s *ReplacementStore) saveLocked(list []PendingReplacement) error {
-	if list == nil {
-		list = []PendingReplacement{}
-	}
-	data, err := json.MarshalIndent(list, "", "  ")
+	rows, err := state.Encode(list, replacementKey)
 	if err != nil {
 		return err
 	}
-	tmp := s.path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o644); err != nil {
-		return fmt.Errorf("write replacements: %w", err)
-	}
-	if err := os.Rename(tmp, s.path); err != nil {
+	if err := s.table.Save(rows); err != nil {
 		return fmt.Errorf("write replacements: %w", err)
 	}
 	return nil

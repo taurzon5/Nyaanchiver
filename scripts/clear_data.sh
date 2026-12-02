@@ -1,16 +1,20 @@
 #!/bin/bash
 # Wipes the daemon's local STATE, keeping config.json (the user's settings).
-# Every file here is written under ~/.autoAnimeDownloader by files/filemanager.go,
-# cmd/daemon/main.go, logger/logger.go or torrents/{queue,rootmarker}.go.
+# The state is state.db (internal/state, every store's table) with its -wal/-shm files, the log
+# and the root id file; the other names are the JSON state files of versions before state.db.
 #
-# Not cleared: config.json, and the download folder's own .aad_root marker (it lives
-# inside the library, not here — delete the folder itself if you want a full reset).
+# Not cleared: config.json, the <name>.migrated backups of the JSON import, and the download
+# folder's own .aad_root marker (it lives inside the library, not here — delete the folder itself
+# if you want a full reset).
 
 set -u
 
 DIR="${HOME}/.autoAnimeDownloader"
 
 for f in \
+	state.db \
+	state.db-wal \
+	state.db-shm \
 	daemon.log \
 	downloaded_episodes \
 	blocked_episodes \

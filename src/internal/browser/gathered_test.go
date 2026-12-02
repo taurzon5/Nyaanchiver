@@ -1,7 +1,6 @@
 package browser
 
 import (
-	"path/filepath"
 	"testing"
 	"time"
 )
@@ -16,7 +15,7 @@ const frierenMagnet = "magnet:?xt=urn:btih:987d4cb4a6e247fd8b44fa619ad8f2274f43f
 func newTestStore(t *testing.T, days int) (*Store, *time.Time) {
 	t.Helper()
 	now := time.Date(2026, 11, 27, 12, 0, 0, 0, time.UTC)
-	s := NewStore(filepath.Join(t.TempDir(), "gathered.json"), func() int { return days })
+	s := NewStore(t.TempDir(), func() int { return days })
 	s.now = func() time.Time { return now }
 	return s, &now
 }
@@ -185,11 +184,11 @@ func TestStoreList_Query(t *testing.T) {
 
 // What was saved is there after a reload.
 func TestStorePersists(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "gathered.json")
-	s := NewStore(path, func() int { return 0 })
+	dir := t.TempDir()
+	s := NewStore(dir, func() int { return 0 })
 	s.Add(nyaaPage())
 	s.Flush()
-	again := NewStore(path, func() int { return 0 })
+	again := NewStore(dir, func() int { return 0 })
 	if r, ok := again.Get("nyaa-1960000"); !ok || r.Magnet != frierenMagnet {
 		t.Errorf("reloaded: %+v, %v", r, ok)
 	}

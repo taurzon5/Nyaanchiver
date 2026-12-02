@@ -2,11 +2,7 @@ package files
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
-	"io/fs"
-	"os"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -14,10 +10,12 @@ import (
 	"time"
 
 	"AutoAnimeDownloader/src/internal/nyaa"
+	"AutoAnimeDownloader/src/internal/state"
 )
 
-// SweepsDirName is the folder of the daily sweeps in the data folder: one <unix seconds>.json per
-// sweep, kept sweep_keep_days (decisions/190).
+// SweepsDirName is the folder the daily sweeps were kept in, one <unix seconds>.json per sweep,
+// until decisions/218: now the sweeps table, one row per sweep keyed by its unix seconds, kept
+// sweep_keep_days (decisions/190). The folder is what the table imports once.
 const SweepsDirName = "sweeps"
 
 // SweepRun is one sweep of Nyaa's listings: the uploads it read, by category, newest first.
@@ -36,39 +34,54 @@ type SweepRun struct {
 	Rows     []nyaa.Row `json:"rows"`
 }
 
-// SweepStore is the sweeps folder. The newest run is kept in memory: every check rematches it.
+// SweepStore is the sweeps table. The newest run is kept in memory: every check rematches it.
 type SweepStore struct {
-	dir string
-	mu  sync.Mutex
+	table *state.Table
+	mu    sync.Mutex
 	// last is the newest run, read from disk once.
 	last       *SweepRun
 	lastLoaded bool
-	// cache holds the runs Recent read, by file name: every check asks for them.
+	// cache holds the runs Recent read, by key: every check asks for them.
 	cache map[string]*SweepRun
 }
 
-// NewSweepStore opens the store at dir (created on the first save).
-func NewSweepStore(dir string) *SweepStore { return &SweepStore{dir: dir} }
-
-func (s *SweepStore) files() ([]string, error) {
-	entries, err := os.ReadDir(s.dir)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
+// sweepFileKey is the key of an old sweep file: its unix seconds.
+func sweepFileKey(name string) (string, bool) {
+	key, ok := strings.CutSuffix(name, ".json")
+	if !ok {
+		return "", false
 	}
+	if _, err := strconv.ParseInt(key, 10, 64); err != nil {
+		return "", false
+	}
+	return key, true
+}
+
+func sweepFileBody(data []byte) ([]byte, error) {
+	var run SweepRun
+	if err := json.Unmarshal(data, &run); err != nil {
+		return nil, err
+	}
+	return json.Marshal(run)
+}
+
+// NewSweepStore opens the store in the database of dir's parent; dir is the sweeps folder it
+// imports once.
+func NewSweepStore(dir string) *SweepStore {
+	return &SweepStore{table: state.ForFolder(dir, sweepFileKey, sweepFileBody)}
+}
+
+// keys are the stored sweeps' keys, oldest first.
+func (s *SweepStore) keys() ([]string, error) {
+	all, err := s.table.Keys()
 	if err != nil {
 		return nil, err
 	}
-	var out []string
-	for _, e := range entries {
-		if e.IsDir() || !strings.HasSuffix(e.Name(), ".json") {
-			continue
-		}
-		if _, err := strconv.ParseInt(strings.TrimSuffix(e.Name(), ".json"), 10, 64); err != nil {
-			continue
-		}
-		out = append(out, e.Name())
-	}
-	// Same-length decimal names sort as numbers; a shorter one is older.
+	out := slices.DeleteFunc(all, func(k string) bool {
+		_, err := strconv.ParseInt(k, 10, 64)
+		return err != nil
+	})
+	// Same-length decimal keys sort as numbers; a shorter one is older.
 	slices.SortFunc(out, func(a, b string) int {
 		if len(a) != len(b) {
 			return len(a) - len(b)
@@ -78,14 +91,17 @@ func (s *SweepStore) files() ([]string, error) {
 	return out, nil
 }
 
-func (s *SweepStore) read(name string) (*SweepRun, error) {
-	data, err := os.ReadFile(filepath.Join(s.dir, name))
+func (s *SweepStore) read(key string) (*SweepRun, error) {
+	data, ok, err := s.table.Get(key)
 	if err != nil {
 		return nil, err
 	}
+	if !ok {
+		return nil, fmt.Errorf("sweep %s is gone", key)
+	}
 	var run SweepRun
 	if err := json.Unmarshal(data, &run); err != nil {
-		return nil, fmt.Errorf("parse sweep %s: %w", name, err)
+		return nil, fmt.Errorf("parse sweep %s: %w", key, err)
 	}
 	return &run, nil
 }
@@ -101,7 +117,7 @@ func (s *SweepStore) lastLocked() (*SweepRun, error) {
 	if s.lastLoaded {
 		return s.last, nil
 	}
-	names, err := s.files()
+	names, err := s.keys()
 	if err != nil {
 		return nil, err
 	}
@@ -109,7 +125,7 @@ func (s *SweepStore) lastLocked() (*SweepRun, error) {
 	for i := len(names) - 1; i >= 0; i-- {
 		run, err := s.read(names[i])
 		if err != nil {
-			continue // a damaged file: the one before it is the newest readable
+			continue // a damaged row: the one before it is the newest readable
 		}
 		s.last = run
 		return run, nil
@@ -123,7 +139,7 @@ func (s *SweepStore) lastLocked() (*SweepRun, error) {
 func (s *SweepStore) Recent(since time.Time) (rows []nyaa.Row, readAt time.Time, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	names, err := s.files()
+	names, err := s.keys()
 	if err != nil {
 		return nil, time.Time{}, err
 	}
@@ -132,7 +148,7 @@ func (s *SweepStore) Recent(since time.Time) (rows []nyaa.Row, readAt time.Time,
 	}
 	keep := map[string]bool{}
 	for i, name := range names {
-		secs, _ := strconv.ParseInt(strings.TrimSuffix(name, ".json"), 10, 64)
+		secs, _ := strconv.ParseInt(name, 10, 64)
 		if time.Unix(secs, 0).Before(since) && i != len(names)-1 {
 			continue
 		}
@@ -162,7 +178,7 @@ func (s *SweepStore) Recent(since time.Time) (rows []nyaa.Row, readAt time.Time,
 func (s *SweepStore) All() (rows []nyaa.Row, readAt time.Time, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	names, err := s.files()
+	names, err := s.keys()
 	if err != nil {
 		return nil, time.Time{}, err
 	}
@@ -184,36 +200,31 @@ func (s *SweepStore) All() (rows []nyaa.Row, readAt time.Time, err error) {
 func (s *SweepStore) Save(run SweepRun, keepDays int) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if err := os.MkdirAll(s.dir, 0o755); err != nil {
-		return fmt.Errorf("create sweeps folder: %w", err)
-	}
 	data, err := json.Marshal(run)
 	if err != nil {
 		return err
 	}
-	name := strconv.FormatInt(run.ReadAt.Unix(), 10) + ".json"
-	tmp := filepath.Join(s.dir, name+".tmp")
-	if err := os.WriteFile(tmp, data, 0o644); err != nil {
-		return fmt.Errorf("write sweep: %w", err)
-	}
-	if err := os.Rename(tmp, filepath.Join(s.dir, name)); err != nil {
+	name := strconv.FormatInt(run.ReadAt.Unix(), 10)
+	if err := s.table.Put(name, data); err != nil {
 		return fmt.Errorf("write sweep: %w", err)
 	}
 	s.last, s.lastLoaded = &run, true
 
-	names, err := s.files()
+	names, err := s.keys()
 	if err != nil {
 		return nil
 	}
 	cutoff := run.ReadAt.Add(-time.Duration(keepDays) * 24 * time.Hour)
+	var old []string
 	for _, n := range names {
 		if n == name {
 			continue
 		}
-		secs, _ := strconv.ParseInt(strings.TrimSuffix(n, ".json"), 10, 64)
+		secs, _ := strconv.ParseInt(n, 10, 64)
 		if keepDays <= 0 || time.Unix(secs, 0).Before(cutoff) {
-			_ = os.Remove(filepath.Join(s.dir, n))
+			old = append(old, n)
 		}
 	}
+	_ = s.table.Delete(old...)
 	return nil
 }

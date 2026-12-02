@@ -40,3 +40,6 @@ the `POST` answers 409 `BLACKLISTED` until the body carries `unblacklist`, which
 - Consolidating `DownloadStandaloneAnime` with `handleSavedEpisodes` "to reuse the save" (see (d)).
 - Filtering the standalone by `DownloadMediaStatuses` on append: whoever asked for the anime by hand wants to track it also while it is `NOT_YET_RELEASED`.
 - Reintroducing `anilist_usernames` as a required field (on any of the four layers) "because the app is about the AniList list": it stopped being (see (g)).
+
+**Amendment (2026-12-02, see [#218](218-app-state-lives-in-one-sqlite-database-one-row-per.md)):** the loose ids are rows of the `standalone_animes`
+table of `state.db` (one per media id), imported once from the `standalone_animes` file.

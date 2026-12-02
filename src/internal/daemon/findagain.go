@@ -22,10 +22,10 @@ import (
 // Find again (decisions/208): the user asks the app to search Nyaa now for an episode or a whole
 // anime and take the best release by the anime's ranking, like a check would. An episode already
 // downloaded from that release is left alone; one downloaded from another release gets the new one,
-// and the old torrent and its files stay until the new one is in the library (replacements.json),
+// and the old torrent and its files stay until the new one is in the library (the replacements table),
 // then go. A new torrent that fails gives the old records back.
 
-// replacementStore is replacements.json, set once at start (SetReplacementStore). Unset (tests,
+// replacementStore is the replacements table, set once at start (SetReplacementStore). Unset (tests,
 // debug): find again replaces at once, with nothing to wait on.
 var replacementStore atomic.Pointer[files.ReplacementStore]
 

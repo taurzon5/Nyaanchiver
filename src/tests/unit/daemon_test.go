@@ -26,7 +26,7 @@ func TestAnimeVerification_ErrorHandling_ConfigLoadError(t *testing.T) {
 	mockFS := &mockFileSystemForDaemon{
 		loadConfigsError: &testError{msg: "config load error"},
 	}
-	fileManager := files.NewManager(mockFS, "/test/config.json", "/test/episodes.json", "/test/blocked_episodes", "/test/anime_settings", "/test/standalone_animes")
+	fileManager := daemonTestManager(t, mockFS)
 
 	state := daemon.NewState()
 	notifier := newMockNotifier()
@@ -64,7 +64,7 @@ func TestAnimeVerification_ErrorHandling_EpisodesLoadError(t *testing.T) {
 		configContent:     createValidConfigJSON(t),
 		loadEpisodesError: &testError{msg: "episodes load error"},
 	}
-	fileManager := files.NewManager(mockFS, "/test/config.json", "/test/episodes.json", "/test/blocked_episodes", "/test/anime_settings", "/test/standalone_animes")
+	fileManager := daemonTestManager(t, mockFS)
 
 	state := daemon.NewState()
 	notifier := newMockNotifier()
@@ -112,7 +112,7 @@ func TestAnimeVerification_ContextCancellation(t *testing.T) {
 		configContent:   createValidConfigJSON(t),
 		episodesContent: []byte("[]"), // Empty episodes
 	}
-	fileManager := files.NewManager(mockFS, "/test/config.json", "/test/episodes.json", "/test/blocked_episodes", "/test/anime_settings", "/test/standalone_animes")
+	fileManager := daemonTestManager(t, mockFS)
 
 	state := daemon.NewState()
 	notifier := newMockNotifier()
@@ -153,7 +153,7 @@ func TestAnimeVerification_LogsGenerated(t *testing.T) {
 	mockFS := &mockFileSystemForDaemon{
 		loadConfigsError: &testError{msg: "test error"},
 	}
-	fileManager := files.NewManager(mockFS, "/test/config.json", "/test/episodes.json", "/test/blocked_episodes", "/test/anime_settings", "/test/standalone_animes")
+	fileManager := daemonTestManager(t, mockFS)
 
 	state := daemon.NewState()
 	ctx := context.Background()
@@ -184,7 +184,7 @@ func TestAnimeVerification_StatusResetOnError(t *testing.T) {
 	mockFS := &mockFileSystemForDaemon{
 		loadConfigsError: &testError{msg: "test error"},
 	}
-	fileManager := files.NewManager(mockFS, "/test/config.json", "/test/episodes.json", "/test/blocked_episodes", "/test/anime_settings", "/test/standalone_animes")
+	fileManager := daemonTestManager(t, mockFS)
 
 	ctx := context.Background()
 	daemon.AnimeVerification(ctx, fileManager, state, nil, torrents.NewFakeBackend(), files.NewLibrarian(files.NewOSFileSystem()))
@@ -240,7 +240,7 @@ func TestStartLoop_StatusTransitions(t *testing.T) {
 	mockFS := &mockFileSystemForDaemon{
 		loadConfigsError: &testError{msg: "test error"},
 	}
-	fileManager := files.NewManager(mockFS, "/test/config.json", "/test/episodes.json", "/test/blocked_episodes", "/test/anime_settings", "/test/standalone_animes")
+	fileManager := daemonTestManager(t, mockFS)
 
 	state := daemon.NewState()
 	notifier := newMockNotifier()
@@ -324,7 +324,7 @@ func TestStartLoop_StatusCheckingDuringVerification(t *testing.T) {
 		configContent:   createValidConfigJSON(t),
 		episodesContent: []byte("[]"),
 	}
-	fileManager := files.NewManager(mockFS, "/test/config.json", "/test/episodes.json", "/test/blocked_episodes", "/test/anime_settings", "/test/standalone_animes")
+	fileManager := daemonTestManager(t, mockFS)
 
 	state := daemon.NewState()
 	notifier := newMockNotifier()
@@ -394,6 +394,15 @@ func TestStartLoop_StatusCheckingDuringVerification(t *testing.T) {
 	stopLoop(t, loopControl, state, loopControl.Done)
 }
 
+// daemonTestManager reads config.json and the old episodes file through mockFS; the state tables
+// live in the state.db of a temporary folder (decisions/218).
+func daemonTestManager(t *testing.T, mockFS files.FileSystem) *files.FileManager {
+	t.Helper()
+	dir := t.TempDir()
+	return files.NewManager(mockFS, filepath.Join(dir, "config.json"), filepath.Join(dir, "episodes.json"),
+		filepath.Join(dir, "blocked_episodes"), filepath.Join(dir, "anime_settings"), filepath.Join(dir, "standalone_animes"))
+}
+
 // mockFileSystemForDaemon is a mock filesystem for testing daemon functions
 type mockFileSystemForDaemon struct {
 	configContent     []byte
@@ -403,7 +412,7 @@ type mockFileSystemForDaemon struct {
 }
 
 func (m *mockFileSystemForDaemon) Stat(filename string) (fs.FileInfo, error) {
-	if filename == "/test/config.json" {
+	if filepath.Base(filename) == "config.json" {
 		if m.loadConfigsError != nil {
 			return nil, m.loadConfigsError
 		}
@@ -412,7 +421,7 @@ func (m *mockFileSystemForDaemon) Stat(filename string) (fs.FileInfo, error) {
 		}
 		return &mockFileInfoForDaemon{name: "config.json", size: int64(len(m.configContent))}, nil
 	}
-	if filename == "/test/episodes.json" {
+	if filepath.Base(filename) == "episodes.json" {
 		if m.loadEpisodesError != nil {
 			return nil, m.loadEpisodesError
 		}
@@ -425,7 +434,7 @@ func (m *mockFileSystemForDaemon) Stat(filename string) (fs.FileInfo, error) {
 }
 
 func (m *mockFileSystemForDaemon) ReadFile(filename string) ([]byte, error) {
-	if filename == "/test/config.json" {
+	if filepath.Base(filename) == "config.json" {
 		if m.loadConfigsError != nil {
 			return nil, m.loadConfigsError
 		}
@@ -434,7 +443,7 @@ func (m *mockFileSystemForDaemon) ReadFile(filename string) ([]byte, error) {
 		}
 		return m.configContent, nil
 	}
-	if filename == "/test/episodes.json" {
+	if filepath.Base(filename) == "episodes.json" {
 		if m.loadEpisodesError != nil {
 			return nil, m.loadEpisodesError
 		}

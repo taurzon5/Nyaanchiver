@@ -25,7 +25,7 @@ import (
 // What the app sees comes from one poll loop on sync/maindata: List and Get read its snapshot, and
 // a torrent crossing into "complete" or into an error fires the callbacks.
 //
-// Placement is the app's (planFiles, placements.json), applied through qBittorrent: a placed
+// Placement is the app's (planFiles, the placements table), applied through qBittorrent: a placed
 // torrent is added at the library root, stopped as soon as its file list is known
 // (stopCondition=MetadataReceived), its files renamed to their planned paths (with ".part" while
 // downloading when the placement asks for part files), and only then started — so qBittorrent never
@@ -152,8 +152,8 @@ type qbitSent struct {
 	at    time.Time
 }
 
-// NewQBitBackend returns a backend whose state (placements.json, the download root id) lives in
-// dataDir. settings is read on every Ensure, so a changed
+// NewQBitBackend returns a backend whose state (the placements table, the download root id file)
+// lives in dataDir. settings is read on every Ensure, so a changed
 // URL or password applies on the next pass without a restart.
 func NewQBitBackend(dataDir string, settings func() (QBitSettings, error)) *QBitBackend {
 	return &QBitBackend{

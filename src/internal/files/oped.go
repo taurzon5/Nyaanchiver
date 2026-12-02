@@ -1,17 +1,15 @@
 package files
 
 import (
-	"encoding/json"
-	"errors"
 	"fmt"
-	"io/fs"
-	"os"
 	"strings"
 	"sync"
 	"time"
+
+	"AutoAnimeDownloader/src/internal/state"
 )
 
-// OPEDFileName is the record of the creditless openings and endings the app took, one torrent per
+// OPEDFileName is the file the op_ed table imports once (decisions/218): the record of the creditless openings and endings the app took, one torrent per
 // anime (decisions/211). It keeps them from being fetched twice, makes their torrent a referenced
 // one for the orphan sweep, and says which torrent goes when the anime leaves the library.
 const OPEDFileName = "op_ed.json"
@@ -41,7 +39,7 @@ type OPEDRecord struct {
 	Released bool `json:"released,omitempty"`
 }
 
-// OPEDState is op_ed.json.
+// OPEDState is the op_ed table's one row.
 type OPEDState struct {
 	Records []OPEDRecord `json:"records"`
 }
@@ -66,26 +64,23 @@ func (st OPEDState) ByHash(hash string) (OPEDRecord, bool) {
 	return OPEDRecord{}, false
 }
 
-// OPEDStore is op_ed.json. Every change goes through it under one lock.
+// OPEDStore is the op_ed table: the whole OPEDState in one row (op_ed.json until decisions/218).
+// Every change goes through it under one lock.
 type OPEDStore struct {
-	path string
-	mu   sync.Mutex
+	table *state.Table
+	mu    sync.Mutex
 }
 
-// NewOPEDStore opens the store at path (created on the first save).
-func NewOPEDStore(path string) *OPEDStore { return &OPEDStore{path: path} }
+// NewOPEDStore opens the store in the database of path's folder; path is the op_ed.json it imports
+// once.
+func NewOPEDStore(path string) *OPEDStore {
+	return &OPEDStore{table: state.ForFile(path, state.Doc, state.ParseDoc[OPEDState]())}
+}
 
 func (s *OPEDStore) loadLocked() (OPEDState, error) {
-	var st OPEDState
-	data, err := os.ReadFile(s.path)
-	switch {
-	case errors.Is(err, fs.ErrNotExist):
-	case err != nil:
-		return st, fmt.Errorf("read op_ed records: %w", err)
-	case len(data) > 0:
-		if err := json.Unmarshal(data, &st); err != nil {
-			return st, fmt.Errorf("parse op_ed records: %w", err)
-		}
+	st, err := state.LoadDoc[OPEDState](s.table)
+	if err != nil {
+		return OPEDState{}, fmt.Errorf("read op_ed records: %w", err)
 	}
 	return st, nil
 }
@@ -108,15 +103,7 @@ func (s *OPEDStore) Update(change func(*OPEDState) error) (OPEDState, error) {
 	if err := change(&st); err != nil {
 		return st, err
 	}
-	data, err := json.MarshalIndent(st, "", "  ")
-	if err != nil {
-		return st, err
-	}
-	tmp := s.path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o644); err != nil {
-		return st, fmt.Errorf("write op_ed records: %w", err)
-	}
-	if err := os.Rename(tmp, s.path); err != nil {
+	if err := state.SaveDocValue(s.table, st); err != nil {
 		return st, fmt.Errorf("write op_ed records: %w", err)
 	}
 	return st, nil

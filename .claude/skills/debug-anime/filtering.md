@@ -44,7 +44,7 @@ consider a better variant (shorter prefixes; the cut at the first comma or colon
 `searchNyaaWithVariants` (`daemon/search.go`) **searches every variant** (aliases last) and ranks the
 union ([decisions/076](../../../docs/agents/decisions/076-searchnyaawithvariants-stops-at-the-first-variant.md),
 which replaced #76's stop at the first answer). A name one word off the title is not dropped but held
-for review: look in `reviews.json` or the To review page before calling an episode "not found"
+for review: look in the To review page (`reviews list`, the `reviews` table of `state.db`) before calling an episode "not found"
 ([decisions/172](../../../docs/agents/decisions/172-a-close-but-unsure-name-is-held-for-review.md)).
 
 ## 6. Result filtering

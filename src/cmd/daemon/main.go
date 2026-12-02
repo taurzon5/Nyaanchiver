@@ -27,6 +27,7 @@ import (
 	"AutoAnimeDownloader/src/internal/logger"
 	"AutoAnimeDownloader/src/internal/notifications"
 	"AutoAnimeDownloader/src/internal/nyaa"
+	"AutoAnimeDownloader/src/internal/state"
 	"AutoAnimeDownloader/src/internal/torrents"
 	"AutoAnimeDownloader/src/internal/tray"
 	"AutoAnimeDownloader/src/internal/updates"
@@ -147,6 +148,10 @@ func runDebugAnime(animeId int) {
 		os.Exit(1)
 	}
 	defer closeLog()
+
+	// The real data folder, beside a daemon that may be of another version: read state.db or the
+	// JSON files as they are, never import them (decisions/218).
+	state.SetReadOnly()
 
 	fileManager, err := files.NewDefaultFileManager()
 	if err != nil {
@@ -293,6 +298,9 @@ func main() {
 	if err := daemon.RetireRain(fileManager, dataDir, legacyClient); err != nil {
 		logger.Logger.Error().Err(err).Msg("Failed to retire the built-in torrent client's records; the verification pass will retry")
 	}
+	// These stores, like the file manager's state and the notification state above, keep their
+	// records in the data dir's state.db; the path each one takes is the JSON file it used to write,
+	// imported once and kept as <name>.migrated (decisions/218).
 	jobQueue := daemon.NewJobQueue(fileManager, filepath.Join(dataDir, "pending_jobs.json"))
 	// What each added torrent was (the anime page's torrent cards), written at every add.
 	daemon.SetReleaseStore(files.NewReleaseStore(filepath.Join(dataDir, daemon.ReleasesFileName)))
@@ -403,7 +411,7 @@ func main() {
 		}
 	})
 	apiServer.Browser.SetOnChange(func(st browser.Status) { apiServer.WSManager.Broadcast("browser_status", st) })
-	apiServer.Gathered = browser.NewStore(filepath.Join(browserDir, "gathered.json"), func() int {
+	apiServer.Gathered = browser.NewStore(dataDir, func() int {
 		cfg, err := fileManager.LoadConfigs()
 		if err != nil {
 			return files.DefaultConfig().BrowserGatheredDays

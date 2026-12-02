@@ -73,7 +73,7 @@ func (p *Priorities) Family(family string) *FamilyRanking {
 }
 
 // legacyPriorities is the ranking before the families (one criteria order and one list of each kind
-// for every release). config.json, queues.json and an old `priorities set` file still carry it.
+// for every release). config.json, the queues table and an old `priorities set` file still carry it.
 type legacyPriorities struct {
 	CriteriaOrder []string `json:"criteria_order"`
 	Fansubs       []string `json:"fansubs"`

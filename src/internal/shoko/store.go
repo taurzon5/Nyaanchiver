@@ -2,16 +2,17 @@ package shoko
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
-	"os"
 	"path/filepath"
 	"sort"
 	"sync"
 	"time"
+
+	"AutoAnimeDownloader/src/internal/state"
 )
 
-// StateFileName is the store's file in the data dir.
+// StateFileName is the file the store lived in, in the data dir, until decisions/218: now the shoko
+// table of the data dir's database (the whole State in one row), which imports it once.
 const StateFileName = "shoko.json"
 
 // State is what the app knows of a Shoko library, saved between runs.
@@ -34,9 +35,9 @@ type State struct {
 	ImportFolders []ImportFolder `json:"import_folders,omitempty"`
 }
 
-// Store keeps the State in a file and syncs it with Shoko.
+// Store keeps the State in the shoko table and syncs it with Shoko.
 type Store struct {
-	path string
+	table *state.Table
 	// syncMu runs one Sync or RefreshSeries at a time: each reads the state, talks to Shoko, then
 	// writes it back, and two at once would overwrite each other.
 	syncMu sync.Mutex
@@ -44,11 +45,11 @@ type Store struct {
 	state  State
 }
 
-// NewStore loads the store from dataDir, or starts empty.
+// NewStore loads the store from dataDir's database, or starts empty.
 func NewStore(dataDir string) *Store {
-	s := &Store{path: filepath.Join(dataDir, StateFileName)}
-	if data, err := os.ReadFile(s.path); err == nil {
-		_ = json.Unmarshal(data, &s.state)
+	s := &Store{table: state.ForFile(filepath.Join(dataDir, StateFileName), state.Doc, state.ParseDoc[State]())}
+	if st, err := state.LoadDoc[State](s.table); err == nil {
+		s.state = st
 	}
 	if s.state.Series == nil {
 		s.state.Series = map[int]Series{}
@@ -159,15 +160,7 @@ func (s *Store) SetImportFolders(folders []ImportFolder) error {
 }
 
 func (s *Store) saveLocked() error {
-	data, err := json.MarshalIndent(s.state, "", "  ")
-	if err != nil {
-		return err
-	}
-	tmp := s.path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, s.path)
+	return state.SaveDocValue(s.table, s.state)
 }
 
 // Due reports whether a sync should run now: never synced, synced from another server, or the last

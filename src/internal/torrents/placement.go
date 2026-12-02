@@ -1,7 +1,6 @@
 package torrents
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -14,6 +13,7 @@ import (
 
 	"AutoAnimeDownloader/src/internal/logger"
 	"AutoAnimeDownloader/src/internal/nyaa"
+	"AutoAnimeDownloader/src/internal/state"
 )
 
 // Direct library mode writes each torrent straight to its final library path and seeds it from
@@ -22,7 +22,7 @@ import (
 // starts (decisions/142).
 //
 // The map is frozen the first time the backend learns the torrent's file list (its metadata
-// arrived) and saved in placements.json in the data dir. After that nothing
+// arrived) and saved in the placements table of the data dir's database. After that nothing
 // recomputes it: a restart, a renamed anime, a changed setting or an AniList correction never
 // moves a file that is seeding (decisions/136). Every stored path is RELATIVE to the library root
 // (completed_anime_path) and resolved against the current root on use, so a library the user
@@ -47,8 +47,9 @@ const (
 // nothing else (decisions/139), so the torrent stays stopped with this error.
 var ErrPlacedFileMissing = errors.New("library file of a finished torrent is missing")
 
-// placementsFileName is where the placements live, in the data dir: client state the app keeps,
-// not user configuration.
+// placementsFileName is the file the placements lived in, in the data dir, until decisions/218: now
+// the placements table of the data dir's database, one row per hash, which imports it once. Client
+// state the app keeps, not user configuration.
 const placementsFileName = "placements.json"
 
 // partSuffix marks a file that is still downloading when PlacementRequest.PartFiles is set. A
@@ -262,36 +263,40 @@ func (p Placement) VideoPaths() []string {
 	return out
 }
 
-// placementStore persists placements by hash. Every method takes mu; the file is rewritten
-// whole on every change (a few KB) through a temp file and a rename, so a crash never leaves a
+// placementStore persists placements by hash, one row each in the placements table. Every method
+// takes mu; a change is saved in one transaction (the rows that changed), so a crash never leaves a
 // half-written map — losing the map would lose where a seeding torrent's files are.
 type placementStore struct {
-	mu   sync.Mutex
-	path string
-	byID map[string]Placement
+	mu sync.Mutex
+	// table is nil for a store that never persists (tests).
+	table *state.Table
+	byID  map[string]Placement
 	// planMu serializes planning: between "is this destination free?" and saving the map, a second
 	// torrent planned at the same moment could pick the same free path. Held across a whole plan
 	// (QBitBackend.applyPlacement); mu is still taken inside for each read and write.
 	planMu sync.Mutex
 }
 
+// newPlacementStore loads the placements table of path's folder; path is the placements.json it
+// imports once. "" never persists.
 func newPlacementStore(path string) *placementStore {
-	s := &placementStore{path: path, byID: map[string]Placement{}}
-	data, err := os.ReadFile(path)
-	switch {
-	case errors.Is(err, os.ErrNotExist):
-	case err != nil:
-		logger.Logger.Warn().Err(err).Str("path", path).Msg("Failed to read torrent placements")
-	default:
-		if err := json.Unmarshal(data, &s.byID); err != nil {
-			logger.Logger.Warn().Err(err).Str("path", path).Msg("Torrent placements are corrupt; direct-mode torrents will not find their files")
-			s.byID = map[string]Placement{}
-		}
+	s := &placementStore{byID: map[string]Placement{}}
+	if path == "" {
+		return s
+	}
+	s.table = state.ForFile(path, state.Map, state.ParseMap[string, Placement](state.StringKey))
+	rows, err := s.table.Rows()
+	if err == nil {
+		s.byID, err = state.DecodeMap[string, Placement](rows, state.ParseStringKey)
+	}
+	if err != nil {
+		logger.Logger.Warn().Err(err).Str("path", path).Msg("Torrent placements are unreadable; direct-mode torrents will not find their files")
+		s.byID = map[string]Placement{}
 	}
 	return s
 }
 
-// KeepPlacements marks the placements of these hashes Kept in dataDir's placements.json, before any
+// KeepPlacements marks the placements of these hashes Kept in dataDir's placements table, before any
 // backend opens it: their files are the user's from then on, so neither the orphan sweep nor a
 // staging cleanup deletes them, and a re-add of the hash resumes into them (decisions/137). Hashes
 // with no placement are skipped. daemon.RetireRain uses it for the built-in client's unfinished
@@ -554,21 +559,14 @@ func (s *placementStore) ownerOf(root, library, path string) string {
 }
 
 func (s *placementStore) saveLocked() error {
-	if s.path == "" {
+	if s.table == nil {
 		return nil // tests that never persist
 	}
-	data, err := json.MarshalIndent(s.byID, "", "  ")
+	rows, err := state.EncodeMap(s.byID, state.StringKey)
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(s.path), 0755); err != nil {
-		return err
-	}
-	tmp := s.path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0644); err != nil {
-		return err
-	}
-	return os.Rename(tmp, s.path)
+	return s.table.Save(rows)
 }
 
 // planFiles computes the frozen file map of a placement from the torrent's file list (its paths

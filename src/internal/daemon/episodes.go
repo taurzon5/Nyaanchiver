@@ -1302,10 +1302,10 @@ func attemptDownloadWithRetries(configs *files.Config, backend torrents.TorrentB
 	return "", nyaa.TorrentResult{}
 }
 
-// RemoveEpisodesWithLinks removes the given episodes from the saved-episodes file and frees
+// RemoveEpisodesWithLinks removes the given episodes from the saved episodes and frees
 // their disk space (library file + torrent, with the batch guard applied).
 // Exposed for API handlers (manual delete / redownload / replace): it returns an error when the
-// record could not actually leave the saved-episodes file, so the handler can answer 500 and
+// record could not actually leave the saved episodes, so the handler can answer 500 and
 // abort instead of adding a new torrent that the stale record would shadow.
 func RemoveEpisodesWithLinks(fm FileManagerInterface, backend torrents.TorrentBackend, librarian files.Librarian, keys []files.EpisodeKey) error {
 	if len(keys) == 0 {
@@ -1478,7 +1478,7 @@ func withoutKeptForever(configs *files.Config, backend torrents.TorrentBackend, 
 // whole torrent goes (raw filenames can't be safely mapped to a single episode).
 //
 // Freeing disk space is best-effort (a failed file/torrent removal is logged and skipped),
-// but a failure to drop the records from the saved-episodes file is returned: the caller decides
+// but a failure to drop the records from the saved episodes is returned: the caller decides
 // whether that is fatal (API handlers) or merely logged (the automatic loop).
 //
 // keepData, when true, skips the library-file removal loop entirely and is passed through to

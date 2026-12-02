@@ -1,7 +1,6 @@
 package daemon
 
 import (
-	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -9,6 +8,7 @@ import (
 	"testing"
 
 	"AutoAnimeDownloader/src/internal/files"
+	"AutoAnimeDownloader/src/internal/state"
 )
 
 func rainRecords() []files.EpisodeStruct {
@@ -128,18 +128,18 @@ func TestRetireRain_KeepsTheFilesOfUnfinishedDownloads(t *testing.T) {
 	if err := RetireRain(fm, dir, ""); err != nil {
 		t.Fatal(err)
 	}
-	data, err := os.ReadFile(filepath.Join(dir, "placements.json"))
+	rows, err := state.ForFile(filepath.Join(dir, "placements.json"), state.Map, nil).Rows()
 	if err != nil {
 		t.Fatal(err)
 	}
-	var got map[string]struct {
+	got, err := state.DecodeMap[string, struct {
 		Kept bool `json:"kept"`
-	}
-	if err := json.Unmarshal(data, &got); err != nil {
+	}](rows, state.ParseStringKey)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if !got["bbbb"].Kept || got["aaaa"].Kept {
-		t.Fatalf("placements = %s; want only the unfinished bbbb kept", data)
+	if len(got) != 2 || !got["bbbb"].Kept || got["aaaa"].Kept {
+		t.Fatalf("placements = %+v; want only the unfinished bbbb kept", got)
 	}
 }
 

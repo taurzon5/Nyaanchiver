@@ -9,7 +9,7 @@ import (
 	"AutoAnimeDownloader/src/internal/nyaa"
 )
 
-// queueStore is queues.json, set once at start (SetQueueStore). Package state for the same reason
+// queueStore is the queues table, set once at start (SetQueueStore). Package state for the same reason
 // as releaseStore: the search sits deep in the pass and in the API's manual downloads and previews,
 // and none of them carries State. Unset (tests, debug runs), every anime is in the default queue.
 var queueStore atomic.Pointer[files.QueueStore]

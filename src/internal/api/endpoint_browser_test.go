@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"runtime"
 	"testing"
 
@@ -18,7 +17,7 @@ func browserServer(t *testing.T) *Server {
 	dir := t.TempDir()
 	return &Server{
 		Browser:  browser.NewManager(dir, "http://127.0.0.1:8091", func() browser.Settings { return browser.Settings{Access: browser.AccessRandom} }),
-		Gathered: browser.NewStore(filepath.Join(dir, "gathered.json"), func() int { return 30 }),
+		Gathered: browser.NewStore(t.TempDir(), func() int { return 30 }),
 	}
 }
 

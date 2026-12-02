@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/url"
-	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -17,6 +16,7 @@ import (
 	"time"
 
 	"AutoAnimeDownloader/src/internal/logger"
+	"AutoAnimeDownloader/src/internal/state"
 )
 
 // The gathered list: what the gathering add-on read from the pages browsed in the app's Firefox
@@ -137,12 +137,17 @@ type AddResult struct {
 // ErrReleaseNotFound is an id the list doesn't have.
 var ErrReleaseNotFound = errors.New("no gathered release with that id")
 
-// Store keeps the gathered list in memory and in gathered.json, written a few seconds after a
+// GatheredFile is where the gathered list lived, under the data folder, until decisions/218: now the
+// gathered table of the data folder's database, one row per release ("release:<id>") and per page
+// ("page:<url>"), which imports it once.
+var GatheredFile = filepath.Join("browser", "gathered.json")
+
+// Store keeps the gathered list in memory and in the gathered table, saved a few seconds after a
 // change.
 type Store struct {
-	path string
-	days func() int
-	now  func() time.Time
+	table *state.Table
+	days  func() int
+	now   func() time.Time
 
 	mu       sync.Mutex
 	releases map[string]*Release
@@ -151,33 +156,81 @@ type Store struct {
 	pruned   time.Time
 }
 
+// storeFile is the old gathered.json, read only by the import.
 type storeFile struct {
 	Releases []*Release `json:"releases"`
 	Pages    []*Page    `json:"pages"`
 }
 
-// saveDelay is how long after a change the file is written. A var for tests.
+const (
+	releaseRowPrefix = "release:"
+	pageRowPrefix    = "page:"
+)
+
+// saveDelay is how long after a change the list is saved. A var for tests.
 var saveDelay = 3 * time.Second
 
-// NewStore loads path (missing or unreadable: an empty list, logged). days is the retention
-// setting, read at each prune; 0 keeps everything.
-func NewStore(path string, days func() int) *Store {
-	s := &Store{path: path, days: days, now: time.Now, releases: map[string]*Release{}, pages: map[string]*Page{}}
-	data, err := os.ReadFile(path)
-	if err == nil {
-		var f storeFile
-		if err := json.Unmarshal(data, &f); err != nil {
-			logger.Logger.Warn().Err(err).Str("path", path).Msg("Browser: the gathered list is unreadable; starting empty")
+func parseGatheredFile(data []byte) ([]state.Row, error) {
+	var f storeFile
+	if err := json.Unmarshal(data, &f); err != nil {
+		return nil, err
+	}
+	return gatheredRows(f.Releases, f.Pages)
+}
+
+func gatheredRows(releases []*Release, pages []*Page) ([]state.Row, error) {
+	var rows []state.Row
+	for _, r := range releases {
+		if r == nil || r.ID == "" {
+			continue
 		}
-		for _, r := range f.Releases {
-			if r != nil && r.ID != "" {
-				s.releases[r.ID] = r
+		body, err := json.Marshal(r)
+		if err != nil {
+			return nil, err
+		}
+		rows = append(rows, state.Row{Key: releaseRowPrefix + r.ID, Body: body})
+	}
+	for _, p := range pages {
+		if p == nil || p.URL == "" {
+			continue
+		}
+		body, err := json.Marshal(p)
+		if err != nil {
+			return nil, err
+		}
+		rows = append(rows, state.Row{Key: pageRowPrefix + p.URL, Body: body})
+	}
+	return rows, nil
+}
+
+// NewStore loads the gathered table of dataDir's database (unreadable: an empty list, logged). days
+// is the retention setting, read at each prune; 0 keeps everything.
+func NewStore(dataDir string, days func() int) *Store {
+	path := filepath.Join(dataDir, GatheredFile)
+	s := &Store{
+		table: state.ForFile(path, state.Map, parseGatheredFile).InDatabaseOf(dataDir),
+		days:  days, now: time.Now, releases: map[string]*Release{}, pages: map[string]*Page{},
+	}
+	rows, err := s.table.Rows()
+	if err != nil {
+		logger.Logger.Warn().Err(err).Str("path", path).Msg("Browser: the gathered list is unreadable; starting empty")
+	}
+	for _, row := range rows {
+		var err error
+		switch {
+		case strings.HasPrefix(row.Key, releaseRowPrefix):
+			var r Release
+			if err = json.Unmarshal(row.Body, &r); err == nil && r.ID != "" {
+				s.releases[r.ID] = &r
+			}
+		case strings.HasPrefix(row.Key, pageRowPrefix):
+			var p Page
+			if err = json.Unmarshal(row.Body, &p); err == nil && p.URL != "" {
+				s.pages[p.URL] = &p
 			}
 		}
-		for _, p := range f.Pages {
-			if p != nil && p.URL != "" {
-				s.pages[p.URL] = p
-			}
+		if err != nil {
+			logger.Logger.Warn().Err(err).Msg("Browser: skipped an unreadable entry of the gathered list")
 		}
 	}
 	s.mu.Lock()
@@ -433,28 +486,23 @@ func (s *Store) scheduleSaveLocked() {
 	})
 }
 
-// Flush writes the file now (the app's shutdown, tests).
+// Flush saves the list now (the app's shutdown, tests): the rows that changed.
 func (s *Store) Flush() {
 	s.mu.Lock()
-	f := storeFile{Releases: make([]*Release, 0, len(s.releases)), Pages: make([]*Page, 0, len(s.pages))}
+	releases := make([]*Release, 0, len(s.releases))
+	pages := make([]*Page, 0, len(s.pages))
 	for _, r := range s.releases {
 		c := *r
-		f.Releases = append(f.Releases, &c)
+		releases = append(releases, &c)
 	}
 	for _, p := range s.pages {
 		c := *p
-		f.Pages = append(f.Pages, &c)
+		pages = append(pages, &c)
 	}
 	s.mu.Unlock()
-	data, err := json.Marshal(f)
+	rows, err := gatheredRows(releases, pages)
 	if err == nil {
-		err = os.MkdirAll(filepath.Dir(s.path), 0o700)
-	}
-	if err == nil {
-		tmp := s.path + ".tmp"
-		if err = os.WriteFile(tmp, data, 0o600); err == nil {
-			err = os.Rename(tmp, s.path)
-		}
+		err = s.table.Save(rows)
 	}
 	if err != nil {
 		logger.Logger.Warn().Err(err).Msg("Browser: failed to save the gathered list")

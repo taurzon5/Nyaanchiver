@@ -1,17 +1,15 @@
 package files
 
 import (
-	"encoding/json"
-	"errors"
 	"fmt"
-	"io/fs"
-	"os"
 	"slices"
 	"strings"
 	"sync"
+
+	"AutoAnimeDownloader/src/internal/state"
 )
 
-// ListsFileName is the lists' store in the data folder. Not in config.json, for the queues' reason:
+// ListsFileName is the file the lists table imports once (decisions/218). Not in config.json, for the queues' reason:
 // PUT /config writes the whole config the Settings page loaded, so a list made in another tab would
 // be lost (decisions/164, decisions/199).
 const ListsFileName = "lists.json"
@@ -95,14 +93,19 @@ func (l AnimeList) Validate() error {
 	return nil
 }
 
-// ListStore is lists.json. Every change goes through it under one lock.
+// ListStore is the lists table, one row per list by id (lists.json until decisions/218). Every change goes
+// through it under one lock.
 type ListStore struct {
-	path string
-	mu   sync.Mutex
+	table *state.Table
+	mu    sync.Mutex
 }
 
-// NewListStore opens the store at path (created on the first save).
-func NewListStore(path string) *ListStore { return &ListStore{path: path} }
+func animeListKey(_ int, item AnimeList) string { return item.ID }
+
+// NewListStore opens the store in the database of path's folder; path is the lists.json it imports once.
+func NewListStore(path string) *ListStore {
+	return &ListStore{table: state.ForFile(path, state.List, state.ParseList(animeListKey))}
+}
 
 // All is the lists, in the order they were made.
 func (s *ListStore) All() ([]AnimeList, error) {
@@ -115,16 +118,16 @@ func (s *ListStore) All() ([]AnimeList, error) {
 }
 
 func (s *ListStore) loadLocked() ([]AnimeList, error) {
-	var list []AnimeList
-	data, err := os.ReadFile(s.path)
-	switch {
-	case errors.Is(err, fs.ErrNotExist):
-	case err != nil:
+	rows, err := s.table.Rows()
+	if err != nil {
 		return nil, fmt.Errorf("read lists: %w", err)
-	case len(data) > 0:
-		if err := json.Unmarshal(data, &list); err != nil {
-			return nil, fmt.Errorf("parse lists: %w", err)
-		}
+	}
+	if len(rows) == 0 {
+		return nil, nil
+	}
+	list, err := state.Decode[AnimeList](rows)
+	if err != nil {
+		return nil, fmt.Errorf("parse lists: %w", err)
 	}
 	return list, nil
 }
@@ -144,15 +147,11 @@ func (s *ListStore) Update(change func([]AnimeList) ([]AnimeList, error)) ([]Ani
 	if next == nil {
 		next = []AnimeList{}
 	}
-	data, err := json.MarshalIndent(next, "", "  ")
+	rows, err := state.Encode(next, animeListKey)
 	if err != nil {
 		return nil, err
 	}
-	tmp := s.path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o644); err != nil {
-		return nil, fmt.Errorf("write lists: %w", err)
-	}
-	if err := os.Rename(tmp, s.path); err != nil {
+	if err := s.table.Save(rows); err != nil {
 		return nil, fmt.Errorf("write lists: %w", err)
 	}
 	return next, nil

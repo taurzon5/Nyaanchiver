@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"AutoAnimeDownloader/src/internal/state"
 )
 
 func TestState_PersistsOnlyWhatChanged(t *testing.T) {
@@ -12,8 +14,8 @@ func TestState_PersistsOnlyWhatChanged(t *testing.T) {
 
 	OpenState(path)
 	UpdateState(func(s *AlertState) bool { return false })
-	if _, err := os.Stat(path); !os.IsNotExist(err) {
-		t.Fatalf("no change must mean no file, stat err = %v", err)
+	if saved, err := state.ForFile(path, state.Doc, nil).Doc(); saved != nil || err != nil {
+		t.Fatalf("no change must mean nothing saved, got %q, %v", saved, err)
 	}
 
 	UpdateState(func(s *AlertState) bool { s.CheckFailing.Streak = 3; return true })

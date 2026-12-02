@@ -101,6 +101,11 @@ the season-range hold (#83) stays until the pass chooses files itself (spec step
 **Amendment (see [#215](215-a-file-already-on-disk-is-tied-to-its-nyaa.md)):** `nyaa-files/` also keeps `<id>.torrent`, the `.torrent` files Found
 files reads (`FetchTorrentMetafile`), for good: a torrent never changes either.
 
+**Amendment (2026-12-02, see [#218](218-app-state-lives-in-one-sqlite-database-one-row-per.md)):** the file lists are still kept forever, but as
+rows of the `nyaa_files` table of `state.db`, one per Nyaa id, no longer as `nyaa-files/<id>.json`:
+the first start imports those files and renames each `<id>.json.migrated`. The `.torrent` files stay
+files in `nyaa-files/`.
+
 **Amendment (see [#216](216-a-name-that-doesnt-say-its-subtitle-languages-is.md)):** the description reading for subtitle languages is a third
 writer of the file-list cache (it reads a view page anyway), and it keeps its own readings, the
 subtitle languages per Nyaa id, for the run, in memory only. Every other Nyaa read stays fresh.

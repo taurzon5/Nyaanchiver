@@ -67,7 +67,7 @@ type ShokoAnimeStatus struct {
 	Owned map[int]shoko.File
 }
 
-// NewShokoService keeps its store (shoko.json) in dataDir.
+// NewShokoService keeps its store (the shoko table) in dataDir's database.
 func NewShokoService(dataDir string) *ShokoService {
 	return &ShokoService{store: shoko.NewStore(dataDir), settle: 10 * time.Second, configCheck: 30 * time.Second, importSettle: 5 * time.Second}
 }

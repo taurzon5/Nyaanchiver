@@ -106,7 +106,8 @@ a file nothing matches is listed and fixed by hand (its anime, or a torrent name
   files to read, and the hashes decide. What costs no search
   runs at once: a torrent the user named, the stored daily sweeps
   ([#190](190-a-check-matches-the-stored-daily-sweep-not-nyaa.md)), the candidates of a search
-  made in the last 12 hours. The `.torrent` files are kept next to the file lists forever
+  made in the last 12 hours. The `.torrent` files are kept in `nyaa-files/` forever, like the file lists (rows of the
+  `nyaa_files` table since [#218](218-app-state-lives-in-one-sqlite-database-one-row-per.md))
   ([#163](163-a-megapack-is-a-torrent-whose-files-map-onto-two.md)): a torrent never changes. The
   worker takes `verificationMu` only for the adoption itself (records, placement, add).
 

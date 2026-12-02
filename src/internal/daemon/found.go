@@ -40,7 +40,7 @@ import (
 
 var foundStore atomic.Pointer[files.FoundStore]
 
-// SetFoundStore sets found_files.json, once at start. Unset (tests, debug): nothing is scanned.
+// SetFoundStore sets the found_files table's store, once at start. Unset (tests, debug): nothing is scanned.
 func SetFoundStore(s *files.FoundStore) { foundStore.Store(s) }
 
 // FoundFiles is the found files' store, nil when unset.
@@ -478,7 +478,7 @@ func foundStep(ctx context.Context, p StartLoopPayload, configs *files.Config, s
 	}
 	list, err := store.All()
 	if err != nil {
-		logger.Logger.Warn().Err(err).Msg("Found files: failed to read found_files.json")
+		logger.Logger.Warn().Err(err).Msg("Found files: failed to read the found files")
 		return false
 	}
 	waiting := func(animeID int) []files.FoundFile {
@@ -930,7 +930,7 @@ func recordFoundMatch(store *files.FoundStore, pairs []foundPair, meta torrents.
 		}
 		return list
 	}); err != nil {
-		logger.Logger.Warn().Err(err).Msg("Found files: failed to save found_files.json")
+		logger.Logger.Warn().Err(err).Msg("Found files: failed to save the found files")
 	}
 }
 
@@ -949,7 +949,7 @@ func setFoundState(store *files.FoundStore, targets []files.FoundFile, state, re
 		}
 		return list
 	}); err != nil {
-		logger.Logger.Warn().Err(err).Msg("Found files: failed to save found_files.json")
+		logger.Logger.Warn().Err(err).Msg("Found files: failed to save the found files")
 	}
 }
 
@@ -968,7 +968,7 @@ func markOfflineTried(store *files.FoundStore, left []files.FoundFile) {
 		}
 		return list
 	}); err != nil {
-		logger.Logger.Warn().Err(err).Msg("Found files: failed to save found_files.json")
+		logger.Logger.Warn().Err(err).Msg("Found files: failed to save the found files")
 	}
 }
 

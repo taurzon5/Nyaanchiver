@@ -3,17 +3,17 @@ package files
 import (
 	"crypto/sha1"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
-	"os"
 	"slices"
 	"sync"
 	"time"
+
+	"AutoAnimeDownloader/src/internal/state"
 )
 
-// FoundFilesFileName is the video files the user asked the app to match to their Nyaa torrents
+// FoundFilesFileName is the file the found_files table imports once (decisions/218): the video
+// files the user asked the app to match to their Nyaa torrents
 // (decisions/215): files already on disk, downloaded outside the app and maybe renamed, that the app
 // adopts and seeds once it finds the torrent each came from.
 const FoundFilesFileName = "found_files.json"
@@ -71,43 +71,42 @@ func FoundFileID(path string) string {
 // ErrFoundFileNotFound is an id the store doesn't hold.
 var ErrFoundFileNotFound = errors.New("found file not found")
 
-// FoundStore is found_files.json. Every change goes through it under one lock.
+// FoundStore is the found_files table, one row per file by id (found_files.json until
+// decisions/218). Every change goes through it under one lock.
 type FoundStore struct {
-	path string
-	mu   sync.Mutex
+	table *state.Table
+	mu    sync.Mutex
 }
 
-// NewFoundStore opens the store at path (created on the first save).
-func NewFoundStore(path string) *FoundStore { return &FoundStore{path: path} }
+func foundFileKey(_ int, f FoundFile) string { return f.ID }
+
+// NewFoundStore opens the store in the database of path's folder; path is the found_files.json it
+// imports once.
+func NewFoundStore(path string) *FoundStore {
+	return &FoundStore{table: state.ForFile(path, state.List, state.ParseList(foundFileKey))}
+}
 
 func (s *FoundStore) loadLocked() ([]FoundFile, error) {
-	var list []FoundFile
-	data, err := os.ReadFile(s.path)
-	switch {
-	case errors.Is(err, fs.ErrNotExist):
-	case err != nil:
+	rows, err := s.table.Rows()
+	if err != nil {
 		return nil, fmt.Errorf("read found files: %w", err)
-	case len(data) > 0:
-		if err := json.Unmarshal(data, &list); err != nil {
-			return nil, fmt.Errorf("parse found files: %w", err)
-		}
+	}
+	if len(rows) == 0 {
+		return nil, nil
+	}
+	list, err := state.Decode[FoundFile](rows)
+	if err != nil {
+		return nil, fmt.Errorf("parse found files: %w", err)
 	}
 	return list, nil
 }
 
 func (s *FoundStore) saveLocked(list []FoundFile) error {
-	if list == nil {
-		list = []FoundFile{}
-	}
-	data, err := json.MarshalIndent(list, "", "  ")
+	rows, err := state.Encode(list, foundFileKey)
 	if err != nil {
 		return err
 	}
-	tmp := s.path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o644); err != nil {
-		return fmt.Errorf("write found files: %w", err)
-	}
-	if err := os.Rename(tmp, s.path); err != nil {
+	if err := s.table.Save(rows); err != nil {
 		return fmt.Errorf("write found files: %w", err)
 	}
 	return nil

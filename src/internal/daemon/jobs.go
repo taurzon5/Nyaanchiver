@@ -4,10 +4,10 @@ import (
 	"AutoAnimeDownloader/src/internal/files"
 	"AutoAnimeDownloader/src/internal/logger"
 	"AutoAnimeDownloader/src/internal/notifications"
+	"AutoAnimeDownloader/src/internal/state"
 	"AutoAnimeDownloader/src/internal/torrents"
 	"encoding/json"
 	"fmt"
-	"os"
 	"sync"
 	"time"
 )
@@ -48,9 +48,11 @@ type Job struct {
 // jobs survive daemon restarts (the durable work-list; torrent completion events only
 // trigger enqueueing, they are not the source of truth).
 type JobQueue struct {
-	mu          sync.Mutex
-	jobs        []*Job
-	jobsPath    string
+	mu   sync.Mutex
+	jobs []*Job
+	// table is the pending_jobs table, one row per job in queue order (pending_jobs.json until
+	// decisions/218).
+	table       *state.Table
 	fileManager FileManagerInterface
 	backend     torrents.TorrentBackend
 	librarian   files.Librarian
@@ -67,12 +69,15 @@ type ShokoImporter interface {
 	RequestImport(cfg *files.Config)
 }
 
-// NewJobQueue creates a JobQueue. Call SetOrchestration to inject the torrent backend and
+func jobKey(_ int, j *Job) string { return j.ID }
+
+// NewJobQueue creates a JobQueue, persisted in the database of jobsPath's folder; jobsPath is the
+// pending_jobs.json it imports once. Call SetOrchestration to inject the torrent backend and
 // librarian, then Start() to begin processing.
 func NewJobQueue(fileManager FileManagerInterface, jobsPath string) *JobQueue {
 	return &JobQueue{
 		fileManager: fileManager,
-		jobsPath:    jobsPath,
+		table:       state.ForFile(jobsPath, state.List, state.ParseList(jobKey)),
 		stopCh:      make(chan struct{}),
 		done:        make(chan struct{}),
 	}
@@ -303,31 +308,30 @@ func (q *JobQueue) removeJobLocked(id string) {
 
 func (q *JobQueue) saveToDisk() {
 	q.mu.Lock()
-	data, err := json.Marshal(q.jobs)
+	rows, err := state.Encode(q.jobs, jobKey)
 	q.mu.Unlock()
 
 	if err != nil {
 		logger.Logger.Error().Err(err).Msg("Job queue: failed to marshal jobs for persistence")
 		return
 	}
-	if err := os.WriteFile(q.jobsPath, data, 0644); err != nil {
-		logger.Logger.Error().Err(err).Msg("Job queue: failed to write jobs file")
+	if err := q.table.Save(rows); err != nil {
+		logger.Logger.Error().Err(err).Msg("Job queue: failed to save the jobs")
 	}
 }
 
 func (q *JobQueue) loadFromDisk() {
-	data, err := os.ReadFile(q.jobsPath)
-	if os.IsNotExist(err) || len(data) == 0 {
-		return
-	}
+	rows, err := q.table.Rows()
 	if err != nil {
-		logger.Logger.Warn().Err(err).Msg("Job queue: failed to read jobs file")
+		logger.Logger.Warn().Err(err).Msg("Job queue: failed to read the saved jobs, starting fresh")
 		return
 	}
-
-	var jobs []*Job
-	if err := json.Unmarshal(data, &jobs); err != nil {
-		logger.Logger.Warn().Err(err).Msg("Job queue: failed to parse jobs file, starting fresh")
+	if len(rows) == 0 {
+		return
+	}
+	jobs, err := state.Decode[*Job](rows)
+	if err != nil {
+		logger.Logger.Warn().Err(err).Msg("Job queue: failed to parse the saved jobs, starting fresh")
 		return
 	}
 
@@ -400,7 +404,7 @@ func organizeTorrent(hash string, backend torrents.TorrentBackend, librarian fil
 	// placed; one with no placement (added by hand in qBittorrent, in the app's category) has nothing
 	// the app could organize: there is no hardlink any more (decisions/021). Its records keep empty
 	// LibraryPaths, so reconcileLibrary sends it here again every pass (and disable_seeding never
-	// releases it): the warning is said once per torrent and run. Rare: it needs placements.json
+	// releases it): the warning is said once per torrent and run. Rare: it needs the placements
 	// lost, or a hand-added torrent in the app's category that a record points at.
 	placement, placed := backend.Placement(hash)
 	if !placed {

@@ -161,7 +161,7 @@ do not edit by hand.
 - [**#147** — Episodes already in Shoko leave the list both selections walk, unless the app has its own record of them, and their MAL ids come from a query of their own](147-episodes-already-in-shoko-leave-the-list-both.md)
 - [**#148** — Shoko's change events refresh only the series they name, after they settle, and the daily refresh stays for what the events don't tell](148-shokos-change-events-refresh-only-the-series-they.md)
 - [**#149** — A pack chosen for the missing episodes records the episodes in Shoko it brings, on by default, and only those a pack of known range covers](149-a-pack-chosen-for-the-missing-episodes-records-the.md)
-- [**#150** — What a torrent was is recorded once per info hash, at add time, in releases.json, and the daemon holds that store as package state](150-what-a-torrent-was-is-recorded-once-per-info-hash.md)
+- [**#150** — What a torrent was is recorded once per info hash, at add time, in the releases store, and the daemon holds that store as package state](150-what-a-torrent-was-is-recorded-once-per-info-hash.md)
 - [**#151** — The Recents shelf is derived in GET /animes after the list merge, and only watching takes an episode off it](151-the-recents-shelf-is-derived-in-get-animes-after.md)
 - [**#152** — A download folder inside one of Shoko's import folders keeps seeding, marks its records handed to Shoko, asks Shoko to import new files, releases a torrent only once Shoko moved its files, and never deletes what it handed over](152-a-library-that-is-a-shoko-drop-folder-releases.md)
 - [**#153** — A pack's episodes already in Shoko are removed for an anime that doesn't keep them: skipped before they are written, deleted once downloaded, and the pack keeps seeding](153-a-packs-episodes-already-in-shoko-are-removed-for.md)
@@ -211,3 +211,4 @@ do not edit by hand.
 - [**#215** — A file already on disk is tied to its Nyaa torrent by exact length and piece hashes, never by name, and adopted where it is](215-a-file-already-on-disk-is-tied-to-its-nyaa.md)
 - [**#216** — A name that doesn't say its subtitle languages is judged by its Nyaa description's listing, read a few at a time and kept](216-a-name-that-doesnt-say-its-subtitle-languages-is.md)
 - [**#217** — The CLI runs on urfave/cli v3 but keeps v2's help, local flags and usage errors](217-the-cli-runs-on-urfavecli-v3-but-keeps-v2s-help.md)
+- [**#218** — App state lives in one SQLite database, one row per record, imported once from the JSON files](218-app-state-lives-in-one-sqlite-database-one-row-per.md)

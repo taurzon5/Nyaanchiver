@@ -1,4 +1,4 @@
-# 150. What a torrent was is recorded once per info hash, at add time, in releases.json, and the daemon holds that store as package state
+# 150. What a torrent was is recorded once per info hash, at add time, in the releases store, and the daemon holds that store as package state
 
 **Location:**
 - `internal/files/releases.go`: `ReleaseStore` (`releases.json` in the data dir) and
@@ -111,3 +111,7 @@ no episode, and `op_ed.json` records it instead (anime, hash, release, files).
 **Amendment (see [#215](215-a-file-already-on-disk-is-tied-to-its-nyaa.md)):** a torrent adopted from files on disk is recorded too, with origin `found`
 (`files.ReleaseOriginFound`, "Found on disk" on the card): its name and size from the `.torrent`
 file, its Nyaa page from the matched id, and the episodes it was adopted for.
+
+**Amendment (2026-12-02, see [#218](218-app-state-lives-in-one-sqlite-database-one-row-per.md)):** the store is the `releases` table of `state.db`,
+one row per info hash, imported once from `releases.json`. Still its own store beside the episode
+records; "the history file is unwritable" now reads "the releases table can't be written".
