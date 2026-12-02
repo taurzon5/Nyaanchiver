@@ -1,4 +1,4 @@
-import '@testing-library/jest-dom'
+import '@testing-library/jest-dom/vitest'
 
 // Node >=22 defines a global `localStorage` as undefined (without --localstorage-file) and
 // vitest's jsdom environment does not overwrite already-existing globals; locale.ts/theme.ts

@@ -58,9 +58,13 @@ when shipping is the worst moment. **First thing after 2.9.0.**
 
 The three move together. Vite 8 uses Rolldown.
 
-- [ ] vite ^6 → ^8 (8.3.6), `@sveltejs/vite-plugin-svelte` ^5 → ^7 (7.3.1), vitest ^3 → ^5 (5.1.0)
-- [ ] Read the Vite 7 and 8 migration notes; review `vite.config.js` and `vitest.config.ts`
-- [ ] Test trio + production build (embedded in `src/internal/frontend/dist`)
+- [x] vite ^6 → ^8 (8.4.1), `@sveltejs/vite-plugin-svelte` ^5 → ^7 (7.3.2), vitest ^3 → ^5 (5.1.2)
+- [x] Read the Vite 7 and 8 migration notes; review `vite.config.js` and `vitest.config.ts`:
+      the plugin's `hot` option is gone, `vitest.config.ts` turns HMR off with `compilerOptions.hmr`
+- [x] Test trio + production build (embedded in `src/internal/frontend/dist`)
+- [x] `@testing-library/jest-dom` 6 → 8 came along from F5: jest-dom 8 peers `vitest >=5 <6`, and
+      6's matcher types don't fit Vitest 5's two-parameter `Assertion` (`bun run check` fails). The
+      setup file imports `@testing-library/jest-dom/vitest`
 
 ### F3 — Tailwind 3.4 → 4.3
 
@@ -75,7 +79,7 @@ every `push(...)` and `params` reader) and the tests that set `window.location.h
 
 ### F5 — test DOM stack
 
-- [ ] jsdom 25 → 31 (was 30 in October), `@testing-library/jest-dom` 6 → 7
+- [ ] jsdom 25 → 31 (was 30 in October); `@testing-library/jest-dom` went to 8 with F2
 
 ---
 
