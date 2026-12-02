@@ -53,7 +53,7 @@ func QueuedEpisodes(mediaID int) []int {
 		return nil
 	}
 	for _, e := range st.Entries {
-		if e.MediaID == mediaID {
+		if e.MediaID == mediaID && e.Reason != files.SearchReasonOPED {
 			return e.Episodes
 		}
 	}
@@ -156,9 +156,12 @@ func observeQueue(configs *files.Config, observed []queueObservation, complete b
 	}
 	after := time.Duration(configs.SearchQueueAfterHours) * time.Hour
 	_, err := s.Update(func(st *files.SearchQueueState) {
+		// The OP/ED entries are observeOPED's (decisions/211).
 		byID := map[int]int{}
 		for i, e := range st.Entries {
-			byID[e.MediaID] = i
+			if e.Reason != files.SearchReasonOPED {
+				byID[e.MediaID] = i
+			}
 		}
 		known := map[int]bool{}
 		for _, id := range st.Known {
@@ -194,7 +197,7 @@ func observeQueue(configs *files.Config, observed []queueObservation, complete b
 			}
 		}
 		st.Entries = slices.DeleteFunc(st.Entries, func(e files.SearchQueueEntry) bool {
-			return drop[e.MediaID] || (complete && !seen[e.MediaID])
+			return (drop[e.MediaID] && e.Reason != files.SearchReasonOPED) || (complete && !seen[e.MediaID])
 		})
 		st.Known = st.Known[:0]
 		for id := range known {
@@ -310,12 +313,18 @@ func later(a, b time.Time) time.Time {
 
 // dueEntry is the entry to search next among those whose wait is over and that a check has seen
 // since the start: the first download queue's first (the download queues search in their order,
-// decisions/164), oldest first within one; and the earliest wait among the others (zero when none
-// waits).
+// decisions/164), oldest first within one, every OP/ED entry after every episode search
+// (decisions/211); and the earliest wait among the others (zero when none waits).
 func dueEntry(st files.SearchQueueState, queues []files.DownloadQueue, now time.Time) (*files.SearchQueueEntry, time.Time) {
 	entries := slices.Clone(st.Entries)
 	pos := func(id int) int { p, _ := files.QueueOf(queues, id); return p }
 	slices.SortStableFunc(entries, func(a, b files.SearchQueueEntry) int {
+		if oa, ob := a.Reason == files.SearchReasonOPED, b.Reason == files.SearchReasonOPED; oa != ob {
+			if oa {
+				return 1
+			}
+			return -1
+		}
 		if pa, pb := pos(a.MediaID), pos(b.MediaID); pa != pb {
 			return pa - pb
 		}
@@ -517,6 +526,10 @@ func runQueuedSearch(ctx context.Context, p StartLoopPayload, configs *files.Con
 		queueStatusMu.Unlock()
 	}()
 
+	if entry.Reason == files.SearchReasonOPED {
+		runQueuedOPEDSearch(p, configs, anime, entry)
+		return
+	}
 	logger.Logger.Info().Str("anime", entry.Name).Ints("episodes", entry.Episodes).Msg("Search queue: searching Nyaa")
 	missing, err := searchOneAnime(p.FileManager, p.Backend, p.State, configs, anime)
 	if err != nil {
@@ -548,19 +561,16 @@ const queueErrorWait = 30 * time.Minute
 // queued included: only the eligible ones (search_queue_after_hours) are the queue's, the others
 // the next sweep's.
 func applySearchResult(st *files.SearchQueueState, configs *files.Config, id int, anime anilist.MediaList, missing []int, err error, done time.Time) {
-	i := slices.IndexFunc(st.Entries, func(e files.SearchQueueEntry) bool { return e.MediaID == id })
+	i := slices.IndexFunc(st.Entries, func(e files.SearchQueueEntry) bool {
+		return e.MediaID == id && e.Reason != files.SearchReasonOPED
+	})
 	if err != nil {
 		if i >= 0 {
 			st.Entries[i].RetryAt = done.Add(queueErrorWait)
 		}
 		return
 	}
-	period := files.PeriodStart(configs.SearchQueuePeriod, done)
-	if !st.PeriodStart.Equal(period) {
-		st.PeriodStart, st.Used = period, 0
-	}
-	st.Used++
-	st.LastSearchAt = done
+	countSearch(st, configs, done)
 	if i < 0 {
 		return
 	}
@@ -578,6 +588,16 @@ func applySearchResult(st *files.SearchQueueState, configs *files.Config, id int
 	e.Episodes = still
 	e.Misses++
 	e.RetryAt = done.Add(queueMissWait(e.Misses))
+}
+
+// countSearch counts one search that ran against the budget's period and sets the spacing.
+func countSearch(st *files.SearchQueueState, configs *files.Config, done time.Time) {
+	period := files.PeriodStart(configs.SearchQueuePeriod, done)
+	if !st.PeriodStart.Equal(period) {
+		st.PeriodStart, st.Used = period, 0
+	}
+	st.Used++
+	st.LastSearchAt = done
 }
 
 // searchOneAnime searches one anime online and downloads what it finds, the way a check did before

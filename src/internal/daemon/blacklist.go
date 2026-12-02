@@ -147,6 +147,10 @@ func unfinishedTorrentsOnlyOf(backend torrents.TorrentBackend, saved []files.Epi
 		}
 		hashes = append(hashes, hash)
 	}
+	// Its creditless openings and endings are its own too (decisions/211).
+	if h := unfinishedOPEDOf(backend, animeID); h != "" && !slices.Contains(hashes, h) {
+		hashes = append(hashes, h)
+	}
 	slices.Sort(hashes)
 	return hashes
 }

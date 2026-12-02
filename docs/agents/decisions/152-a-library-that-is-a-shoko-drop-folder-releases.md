@@ -155,3 +155,10 @@ Pinned by:
   placement forgotten and delete its library files, as for a record with no torrent left.
 - Calling Shoko from `organizeTorrent` itself, synchronously: a slow Shoko would hold the job queue.
 - Allowing `"in_place"` writes, or an `incomplete_path`, with a download folder in Shoko.
+
+**Amendment (see [#211](211-a-finished-animes-creditless-openings-and-endings.md)):** an OP/ED torrent that finishes in one of Shoko's import folders is
+handed over like an episode's: the job queue asks Shoko to import it and `organizeOPED` marks its
+`op_ed.json` record `HandedToShoko`. Its removal with the anime (`removeOPEDTorrent`) then never
+deletes its files: one still seeding is marked Kept and removed with `keepData`, a released one has
+its placement forgotten. One whose files Shoko moved is not released by `releaseMovedByShoko`,
+which reads episode records: it stays stopped with its files missing, the #139 warning.

@@ -70,6 +70,7 @@ func queuesCommand() *cli.Command {
 			},
 			queueCategoriesCommand(),
 			queueRightAwayCommand(),
+			queueOPEDCommand(),
 		},
 	}
 }

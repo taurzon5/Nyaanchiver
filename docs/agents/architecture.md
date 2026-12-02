@@ -70,6 +70,7 @@ The daemon ships as a single self-contained binary, but it is **not** a torrent 
 | `reviews.json` | `~/.autoAnimeDownloader/` | The releases held for review and the remembered rejections (`files.ReviewStore`, set in `main.go` with `daemon.SetReviewStore`). Written at the end of each anime's pass (`syncHeld`): new holds join, a hold whose episodes are no longer missing leaves ([decisions/172](decisions/172-a-close-but-unsure-name-is-held-for-review.md)) |
 | `sweeps/` | `~/.autoAnimeDownloader/` | The daily sweeps: one `<unix seconds>.json` per sweep (`files.SweepStore`), the uploads it read by category and, per category, the newest upload id read, where the next sweep stops. Kept `sweep_keep_days`. A check matches the last day's; an anime the app hadn't seen, all of them; an airing anime with `airing_pick: "wait"`, the last two days plus the wait (decisions/192) ([decisions/190](decisions/190-a-check-matches-the-stored-daily-sweep-not-nyaa.md), [decisions/194](decisions/194-an-anime-the-app-hasnt-seen-gets-a-local-look.md)). Disposable: deleting it costs one catch-up read |
 | `search_queue.json` | `~/.autoAnimeDownloader/` | The **search queue** (`files.SearchQueueStore`): the anime waiting for an online search, oldest first, each with its misses and wait, the anime a check has seen (`known`) and the budget used this period. **Not `queues.json`**: those are the download queues the user makes, which order and rank the searches ([decisions/191](decisions/191-the-search-queue-runs-the-online-searches-on-its.md)) |
+| `op_ed.json` | `~/.autoAnimeDownloader/` | The creditless openings and endings taken (`files.OPEDStore`, set in `main.go` with `daemon.SetOPEDStore`): one record per anime with the torrent's hash, release and the files of it downloaded. Written **before** the add. It keeps an anime from being searched twice, makes the torrent referenced for `pruneOrphanPlacements` (it has no episode record), sends it to organize, and says which torrent `pruneOPED` removes when the anime's last episode goes ([decisions/211](decisions/211-a-finished-animes-creditless-openings-and-endings.md)) |
 | `replacements.json` | `~/.autoAnimeDownloader/` | **Find again**'s pending replacements (`files.ReplacementStore`): a new torrent and the records it replaced. `organizeTorrent` removes the replaced torrents (with their files; not one another record still uses, not files handed to Shoko) once the new one is organized; `HandleTorrentFailure` writes the old records back ([decisions/208](decisions/208-find-again-keeps-the-old-release-until-the-new-one.md)). Until then the old torrent has no record, and `pruneOrphanPlacements` counts its hash as referenced |
 | `queues.json` | `~/.autoAnimeDownloader/` | The **download queues** the user made: their order, each one's ranking and the anime it lists (`files.QueueStore`, set in `main.go` with `daemon.SetQueueStore`). The default queue is always in it, lists no anime (it holds every other) and ranks with `config.json`'s `priorities`. Not in `config.json`, because `PUT /config` writes the whole config a Settings tab loaded ([decisions/164](decisions/164-download-queues-search-in-their-order-and-rank.md)). They order the **search**, not the downloads: the download order is qBittorrent's own queue |
 | `nyaa-files/` | `~/.autoAnimeDownloader/` | One `<nyaa id>.json` per torrent file list read from Nyaa, kept forever ([decisions/163](decisions/163-a-megapack-is-a-torrent-whose-files-map-onto-two.md)) |
@@ -87,8 +88,8 @@ Windows uses `%APPDATA%\.autoAnimeDownloader\` for **all** the config/state file
 ## On-Disk Layout
 
 - **Library = download folder.** qBittorrent writes each torrent straight to its final place —
-  `<completed_anime_path>/<Series>/Season NN/` (episodes), `<Series>/Specials/` (movies) or
-  `<Series>/<its own folders>` (packs) — and seeds it from there; `<Series>` is the PREQUEL chain
+  `<completed_anime_path>/<Series>/Season NN/` (episodes), `<Series>/Specials/` (movies),
+  `<Series>/<its own folders>` (packs) or `<Series>/Extras/` (creditless openings and endings) — and seeds it from there; `<Series>` is the PREQUEL chain
   root's title, with a `tvshow.nfo` carrying the root's AniList id. With `download_roots` the same
   layout sits under the torrent's root. See [config.md](config.md#library-layout) and
   `internal/torrents/` below. **There is no download copy, no hardlink and no `.torrents` folder**:
@@ -142,11 +143,13 @@ Key endpoints:
 | `PUT/DELETE` | `/api/v1/queues/{id}` | `handleQueue` | PUT `{"name"}` renames (the id stays). DELETE moves the queue's anime to the default queue (`{"moved_to_default": N}`); 400 `DEFAULT_QUEUE` for the default. CLI `queues rename`, `queues delete --yes` |
 | `PUT`/`DELETE` | `/api/v1/queues/{id}/nyaa-sections` | `handleQueueNyaaSections` | `endpoint_queue_sections.go` — PUT `{"categories": [...], "trusted_only"}` gives the queue its own Nyaa categories (saved in the fallback order; an empty list is 400, an unknown name 400); DELETE follows `config.json`'s `nyaa_sections` again. `default` is 400 `DEFAULT_QUEUE_IS_GLOBAL`: it is the global setting. `GET /queues` lists each queue's `nyaa_sections` (null = global) ([decisions/180](decisions/180-nyaas-categories-are-a-fallback-in-a-fixed-order.md)). CLI `queues categories set/global` |
 | `PUT`/`DELETE` | `/api/v1/queues/{id}/right-away` | `handleQueueRightAway` | `endpoint_procurement.go` — PUT `{"on": bool}` gives the queue its own right-away download for airing anime (Nyaa's RSS feed on every check), DELETE follows `config.json`'s `right_away_airing`; `default` is 400 `DEFAULT_QUEUE_IS_GLOBAL` ([decisions/193](decisions/193-the-right-away-download-reads-nyaas-rss-feed-on.md)). CLI `queues right-away set/global` |
+| `PUT`/`DELETE` | `/api/v1/queues/{id}/op-ed` | `handleQueueOPED` | `endpoint_oped.go` — PUT `{"on": bool}` gives the queue its own creditless opening/ending download, DELETE follows `config.json`'s `download_op_ed`; `default` is 400 `DEFAULT_QUEUE_IS_GLOBAL`. `GET /queues` lists each queue's `op_ed` (null = global) ([decisions/211](decisions/211-a-finished-animes-creditless-openings-and-endings.md)). CLI `queues op-ed get/set/global` |
+| `GET`/`POST` | `/api/v1/animes/{id}/op-ed` | `handleAnimeOPED` | `endpoint_oped.go` — GET (`daemon.GetOPEDStatus`): `enabled` and `source` (`anime`, `queue`, `global`), `inherited` (what the anime gets without its own), the `record`, `in_library` (its torrent is in qBittorrent or released), `in_pack`, and the search queue's OP/ED entry (`queued`, `next_search_at`, `last_search_at`). POST (`daemon.GetOPEDNow`): searches now, outside the queue and its budget, whatever the setting, and adds the torrent with only its creditless files; 200 `{found, release, hash, files, candidates, checked}` (`found: false` is no error), 409 `OP_ED_TAKEN` / `OP_ED_IN_PACK`, 503 `OP_ED_UNAVAILABLE` ([decisions/211](decisions/211-a-finished-animes-creditless-openings-and-endings.md)). CLI `animes op-ed status/get` |
 | `GET`/`POST` | `/api/v1/sweep` | `handleSweep` | `endpoint_procurement.go` — GET: the last sweep (`read_at`, `rows`, `requests`, `oldest`, the categories it couldn't read), `next_at` (null while the loop is stopped), `running`, the `categories` the next one reads. POST: a sweep now, in the background, then a check; 409 `SWEEP_RUNNING` ([decisions/190](decisions/190-a-check-matches-the-stored-daily-sweep-not-nyaa.md)). CLI `sweep`, `sweep run` |
 | `GET` | `/api/v1/search-queue` | `handleSearchQueue` | `endpoint_procurement.go` — `budget`, `period`, `used`, `budget_left`, `spacing_seconds`, `next_search_at` (null with nothing waiting or the loop stopped), `open` (a window holds now), `running`, `last_search_at`, `entries` oldest first ([decisions/191](decisions/191-the-search-queue-runs-the-online-searches-on-its.md)). CLI `search-queue` |
 | `PUT` | `/api/v1/queues/{id}/priorities` | `handleQueuePriorities` | The queue's ranking, decoded over its saved one; for `default` it writes `config.json`'s `priorities` through `savePart`, like `PUT /config/priorities`. CLI `queues priorities set` (one queue or several) |
 | `PUT` | `/api/v1/animes/{id}/queue` | `handleAnimeQueue` | `{"queue": "<id>"}` (`default` or `""` for the default queue); the anime need not be tracked. 400 `QUEUE_NOT_FOUND`. CLI `animes queue` |
-| `GET/PUT` | `/api/v1/animes/{id}/settings` | `handleAnimeSettings` | `endpoint_anime_settings.go` — partial PUT: `progress`, `shoko` (a Shoko match by hand: `series_id`+`offset`, `none`, or `auto` to clear), `shoko_pack_episodes` (`download`, `remove`, or `default` to clear), and `root` (a download folder's name, `""` to drop it, [decisions/154](decisions/154-several-download-roots-each-placement-records-its.md)). CLI: `animes settings` |
+| `GET/PUT` | `/api/v1/animes/{id}/settings` | `handleAnimeSettings` | `endpoint_anime_settings.go` — partial PUT: `progress`, `shoko` (a Shoko match by hand: `series_id`+`offset`, `none`, or `auto` to clear), `shoko_pack_episodes` (`download`, `remove`, or `default` to clear), `root` (a download folder's name, `""` to drop it, [decisions/154](decisions/154-several-download-roots-each-placement-records-its.md)), and `op_ed` (`on`, `off`, or `default` to follow the queue, [decisions/211](decisions/211-a-finished-animes-creditless-openings-and-endings.md)). CLI: `animes settings` |
 | `GET` | `/api/v1/animes/{id}/releases` | `handleAnimeReleases` | `endpoint_anime_releases.go` — one card per torrent the anime's episode records point at, joined by hash with `releases.json` and the client's list (state: downloading, queued, seeding, stopped, released, missing), then, with `keep_removed_release_cards`, the recorded torrents of the anime nothing points at any more (`removed`). `recorded: false` = added before the store existed: name and size from the client, tags parsed from that name. CLI: `animes releases` |
 | `POST` | `/api/v1/animes/{id}/debug` | `handleAnimeDebug` | `endpoint_anime_debug.go` — the `--debug-anime` pass run by the live daemon; trace goes to the daemon log, summary in the response. Minutes long: `Client.RunAnimeDebug` uses its own timeout, not the client's 30s |
 | `GET` | `/api/v1/animes/{id}/episodes` | `handleAnimeEpisodes` | `endpoint_anime_episodes.go` — `in_shoko`/`shoko_file` per episode and a `shoko` block (status, series, offset, by hand), both from the last pass's `ShokoService.AnimeStatus`, `handed_to_shoko` from the record (downloaded into Shoko's drop folder, "Waiting for Shoko" until `in_shoko`, [decisions/152](decisions/152-a-library-that-is-a-shoko-drop-folder-releases.md)), and in the `shoko` block the pack choice (`pack_episodes`, `keep_pack_episodes`, `keep_pack_episodes_default`, [decisions/153](decisions/153-a-packs-episodes-already-in-shoko-are-removed-for.md)); `accounts` is every configured account that has the anime, in **any** list status, each with its own status/progress/score (the "On lists" panel). The top-level `status` is one arbitrary account's: read `accounts` instead. `score` is 0–10 whatever the account's own format; `score_raw` + `score_format` are the same score in the account's own format (MAL: always `POINT_10`), absent when the format is unknown (old cache snapshots), and the screen then falls back to `score`. Only `getMediaListEntry` asks for them (`score(format: POINT_10_DECIMAL)`, `rawScore: score`, `user { avatar mediaListOptions { scoreFormat } }`); every other query leaves them empty. `waiting` (`sweep`\|`queue`) marks an aired, unwatched, missing episode not in Shoko or blocked, with `next_sweep_at`, only on a daemon with the sweep and for an anime the last check followed ([decisions/209](decisions/209-get-now-takes-a-waiting-episode-the-way-the-check.md)) |
@@ -254,6 +257,20 @@ A queued search (`searchOneAnime`) writes new records and held releases only, ne
 deleting is the check's ([decisions/191](decisions/191-the-search-queue-runs-the-online-searches-on-its.md)).
 The hand actions (picker, manual episode download, `debug-anime`, an add with "Download now") still
 search Nyaa directly and skip the queue.
+
+**Creditless openings and endings** (`oped.go`, [decisions/211](decisions/211-a-finished-animes-creditless-openings-and-endings.md))
+are a search of their own, never the pass's packs. After the check, on the reloaded
+`episodes.json`, `observeOPED` gives a finished anime with everything in the library one search
+queue entry with the reason `op_ed`; `runQueuedSearch` hands it to `runQueuedOPEDSearch`, and the
+button to `GetOPEDNow`. Both end in `searchOPED` → `addOPED`, the third add path
+(`registerPlacement` before `backend.Add`, every other file in `Skip`). What bites: an anime can
+have an episode entry **and** an OP/ED entry in `search_queue.json`, so every reader of the entries
+that means "the anime's episode search" filters on the reason (`observeQueue`,
+`applySearchResult`, `QueuedEpisodes`, `splitWaiting`); an OP/ED torrent has **no episode
+record**, so organize (`organizeTorrent` → `organizeOPED`), reconcile (`reconcileOPED`), the
+orphan sweep (`opedReferencedHashes`), the blacklist's pause (`unfinishedOPEDOf`), the failure
+handler (`HandleTorrentFailure` → `forgetFailedOPED`) and the cleanup (`pruneOPED`, end of pass)
+each read `op_ed.json` instead.
 
 **Queues inside the pass** (`queues.go`): the pass's anime run in `queueGroups`, one download queue
 after the other, waiting for a group before the next; each anime's searcher carries its queue's
@@ -711,6 +728,13 @@ cut at 1000 results. `ReadFeed` is the RSS feed of the right-away download. The 
 caches each name's tokens (`name_cache.go`): without it a check over a month of rows spends
 seconds per anime in regexes.
 
+**`oped.go` is the one search that reads `c=1_0`**, Nyaa's whole anime section, Anime Music Video
+included, and never `fetchSearchPages` (page 1 only, no scope, no offline rows): the standalone
+creditless releases live in `1_1`, which the episode searches leave out. Its file test
+`IsCreditlessOPED` is narrower than `IsCreditlessOrMenu` (no menus, previews or promotional
+videos, no episode titled "The Ending"); the two are not interchangeable
+([decisions/211](decisions/211-a-finished-animes-creditless-openings-and-endings.md)).
+
 **Adaptive pagination** (`fetchSearchPages`, shared by the three searches): page 1, and it only
 walks further while accepted candidates are below `enoughCandidates` (3) and the page has rows, up
 to `ActiveMaxSearchPages()`. An error is only an error on page 1.
@@ -906,7 +930,7 @@ to its planned path (`.part` while downloading) and only then starts it, so qBit
 writes a byte under the torrent's own names. What bites:
 
 - **The daemon registers the placement BEFORE `backend.Add`** (`daemon/placement.go`,
-  `registerPlacement`, called in `attemptDownloadWithRetries` and `addAndPrioritize` — the only two
+  `registerPlacement`, called in `attemptDownloadWithRetries`, `addAndPrioritize` and `addOPED` — the only three
   adds). The backend applies the placement it finds when the metadata arrives; one registered
   after the add may be too late. A new add path must call it too.
 - **The file map is frozen once made** and `register` keeps a hash's first placement: nothing ever

@@ -39,6 +39,9 @@ type DownloadQueue struct {
 	// RightAway is the queue's own right-away download for airing anime (decisions/193); nil
 	// follows config.json's right_away_airing. Always nil on the default queue.
 	RightAway *bool `json:"right_away,omitempty"`
+	// OPED is the queue's own creditless opening/ending download (decisions/211); nil follows
+	// config.json's download_op_ed. Always nil on the default queue.
+	OPED *bool `json:"op_ed,omitempty"`
 	// Animes are the media ids in the queue. Always empty on the default queue: it holds every anime
 	// no other queue lists, the ones from AniList and MyAnimeList lists included.
 	Animes []int `json:"animes,omitempty"`
@@ -134,6 +137,7 @@ func withDefaultQueue(list []DownloadQueue) []DownloadQueue {
 			list[i].Priorities = nil
 			list[i].NyaaSections = nil
 			list[i].RightAway = nil
+			list[i].OPED = nil
 			list[i].Animes = nil
 			return list
 		}

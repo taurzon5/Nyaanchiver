@@ -200,3 +200,4 @@ do not edit by hand.
 - [**#208** — Find again keeps the old release until the new one is in the library](208-find-again-keeps-the-old-release-until-the-new-one.md)
 - [**#209** — Get now takes a waiting episode the way the check would and keeps it the app's own download, unlike Download and Find again](209-get-now-takes-a-waiting-episode-the-way-the-check.md)
 - [**#210** — An episode the stored sweeps lack is waiting, not not-found, until the search queue has searched Nyaa for it](210-an-episode-the-stored-sweeps-lack-is-waiting-not.md)
+- [**#211** — A finished anime's creditless openings and endings are taken on their own from any torrent, only those files, into Extras, and leave with the anime's last episode](211-a-finished-animes-creditless-openings-and-endings.md)

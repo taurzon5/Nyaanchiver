@@ -21,7 +21,8 @@ type SearchQueueEntry struct {
 	Name    string `json:"name"`
 	// JoinedAt orders the queue, oldest first. A search the anime waits for again keeps it.
 	JoinedAt time.Time `json:"joined_at"`
-	// Reason is why it joined: SearchReasonNew or SearchReasonMissing.
+	// Reason is why it joined: SearchReasonNew, SearchReasonMissing or SearchReasonOPED. An anime
+	// can have a SearchReasonOPED entry beside one of the others: the OP/ED entries are their own.
 	Reason string `json:"reason"`
 	// Episodes are the missing episodes the search is for, as the last check saw them.
 	Episodes []int `json:"episodes"`
@@ -39,6 +40,10 @@ const (
 	// SearchReasonMissing: an episode the sweeps didn't bring, search_queue_after_hours after it
 	// aired (or one with no airing date: an old one).
 	SearchReasonMissing = "missing"
+	// SearchReasonOPED: the anime's creditless openings and endings, once it finished and its
+	// episodes are downloaded (decisions/211). Episodes is empty; a search that finds none waits a
+	// week.
+	SearchReasonOPED = "op_ed"
 )
 
 // SearchQueueState is search_queue.json.

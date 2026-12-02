@@ -73,3 +73,9 @@ doubling to 24 h, reset when the search finds any of the episodes it was for).
 - running `handleSavedEpisodes` after a queued search;
 - giving a new anime's or an undated episode's entry the 1-day wait;
 - counting a search that never reached Nyaa against the budget, or leaving its entry due at once.
+
+**Amendment (see [#211](211-a-finished-animes-creditless-openings-and-endings.md)):** a second kind of entry, reason `op_ed`: one search for a finished
+anime's creditless openings and endings, joined after a check by `observeOPED` (not
+`observeQueue`, which leaves it alone), searched after every episode entry, one search of the
+budget, a week's wait when nothing is found. An anime can hold both kinds at once, so the readers
+of the episode entry filter on the reason.

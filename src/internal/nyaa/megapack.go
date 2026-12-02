@@ -97,6 +97,10 @@ func cachedFileList(nyaaID int) ([]TorrentFile, bool) {
 	return files, true
 }
 
+// CachedTorrentFileList is nyaaID's kept file list, without asking Nyaa; false when none is kept.
+// The OP/ED search reads the kept ones freely and caps the ones it fetches (decisions/211).
+func CachedTorrentFileList(nyaaID int) ([]TorrentFile, bool) { return cachedFileList(nyaaID) }
+
 // TorrentFileList is nyaaID's file list: the cached one, else Nyaa's page (which caches it). The
 // add of a pick with a file choice reads it, right after the picker read the page (decisions/165).
 func TorrentFileList(nyaaID int) ([]TorrentFile, error) {

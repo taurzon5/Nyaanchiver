@@ -123,3 +123,9 @@ and may be released (out of the client): `pruneOrphanPlacements` treats the old 
 `replacements.json` as referenced, so it doesn't sweep them. Once the new one is organized,
 `completeReplacement` removes a released old release's placed files and forgets its placement, the
 way every removal treats a released record (only forgetting it when it was handed to Shoko).
+
+**Amendment (see [#211](211-a-finished-animes-creditless-openings-and-endings.md)):** `pruneOrphanPlacements` also counts the OP/ED torrents in
+`op_ed.json` as referenced: they have no episode record. When the anime's last episode record goes,
+`pruneOPED` removes a queue-added OP/ED torrent the same way, through the torrent: removed with
+`keepData=false` and its files deleted by the app, a released one's files deleted and its placement
+forgotten, a Kept one left alone.

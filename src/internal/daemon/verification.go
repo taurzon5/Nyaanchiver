@@ -169,6 +169,8 @@ func AnimeVerification(ctx context.Context, fileManager FileManagerInterface, st
 	// was bound to is gone, so the records pointing into it must go too.
 	if backend.ConsumeRootSwap() {
 		refetched := clearLibraryPathsAfterRootSwap(fileManager, configs.CompletedAnimePath)
+		// A released OP/ED torrent's files were in that library too (decisions/211).
+		forgetReleasedOPED(backend)
 		// Even with nothing cleared: an empty library that vanished is still a folder that vanished,
 		// and an unmounted drive is worth knowing about before the redownloads fill the disk under it.
 		notifications.Notify(configs, notifications.LibraryMissing, libraryMissingItem(configs.CompletedAnimePath, refetched))
@@ -283,6 +285,8 @@ func AnimeVerification(ctx context.Context, fileManager FileManagerInterface, st
 	// whose episodes are not yet in the library. Covers completions missed while the daemon
 	// was down and a save-path change. JobOrganize is idempotent, so re-runs are no-ops.
 	reconcileLibrary(downloadedTorrents, savedEpisodes, jobQueue, configs.DisableSeeding)
+	// The OP/ED torrents have no episode record (decisions/211).
+	reconcileOPED(downloadedTorrents, backend, jobQueue, configs.DisableSeeding)
 
 	blockedMap := make(map[files.EpisodeKey]bool, len(blockedEpisodes))
 	for _, k := range blockedEpisodes {
@@ -397,6 +401,7 @@ outer:
 		byID[a.Media.Id] = a
 	}
 	var observed []queueObservation
+	var opedObserved []opedObservation
 	for r := range resultCh {
 		newEpisodes = append(newEpisodes, r.newEpisodes...)
 		checkedEpisodes = append(checkedEpisodes, r.checkedEpisodes...)
@@ -405,6 +410,8 @@ outer:
 		syncHeld(r)
 		if a, ok := byID[r.animeID]; ok && offline {
 			observed = append(observed, queueObservation{anime: a, missing: r.missing, isNew: rows.isNew(r.animeID)})
+			_, queue := files.QueueOf(queues, r.animeID)
+			opedObserved = append(opedObserved, opedObservation{anime: a, missing: r.missing, queue: queue, settings: animeSettings[r.animeID]})
 		}
 	}
 
@@ -475,6 +482,12 @@ outer:
 		// Only with the reloaded list: the snapshot misses the records this pass just wrote.
 		pruneOrphanPlacements(backend, afterPass, time.Now())
 		pruneStagingLeftovers(backend, configs.StagingPath(), time.Now())
+		// The creditless openings and endings follow their anime: they go when its last episode
+		// goes, and a finished anime in the library gets an OP/ED search (decisions/211).
+		pruneOPED(backend, afterPass)
+		if offline {
+			observeOPED(configs, backend, opedObserved, true, afterPass, time.Now())
+		}
 	}
 	alertsAfterPass(configs, passAlerts{problems: problems, waiting: waiting, limits: limits, watching: watching, animes: animes, saved: afterPass,
 		listsComplete: passLists.allRecordedSince(listDownload, configuredAccounts(configs), passStarted),

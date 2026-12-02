@@ -647,6 +647,40 @@ func (c *Client) ClearQueueRightAway(id string) error {
 	return c.send(http.MethodDelete, "/api/v1/queues/"+url.PathEscape(id)+"/right-away", nil, nil)
 }
 
+// SetQueueOPED gives a queue its own creditless opening/ending download (decisions/211).
+func (c *Client) SetQueueOPED(id string, on bool) error {
+	return c.send(http.MethodPut, "/api/v1/queues/"+url.PathEscape(id)+"/op-ed", map[string]bool{"on": on}, nil)
+}
+
+// ClearQueueOPED makes a queue follow config.json's download_op_ed again.
+func (c *Client) ClearQueueOPED(id string) error {
+	return c.send(http.MethodDelete, "/api/v1/queues/"+url.PathEscape(id)+"/op-ed", nil, nil)
+}
+
+// UpdateAnimeOPED sets whether the anime's creditless openings and endings are taken: OPEDOn,
+// OPEDOff, or OPEDDefault to follow its queue again (decisions/211).
+func (c *Client) UpdateAnimeOPED(id int, value string) error {
+	return c.send(http.MethodPut, "/api/v1/animes/"+strconv.Itoa(id)+"/settings", map[string]string{"op_ed": value}, nil)
+}
+
+// AnimeOPED is the anime's creditless opening/ending status.
+func (c *Client) AnimeOPED(id int) (*daemon.OPEDStatus, error) {
+	var out daemon.OPEDStatus
+	if err := c.get("/api/v1/animes/"+strconv.Itoa(id)+"/op-ed", &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// GetOPEDNow searches for the anime's creditless openings and endings now and downloads them.
+func (c *Client) GetOPEDNow(id int) (*daemon.OPEDResult, error) {
+	var out daemon.OPEDResult
+	if err := c.sendSlow(http.MethodPost, "/api/v1/animes/"+strconv.Itoa(id)+"/op-ed", nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 // GetSweep is the daily sweep's state (decisions/190).
 func (c *Client) GetSweep() (*daemon.SweepStatus, error) {
 	var out daemon.SweepStatus
