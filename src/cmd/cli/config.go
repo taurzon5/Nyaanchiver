@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -9,18 +10,18 @@ import (
 
 	"AutoAnimeDownloader/src/internal/files"
 
-	"github.com/urfave/cli/v2"
+	"github.com/urfave/cli/v3"
 )
 
 func configCommand() *cli.Command {
 	return &cli.Command{
 		Name:  "config",
 		Usage: "Manage configuration",
-		Subcommands: []*cli.Command{
+		Commands: []*cli.Command{
 			{
 				Name:  "get",
 				Usage: "Get current configuration",
-				Action: func(c *cli.Context) error {
+				Action: func(_ context.Context, c *cli.Command) error {
 					return handleConfigGet()
 				},
 			},
@@ -34,7 +35,7 @@ func configCommand() *cli.Command {
 					"Value is parsed as JSON when it parses (3, true, [\"a\",\"b\"]); otherwise it is\n" +
 					"taken as a string. A comma-separated value is split into a list when the key\n" +
 					"already holds one.",
-				Action: func(c *cli.Context) error {
+				Action: func(_ context.Context, c *cli.Command) error {
 					if c.NArg() != 2 {
 						return fmt.Errorf("usage: config set <key> <value>  (run `config get` to see the keys)")
 					}
@@ -49,18 +50,18 @@ func prioritiesCommand() *cli.Command {
 	return &cli.Command{
 		Name:  "priorities",
 		Usage: "Priority list helpers",
-		Subcommands: []*cli.Command{
+		Commands: []*cli.Command{
 			{
 				Name:  "defaults",
 				Usage: "Show the default torrent priority lists",
-				Action: func(c *cli.Context) error {
+				Action: func(_ context.Context, c *cli.Command) error {
 					return handlePriorityDefaults()
 				},
 			},
 			{
 				Name:  "get",
 				Usage: "Show the saved torrent priority lists",
-				Action: func(c *cli.Context) error {
+				Action: func(_ context.Context, c *cli.Command) error {
 					return handlePrioritiesGet()
 				},
 			},
@@ -228,7 +229,7 @@ func handlePrioritiesGet() error {
 	return printValue(config.Priorities, "")
 }
 
-func handlePrioritiesSet(c *cli.Context) error {
+func handlePrioritiesSet(_ context.Context, c *cli.Command) error {
 	if err := requireArgs(c, 1, "priorities set <file|->"); err != nil {
 		return err
 	}

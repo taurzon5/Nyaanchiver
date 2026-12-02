@@ -1,13 +1,14 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"time"
 
 	"AutoAnimeDownloader/src/internal/files"
 
-	"github.com/urfave/cli/v2"
+	"github.com/urfave/cli/v3"
 )
 
 // sweepCommand is `sweep`: the daily sweep's state, and `sweep run` (decisions/190).
@@ -23,14 +24,14 @@ func sweepCommand() *cli.Command {
 			"reads back to the last upload it read, at most sweep_catch_up_days. With no\n" +
 			"subcommand, shows the last sweep and the next one.",
 		Action: handleSweepStatus,
-		Subcommands: []*cli.Command{
+		Commands: []*cli.Command{
 			{Name: "status", Usage: "Show the last sweep and the next one", Action: handleSweepStatus},
 			{Name: "run", Usage: "Sweep now, then check", Action: handleSweepRun},
 		},
 	}
 }
 
-func handleSweepStatus(c *cli.Context) error {
+func handleSweepStatus(_ context.Context, c *cli.Command) error {
 	st, err := getClient().GetSweep()
 	if err != nil {
 		return mapClientError(err)
@@ -66,7 +67,7 @@ func handleSweepStatus(c *cli.Context) error {
 	return nil
 }
 
-func handleSweepRun(c *cli.Context) error {
+func handleSweepRun(_ context.Context, c *cli.Command) error {
 	if err := getClient().RunSweep(); err != nil {
 		return mapClientError(err)
 	}
@@ -89,7 +90,7 @@ func searchQueueCommand() *cli.Command {
 	}
 }
 
-func handleSearchQueue(c *cli.Context) error {
+func handleSearchQueue(_ context.Context, c *cli.Command) error {
 	st, err := getClient().GetSearchQueue()
 	if err != nil {
 		return mapClientError(err)
@@ -162,7 +163,7 @@ func queueRightAwayCommand() *cli.Command {
 		Description: "Right away, a check reads Nyaa's RSS feed and takes a matching airing episode at once\n" +
 			"instead of waiting for the daily sweep. A queue follows the global setting\n" +
 			"(`config set right_away_airing true`) until it has its own; the default queue always does.",
-		Subcommands: []*cli.Command{
+		Commands: []*cli.Command{
 			{Name: "get", Usage: "Show a queue's setting", ArgsUsage: "<id>", Action: handleQueueRightAwayGet},
 			{
 				Name:      "set",
@@ -182,7 +183,7 @@ func queueRightAwayCommand() *cli.Command {
 	}
 }
 
-func handleQueueRightAwayGet(c *cli.Context) error {
+func handleQueueRightAwayGet(_ context.Context, c *cli.Command) error {
 	if err := requireArgs(c, 1, "queues right-away get <id>"); err != nil {
 		return err
 	}
@@ -217,7 +218,7 @@ func handleQueueRightAwayGet(c *cli.Context) error {
 	return nil
 }
 
-func handleQueueRightAwaySet(c *cli.Context) error {
+func handleQueueRightAwaySet(_ context.Context, c *cli.Command) error {
 	usage := "queues right-away set <id>... on|off | --all on|off"
 	args := c.Args().Slice()
 	if len(args) == 0 {
@@ -243,7 +244,7 @@ func handleQueueRightAwaySet(c *cli.Context) error {
 	return printMessage(fmt.Sprintf("Right-away download set for %s", strings.Join(ids, ", ")), "Queue right-away updated")
 }
 
-func handleQueueRightAwayGlobal(c *cli.Context) error {
+func handleQueueRightAwayGlobal(_ context.Context, c *cli.Command) error {
 	ids, err := queueIDsFor(c, c.Args().Slice(), "queues right-away global <id>... | --all")
 	if err != nil {
 		return err

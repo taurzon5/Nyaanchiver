@@ -586,7 +586,10 @@ along with `EpisodeID`: with no anime id and no episode number, that record has 
 Split by resource, same package `main` (`main_test.go` keeps testing unexported helpers): `main.go`
 holds the app, global flags, `start` / `stop` / `open` / `loop`; `args.go` reorders flags that
 follow positionals before urfave parses ([decisions/109](decisions/109-flags-after-positionals-are-reordered-before.md))
-— tests must call `run`, not `newApp().Run`; `config.go`, `status.go`,
+— tests must call `run`, not `newApp().Run`; `help.go` keeps urfave/cli **v3** printing and
+scoping like v2 (local flags, v2 help templates and flag lines, usage errors on stdout in v2's
+words), and `keepV2Behavior` panics on a flag type it doesn't handle, so a new kind of flag goes in
+its type switch ([decisions/217](decisions/217-the-cli-runs-on-urfavecli-v3-but-keeps-v2s-help.md)); `config.go`, `status.go`,
 `animes.go`, `torrents.go`, `logs.go`, `report.go`, `notifications.go` hold the matching trees.
 There is no root `episodes` command and no `GetEpisodes` — `GET /api/v1/episodes` is gone; listing
 is `animes episodes <id>`. `animes`' filters (`--account`, `--name`, `--unwatched`, `--type`,

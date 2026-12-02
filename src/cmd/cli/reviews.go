@@ -2,9 +2,10 @@ package main
 
 import (
 	"AutoAnimeDownloader/src/internal/api"
+	"context"
 	"fmt"
 
-	"github.com/urfave/cli/v2"
+	"github.com/urfave/cli/v3"
 )
 
 // Releases held for review (decisions/172): a name close to an anime's title without matching it
@@ -22,7 +23,7 @@ func reviewsCommand() *cli.Command {
 			"episodes wait here for your OK. Accept downloads it; skip (reject --release) keeps it out,\n" +
 			"so the next release for those episodes goes.",
 		Action: handleReviewsList,
-		Subcommands: []*cli.Command{
+		Commands: []*cli.Command{
 			{
 				Name:   "list",
 				Usage:  "List the held releases, newest first",
@@ -65,7 +66,7 @@ func reviewsCommand() *cli.Command {
 	}
 }
 
-func handleReviewsList(c *cli.Context) error {
+func handleReviewsList(_ context.Context, c *cli.Command) error {
 	resp, err := getClient().GetReviews(c.Int("anime"))
 	if err != nil {
 		return mapClientError(err)
@@ -86,7 +87,7 @@ func handleReviewsList(c *cli.Context) error {
 	return nil
 }
 
-func handleReviewsAccept(c *cli.Context) error {
+func handleReviewsAccept(_ context.Context, c *cli.Command) error {
 	if err := requireArgs(c, 1, "reviews accept <id>"); err != nil {
 		return err
 	}
@@ -104,7 +105,7 @@ func handleReviewsAccept(c *cli.Context) error {
 	return printMessage(msg, msg)
 }
 
-func handleReviewsReject(c *cli.Context) error {
+func handleReviewsReject(_ context.Context, c *cli.Command) error {
 	if err := requireArgs(c, 1, "reviews reject <id> [--release] [--title]"); err != nil {
 		return err
 	}
@@ -121,7 +122,7 @@ func handleReviewsReject(c *cli.Context) error {
 
 // handleReviewsSkip is reject --release: what the web UI's Skip on a large download does
 // (decisions/196).
-func handleReviewsSkip(c *cli.Context) error {
+func handleReviewsSkip(_ context.Context, c *cli.Command) error {
 	if err := requireArgs(c, 1, "reviews skip <id>"); err != nil {
 		return err
 	}
@@ -135,7 +136,7 @@ func handleReviewsSkip(c *cli.Context) error {
 	return printMessage("Skipped: the next release for its episodes goes", "Skipped")
 }
 
-func handleReviewsUnreject(c *cli.Context) error {
+func handleReviewsUnreject(_ context.Context, c *cli.Command) error {
 	if err := requireArgs(c, 1, "reviews unreject <anime-id> (--name <release> | --title <title>)"); err != nil {
 		return err
 	}

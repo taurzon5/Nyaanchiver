@@ -185,7 +185,9 @@ key); no new command.
 4. CLI, in the same change:
    - method on `api.Client` (`src/internal/api/client.go`)
    - nested command under the matching resource in `src/cmd/cli/` (`animes …`, `torrents …`)
-   - `--help` text (`Usage`, `ArgsUsage`, flags, defaults). Destructive actions take `--yes`
+   - `--help` text (`Usage`, `ArgsUsage`, flags, defaults). Destructive actions take `--yes`.
+     A flag of a type the CLI doesn't use yet goes in `keepV2Behavior`'s type switch in
+     `src/cmd/cli/help.go`, or every CLI run panics ([decisions/217](decisions/217-the-cli-runs-on-urfavecli-v3-but-keeps-v2s-help.md))
    - `docs/guides/cli.md`
 5. Write tests in `endpoint_<feature>_test.go` (and the CLI/client tests for the new command)
 6. Run tests: `go test ./...`

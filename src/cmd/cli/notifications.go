@@ -1,18 +1,19 @@
 package main
 
 import (
+	"context"
 	"fmt"
 
 	"AutoAnimeDownloader/src/internal/files"
 
-	"github.com/urfave/cli/v2"
+	"github.com/urfave/cli/v3"
 )
 
 func notificationsCommand() *cli.Command {
 	return &cli.Command{
 		Name:  "notifications",
 		Usage: "Notification helpers",
-		Subcommands: []*cli.Command{
+		Commands: []*cli.Command{
 			{
 				Name:      "test",
 				Usage:     "Fire a test payload to a named webhook",
@@ -30,7 +31,7 @@ func notificationsCommand() *cli.Command {
 			{
 				Name:  "get",
 				Usage: "Show the saved notification settings (webhooks and batch window)",
-				Action: func(c *cli.Context) error {
+				Action: func(_ context.Context, c *cli.Command) error {
 					return handleNotificationsGet()
 				},
 			},
@@ -47,7 +48,7 @@ func notificationsCommand() *cli.Command {
 	}
 }
 
-func handleNotificationsTest(c *cli.Context) error {
+func handleNotificationsTest(_ context.Context, c *cli.Command) error {
 	if err := requireArgs(c, 1, "notifications test <name>"); err != nil {
 		return err
 	}
@@ -57,7 +58,7 @@ func handleNotificationsTest(c *cli.Context) error {
 	return printMessage("Webhook fired successfully", "Webhook fired successfully")
 }
 
-func handleNotificationsPreview(c *cli.Context) error {
+func handleNotificationsPreview(_ context.Context, c *cli.Command) error {
 	if err := requireArgs(c, 1, "notifications preview <name>"); err != nil {
 		return err
 	}
@@ -95,7 +96,7 @@ func handleNotificationsGet() error {
 	return printValue(config.Notifications, "")
 }
 
-func handleNotificationsSet(c *cli.Context) error {
+func handleNotificationsSet(_ context.Context, c *cli.Command) error {
 	if err := requireArgs(c, 1, "notifications set <file|->"); err != nil {
 		return err
 	}

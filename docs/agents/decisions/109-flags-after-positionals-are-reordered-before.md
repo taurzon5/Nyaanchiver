@@ -22,3 +22,11 @@ became `--help animes add` and printed a truncated help of `animes`, with no sub
 options; telling users to put flags first; calling `newApp().Run` from tests (that
 skips the reorder); `SkipFlagParsing` (the leaf would stop seeing `--magnet` at all); bumping
 to urfave v3 only for interspersed flags.
+
+**Amendment (see [#217](217-the-cli-runs-on-urfavecli-v3-but-keeps-v2s-help.md)):** the CLI runs on urfave/cli v3, which reads flags after
+positionals by itself; the reorder stays because every flag is now `Local` to its command
+(`keepV2Behavior`), so a root flag such as `--json` typed after a command must still move to the
+front, and a command's flags must sit after that command. One rule is new: a `--` typed after a
+positional gets an extra `--` in front of the positionals, or v3 would drop it where v2 kept it as
+an argument. `newApp()` now returns the root `*cli.Command` and `run` calls its `Run`. The
+last "Don't fix" item no longer applies: the bump is done.

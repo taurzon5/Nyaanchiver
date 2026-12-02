@@ -1,7 +1,8 @@
 package main
 
 import (
-	"github.com/urfave/cli/v2"
+	"context"
+	"github.com/urfave/cli/v3"
 )
 
 // The app's blacklist (decisions/155): an anime on it is not checked or downloaded, its unfinished
@@ -15,7 +16,7 @@ func blacklistCommand() *cli.Command {
 			"Not the same as excluded_lists, which names AniList custom lists. With no subcommand,\n" +
 			"lists the blacklist.",
 		Action: handleBlacklistList,
-		Subcommands: []*cli.Command{
+		Commands: []*cli.Command{
 			{
 				Name:   "list",
 				Usage:  "List the blacklisted anime, newest first",
@@ -37,7 +38,7 @@ func blacklistCommand() *cli.Command {
 	}
 }
 
-func handleBlacklistList(c *cli.Context) error {
+func handleBlacklistList(_ context.Context, c *cli.Command) error {
 	entries, err := getClient().GetBlacklist()
 	if err != nil {
 		return mapClientError(err)
@@ -45,7 +46,7 @@ func handleBlacklistList(c *cli.Context) error {
 	return printValue(entries, "The blacklist is empty")
 }
 
-func handleBlacklistAdd(c *cli.Context) error {
+func handleBlacklistAdd(_ context.Context, c *cli.Command) error {
 	if err := requireArgs(c, 1, "blacklist add <id>"); err != nil {
 		return err
 	}
@@ -59,7 +60,7 @@ func handleBlacklistAdd(c *cli.Context) error {
 	return printMessage("Anime blacklisted", "Anime blacklisted")
 }
 
-func handleBlacklistRemove(c *cli.Context) error {
+func handleBlacklistRemove(_ context.Context, c *cli.Command) error {
 	if err := requireArgs(c, 1, "blacklist remove <id>"); err != nil {
 		return err
 	}

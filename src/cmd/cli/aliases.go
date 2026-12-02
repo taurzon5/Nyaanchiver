@@ -1,14 +1,15 @@
 package main
 
 import (
+	"context"
 	"strings"
 
-	"github.com/urfave/cli/v2"
+	"github.com/urfave/cli/v3"
 )
 
 // An anime's aliases (decisions/173).
 
-func handleAnimesAliasesList(c *cli.Context) error {
+func handleAnimesAliasesList(_ context.Context, c *cli.Command) error {
 	if err := requireArgs(c, 1, "animes aliases <id>"); err != nil {
 		return err
 	}
@@ -26,7 +27,7 @@ func handleAnimesAliasesList(c *cli.Context) error {
 	return printValue(resp.Aliases, "The anime has no alias")
 }
 
-func aliasArgs(c *cli.Context, usage string) (int, string, error) {
+func aliasArgs(c *cli.Command, usage string) (int, string, error) {
 	if c.NArg() < 2 {
 		return 0, "", requireArgs(c, 2, usage)
 	}
@@ -37,7 +38,7 @@ func aliasArgs(c *cli.Context, usage string) (int, string, error) {
 	return id, strings.Join(c.Args().Slice()[1:], " "), nil
 }
 
-func handleAnimesAliasesAdd(c *cli.Context) error {
+func handleAnimesAliasesAdd(_ context.Context, c *cli.Command) error {
 	id, name, err := aliasArgs(c, "animes aliases add <id> <name>")
 	if err != nil {
 		return err
@@ -48,7 +49,7 @@ func handleAnimesAliasesAdd(c *cli.Context) error {
 	return printMessage("Alias added", "Alias added")
 }
 
-func handleAnimesAliasesRemove(c *cli.Context) error {
+func handleAnimesAliasesRemove(_ context.Context, c *cli.Command) error {
 	id, name, err := aliasArgs(c, "animes aliases remove <id> <name>")
 	if err != nil {
 		return err

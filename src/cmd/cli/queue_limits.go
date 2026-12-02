@@ -1,12 +1,13 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"strings"
 
 	"AutoAnimeDownloader/src/internal/files"
 
-	"github.com/urfave/cli/v2"
+	"github.com/urfave/cli/v3"
 )
 
 // queueLimitsCommand is `queues limits`: a queue's own size ceilings and seeders floor over the
@@ -18,7 +19,7 @@ func queueLimitsCommand() *cli.Command {
 		Description: "A queue follows the global max_episode_torrent_size_gb, max_batch_torrent_size_gb and\n" +
 			"min_seeders until it has its own; the default queue always does. `set` changes only the\n" +
 			"limits named by its flags and keeps each queue's others; 0 turns a limit off for that queue.",
-		Subcommands: []*cli.Command{
+		Commands: []*cli.Command{
 			{Name: "get", Usage: "Show a queue's limits", ArgsUsage: "<id>", Action: handleQueueLimitsGet},
 			{
 				Name:      "set",
@@ -26,8 +27,8 @@ func queueLimitsCommand() *cli.Command {
 				ArgsUsage: "<id>... | --all",
 				Flags: []cli.Flag{
 					&cli.BoolFlag{Name: "all", Usage: "Set every queue but the default one"},
-					&cli.Float64Flag{Name: "episode-gb", Usage: "Episode torrent ceiling in GiB (0 = off)"},
-					&cli.Float64Flag{Name: "pack-gb", Usage: "Pack torrent ceiling in GiB (0 = off)"},
+					&cli.FloatFlag{Name: "episode-gb", Usage: "Episode torrent ceiling in GiB (0 = off)"},
+					&cli.FloatFlag{Name: "pack-gb", Usage: "Pack torrent ceiling in GiB (0 = off)"},
 					&cli.IntFlag{Name: "min-seeders", Usage: "Seeders floor (0 = off)"},
 				},
 				Action: handleQueueLimitsSet,
@@ -43,7 +44,7 @@ func queueLimitsCommand() *cli.Command {
 	}
 }
 
-func handleQueueLimitsGet(c *cli.Context) error {
+func handleQueueLimitsGet(_ context.Context, c *cli.Command) error {
 	if err := requireArgs(c, 1, "queues limits get <id>"); err != nil {
 		return err
 	}
@@ -89,7 +90,7 @@ func gbText(gb float64) string {
 	return strings.TrimSuffix(strings.TrimRight(fmt.Sprintf("%.2f", gb), "0"), ".")
 }
 
-func handleQueueLimitsSet(c *cli.Context) error {
+func handleQueueLimitsSet(_ context.Context, c *cli.Command) error {
 	usage := "queues limits set <id>... | --all  [--episode-gb N] [--pack-gb N] [--min-seeders N]"
 	if !c.IsSet("episode-gb") && !c.IsSet("pack-gb") && !c.IsSet("min-seeders") {
 		return fmt.Errorf("name at least one limit: %s", usage)
@@ -126,7 +127,7 @@ func handleQueueLimitsSet(c *cli.Context) error {
 	return printMessage(fmt.Sprintf("Limits set for %s", strings.Join(ids, ", ")), "Queue limits updated")
 }
 
-func handleQueueLimitsGlobal(c *cli.Context) error {
+func handleQueueLimitsGlobal(_ context.Context, c *cli.Command) error {
 	ids, err := queueIDsFor(c, c.Args().Slice(), "queues limits global <id>... | --all")
 	if err != nil {
 		return err

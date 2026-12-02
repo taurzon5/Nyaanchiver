@@ -1,16 +1,17 @@
 package main
 
 import (
+	"context"
 	"fmt"
 
-	"github.com/urfave/cli/v2"
+	"github.com/urfave/cli/v3"
 )
 
 func statusCommand() *cli.Command {
 	return &cli.Command{
 		Name:  "status",
 		Usage: "Show daemon status (and the newer version, when the update check found one)",
-		Action: func(c *cli.Context) error {
+		Action: func(_ context.Context, c *cli.Command) error {
 			return handleStatus()
 		},
 	}
@@ -20,7 +21,7 @@ func lastCheckCommand() *cli.Command {
 	return &cli.Command{
 		Name:  "last-check",
 		Usage: "Show why the last automatic pass did not download episodes",
-		Action: func(c *cli.Context) error {
+		Action: func(_ context.Context, c *cli.Command) error {
 			return handleLastCheck()
 		},
 	}
@@ -30,7 +31,7 @@ func checkCommand() *cli.Command {
 	return &cli.Command{
 		Name:  "check",
 		Usage: "Trigger a manual verification",
-		Action: func(c *cli.Context) error {
+		Action: func(_ context.Context, c *cli.Command) error {
 			return handleCheck()
 		},
 	}

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"slices"
 	"strings"
@@ -8,7 +9,7 @@ import (
 	"AutoAnimeDownloader/src/internal/files"
 	"AutoAnimeDownloader/src/internal/nyaa"
 
-	"github.com/urfave/cli/v2"
+	"github.com/urfave/cli/v3"
 )
 
 // queueCategoriesCommand is `queues categories`: which Nyaa categories a queue searches
@@ -21,7 +22,7 @@ func queueCategoriesCommand() *cli.Command {
 			"searched only when the earlier ones found nothing the app could download. A queue searches\n" +
 			"the global categories (`config set nyaa_sections.categories …`) until it has its own; the\n" +
 			"default queue always follows the global setting.",
-		Subcommands: []*cli.Command{
+		Commands: []*cli.Command{
 			{Name: "get", Usage: "Show the categories a queue searches", ArgsUsage: "<id>", Action: handleQueueCategoriesGet},
 			{
 				Name:        "set",
@@ -45,7 +46,7 @@ func queueCategoriesCommand() *cli.Command {
 	}
 }
 
-func handleQueueCategoriesGet(c *cli.Context) error {
+func handleQueueCategoriesGet(_ context.Context, c *cli.Command) error {
 	if err := requireArgs(c, 1, "queues categories get <id>"); err != nil {
 		return err
 	}
@@ -84,7 +85,7 @@ func handleQueueCategoriesGet(c *cli.Context) error {
 // queueIDsFor is the ids a command names, or with --all every queue but the default one. The
 // default queue and, with several ids, a mistyped one are refused before any write, so a run that
 // fails part way can be run again to finish it.
-func queueIDsFor(c *cli.Context, ids []string, usage string) ([]string, error) {
+func queueIDsFor(c *cli.Command, ids []string, usage string) ([]string, error) {
 	all := c.Bool("all")
 	if (all && len(ids) != 0) || (!all && len(ids) == 0) {
 		return nil, fmt.Errorf("usage: %s", usage)
@@ -118,7 +119,7 @@ func queueIDsFor(c *cli.Context, ids []string, usage string) ([]string, error) {
 	return ids, nil
 }
 
-func handleQueueCategoriesSet(c *cli.Context) error {
+func handleQueueCategoriesSet(_ context.Context, c *cli.Command) error {
 	usage := "queues categories set <id>... <categories> | --all <categories>"
 	args := c.Args().Slice()
 	if len(args) == 0 {
@@ -146,7 +147,7 @@ func handleQueueCategoriesSet(c *cli.Context) error {
 	return printMessage(fmt.Sprintf("Nyaa categories set for %s", strings.Join(ids, ", ")), "Queue categories updated")
 }
 
-func handleQueueCategoriesGlobal(c *cli.Context) error {
+func handleQueueCategoriesGlobal(_ context.Context, c *cli.Command) error {
 	ids, err := queueIDsFor(c, c.Args().Slice(), "queues categories global <id>... | --all")
 	if err != nil {
 		return err
