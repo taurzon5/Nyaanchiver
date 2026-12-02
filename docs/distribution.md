@@ -8,7 +8,9 @@ How the app is installed today and what is worth adding. Ordered by return on ef
   original project and install its releases, not this repo's. Whether this repo gets its own is
   open in [v1.0.0](v1.0.0.md) (D7)
 - **GitHub Releases zip** + `make install-user` / `sudo make install-global` (`infra/linux/Makefile`),
-  or `install.sh` (curl | bash) wrapping the same `install-user` — see section 2
+  or `install.sh` (curl | bash) wrapping the same `install-user` — see section 2; `install-lxc.sh`
+  for a Debian LXC container (the system service plus, optionally, qBittorrent, the in-app browser
+  and the library)
 - **Windows** — a standalone exe, runs in the foreground, no service and no installer
 
 None of these gives **automatic updates**. That's the main gap, not the lack of a one-liner.

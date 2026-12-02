@@ -51,7 +51,11 @@ install-system` (a headless server or LXC container: a system service from
 `infra/linux/autoanimedownloader-system.service`, running as `SERVICE_USER`, created when missing),
 and the matching `uninstall-*`. `install.sh` at the repo root is the `curl | bash` wrapper: it
 downloads the latest release zip, checks its `.sha256` and runs `install-user`, or
-`install-system` with `--system` (as root). The daemon opens a browser (first start, incomplete
+`install-system` with `--system` (as root). `install-lxc.sh` runs inside a Debian LXC container:
+it calls `install.sh --system` (the copy next to it, else master's) and optionally installs
+qBittorrent as the app's user with a generated WebUI password (`--qbittorrent`), the browser's parts
+(`--browser`) and checks and sets the library (`--library`), configuring the app through its CLI.
+The daemon opens a browser (first start, incomplete
 config) and shows the tray only where `daemon.HasDisplay` finds a desktop (`DISPLAY` on Linux);
 without one it logs the address instead.
 

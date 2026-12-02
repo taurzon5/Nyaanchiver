@@ -175,6 +175,33 @@ sudo make install-system
 sudo make uninstall-system   # keeps the user and its data folder
 ```
 
+In a Debian LXC container, `install-lxc.sh` does that install and can set up the rest the container
+needs. Run it as root **inside** the container (on Proxmox: `pct enter <id>`); every option is
+optional, and running it again updates the app and keeps the settings:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/taurzon5/Nyaanchiver/master/install-lxc.sh | bash -s -- --qbittorrent --browser --library /mnt/anime
+```
+
+- `--qbittorrent` installs `qbittorrent-nox` (5.0 or later, so Debian 13 or newer) as a service
+  running as the app's user, on port 8080 (`--qbittorrent-port N` for another), with WebUI user
+  `admin` and a generated password kept in `/root/qbittorrent-webui-password`, and points the app at
+  it. A qBittorrent config this script didn't make is left alone.
+- `--browser` adds the in-app browser's parts, as `--with-browser` below.
+- `--library PATH` makes PATH the library, after checking the app's user can write to it.
+
+**Library mount.** A container can't mount a host folder by itself: on the Proxmox **host**, bind
+it in first, then pass the path inside the container to `--library`:
+
+```bash
+pct set <id> -mp0 /tank/anime,mp=/mnt/anime    # on the host
+```
+
+In an unprivileged container (Proxmox's default) the container's user and group ids are the host's
+shifted by 100000, so the host folder must belong to the shifted ids of the app's user. When it
+can't write there, the script prints the exact `chown` to run on the host (for example
+`chown -R 100999:100999 /tank/anime`). qBittorrent runs as the same user, so both write there.
+
 The data folder is `.autoAnimeDownloader` in that user's home. A library on a folder bind-mounted
 from the host must be writable by the service user's uid inside the container; with an
 unprivileged LXC container the uid is shifted (the idmap), so give the host folder to the shifted
