@@ -25,12 +25,15 @@ package main
 
 import (
 	"crypto/rand"
+	"crypto/sha1"
 	"encoding/base32"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log"
+	"mime/multipart"
 	"net/http"
 	"net/url"
 	"os"
@@ -456,6 +459,19 @@ func (s *server) handle(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) add(w http.ResponseWriter, r *http.Request) {
 	magnet := r.Form.Get("urls")
+	// A .torrent file instead of a magnet: its file list is known at once (decisions/215).
+	var meta *metafile
+	if r.MultipartForm != nil && len(r.MultipartForm.File["torrents"]) > 0 {
+		m, err := readMetafile(r.MultipartForm.File["torrents"][0])
+		if err != nil {
+			log.Printf("add refused: %v", err)
+			w.WriteHeader(http.StatusConflict)
+			fmt.Fprint(w, `{"success_count":0,"pending_count":0,"failure_count":1,"added_torrent_ids":[]}`)
+			return
+		}
+		meta = &m
+		magnet = "magnet:?xt=urn:btih:" + m.hash + "&dn=" + url.QueryEscape(m.name)
+	}
 	h, name, err := parseMagnet(magnet)
 	if err != nil {
 		log.Printf("add refused (%v): %s", err, magnet)
@@ -487,6 +503,16 @@ func (s *server) add(w http.ResponseWriter, r *http.Request) {
 	if r.Form.Get("useDownloadPath") == "true" {
 		t.DownloadPath = r.Form.Get("downloadPath")
 	}
+	if meta != nil {
+		t.HasMetadata = true
+		for _, f := range meta.files {
+			t.files = append(t.files, &file{name: f.name, size: f.size, priority: 1})
+			t.TotalSize += f.size
+		}
+		if t.stopAtMeta {
+			t.State = "stoppedDL"
+		}
+	}
 	s.torrents[h] = t
 	s.order = append(s.order, h)
 	log.Printf("add %s %q savepath=%s downloadPath=%s stopAtMeta=%v", h, name, t.SavePath, t.DownloadPath, t.stopAtMeta)
@@ -495,6 +521,129 @@ func (s *server) add(w http.ResponseWriter, r *http.Request) {
 
 // added answers a successful torrents/add: "Ok." before Web API 2.14, then a JSON object, 202 while
 // a magnet's metadata is pending as here.
+// metafile is what the mock reads from an uploaded .torrent file: the info hash, the name and the
+// files (padding included: the mock never hides them).
+type metafile struct {
+	hash, name string
+	files      []struct {
+		name string
+		size int64
+	}
+}
+
+// readMetafile parses an uploaded .torrent file with a bencode reader of its own: the mock is a
+// module of its own and can't import the app's.
+func readMetafile(fh *multipart.FileHeader) (metafile, error) {
+	f, err := fh.Open()
+	if err != nil {
+		return metafile{}, err
+	}
+	defer f.Close()
+	data, err := io.ReadAll(f)
+	if err != nil {
+		return metafile{}, err
+	}
+	d := &bdec{data: data}
+	top, ok := d.value().(map[string]any)
+	if !ok || d.err != nil {
+		return metafile{}, fmt.Errorf("not a torrent file")
+	}
+	info, ok := top["info"].(map[string]any)
+	if !ok {
+		return metafile{}, fmt.Errorf("no info dictionary")
+	}
+	sum := sha1.Sum(data[d.infoStart:d.infoEnd])
+	m := metafile{hash: hex.EncodeToString(sum[:])}
+	m.name, _ = info["name"].(string)
+	if n, ok := info["length"].(int64); ok {
+		m.files = append(m.files, struct {
+			name string
+			size int64
+		}{m.name, n})
+		return m, nil
+	}
+	list, _ := info["files"].([]any)
+	for _, item := range list {
+		e, _ := item.(map[string]any)
+		n, _ := e["length"].(int64)
+		parts := []string{m.name}
+		pl, _ := e["path"].([]any)
+		for _, p := range pl {
+			ps, _ := p.(string)
+			parts = append(parts, ps)
+		}
+		m.files = append(m.files, struct {
+			name string
+			size int64
+		}{strings.Join(parts, "/"), n})
+	}
+	return m, nil
+}
+
+// bdec is a bencode reader that remembers where the top-level "info" value starts and ends.
+type bdec struct {
+	data               []byte
+	pos                int
+	depth              int
+	infoStart, infoEnd int
+	err                error
+}
+
+func (d *bdec) value() any {
+	if d.err != nil || d.pos >= len(d.data) {
+		d.err = fmt.Errorf("truncated")
+		return nil
+	}
+	switch c := d.data[d.pos]; {
+	case c == 'i':
+		end := strings.IndexByte(string(d.data[d.pos:]), 'e')
+		if end < 0 {
+			d.err = fmt.Errorf("bad integer")
+			return nil
+		}
+		n, _ := strconv.ParseInt(string(d.data[d.pos+1:d.pos+end]), 10, 64)
+		d.pos += end + 1
+		return n
+	case c == 'l':
+		d.pos++
+		var out []any
+		for d.err == nil && d.pos < len(d.data) && d.data[d.pos] != 'e' {
+			out = append(out, d.value())
+		}
+		d.pos++
+		return out
+	case c == 'd':
+		d.pos++
+		d.depth++
+		out := map[string]any{}
+		for d.err == nil && d.pos < len(d.data) && d.data[d.pos] != 'e' {
+			k, _ := d.value().(string)
+			start := d.pos
+			out[k] = d.value()
+			if d.depth == 1 && k == "info" {
+				d.infoStart, d.infoEnd = start, d.pos
+			}
+		}
+		d.depth--
+		d.pos++
+		return out
+	default:
+		colon := strings.IndexByte(string(d.data[d.pos:]), ':')
+		if colon < 0 {
+			d.err = fmt.Errorf("bad string")
+			return nil
+		}
+		n, _ := strconv.Atoi(string(d.data[d.pos : d.pos+colon]))
+		start := d.pos + colon + 1
+		if n < 0 || start+n > len(d.data) {
+			d.err = fmt.Errorf("truncated string")
+			return nil
+		}
+		d.pos = start + n
+		return string(d.data[start:d.pos])
+	}
+}
+
 func (s *server) added(w http.ResponseWriter, hash string) {
 	if !s.modern {
 		fmt.Fprint(w, "Ok.")

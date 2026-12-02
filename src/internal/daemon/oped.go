@@ -359,7 +359,7 @@ func applyOPEDResult(st *files.SearchQueueState, configs *files.Config, id int, 
 		}
 		return
 	}
-	countSearch(st, configs, done)
+	spendSearchSlot(st, configs, done)
 	if i < 0 {
 		return
 	}

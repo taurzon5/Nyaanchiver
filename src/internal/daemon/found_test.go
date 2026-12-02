@@ -1,0 +1,303 @@
+package daemon
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"AutoAnimeDownloader/src/internal/anilist"
+	"AutoAnimeDownloader/src/internal/files"
+	"AutoAnimeDownloader/src/internal/nyaa"
+	"AutoAnimeDownloader/src/internal/torrents"
+)
+
+func strp(s string) *string { return &s }
+
+func foundAnime(id int, romaji string, episodes int) anilist.MediaList {
+	return anilist.MediaList{Media: anilist.Media{Id: id, Title: anilist.Title{Romaji: strp(romaji)}, Episodes: &episodes,
+		Format: anilist.MediaFormatTV}}
+}
+
+func writeFile(t *testing.T, path, content string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// withFoundStore sets a found_files.json in a temp folder, no AniList (lookupSeries answers
+// nothing) and the search candidates cleared.
+func withFoundStore(t *testing.T) *files.FoundStore {
+	t.Helper()
+	store := files.NewFoundStore(filepath.Join(t.TempDir(), files.FoundFilesFileName))
+	SetFoundStore(store)
+	restoreAniList := anilist.MockAniListDo(func(*http.Request) (*http.Response, error) {
+		return nil, errors.New("no AniList in this test")
+	})
+	foundSearches.Lock()
+	foundSearches.byAnime = nil
+	foundSearches.Unlock()
+	t.Cleanup(func() {
+		SetFoundStore(nil)
+		restoreAniList()
+		RememberCheckedAnimes(nil)
+	})
+	return store
+}
+
+// serveMetafiles answers Nyaa's /download/<id>.torrent with the given files.
+func serveMetafiles(t *testing.T, byID map[string][]byte) {
+	t.Helper()
+	restore := nyaa.MockNyaaHttpGet(func(u string) (*http.Response, error) {
+		for id, data := range byID {
+			if strings.HasSuffix(u, "/download/"+id+".torrent") {
+				return &http.Response{StatusCode: 200, Body: io.NopCloser(bytes.NewReader(data))}, nil
+			}
+		}
+		return &http.Response{StatusCode: 404, Body: io.NopCloser(strings.NewReader(""))}, nil
+	})
+	t.Cleanup(restore)
+}
+
+func foundByPath(t *testing.T, store *files.FoundStore, path string) files.FoundFile {
+	t.Helper()
+	f, err := store.Get(files.FoundFileID(path))
+	if err != nil {
+		t.Fatalf("no entry for %s: %v", path, err)
+	}
+	return f
+}
+
+// A scan lists the video files the app doesn't own and guesses each one's anime from its own name,
+// then its folders', against the followed anime first and AniList's answers next.
+func TestScanFoundFolder_GuessesTheAnimeFromTheNames(t *testing.T) {
+	store := withFoundStore(t)
+	folder := t.TempDir()
+	byName := filepath.Join(folder, "renamed", "[Grp] Sousou no Frieren - 03 [1080p].mkv")
+	byFolder := filepath.Join(folder, "Dungeon Meshi", "01.mkv")
+	unknown := filepath.Join(folder, "misc", "clip.mkv")
+	owned := filepath.Join(folder, "owned", "ep.mkv")
+	for _, p := range []string{byName, byFolder, unknown} {
+		writeFile(t, p, "video")
+	}
+	writeFile(t, filepath.Join(folder, "renamed", "notes.txt"), "not a video")
+
+	backend := torrents.NewFakeBackend()
+	if err := backend.SetPlacement(torrents.PlacementRequest{Hash: "abcd", SeriesDir: "owned", RootPath: folder, Kind: torrents.PlacementPack}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := backend.PlaceFiles("abcd", []string{"ep.mkv"}); err != nil {
+		t.Fatal(err)
+	}
+	// Written after the plan, as its torrent would: there before, the plan would avoid its name.
+	writeFile(t, owned, "video")
+	lookups := map[string]int{}
+	lookup := func(term string) []anilist.MediaSearchResult {
+		lookups[term]++
+		if term == "Dungeon Meshi" {
+			return []anilist.MediaSearchResult{{Id: 2, Title: anilist.Title{Romaji: strp("Dungeon Meshi")}}}
+		}
+		return nil
+	}
+	n, err := scanFoundFolder(store, &mockFileManagerForEpisodes{}, backend, folder, []anilist.MediaList{foundAnime(1, "Sousou no Frieren", 28)}, lookup)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n != 3 {
+		t.Errorf("listed %d files, want 3 (the owned one and the text file left out)", n)
+	}
+	if f := foundByPath(t, store, byName); f.AnimeID != 1 || f.State != files.FoundWaiting {
+		t.Errorf("by name: %+v", f)
+	}
+	if f := foundByPath(t, store, byFolder); f.AnimeID != 2 || f.State != files.FoundWaiting {
+		t.Errorf("by folder: %+v", f)
+	}
+	if f := foundByPath(t, store, unknown); f.AnimeID != 0 || f.State != files.FoundNoAnime {
+		t.Errorf("unknown: %+v", f)
+	}
+	if lookups["Dungeon Meshi"] != 1 {
+		t.Errorf("AniList searches = %v, want each term once", lookups)
+	}
+}
+
+// A torrent the user named is read alone: its file of exactly the file's length, whose sampled
+// pieces hash right, ties to the renamed file, which is adopted where it is: a placement over it,
+// the torrent added from its .torrent file, a record written up front (decisions/215).
+func TestFoundStep_AdoptsTheTorrentOverTheRenamedFile(t *testing.T) {
+	store := withFoundStore(t)
+	RememberCheckedAnimes([]anilist.MediaList{foundAnime(1, "Sousou no Frieren", 28)})
+	folder := t.TempDir()
+	renamed := filepath.Join(folder, "Frieren stuff", "third.mkv")
+	writeFile(t, renamed, "episode three bytes")
+	meta := torrents.MakeMetafile("[Grp] Sousou no Frieren (01-03)", 4, []torrents.MetafileEntry{
+		{Path: "[Grp] Sousou no Frieren - 01.mkv", Data: []byte("episode one bytes!!")},
+		{Path: "[Grp] Sousou no Frieren - 03.mkv", Data: []byte("episode three bytes")},
+	})
+	serveMetafiles(t, map[string][]byte{"7": meta})
+	if _, err := scanFoundFolder(store, &mockFileManagerForEpisodes{}, nil, folder, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	id := files.FoundFileID(renamed)
+	if _, err := SetFoundAnime(id, 1, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := SetFoundTorrent(id, 7); err != nil {
+		t.Fatal(err)
+	}
+
+	fm := &mockFileManagerForEpisodes{}
+	backend := torrents.NewFakeBackend()
+	if !foundStep(context.Background(), StartLoopPayload{FileManager: fm, Backend: backend}, &files.Config{}, false) {
+		t.Fatal("foundStep did nothing")
+	}
+	f := foundByPath(t, store, renamed)
+	if f.State != files.FoundAdopted || len(f.Episodes) != 1 || f.Episodes[0] != 3 || f.TorrentNyaa != 7 {
+		t.Fatalf("entry = %+v", f)
+	}
+	if len(backend.Metafiles) != 1 || backend.Metafiles[0] != f.InfoHash {
+		t.Errorf("added from the .torrent file: %v", backend.Metafiles)
+	}
+	p, ok := backend.Placement(f.InfoHash)
+	if !ok || p.RootPath != folder || filepath.Base(p.SeriesDir) != "Frieren stuff" || p.SeriesID != 0 {
+		t.Fatalf("placement = %+v", p)
+	}
+	if got := p.Existing["[Grp] Sousou no Frieren (01-03)/[Grp] Sousou no Frieren - 03.mkv"]; got != "Frieren stuff/third.mkv" {
+		t.Errorf("existing = %v", p.Existing)
+	}
+	if len(fm.savedEpisodes) != 1 {
+		t.Fatalf("records = %+v", fm.savedEpisodes)
+	}
+	rec := fm.savedEpisodes[0]
+	if rec.EpisodeNumber != 3 || rec.EpisodeHash != f.InfoHash || !rec.Found || !rec.DirectLibrary || !rec.IsBatch ||
+		len(rec.LibraryPaths) != 1 || rec.LibraryPaths[0] != renamed {
+		t.Errorf("record = %+v", rec)
+	}
+	if _, err := os.Stat(renamed); err != nil {
+		t.Errorf("the file must stay where it is: %v", err)
+	}
+}
+
+// A file of the same length with other bytes is not the torrent's: it stays unmatched.
+func TestFoundStep_SameSizeOtherBytesIsNoMatch(t *testing.T) {
+	store := withFoundStore(t)
+	RememberCheckedAnimes([]anilist.MediaList{foundAnime(1, "Sousou no Frieren", 28)})
+	folder := t.TempDir()
+	other := filepath.Join(folder, "x", "Sousou no Frieren - 03.mkv")
+	writeFile(t, other, "episode three BYTES")
+	meta := torrents.MakeMetafile("[Grp] Sousou no Frieren - 03.mkv", 4, []torrents.MetafileEntry{
+		{Path: "[Grp] Sousou no Frieren - 03.mkv", Data: []byte("episode three bytes")},
+	})
+	serveMetafiles(t, map[string][]byte{"7": meta})
+	if _, err := scanFoundFolder(store, &mockFileManagerForEpisodes{}, nil, folder, []anilist.MediaList{foundAnime(1, "Sousou no Frieren", 28)}, nil); err != nil {
+		t.Fatal(err)
+	}
+	// An online search already made, its one candidate the torrent.
+	c := candidatesOf(1)
+	c.add([]foundCandidate{{nyaaID: 7, size: int64(len("episode three bytes"))}})
+	c.online = true
+	backend := torrents.NewFakeBackend()
+	p := StartLoopPayload{FileManager: &mockFileManagerForEpisodes{}, Backend: backend}
+	for range 4 {
+		if !foundStep(context.Background(), p, &files.Config{}, false) {
+			break
+		}
+	}
+	if f := foundByPath(t, store, other); f.State != files.FoundUnmatched {
+		t.Fatalf("entry = %+v", f)
+	}
+	if len(backend.Metafiles) != 0 {
+		t.Error("nothing may be added")
+	}
+}
+
+// qBittorrent not seeing the folder fails the file with the reason: adding the torrent would have
+// downloaded it all again somewhere else.
+func TestFoundStep_FailsWhenQBittorrentDoesNotSeeTheFolder(t *testing.T) {
+	store := withFoundStore(t)
+	RememberCheckedAnimes([]anilist.MediaList{foundAnime(1, "Sousou no Frieren", 28)})
+	folder := t.TempDir()
+	path := filepath.Join(folder, "x", "a.mkv")
+	writeFile(t, path, "episode three bytes")
+	meta := torrents.MakeMetafile("[Grp] Sousou no Frieren - 03.mkv", 4, []torrents.MetafileEntry{
+		{Path: "[Grp] Sousou no Frieren - 03.mkv", Data: []byte("episode three bytes")},
+	})
+	serveMetafiles(t, map[string][]byte{"7": meta})
+	if _, err := scanFoundFolder(store, &mockFileManagerForEpisodes{}, nil, folder, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	id := files.FoundFileID(path)
+	if _, err := SetFoundAnime(id, 1, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := SetFoundTorrent(id, 7); err != nil {
+		t.Fatal(err)
+	}
+	backend := torrents.NewFakeBackend()
+	backend.Blind = true
+	foundStep(context.Background(), StartLoopPayload{FileManager: &mockFileManagerForEpisodes{}, Backend: backend}, &files.Config{}, false)
+	f := foundByPath(t, store, path)
+	if f.State != files.FoundFailed || !strings.Contains(f.Reason, "does not see") {
+		t.Fatalf("entry = %+v", f)
+	}
+	if _, ok := backend.Placement(f.InfoHash); ok {
+		t.Error("no placement may be left")
+	}
+}
+
+func TestCandidateScore_SingleFilesFirstThenPacksByCloseness(t *testing.T) {
+	targets := []files.FoundFile{{Size: 350 << 20}, {Size: 351 << 20}}
+	if s, ok := candidateScore(foundCandidate{size: 350<<20 + 30<<10}, targets); !ok || s != 0 {
+		t.Errorf("a size within rounding of one file: %v %v", s, ok)
+	}
+	near, ok1 := candidateScore(foundCandidate{size: 702 << 20}, targets)
+	far, ok2 := candidateScore(foundCandidate{size: 4 << 30}, targets)
+	if !ok1 || !ok2 || near >= far {
+		t.Errorf("packs: near %v far %v", near, far)
+	}
+	if _, ok := candidateScore(foundCandidate{size: 100 << 20}, targets); ok {
+		t.Error("a torrent smaller than every file holds none of them")
+	}
+	if got := sizeTolerance(1500 << 20); got < 50<<20 || got > 55<<20 {
+		t.Errorf("tolerance of 1.5 GiB = %d", got)
+	}
+}
+
+// A found folder right inside the library keeps the library implicit, like every library
+// placement, so a moved library keeps it (decisions/154).
+func TestFoundStep_InsideTheLibraryLeavesTheRootImplicit(t *testing.T) {
+	store := withFoundStore(t)
+	RememberCheckedAnimes([]anilist.MediaList{foundAnime(1, "Sousou no Frieren", 28)})
+	library := t.TempDir()
+	path := filepath.Join(library, "Frieren stuff", "third.mkv")
+	writeFile(t, path, "episode three bytes")
+	meta := torrents.MakeMetafile("[Grp] Sousou no Frieren - 03.mkv", 4, []torrents.MetafileEntry{
+		{Path: "[Grp] Sousou no Frieren - 03.mkv", Data: []byte("episode three bytes")},
+	})
+	serveMetafiles(t, map[string][]byte{"7": meta})
+	if _, err := scanFoundFolder(store, &mockFileManagerForEpisodes{}, nil, library, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	id := files.FoundFileID(path)
+	if _, err := SetFoundAnime(id, 1, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := SetFoundTorrent(id, 7); err != nil {
+		t.Fatal(err)
+	}
+	backend := torrents.NewFakeBackend()
+	foundStep(context.Background(), StartLoopPayload{FileManager: &mockFileManagerForEpisodes{}, Backend: backend}, &files.Config{CompletedAnimePath: library}, false)
+	f := foundByPath(t, store, path)
+	p, ok := backend.Placement(f.InfoHash)
+	if f.State != files.FoundAdopted || !ok || p.RootPath != "" {
+		t.Fatalf("entry %+v, placement %+v", f, p)
+	}
+}

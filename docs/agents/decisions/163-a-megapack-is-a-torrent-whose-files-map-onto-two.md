@@ -97,3 +97,6 @@ the season-range hold (#83) stays until the pass chooses files itself (spec step
 - Matching movies on the whole title: every One Piece movie would tie on `one piece`.
 - Mapping `Season N` folders to the Nth AniList entry: AniList splits seasons into cours (Attack on
   Titan's Season 3 is two entries), so the axis decides, not the folder's number.
+
+**Amendment (see [#215](215-a-file-already-on-disk-is-tied-to-its-nyaa.md)):** `nyaa-files/` also keeps `<id>.torrent`, the `.torrent` files Found
+files reads (`FetchTorrentMetafile`), for good: a torrent never changes either.

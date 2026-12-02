@@ -4,6 +4,7 @@ import (
 	"AutoAnimeDownloader/src/internal/datadir"
 	"AutoAnimeDownloader/src/internal/logger"
 	"AutoAnimeDownloader/src/internal/nyaa"
+	"AutoAnimeDownloader/src/internal/torrents"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -96,6 +97,10 @@ type EpisodeStruct struct {
 	// in a per-entry folder. The
 	// series tvshow.nfo is written by organize, so BackfillShowNFOs leaves these records alone.
 	DirectLibrary bool `json:"direct_library,omitempty"`
+	// Found marks a record adopted from a file already on disk (decisions/215): the user's file,
+	// matched to its Nyaa torrent, never downloaded by the app. With keep_found_files on, nothing
+	// the app does deletes its files.
+	Found bool `json:"found,omitempty"`
 }
 
 type WebhookPreset struct {
@@ -163,6 +168,10 @@ type Config struct {
 	// TypedAliases lets the anime page (and `animes aliases add`) take extra names to match an anime
 	// by. Off by default: aliases then come only from accepted reviews (decisions/173).
 	TypedAliases bool `json:"typed_aliases"`
+	// KeepFoundFiles keeps the files adopted from disk (decisions/215) out of every delete: the app
+	// seeds them and records their episodes, but no watched-episode cleanup, removal, find again or
+	// pack trimming deletes them. Off, they are the app's like its own downloads. On by default.
+	KeepFoundFiles bool `json:"keep_found_files"`
 	// SweepHour is the local hour of the daily sweep, which reads the uploads Nyaa listed since the
 	// last one (decisions/190). 0 = midnight.
 	SweepHour int `json:"sweep_hour"`
@@ -722,7 +731,8 @@ type FileManager struct {
 	mu                   sync.Mutex
 }
 
-// ApplyNyaaSettings pushes to the nyaa package the config fields it consumes. Called on EVERY
+// ApplyNyaaSettings pushes to the nyaa package the config fields it consumes, and to torrents
+// keep_found_files (decisions/215). Called on EVERY
 // return of LoadConfigs — nyaa can't import files (cycle), so the config reaches it by push, never
 // by read. restore puts the previous values back; the golden set (daemon/golden_test.go) uses it,
 // so it replays with exactly what LoadConfigs pushes.
@@ -732,6 +742,7 @@ func ApplyNyaaSettings(config *Config) (restore func()) {
 		nyaa.SetMaxSearchPages(config.MaxSearchPages),
 		nyaa.SetMaxBatchTorrentSizeGB(config.MaxBatchTorrentSizeGB),
 		nyaa.SetRequestDelay(config.NyaaRequestDelaySeconds),
+		torrents.SetKeepFoundFiles(config.KeepFoundFiles),
 	}
 	return func() {
 		for i := len(restores) - 1; i >= 0; i-- {
@@ -780,6 +791,7 @@ func DefaultConfig() *Config {
 		MaxConcurrentDownloads:  3,
 		DeleteWatchedEpisodes:   true,
 		CheckForUpdates:         true,
+		KeepFoundFiles:          true,
 		// DeleteWatchedEpisodes comes on by default: with no slack the episode disappears as soon as it's
 		// marked watched. Two forgive "I marked it by mistake" and "I wanted to rewatch".
 		WatchedEpisodesToKeep:   2,

@@ -132,3 +132,10 @@ also where Shoko moved them, and only those files' locations are dropped from Sh
 `pruneOPED` removes a queue-added OP/ED torrent the same way, through the torrent: removed with
 `keepData=false` and its files deleted by the app, a released one's files deleted and its placement
 forgotten, a Kept one left alone.
+**Amendment (see [#215](215-a-file-already-on-disk-is-tied-to-its-nyaa.md)):** a placement adopted
+from files already on disk (`PlacementRequest.Existing`) is `Protected` while `keep_found_files` is
+on: `RemovePlacedFiles` deletes nothing for it, `QBitBackend.Remove` without `keepData` keeps the
+data and forgets the placement (a Kept one stays: it is never forgotten; with `keepData` nothing
+changes from above), the orphan sweep skips it, and the record loop of
+`removeEpisodesAndLinks` skips a `Found` record. Everything above still holds for every other
+placement, and for a found one once the setting is off.

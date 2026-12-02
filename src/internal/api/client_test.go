@@ -25,6 +25,29 @@ func TestClientMethodsHitExpectedPaths(t *testing.T) {
 	}
 
 	tests := []tc{
+		{"GetFoundFiles", http.MethodGet, "/api/v1/found-files", nil, "", `{"files":[],"scan":{"running":false,"added":0}}`, func(c *Client) error {
+			_, err := c.GetFoundFiles()
+			return err
+		}},
+		{"ScanFoundFiles", http.MethodPost, "/api/v1/found-files/scan", nil, `{"folder":"/media/old"}`, `{"running":true,"added":0}`, func(c *Client) error {
+			_, err := c.ScanFoundFiles("/media/old")
+			return err
+		}},
+		{"SetFoundAnime", http.MethodPost, "/api/v1/found-files/abc/anime", nil, `{"anime_id":21,"same_folder":true}`, "{}", func(c *Client) error {
+			_, err := c.SetFoundAnime("abc", 21, true)
+			return err
+		}},
+		{"SetFoundTorrent", http.MethodPost, "/api/v1/found-files/abc/torrent", nil, `{"nyaa":"123"}`, "{}", func(c *Client) error {
+			_, err := c.SetFoundTorrent("abc", "123")
+			return err
+		}},
+		{"RetryFoundFile", http.MethodPost, "/api/v1/found-files/abc/retry", nil, "", "{}", func(c *Client) error {
+			_, err := c.RetryFoundFile("abc")
+			return err
+		}},
+		{"ForgetFoundFile", http.MethodDelete, "/api/v1/found-files/abc", nil, "", "null", func(c *Client) error {
+			return c.ForgetFoundFile("abc")
+		}},
 		{"GetLastCheck", http.MethodGet, "/api/v1/last-check", nil, "", "{}", func(c *Client) error {
 			_, err := c.GetLastCheck()
 			return err

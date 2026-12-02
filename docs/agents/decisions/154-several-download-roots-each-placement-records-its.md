@@ -145,3 +145,8 @@ needs the pass to say which root refused, which it doesn't today.
 - Budgeting a re-added torrent on another root than its placement's.
 - Moving placed torrents when the order changes, to "rebalance": the order is for new torrents,
   and re-pointing a torrent at another root makes it download again there.
+
+**Amendment (see [#215](215-a-file-already-on-disk-is-tied-to-its-nyaa.md)):** a placement adopted from files on disk has as root the parent of the files'
+own folder, wherever the user scanned, with no `RootName`: `followMovedRoots` never re-points it.
+When that folder is the library itself the root stays implicit (`RootPath` empty), like every
+library placement.

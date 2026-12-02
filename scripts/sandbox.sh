@@ -6,7 +6,8 @@
 #     one thing kept: the screenshots and videos a browser check leaves for the developer
 #   - its own port (SANDBOX_PORT, default 8092), so it runs next to a real daemon on 8091
 #   - AniList and Nyaa are the mocks in src/tests/mocks — no real network for the watch list or
-#     the search
+#     the search; .sandbox/nyaa-torrents/<id>.torrent is what Nyaa's /download/<id>.torrent serves
+#     (matching found files, decisions/215)
 #   - the torrent client is the mock qBittorrent (src/tests/mocks/qbittorrent), never the user's:
 #     a magnet added to it "downloads" in MOCK_DOWNLOAD_SECONDS (default 30) and its files land in
 #     .sandbox/library as sparse files, so nothing real is ever downloaded
@@ -76,7 +77,8 @@ echo $$ > "$SANDBOX/sandbox.pid"
 
 PORT="$ANILIST_PORT" "$SANDBOX/bin/mock-anilist" >"$SANDBOX/mock-anilist.log" 2>&1 &
 pids+=($!)
-PORT="$NYAA_PORT" "$SANDBOX/bin/mock-nyaa" >"$SANDBOX/mock-nyaa.log" 2>&1 &
+mkdir -p "$SANDBOX/nyaa-torrents"
+MOCK_NYAA_TORRENTS="$SANDBOX/nyaa-torrents" PORT="$NYAA_PORT" "$SANDBOX/bin/mock-nyaa" >"$SANDBOX/mock-nyaa.log" 2>&1 &
 pids+=($!)
 PORT="$GITHUB_PORT" "$SANDBOX/bin/mock-github" >"$SANDBOX/mock-github.log" 2>&1 &
 pids+=($!)

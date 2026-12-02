@@ -185,6 +185,16 @@ backend.CompleteTorrent("abcd...hash", "/save/abcd") // fires onComplete
 backend.FailTorrent("abcd...hash", err)              // fires onFailed
 ```
 
+**Found files** ([decisions/215](decisions/215-a-file-already-on-disk-is-tied-to-its-nyaa.md)): `torrents.MakeMetafile` builds a real
+`.torrent` file over byte contents (pieces hashed), so a file written with the same bytes verifies
+against it; serve it as Nyaa's `/download/<id>.torrent` with `nyaa.MockNyaaHttpGet`.
+`FakeBackend.AddMetafile` records the hashes in `Metafiles`; `FakeBackend.SeesFile` stats the path,
+and `Blind` makes it answer false (a qBittorrent that can't see the folder). Both qBittorrent fakes
+(`fakeQBit` and `src/tests/mocks/qbittorrent`) take a multipart `torrents/add` upload and know its
+file list at once; the mock module reads it with its own small bencode reader (it can't import the
+app's packages). Daemon tests of the found files stub AniList with `anilist.MockAniListDo`: the
+scan asks AniList for names it doesn't know.
+
 `FakeBackend.Remove` on an unknown hash is a **no-op returning `nil`**, as removing a hash the client doesn't have is in production. Don't assert an error there — the fake used to return one, and since `removeEpisodesAndLinks` and `HandleTorrentFailure` both log a `Warn` when `Remove` fails, that made tests observe warnings production never emits.
 
 Library file removal is likewise tested through the `files.Librarian` interface (`NewLibrarian`) backed by a `MockFileSystem`, without touching a real disk. There is no hardlink organize left to test: `Organize`/`ProbePath` went with hardlink mode. Deleting a record whose library file and torrent data are both real files (a hardlink-era record, `TestRemoveEpisodesAndLinks_RealHardlinks`) needs a **real** disk instead (`t.TempDir()` + `OSFileSystem`).
@@ -384,10 +394,10 @@ stack and the sandbox:
 
 | Mock | Default Port | Env Control |
 |------|-------------|-------------|
-| `anilist/mock_server.go` | 8080 | `SCENARIO=empty` → empty media list |
-| `nyaa/mock_server.go` | 8081 | `SCENARIO=empty` → no results. Each result's magnet is a real v1 info hash (the SHA-1 of its title) with the title as `dn`, so a client can add it |
+| `anilist/mock_server.go` | 8080 | `SCENARIO=empty` → empty media list. A lookup by id (`Media(id:)`) knows one anime, 21 ("Sandbox Pack Anime", 12 episodes), for picking an anime by hand (Found files); the watch list's anime has no id |
+| `nyaa/mock_server.go` | 8081 | `SCENARIO=empty` → no results. Each result's magnet is a real v1 info hash (the SHA-1 of its title) with the title as `dn`, so a client can add it. `/download/<id>.torrent` serves `<id>.torrent` from `MOCK_NYAA_TORRENTS` (the sandbox: `.sandbox/nyaa-torrents/`), for Found files ([decisions/215](decisions/215-a-file-already-on-disk-is-tied-to-its-nyaa.md)) |
 | `github/mock_server.go` | 8082 | `LATEST_TAG` → the latest release it answers |
-| `qbittorrent/mock_server.go` | 8080 | `QBIT_USERNAME`/`QBIT_PASSWORD` (`admin`/`adminadmin`), `QBIT_API_KEY`, `MOCK_DOWNLOAD_SECONDS` (30), `MOCK_FILE_MB` (350), `MOCK_WEBAPI` (`2.16.2`, qBittorrent 5.3's answers; `2.11.3` answers like 5.0) |
+| `qbittorrent/mock_server.go` | 8080 | `QBIT_USERNAME`/`QBIT_PASSWORD` (`admin`/`adminadmin`), `QBIT_API_KEY`, `MOCK_DOWNLOAD_SECONDS` (30), `MOCK_FILE_MB` (350), `MOCK_WEBAPI` (`2.16.2`, qBittorrent 5.3's answers; `2.11.3` answers like 5.0). A `torrents/add` with a `.torrent` upload has its file list at once |
 
 The **qBittorrent mock** speaks the part of qBittorrent 5.0's Web API (2.11) that
 `torrents/qbit_client.go` calls and fakes a swarm on its own clock: a magnet gets a file list made

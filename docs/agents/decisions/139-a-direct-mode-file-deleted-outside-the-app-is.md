@@ -77,3 +77,7 @@ count it, and qBittorrent never writes it (priority 0). Otherwise the failure ha
 re-download); dropping or re-adding it in `HandleTorrentFailure`; raising the warning anywhere
 louder (a report problem, a banner, `download_failed`, `episode_stuck`); deleting the episode's
 records automatically; running "Redownload missing files" on its own (a pass, the swap check).
+
+**Amendment (see [#215](215-a-file-already-on-disk-is-tied-to-its-nyaa.md)):** a placement adopted from files on disk is `Completed` when it is planned
+(`applyPlacement`, `FakeBackend.PlaceFiles`), not at organize: the files are whole already, so a
+missing one is already "deleted outside the app" and gets this entry's warning.

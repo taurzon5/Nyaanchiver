@@ -6,7 +6,7 @@ record before the add), `GetOPEDNow` (the button), `organizeOPED`/`reconcileOPED
 `disable_seeding` without episode records), `pruneOPED`/`removeOPEDTorrent` (the cleanup),
 `unfinishedOPEDOf` (the blacklist's pause), `forgetFailedOPED` (called by `HandleTorrentFailure`), `forgetReleasedOPED` (a root swap), `removeOPEDTorrent` (Shoko's files kept); `internal/daemon/searchqueue.go` — the
 `SearchReasonOPED` exceptions in `observeQueue`, `dueEntry`, `applySearchResult`,
-`QueuedEpisodes`, and `countSearch`; `internal/daemon/report.go` — `splitWaiting` ignores OP/ED
+`QueuedEpisodes`, and `spendSearchSlot`; `internal/daemon/report.go` — `splitWaiting` ignores OP/ED
 entries; `internal/daemon/placement.go` — `torrentTarget.extras`, `pruneOrphanPlacements` reads
 `opedReferencedHashes`; `internal/daemon/jobs.go` — `organizeTorrent`'s OP/ED branch;
 `internal/torrents/placement.go` — `PlacementExtras` in `planFiles`; `internal/nyaa/oped.go` —

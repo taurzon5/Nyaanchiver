@@ -81,3 +81,9 @@ file); storing absolute paths; letting a second `SetPlacement` overwrite the fir
 an existing destination as-is; renaming a whole file at its final path back to `.part` because the
 placement is not `Completed` yet; marking a placement `Completed` before qBittorrent has the files
 at their final names.
+
+**Amendment (see [#215](215-a-file-already-on-disk-is-tied-to-its-nyaa.md)):** one placement takes an occupied destination as-is and is `Completed` as
+soon as it is planned: a torrent adopted from files already on disk (`PlacementRequest.Existing`).
+There the file on disk *is* the torrent's data, proved by its exact length and sampled piece hashes
+before the add; `adoptFound` calls `SetPlacement` itself, not `registerPlacement`. Every other
+placement still never adopts an occupied destination and is completed only by `FinalizePlacement`.

@@ -36,3 +36,7 @@ lets go (after it swapped the flag off) may still wait for the next tick, as for
 - Reloading `episodes.json` in the middle of the pass "to see what the other saved" — the window stays open between the read and the write, and the two writes still fight.
 - Swapping for `Lock()` (queue) — becomes a queue of redundant passes that run with stale state, each holding the next. The one kicked check after a refusal is not that: it is one, and it starts after the running pass has written.
 - Taking `TryLock` out because "`POST /check` already runs in a goroutine" — the goroutine is what creates the concurrency, not what solves it.
+
+**Amendment (see [#215](215-a-file-already-on-disk-is-tied-to-its-nyaa.md)):** the search queue's worker also takes `verificationMu` (`holdCheckLock`, the
+same holder as a queued search) for each adoption of found files on disk, only while it writes the
+records, the placement and the add; a check refused meanwhile is kicked when it lets go.

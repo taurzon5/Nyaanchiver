@@ -54,7 +54,8 @@ func MegapackSignals(name string) []string {
 // FileListCacheFolder is the cache's folder name inside the data directory.
 const FileListCacheFolder = "nyaa-files"
 
-// fileListDir is where file lists are kept, one <nyaa id>.json each; empty means no cache (tests,
+// fileListDir is where file lists are kept, one <nyaa id>.json each (and the <nyaa id>.torrent files
+// FetchTorrentMetafile reads, decisions/215); empty means no cache (tests,
 // the debug run). Set once at start by the daemon.
 var fileListDir atomic.Pointer[string]
 

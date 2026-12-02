@@ -465,6 +465,11 @@ func searchQueueStep(ctx context.Context, p StartLoopPayload, now time.Time) tim
 		logger.Logger.Warn().Err(err).Msg("Failed to read the search queue")
 		return idle
 	}
+	// The found files' work that costs no search: a torrent the user named, the stored sweeps, the
+	// candidates of a search already made (decisions/215).
+	if foundStep(ctx, p, configs, false) {
+		return time.Second
+	}
 	slot := nextSearchSlot(configs, st, now)
 	queueStatusMu.Lock()
 	queueNextAt = slot
@@ -474,6 +479,10 @@ func searchQueueStep(ctx context.Context, p StartLoopPayload, now time.Time) tim
 	}
 	entry, soonest := dueEntry(st, loadQueues(), now)
 	if entry == nil {
+		// No episode's search is due: the slot is the found files' (decisions/215).
+		if foundStep(ctx, p, configs, true) {
+			return time.Second
+		}
 		if !soonest.IsZero() {
 			queueStatusMu.Lock()
 			queueNextAt = later(slot, soonest)
@@ -499,24 +508,11 @@ func runQueuedSearch(ctx context.Context, p StartLoopPayload, configs *files.Con
 		DropFromSearchQueue(entry.MediaID)
 		return
 	}
-	for !verificationMu.TryLock() {
-		if !sleepCtx(ctx, 5*time.Second) {
-			return
-		}
+	unlock, ok := holdCheckLock(ctx)
+	if !ok {
+		return
 	}
-	// Only the refusals from here on are this search's to answer for.
-	checkRefusedDuringSearch.Store(false)
-	queueSearchHolding.Store(true)
-	defer func() {
-		verificationMu.Unlock()
-		// A check refused while this search held the lock (a sweep's kick, an add's local look)
-		// runs now instead of a whole check_interval later (decisions/067). The flag goes off after
-		// the swap, so a check refused right before the unlock still sees it on.
-		if checkRefusedDuringSearch.Swap(false) {
-			KickCheck()
-		}
-		queueSearchHolding.Store(false)
-	}()
+	defer unlock()
 	queueStatusMu.Lock()
 	queueSearching = true
 	queueStatusMu.Unlock()
@@ -547,6 +543,29 @@ func runQueuedSearch(ctx context.Context, p StartLoopPayload, configs *files.Con
 	}
 }
 
+// holdCheckLock takes verificationMu for the search queue's worker, waiting for a running check;
+// false when ctx ended first. unlock runs a check refused meanwhile.
+func holdCheckLock(ctx context.Context) (unlock func(), ok bool) {
+	for !verificationMu.TryLock() {
+		if !sleepCtx(ctx, 5*time.Second) {
+			return nil, false
+		}
+	}
+	// Only the refusals from here on are this holder's to answer for.
+	checkRefusedDuringSearch.Store(false)
+	queueSearchHolding.Store(true)
+	return func() {
+		verificationMu.Unlock()
+		// A check refused while the worker held the lock (a sweep's kick, an add's local look)
+		// runs now instead of a whole check_interval later (decisions/067). The flag goes off after
+		// the swap, so a check refused right before the unlock still sees it on.
+		if checkRefusedDuringSearch.Swap(false) {
+			KickCheck()
+		}
+		queueSearchHolding.Store(false)
+	}, true
+}
+
 // queueErrorWait is how long an entry whose search could not run (qBittorrent down, episodes.json
 // unreadable) waits before its next try. Nothing reached Nyaa, so it costs no budget, and the wait
 // keeps it from taking every slot while the others wait behind it (decisions/191).
@@ -570,7 +589,7 @@ func applySearchResult(st *files.SearchQueueState, configs *files.Config, id int
 		}
 		return
 	}
-	countSearch(st, configs, done)
+	spendSearchSlot(st, configs, done)
 	if i < 0 {
 		return
 	}
@@ -590,8 +609,9 @@ func applySearchResult(st *files.SearchQueueState, configs *files.Config, id int
 	e.RetryAt = done.Add(queueMissWait(e.Misses))
 }
 
-// countSearch counts one search that ran against the budget's period and sets the spacing.
-func countSearch(st *files.SearchQueueState, configs *files.Config, done time.Time) {
+// spendSearchSlot counts one search that ran at done against the budget and the spacing: the
+// queue's own, or the found files' (decisions/215).
+func spendSearchSlot(st *files.SearchQueueState, configs *files.Config, done time.Time) {
 	period := files.PeriodStart(configs.SearchQueuePeriod, done)
 	if !st.PeriodStart.Equal(period) {
 		st.PeriodStart, st.Used = period, 0

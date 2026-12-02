@@ -903,6 +903,44 @@ func (b *QBitBackend) connection() (*qbitClient, QBitSettings, string, string, e
 // and stops at its metadata; the poll loop renames its files and starts it. An unplaced one (the app
 // places every torrent it adds) goes to the library as it is.
 func (b *QBitBackend) Add(magnet string) (string, error) {
+	return b.add(magnet, nil)
+}
+
+// AddMetafile adds a torrent from its .torrent file: qBittorrent has its file list at once, even
+// when nobody seeds it any more (decisions/215). Otherwise it is Add.
+func (b *QBitBackend) AddMetafile(data []byte) (string, error) {
+	m, err := ParseMetainfo(data)
+	if err != nil {
+		return "", err
+	}
+	return b.add(m.MagnetLink(), data)
+}
+
+// SeesFile reports whether qBittorrent lists path's file in path's folder, as it sees that folder
+// through the path map: the read-only proof that it would find a file already on disk.
+func (b *QBitBackend) SeesFile(path string) (bool, error) {
+	client, settings, _, _, err := b.connection()
+	if err != nil {
+		return false, err
+	}
+	ctx, cancel := qbitContext()
+	defer cancel()
+	listed, err := client.directoryContent(ctx, qbitMapPath(filepath.Dir(path), settings.PathMap, true))
+	if err != nil {
+		return false, err
+	}
+	for _, entry := range listed {
+		if filepath.Base(strings.ReplaceAll(entry, `\`, "/")) == filepath.Base(path) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// ErrAlreadyInClient is AddMetafile's refusal of a torrent qBittorrent already has.
+var ErrAlreadyInClient = errors.New("this torrent is already in qBittorrent")
+
+func (b *QBitBackend) add(magnet string, metafile []byte) (string, error) {
 	hash, err := InfoHash(magnet)
 	if err != nil {
 		return "", err
@@ -917,6 +955,11 @@ func (b *QBitBackend) Add(magnet string) (string, error) {
 	b.mu.Unlock()
 	ctx, cancel := qbitContext()
 	defer cancel()
+	if present && metafile != nil {
+		// Adopting files from disk (decisions/215): a torrent qBittorrent has already, in any
+		// category, has its own save path and data, which taking it over would point elsewhere.
+		return "", ErrAlreadyInClient
+	}
 	if present {
 		if existing, ok := b.Get(hash); !ok || existing.Hash == "" {
 			// The same torrent in another category: the app takes it over rather than add a duplicate
@@ -933,7 +976,7 @@ func (b *QBitBackend) Add(magnet string) (string, error) {
 		return hash, nil
 	}
 
-	req := qbitAddRequest{Magnet: magnet, Category: settings.Category}
+	req := qbitAddRequest{Magnet: magnet, Metafile: metafile, Category: settings.Category}
 	placement, placed := b.placements.get(hash)
 	if placed && placement.IncompleteRoot != "" && !placement.Completed {
 		req.DownloadPath = qbitMapPath(placement.StagingDir(), settings.PathMap, true)
@@ -1079,6 +1122,9 @@ func (b *QBitBackend) applyPlacement(ctx context.Context, client *qbitClient, se
 		planned, err := planFiles(p.PlacementRequest, paths, exists, taken)
 		if err == nil {
 			p.Files = planned
+			// Adopted from disk: the files are whole already, so a missing one later is one deleted
+			// outside the app, never one to fetch again (decisions/139, decisions/215).
+			p.Completed = p.Completed || p.Found()
 			err = b.placements.update(p)
 		}
 		if err != nil {
@@ -1202,6 +1248,15 @@ func (b *QBitBackend) Remove(hash string, keepData bool) error {
 	b.mu.Unlock()
 	if !placed || keepData {
 		return nil
+	}
+	// The user's files adopted from disk, while keep_found_files is on: the torrent goes, the files
+	// stay, and the placement is forgotten unless it is Kept, which is never forgotten
+	// (decisions/137, decisions/215).
+	if p.Protected() {
+		if p.Kept {
+			return nil
+		}
+		return b.placements.forget(hash)
 	}
 	// A torrent that never got its metadata in qBittorrent wrote nothing this time, and
 	// a Kept placement's files are the user's (decisions/137) — even when an earlier run froze its

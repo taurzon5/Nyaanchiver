@@ -1,0 +1,1073 @@
+package daemon
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"math"
+	"os"
+	"path"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"AutoAnimeDownloader/src/internal/anilist"
+	"AutoAnimeDownloader/src/internal/files"
+	"AutoAnimeDownloader/src/internal/logger"
+	"AutoAnimeDownloader/src/internal/nyaa"
+	"AutoAnimeDownloader/src/internal/torrents"
+)
+
+// FOUND FILES (decisions/215)
+//
+// The user points the app at a folder of video files downloaded elsewhere, maybe renamed, in
+// renamed folders. Names are only a hint: each file's anime is guessed from its name and its
+// folders' names, the anime's torrents are found on Nyaa (the stored sweeps first, then one search
+// of the search queue's budget), and a torrent ties to a file only when one of its files has
+// exactly the file's length and the sampled pieces of the file hash to the torrent's own piece
+// hashes (the .torrent file, torrents.Metainfo). A matched torrent is adopted where the files are:
+// a placement whose files are the ones on disk, added from its .torrent file, which qBittorrent
+// rechecks and seeds, and records written up front so organize neither renames nor notifies.
+//
+// The work runs on the search queue's worker, after the episodes' searches: a torrent the user
+// named and the stored sweeps cost no search; an anime's online search takes one slot of the
+// budget, and its candidates are kept for the next steps.
+
+var foundStore atomic.Pointer[files.FoundStore]
+
+// SetFoundStore sets found_files.json, once at start. Unset (tests, debug): nothing is scanned.
+func SetFoundStore(s *files.FoundStore) { foundStore.Store(s) }
+
+// FoundFiles is the found files' store, nil when unset.
+func FoundFiles() *files.FoundStore { return foundStore.Load() }
+
+// Errors of the found files' actions.
+var (
+	ErrFoundUnavailable = errors.New("found files are not set up")
+	ErrFoundScanRunning = errors.New("a scan is already running")
+)
+
+const (
+	// foundSamplePieces is how many pieces of a file are hashed against the torrent: the first, the
+	// last and one between. qBittorrent's recheck verifies all of them once the torrent is added.
+	foundSamplePieces = 3
+	// foundFetchesPerStep bounds the .torrent files read in one step of the worker.
+	foundFetchesPerStep = 10
+	// foundSearchFresh is how long an anime's online search answers the next steps and scans.
+	foundSearchFresh = 12 * time.Hour
+)
+
+// FoundScanStatus is the running or last scan.
+type FoundScanStatus struct {
+	Running    bool      `json:"running"`
+	Folder     string    `json:"folder,omitempty"`
+	StartedAt  time.Time `json:"started_at,omitzero"`
+	FinishedAt time.Time `json:"finished_at,omitzero"`
+	// Added is how many video files the last scan listed (new or queued again).
+	Added int    `json:"added"`
+	Error string `json:"error,omitempty"`
+}
+
+var foundScan struct {
+	sync.Mutex
+	status FoundScanStatus
+}
+
+// FoundScanState is the running or last scan.
+func FoundScanState() FoundScanStatus {
+	foundScan.Lock()
+	defer foundScan.Unlock()
+	return foundScan.status
+}
+
+// StartFoundScan lists the video files under folder in the background: any folder, not only a
+// download root, and nothing is moved. A file the app already owns is left out.
+func StartFoundScan(fm FileManagerInterface, backend torrents.TorrentBackend, folder string) error {
+	store := foundStore.Load()
+	if store == nil {
+		return ErrFoundUnavailable
+	}
+	folder = filepath.Clean(folder)
+	if !filepath.IsAbs(folder) {
+		return fmt.Errorf("the folder must be an absolute path: %s", folder)
+	}
+	if fi, err := os.Stat(folder); err != nil || !fi.IsDir() {
+		return fmt.Errorf("%s is not a folder the app can read", folder)
+	}
+	foundScan.Lock()
+	if foundScan.status.Running {
+		foundScan.Unlock()
+		return ErrFoundScanRunning
+	}
+	foundScan.status = FoundScanStatus{Running: true, Folder: folder, StartedAt: time.Now()}
+	foundScan.Unlock()
+	go func() {
+		added, err := scanFoundFolder(store, fm, backend, folder, checkedAnimes(), anilistLookup)
+		foundScan.Lock()
+		foundScan.status.Running = false
+		foundScan.status.FinishedAt = time.Now()
+		foundScan.status.Added = added
+		if err != nil {
+			foundScan.status.Error = err.Error()
+			logger.Logger.Warn().Err(err).Str("folder", folder).Msg("Found files: the scan failed")
+		} else {
+			logger.Logger.Info().Str("folder", folder).Int("files", added).Msg("Found files: scan done")
+		}
+		foundScan.Unlock()
+		WakeSearchQueue()
+	}()
+	return nil
+}
+
+// checkedAnimes is the last check's anime, the first names a found file is matched against.
+func checkedAnimes() []anilist.MediaList {
+	queueSnapshots.Lock()
+	defer queueSnapshots.Unlock()
+	out := make([]anilist.MediaList, 0, len(queueSnapshots.byID))
+	for _, a := range queueSnapshots.byID {
+		out = append(out, a)
+	}
+	slices.SortFunc(out, func(a, b anilist.MediaList) int { return cmp.Compare(a.Media.Id, b.Media.Id) })
+	return out
+}
+
+// anilistLookup searches AniList for a title: the second place a found file's anime is looked for.
+func anilistLookup(term string) []anilist.MediaSearchResult {
+	results, err := anilist.SearchMedia(term, true)
+	if err != nil {
+		logger.Logger.Debug().Err(err).Str("term", term).Msg("Found files: the AniList search failed")
+	}
+	return results
+}
+
+// ownedPaths are the files the app already has: every placement's files and every record's library
+// paths. A scan leaves them out.
+func ownedPaths(fm FileManagerInterface, backend torrents.TorrentBackend) map[string]bool {
+	owned := map[string]bool{}
+	if backend != nil {
+		for _, p := range backend.Placements() {
+			for _, f := range p.Files {
+				owned[filepath.Clean(f.Path)] = true
+			}
+		}
+	}
+	if saved, err := fm.LoadSavedEpisodes(); err == nil {
+		for _, ep := range saved {
+			for _, p := range ep.LibraryPaths {
+				owned[filepath.Clean(p)] = true
+			}
+		}
+	}
+	return owned
+}
+
+// scanFoundFolder lists folder's video files into the store and guesses each one's anime. A file
+// listed before keeps its entry: an adopted one stays as it is, one the user picked the anime of
+// keeps it, and the others are queued again (a scan of the same folder is "try again").
+func scanFoundFolder(store *files.FoundStore, fm FileManagerInterface, backend torrents.TorrentBackend, folder string, followed []anilist.MediaList, lookup func(string) []anilist.MediaSearchResult) (int, error) {
+	owned := ownedPaths(fm, backend)
+	var found []files.FoundFile
+	err := filepath.WalkDir(folder, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			// An unreadable subfolder is skipped, not the whole scan.
+			if d != nil && d.IsDir() && p != folder {
+				return fs.SkipDir
+			}
+			return err
+		}
+		if d.IsDir() {
+			if p != folder && strings.HasPrefix(d.Name(), ".") {
+				return fs.SkipDir
+			}
+			return nil
+		}
+		if !d.Type().IsRegular() || !nyaa.IsVideoFile(d.Name()) || owned[filepath.Clean(p)] {
+			return nil
+		}
+		info, err := d.Info()
+		if err != nil || info.Size() == 0 {
+			return nil
+		}
+		found = append(found, files.FoundFile{ID: files.FoundFileID(p), Path: p, Size: info.Size(), Folder: folder})
+		return nil
+	})
+	if err != nil {
+		return 0, err
+	}
+
+	id := newAnimeIdentifier(followed, lookup)
+	now := time.Now()
+	for i := range found {
+		found[i].AnimeID, found[i].AnimeName = id.identify(found[i].Path, folder)
+	}
+	_, err = store.Update(func(list []files.FoundFile) []files.FoundFile {
+		byID := make(map[string]int, len(list))
+		for i, f := range list {
+			byID[f.ID] = i
+		}
+		for _, f := range found {
+			i, ok := byID[f.ID]
+			if !ok {
+				f.State = files.FoundNoAnime
+				if f.AnimeID != 0 {
+					f.State = files.FoundWaiting
+				}
+				f.FoundAt, f.UpdatedAt = now, now
+				list = append(list, f)
+				byID[f.ID] = len(list) - 1
+				continue
+			}
+			e := &list[i]
+			if e.State == files.FoundAdopted && e.Size == f.Size {
+				continue
+			}
+			e.Size, e.Folder = f.Size, folder
+			if !e.AnimeByUser {
+				e.AnimeID, e.AnimeName = f.AnimeID, f.AnimeName
+			}
+			e.State, e.Reason, e.OfflineTried, e.UpdatedAt = files.FoundNoAnime, "", false, now
+			e.TorrentName, e.InfoHash, e.TorrentPath, e.TorrentNyaa, e.Episodes = "", "", "", 0, nil
+			if e.AnimeID != 0 {
+				e.State = files.FoundWaiting
+			}
+		}
+		return list
+	})
+	return len(found), err
+}
+
+// animeIdentifier guesses a file's anime from names: the file's, then each folder's up to the
+// scanned one. A name is matched against the last check's anime first, then against AniList's
+// answers for its title, each search asked once per scan.
+type animeIdentifier struct {
+	followed []anilist.MediaList
+	lookup   func(string) []anilist.MediaSearchResult
+	searched map[string][]anilist.MediaSearchResult
+}
+
+func newAnimeIdentifier(followed []anilist.MediaList, lookup func(string) []anilist.MediaSearchResult) *animeIdentifier {
+	return &animeIdentifier{followed: followed, lookup: lookup, searched: map[string][]anilist.MediaSearchResult{}}
+}
+
+func (a *animeIdentifier) identify(p, folder string) (int, string) {
+	names := []string{filepath.Base(p)}
+	for dir := filepath.Dir(p); ; dir = filepath.Dir(dir) {
+		rel, err := filepath.Rel(folder, dir)
+		if err != nil || !filepath.IsLocal(rel) && rel != "." {
+			break
+		}
+		names = append(names, filepath.Base(dir))
+		if rel == "." {
+			break
+		}
+	}
+	for _, name := range names {
+		if id, title := bestTitleMatch(name, a.followedTitles()); id != 0 {
+			return id, title
+		}
+	}
+	if a.lookup == nil {
+		return 0, ""
+	}
+	for _, name := range names {
+		term := nyaa.ReleaseTitle(name)
+		if len([]rune(term)) < 3 {
+			continue
+		}
+		key := strings.ToLower(term)
+		results, ok := a.searched[key]
+		if !ok {
+			results = a.lookup(term)
+			a.searched[key] = results
+		}
+		var cands []foundAnimeTitles
+		for _, r := range results {
+			cands = append(cands, foundAnimeTitles{id: r.Id, titles: r.Title})
+		}
+		if id, title := bestTitleMatch(name, cands); id != 0 {
+			return id, title
+		}
+	}
+	return 0, ""
+}
+
+type foundAnimeTitles struct {
+	id     int
+	titles anilist.Title
+}
+
+func (a *animeIdentifier) followedTitles() []foundAnimeTitles {
+	out := make([]foundAnimeTitles, 0, len(a.followed))
+	for _, ml := range a.followed {
+		out = append(out, foundAnimeTitles{id: ml.Media.Id, titles: ml.Media.Title})
+	}
+	return out
+}
+
+// bestTitleMatch is the anime one of whose titles name matches outright, the most specific title
+// winning ("Sousou no Frieren 2nd Season" over "Sousou no Frieren"); 0 when none, or when two
+// anime tie.
+func bestTitleMatch(name string, cands []foundAnimeTitles) (int, string) {
+	bestID, bestTitle, bestLen, tie := 0, "", 0, false
+	for _, c := range cands {
+		for _, t := range []*string{c.titles.Romaji, c.titles.English, c.titles.Native} {
+			if t == nil || *t == "" {
+				continue
+			}
+			if (nyaa.TitleSet{Titles: []string{*t}}).Verdict(name) != nyaa.MatchSure {
+				continue
+			}
+			n := len(strings.Fields(nyaa.TitleKey(*t)))
+			switch {
+			case n > bestLen:
+				bestID, bestTitle, bestLen, tie = c.id, displayTitle(c.titles), n, false
+			case n == bestLen && c.id != bestID:
+				tie = true
+			}
+		}
+	}
+	if tie {
+		return 0, ""
+	}
+	return bestID, bestTitle
+}
+
+func displayTitle(t anilist.Title) string {
+	for _, s := range []*string{t.English, t.Romaji, t.Native} {
+		if s != nil && *s != "" {
+			return *s
+		}
+	}
+	return ""
+}
+
+// foundCandidate is a Nyaa upload that may hold some found files: its rounded size is all a listing
+// tells.
+type foundCandidate struct {
+	nyaaID int
+	name   string
+	size   int64
+}
+
+// foundCandidates are an anime's candidates and which of them were read already.
+type foundCandidates struct {
+	list       []foundCandidate
+	tried      map[int]bool
+	searchedAt time.Time
+	// online marks a set an online search filled: once it is all tried, what's left is unmatched.
+	online bool
+}
+
+var foundSearches struct {
+	sync.Mutex
+	byAnime map[int]*foundCandidates
+}
+
+func candidatesOf(animeID int) *foundCandidates {
+	foundSearches.Lock()
+	defer foundSearches.Unlock()
+	if foundSearches.byAnime == nil {
+		foundSearches.byAnime = map[int]*foundCandidates{}
+	}
+	c := foundSearches.byAnime[animeID]
+	if c == nil || time.Since(c.searchedAt) > foundSearchFresh {
+		c = &foundCandidates{tried: map[int]bool{}, searchedAt: time.Now()}
+		foundSearches.byAnime[animeID] = c
+	}
+	return c
+}
+
+func (c *foundCandidates) add(list []foundCandidate) {
+	for _, n := range list {
+		if n.nyaaID > 0 && !slices.ContainsFunc(c.list, func(o foundCandidate) bool { return o.nyaaID == n.nyaaID }) {
+			c.list = append(c.list, n)
+		}
+	}
+}
+
+// sizeTolerance is how far a size Nyaa shows ("1.4 GiB", one decimal) can be from the exact one.
+func sizeTolerance(size int64) int64 {
+	unit := int64(1)
+	for unit < 1<<40 && unit*1024 <= size {
+		unit *= 1024
+	}
+	return unit/20 + unit/500 + 1
+}
+
+// candidateScore orders the candidates to read: a size within rounding of one file first (a
+// single-episode torrent), then the packs by how close they are to all the files together. ok is
+// false for a candidate too small to hold any of them. An unknown size goes last.
+func candidateScore(c foundCandidate, targets []files.FoundFile) (float64, bool) {
+	if c.size <= 0 {
+		return math.MaxFloat64, true
+	}
+	tol := sizeTolerance(c.size)
+	var sum int64
+	fits := false
+	for _, t := range targets {
+		sum += t.Size
+		if abs64(c.size-t.Size) <= tol {
+			return 0, true
+		}
+		if c.size+tol >= t.Size {
+			fits = true
+		}
+	}
+	if !fits || sum == 0 {
+		return 0, false
+	}
+	return 1 + float64(abs64(c.size-sum))/float64(sum), true
+}
+
+func abs64(n int64) int64 {
+	if n < 0 {
+		return -n
+	}
+	return n
+}
+
+// foundPair is a found file and the torrent file it is.
+type foundPair struct {
+	found files.FoundFile
+	file  torrents.MetaFile
+}
+
+// pairFoundFiles ties targets to meta's files: the same exact length, and every sampled piece of
+// the file on disk hashing to the torrent's. A file no whole piece lies inside proves nothing and
+// is left out.
+func pairFoundFiles(meta torrents.Metainfo, targets []files.FoundFile) []foundPair {
+	byLen := map[int64][]torrents.MetaFile{}
+	for _, f := range meta.RealFiles() {
+		byLen[f.Length] = append(byLen[f.Length], f)
+	}
+	used := map[string]bool{}
+	var out []foundPair
+	for _, t := range targets {
+		for _, mf := range byLen[t.Size] {
+			if used[mf.Path] {
+				continue
+			}
+			checked, ok, err := meta.VerifySample(mf, t.Path, foundSamplePieces)
+			if err != nil {
+				logger.Logger.Debug().Err(err).Str("path", t.Path).Msg("Found files: could not read the file to verify it")
+				break
+			}
+			if ok && checked > 0 {
+				used[mf.Path] = true
+				out = append(out, foundPair{found: t, file: mf})
+				break
+			}
+		}
+	}
+	return out
+}
+
+// foundStep does the next piece of the found files' work and reports whether there was any. With
+// slot false it does only what costs no search: a torrent the user named, the stored sweeps, the
+// candidates of a search already made. With slot true it may run one anime's online search, the
+// search queue's next slot being this one.
+func foundStep(ctx context.Context, p StartLoopPayload, configs *files.Config, slot bool) bool {
+	store := foundStore.Load()
+	if store == nil || p.Backend == nil {
+		return false
+	}
+	list, err := store.All()
+	if err != nil {
+		logger.Logger.Warn().Err(err).Msg("Found files: failed to read found_files.json")
+		return false
+	}
+	waiting := func(animeID int) []files.FoundFile {
+		var out []files.FoundFile
+		for _, f := range list {
+			if f.State == files.FoundWaiting && f.AnimeID == animeID {
+				out = append(out, f)
+			}
+		}
+		return out
+	}
+
+	// A torrent the user named for a file.
+	for _, f := range list {
+		if f.State != files.FoundWaiting || f.NyaaID <= 0 || f.AnimeID == 0 {
+			continue
+		}
+		ml, ok := foundMedia(store, f.AnimeID, waiting(f.AnimeID))
+		if !ok {
+			return true
+		}
+		left := matchFoundCandidates(ctx, p, configs, ml, waiting(f.AnimeID), []foundCandidate{{nyaaID: f.NyaaID}}, map[int]bool{}, 1)
+		if slices.ContainsFunc(left, func(l files.FoundFile) bool { return l.ID == f.ID }) {
+			setFoundState(store, []files.FoundFile{f}, files.FoundUnmatched,
+				fmt.Sprintf("Nyaa upload %d holds no file of exactly this size and content", f.NyaaID))
+		}
+		return true
+	}
+
+	// One anime at a time, in the order its files were found.
+	var order []int
+	for _, f := range list {
+		if f.State == files.FoundWaiting && f.AnimeID != 0 && !slices.Contains(order, f.AnimeID) {
+			order = append(order, f.AnimeID)
+		}
+	}
+	for _, animeID := range order {
+		targets := waiting(animeID)
+		cands := candidatesOf(animeID)
+		if slices.ContainsFunc(targets, func(f files.FoundFile) bool { return !f.OfflineTried }) {
+			// The stored sweeps first: they cost nothing.
+			ml, ok := foundMedia(store, animeID, targets)
+			if !ok {
+				return true
+			}
+			cands.add(sweepCandidates(ml))
+			left := matchFoundCandidates(ctx, p, configs, ml, targets, cands.list, cands.tried, foundFetchesPerStep)
+			markOfflineTried(store, left)
+			return true
+		}
+		if untried(cands, targets) {
+			ml, ok := foundMedia(store, animeID, targets)
+			if !ok {
+				return true
+			}
+			matchFoundCandidates(ctx, p, configs, ml, targets, cands.list, cands.tried, foundFetchesPerStep)
+			return true
+		}
+		if cands.online {
+			setFoundState(store, targets, files.FoundUnmatched, "no torrent of this anime on Nyaa holds a file of exactly this size and content")
+			return true
+		}
+		if !slot {
+			continue
+		}
+		ml, ok := foundMedia(store, animeID, targets)
+		if !ok {
+			return true
+		}
+		results := searchFoundAnime(configs, ml)
+		if s := searchQueueStore.Load(); s != nil {
+			if _, err := s.Update(func(st *files.SearchQueueState) { spendSearchSlot(st, configs, time.Now()) }); err != nil {
+				logger.Logger.Warn().Err(err).Msg("Failed to save the search queue")
+			}
+		}
+		cands.add(results)
+		cands.online = true
+		logger.Logger.Info().Str("anime", getAnimeTitleSafe(ml)).Int("candidates", len(results)).Int("files", len(targets)).
+			Msg("Found files: searched Nyaa for the anime's torrents")
+		matchFoundCandidates(ctx, p, configs, ml, targets, cands.list, cands.tried, foundFetchesPerStep)
+		return true
+	}
+	return false
+}
+
+// untried reports a candidate left to read that could hold one of targets.
+func untried(c *foundCandidates, targets []files.FoundFile) bool {
+	for _, cand := range c.list {
+		if _, ok := candidateScore(cand, targets); ok && !c.tried[cand.nyaaID] {
+			return true
+		}
+	}
+	return false
+}
+
+// foundMedia is the anime's AniList entry. An anime AniList doesn't know any more fails its files.
+func foundMedia(store *files.FoundStore, animeID int, targets []files.FoundFile) (anilist.MediaList, bool) {
+	if ml, ok := snapshotOf(animeID); ok {
+		return ml, true
+	}
+	ml, err := anilist.GetMediaByID(animeID, anilist.PriorityCritical)
+	if ml == nil {
+		if err == nil {
+			setFoundState(store, targets, files.FoundFailed, fmt.Sprintf("anime %d does not exist on AniList", animeID))
+		}
+		// AniList unreachable: the files wait for the next step.
+		return anilist.MediaList{}, false
+	}
+	return *ml, true
+}
+
+// sweepCandidates are the stored sweeps' rows whose name is the anime's (decisions/190).
+func sweepCandidates(ml anilist.MediaList) []foundCandidate {
+	s := sweepStore.Load()
+	if s == nil {
+		return nil
+	}
+	rows, _, err := s.All()
+	if err != nil {
+		return nil
+	}
+	set := animeNames(ml.Media, nil).titleSet(ml.Media.Title)
+	var out []foundCandidate
+	for _, r := range rows {
+		if set.Verdict(r.Name) == nyaa.MatchNone {
+			continue
+		}
+		out = append(out, foundCandidate{nyaaID: int(r.ID), name: r.Name, size: r.Size})
+	}
+	return out
+}
+
+// searchFoundAnime is the anime's online search, as its download queue searches it.
+func searchFoundAnime(configs *files.Config, ml anilist.MediaList) []foundCandidate {
+	searcher := animeSearcher(configs, ml.Media.Id)
+	var results []nyaa.TorrentResult
+	if isAnimeMovie(ml) {
+		results = searcher.searchMovie(ml.Media.Title, ml.Media.Format == anilist.MediaFormatMovie)
+	} else {
+		results = searcher.searchAnime(ml.Media, nil)
+	}
+	out := make([]foundCandidate, 0, len(results))
+	for _, r := range results {
+		if id := nyaa.ParseNyaaID(r.DetailURL); id > 0 {
+			out = append(out, foundCandidate{nyaaID: id, name: r.Name, size: r.Size})
+		}
+	}
+	return out
+}
+
+// matchFoundCandidates reads up to limit of the candidates not tried yet, best first, and adopts
+// each torrent that holds some of targets. It returns the targets still unmatched.
+func matchFoundCandidates(ctx context.Context, p StartLoopPayload, configs *files.Config, ml anilist.MediaList, targets []files.FoundFile, cands []foundCandidate, tried map[int]bool, limit int) []files.FoundFile {
+	store := foundStore.Load()
+	type scored struct {
+		c     foundCandidate
+		score float64
+	}
+	var order []scored
+	for _, c := range cands {
+		if tried[c.nyaaID] {
+			continue
+		}
+		if s, ok := candidateScore(c, targets); ok {
+			order = append(order, scored{c, s})
+		}
+	}
+	slices.SortStableFunc(order, func(a, b scored) int { return cmp.Compare(a.score, b.score) })
+	left := slices.Clone(targets)
+	for i := 0; i < len(order) && i < limit && len(left) > 0; i++ {
+		c := order[i].c
+		data, err := nyaa.FetchTorrentMetafile(c.nyaaID)
+		if errors.Is(err, nyaa.ErrNyaaUnavailable) {
+			logger.Logger.Warn().Err(err).Msg("Found files: Nyaa is unavailable; trying again later")
+			break
+		}
+		tried[c.nyaaID] = true
+		if err != nil {
+			logger.Logger.Debug().Err(err).Int("nyaa_id", c.nyaaID).Msg("Found files: no torrent file")
+			continue
+		}
+		meta, err := torrents.ParseMetainfo(data)
+		if err != nil {
+			logger.Logger.Debug().Err(err).Int("nyaa_id", c.nyaaID).Msg("Found files: unreadable torrent file")
+			continue
+		}
+		pairs := pairFoundFiles(meta, left)
+		if len(pairs) == 0 {
+			continue
+		}
+		episodes, err := adoptFound(ctx, p, configs, ml, meta, data, c.nyaaID, pairs)
+		matched := make([]files.FoundFile, len(pairs))
+		for k, pr := range pairs {
+			matched[k] = pr.found
+		}
+		recordFoundMatch(store, pairs, meta, c.nyaaID, episodes, err)
+		left = slices.DeleteFunc(left, func(f files.FoundFile) bool {
+			return slices.ContainsFunc(matched, func(m files.FoundFile) bool { return m.ID == f.ID })
+		})
+	}
+	return left
+}
+
+// errAlreadyHave is a matched torrent whose episodes the app has from another download.
+var errAlreadyHave = errors.New("the app already has these episodes from another download")
+
+// adoptFound adopts a matched torrent where its files are: records first, a placement mapping its
+// files to the ones on disk (the others never download), then the torrent from its .torrent file,
+// which qBittorrent rechecks and seeds. It returns each pair's episode (0 for none).
+func adoptFound(ctx context.Context, p StartLoopPayload, configs *files.Config, ml anilist.MediaList, meta torrents.Metainfo, data []byte, nyaaID int, pairs []foundPair) (map[string]int, error) {
+	backend := p.Backend
+	hash := meta.InfoHash
+	if _, ok := backend.Placement(hash); ok {
+		return nil, errors.New("the app already has this torrent")
+	}
+	if _, ok := backend.Get(hash); ok {
+		return nil, errors.New("this torrent is already in qBittorrent")
+	}
+	if sees, err := backend.SeesFile(pairs[0].found.Path); err != nil {
+		return nil, fmt.Errorf("could not ask qBittorrent: %w", err)
+	} else if !sees {
+		return nil, fmt.Errorf("qBittorrent does not see %s; map the folder in the qBittorrent path map", filepath.Dir(pairs[0].found.Path))
+	}
+
+	common := filepath.Dir(pairs[0].found.Path)
+	for _, pr := range pairs[1:] {
+		common = commonDir(common, filepath.Dir(pr.found.Path))
+	}
+	root := filepath.Dir(common)
+	if root == common {
+		return nil, fmt.Errorf("the files sit at the top of the disk (%s)", common)
+	}
+	existing := make(map[string]string, len(pairs))
+	for _, pr := range pairs {
+		rel, err := filepath.Rel(root, pr.found.Path)
+		if err != nil {
+			return nil, err
+		}
+		existing[pr.file.Path] = filepath.ToSlash(rel)
+	}
+
+	title := getAnimeTitleSafe(ml)
+	series := lookupSeries(ml.Media.Id)
+	target := torrentTarget{anime: ml, series: series}
+	videos := 0
+	for _, f := range meta.RealFiles() {
+		if nyaa.IsVideoFile(f.Path) {
+			videos++
+		}
+	}
+	req := torrents.PlacementRequest{
+		Hash:       hash,
+		SeriesDir:  filepath.Base(common),
+		SeriesName: title,
+		// No SeriesID: the folder is the user's, so it never names the series' next downloads
+		// (pinSeriesDir) nor picks their root (rootOrder).
+		Existing: existing,
+	}
+	// Inside the library itself, the root stays implicit like every library placement's, so a moved
+	// library keeps it (decisions/154); anywhere else it is the files' own folder's parent.
+	if filepath.Clean(root) != filepath.Clean(configs.CompletedAnimePath) {
+		req.RootPath = root
+	}
+	switch {
+	case isAnimeMovie(ml):
+		req.Kind = torrents.PlacementMovie
+	case videos > 1:
+		req.Kind = torrents.PlacementPack
+	default:
+		req.Kind = torrents.PlacementEpisode
+		req.Season = seasonNumber(target)
+	}
+
+	offset := 0
+	if series != nil {
+		offset = series.Offset
+	}
+	episodes := foundEpisodes(ml, offset, pairs)
+	unlock, ok := holdCheckLock(ctx)
+	if !ok {
+		return nil, ctx.Err()
+	}
+	defer unlock()
+	saved, err := p.FileManager.LoadSavedEpisodes()
+	if err != nil {
+		return nil, err
+	}
+	have := map[files.EpisodeKey]bool{}
+	for _, ep := range saved {
+		have[ep.Key()] = true
+	}
+	var numbers []int
+	for _, n := range episodes {
+		if n > 0 && !have[files.EpisodeKey{AnimeID: ml.Media.Id, Episode: n}] && !slices.Contains(numbers, n) {
+			numbers = append(numbers, n)
+		}
+	}
+	slices.Sort(numbers)
+	if len(numbers) == 0 {
+		if len(episodes) == 0 || !slices.ContainsFunc(mapValues(episodes), func(n int) bool { return n > 0 }) {
+			return episodes, errors.New("matched, but no episode number could be read from the torrent's file names")
+		}
+		return episodes, errAlreadyHave
+	}
+
+	var library []string
+	for _, pr := range pairs {
+		if nyaa.IsVideoFile(pr.file.Path) {
+			library = append(library, pr.found.Path)
+		}
+	}
+	slices.Sort(library)
+	season, _ := seasonPartOf(ml.Media)
+	total := mediaTotalEpisodes(ml)
+	batch := len(numbers) > 1 || req.Kind == torrents.PlacementPack
+	now := time.Now()
+	records := make([]files.EpisodeStruct, 0, len(numbers))
+	for _, n := range numbers {
+		rec := files.EpisodeStruct{
+			AnimeID:            ml.Media.Id,
+			AnimeTotalEpisodes: total,
+			AnimeName:          title,
+			EpisodeHash:        hash,
+			EpisodeName:        fmt.Sprintf("%s - Episode %d", title, n),
+			EpisodeNumber:      n,
+			DownloadDate:       now,
+			TorrentSize:        meta.TotalLength(),
+			LibraryPaths:       library,
+			DirectLibrary:      true,
+			Found:              true,
+			AnimeSeason:        season,
+			SeriesOffset:       offset,
+		}
+		if batch {
+			rec.IsBatch = true
+			rec.BatchStart, rec.BatchEnd = numbers[0], numbers[len(numbers)-1]
+			rec.EpisodeName = packDisplayName(title, rec.BatchStart, rec.BatchEnd)
+		}
+		records = append(records, rec)
+	}
+
+	if err := backend.SetPlacement(req); err != nil {
+		return nil, fmt.Errorf("failed to place the torrent: %w", err)
+	}
+	if _, err := backend.AddMetafile(data); err != nil {
+		_ = backend.ForgetPlacement(hash)
+		return nil, fmt.Errorf("qBittorrent did not add the torrent: %w", err)
+	}
+	if err := p.FileManager.UpsertEpisodes(records); err != nil {
+		// The torrent leaves, the files stay: keepData, whatever keep_found_files says.
+		_ = backend.Remove(hash, true)
+		_ = backend.ForgetPlacement(hash)
+		return nil, fmt.Errorf("failed to save the episodes: %w", err)
+	}
+	// What the torrent was, for the anime page's card (decisions/150).
+	recordRelease(hash, nyaa.TorrentResult{Name: meta.Name, DetailURL: nyaa.ViewURL(nyaaID), Size: meta.TotalLength()},
+		files.ReleaseOriginFound, ml.Media.Id, numbers...)
+	logger.Logger.Info().Str("anime", title).Str("torrent", meta.Name).Str("hash", hash).Ints("episodes", numbers).
+		Int("files", len(pairs)).Msg("Found files: adopted a torrent from files on disk")
+	return episodes, nil
+}
+
+func mapValues(m map[string]int) []int {
+	out := make([]int, 0, len(m))
+	for _, v := range m {
+		out = append(out, v)
+	}
+	return out
+}
+
+// foundEpisodes reads each pair's episode from the torrent's own file names, which no rename
+// touched: the way a pack's files map to episodes (nyaa.FilesInPackWindow, decisions/116), else the
+// number in the name. A movie is episode 1.
+func foundEpisodes(ml anilist.MediaList, offset int, pairs []foundPair) map[string]int {
+	out := map[string]int{}
+	var videos []string
+	for _, pr := range pairs {
+		if nyaa.IsVideoFile(pr.file.Path) {
+			videos = append(videos, pr.file.Path)
+		}
+	}
+	if isAnimeMovie(ml) {
+		for _, v := range videos {
+			out[v] = 1
+		}
+		return out
+	}
+	total := mediaTotalEpisodes(ml)
+	season, _ := seasonPartOf(ml.Media)
+	window := nyaa.FilesInPackWindow(videos, offset, total, season)
+	for _, v := range videos {
+		n, ok := window[v]
+		if !ok {
+			if num := nyaa.ExtractEpisodeNumber(path.Base(v)); num != nil {
+				n = *num
+				if offset > 0 && n > offset {
+					n -= offset
+				}
+			}
+		}
+		if n <= 0 || (total > 0 && n > total) {
+			n = 0
+		}
+		out[v] = n
+	}
+	return out
+}
+
+// commonDir is the deepest folder holding both a and b.
+func commonDir(a, b string) string {
+	for {
+		rel, err := filepath.Rel(a, b)
+		if err == nil && (rel == "." || filepath.IsLocal(rel)) {
+			return a
+		}
+		parent := filepath.Dir(a)
+		if parent == a {
+			return a
+		}
+		a = parent
+	}
+}
+
+// recordFoundMatch writes a matched torrent into the store: adopted, or failed with why.
+func recordFoundMatch(store *files.FoundStore, pairs []foundPair, meta torrents.Metainfo, nyaaID int, episodes map[string]int, adoptErr error) {
+	byID := make(map[string]foundPair, len(pairs))
+	for _, pr := range pairs {
+		byID[pr.found.ID] = pr
+	}
+	now := time.Now()
+	if _, err := store.Update(func(list []files.FoundFile) []files.FoundFile {
+		for i := range list {
+			pr, ok := byID[list[i].ID]
+			if !ok {
+				continue
+			}
+			e := &list[i]
+			e.TorrentName, e.InfoHash, e.TorrentPath, e.TorrentNyaa = meta.Name, meta.InfoHash, pr.file.Path, nyaaID
+			e.Episodes = nil
+			if n := episodes[pr.file.Path]; n > 0 {
+				e.Episodes = []int{n}
+			}
+			e.UpdatedAt = now
+			if adoptErr != nil {
+				e.State, e.Reason = files.FoundFailed, adoptErr.Error()
+				continue
+			}
+			e.State, e.Reason = files.FoundAdopted, ""
+		}
+		return list
+	}); err != nil {
+		logger.Logger.Warn().Err(err).Msg("Found files: failed to save found_files.json")
+	}
+}
+
+// setFoundState sets targets' state and reason.
+func setFoundState(store *files.FoundStore, targets []files.FoundFile, state, reason string) {
+	ids := make(map[string]bool, len(targets))
+	for _, t := range targets {
+		ids[t.ID] = true
+	}
+	now := time.Now()
+	if _, err := store.Update(func(list []files.FoundFile) []files.FoundFile {
+		for i := range list {
+			if ids[list[i].ID] {
+				list[i].State, list[i].Reason, list[i].UpdatedAt = state, reason, now
+			}
+		}
+		return list
+	}); err != nil {
+		logger.Logger.Warn().Err(err).Msg("Found files: failed to save found_files.json")
+	}
+}
+
+// markOfflineTried marks the files the stored sweeps didn't match: their anime's next step is
+// online.
+func markOfflineTried(store *files.FoundStore, left []files.FoundFile) {
+	ids := make(map[string]bool, len(left))
+	for _, t := range left {
+		ids[t.ID] = true
+	}
+	if _, err := store.Update(func(list []files.FoundFile) []files.FoundFile {
+		for i := range list {
+			if ids[list[i].ID] && list[i].State == files.FoundWaiting {
+				list[i].OfflineTried = true
+			}
+		}
+		return list
+	}); err != nil {
+		logger.Logger.Warn().Err(err).Msg("Found files: failed to save found_files.json")
+	}
+}
+
+// SetFoundAnime sets the anime of a found file by hand, and of every other file in its folder that
+// isn't adopted when sameFolder; they wait for their search.
+func SetFoundAnime(id string, animeID int, sameFolder bool) (files.FoundFile, error) {
+	store := foundStore.Load()
+	if store == nil {
+		return files.FoundFile{}, ErrFoundUnavailable
+	}
+	target, err := store.Get(id)
+	if err != nil {
+		return files.FoundFile{}, err
+	}
+	animeName, err := foundAnimeTitle(animeID)
+	if err != nil {
+		return files.FoundFile{}, err
+	}
+	dir := filepath.Dir(target.Path)
+	now := time.Now()
+	var out files.FoundFile
+	_, err = store.Update(func(list []files.FoundFile) []files.FoundFile {
+		for i := range list {
+			e := &list[i]
+			if e.ID != id && (!sameFolder || filepath.Dir(e.Path) != dir || e.State == files.FoundAdopted) {
+				continue
+			}
+			e.AnimeID, e.AnimeName, e.AnimeByUser = animeID, animeName, true
+			e.State, e.Reason, e.OfflineTried, e.NyaaID, e.UpdatedAt = files.FoundWaiting, "", false, 0, now
+			if e.ID == id {
+				out = *e
+			}
+		}
+		return list
+	})
+	WakeSearchQueue()
+	return out, err
+}
+
+// ErrFoundAnimeUnknown is an anime id AniList doesn't know.
+var ErrFoundAnimeUnknown = errors.New("AniList has no anime with that id")
+
+// foundAnimeTitle is the anime's title for the list: from the last check, else AniList.
+func foundAnimeTitle(animeID int) (string, error) {
+	if ml, ok := snapshotOf(animeID); ok {
+		return getAnimeTitleSafe(ml), nil
+	}
+	ml, err := anilist.GetMediaByID(animeID, anilist.PriorityCritical)
+	if ml == nil {
+		if err == nil {
+			err = ErrFoundAnimeUnknown
+		}
+		return "", err
+	}
+	return getAnimeTitleSafe(*ml), nil
+}
+
+// SetFoundTorrent names the Nyaa upload a found file came from: the next step tries it alone.
+func SetFoundTorrent(id string, nyaaID int) (files.FoundFile, error) {
+	store := foundStore.Load()
+	if store == nil {
+		return files.FoundFile{}, ErrFoundUnavailable
+	}
+	out, err := store.Edit(id, func(f *files.FoundFile) error {
+		if f.State == files.FoundAdopted {
+			return errors.New("the file is adopted already")
+		}
+		if f.AnimeID == 0 {
+			return errors.New("pick the file's anime first")
+		}
+		f.NyaaID, f.State, f.Reason = nyaaID, files.FoundWaiting, ""
+		return nil
+	})
+	WakeSearchQueue()
+	return out, err
+}
+
+// RetryFound queues an unmatched or failed file again. Its anime's candidates are read again from
+// a new search.
+func RetryFound(id string) (files.FoundFile, error) {
+	store := foundStore.Load()
+	if store == nil {
+		return files.FoundFile{}, ErrFoundUnavailable
+	}
+	out, err := store.Edit(id, func(f *files.FoundFile) error {
+		switch {
+		case f.State == files.FoundAdopted:
+			return errors.New("the file is adopted already")
+		case f.AnimeID == 0:
+			return errors.New("pick the file's anime first")
+		}
+		f.State, f.Reason, f.OfflineTried = files.FoundWaiting, "", false
+		return nil
+	})
+	if err == nil {
+		foundSearches.Lock()
+		delete(foundSearches.byAnime, out.AnimeID)
+		foundSearches.Unlock()
+		WakeSearchQueue()
+	}
+	return out, err
+}

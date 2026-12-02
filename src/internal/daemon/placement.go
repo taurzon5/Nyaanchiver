@@ -375,6 +375,10 @@ func pruneOrphanPlacements(backend torrents.TorrentBackend, saved []files.Episod
 		if p.Kept {
 			continue
 		}
+		// Adopted from disk while keep_found_files is on: never the app's to delete (decisions/215).
+		if p.Protected() {
+			continue
+		}
 		// Unresolved paths (no session yet) would be relative to the process's working dir.
 		if inSession || referenced[p.Hash] || pending[strings.ToLower(p.Hash)] || oped[strings.ToLower(p.Hash)] || now.Sub(p.CreatedAt) < orphanPlacementGrace || !filepath.IsAbs(p.SeriesDir) {
 			continue

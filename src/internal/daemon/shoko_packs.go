@@ -90,6 +90,11 @@ func unneededPackFiles(configs *files.Config, p torrents.Placement, records []fi
 // dropPackFiles skips the files and, once the torrent finished, deletes the ones already written.
 // The records' library paths then drop the deleted files.
 func dropPackFiles(configs *files.Config, backend torrents.TorrentBackend, fm FileManagerInterface, folders ShokoImporter, hash string, p torrents.Placement, records []files.EpisodeStruct, unneeded []string) error {
+	// A pack adopted from disk while keep_found_files is on: the user's files, never trimmed
+	// (decisions/215).
+	if p.Protected() {
+		return nil
+	}
 	fresh := false
 	for _, f := range p.Files {
 		if !f.Skipped && slices.Contains(unneeded, f.Torrent) {

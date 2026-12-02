@@ -308,6 +308,8 @@ func main() {
 	// Find again's pending replacements: an old release stays until the new one is in the library
 	// (decisions/208).
 	daemon.SetReplacementStore(files.NewReplacementStore(filepath.Join(dataDir, files.ReplacementsFileName)))
+	// Files already on disk to match to their Nyaa torrents and adopt (decisions/215).
+	daemon.SetFoundStore(files.NewFoundStore(filepath.Join(dataDir, files.FoundFilesFileName)))
 	// Torrent file lists never change: each is read from Nyaa once and kept (decisions/163).
 	nyaa.SetFileListCacheDir(filepath.Join(dataDir, nyaa.FileListCacheFolder))
 

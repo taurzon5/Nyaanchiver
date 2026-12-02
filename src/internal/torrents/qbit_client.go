@@ -1,11 +1,13 @@
 package torrents
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
@@ -110,7 +112,18 @@ func (c *qbitClient) logout(ctx context.Context) {
 // call runs one Web API request. A 403 with a cookie session means the session expired (qBittorrent
 // restarted, or the session timed out): it logs in once and retries.
 func (c *qbitClient) call(ctx context.Context, method, path string, form url.Values) ([]byte, error) {
-	body, status, err := c.send(ctx, method, path, form)
+	return c.callWith(ctx, method, path, form, nil)
+}
+
+// qbitUpload is a file sent with a call, as multipart/form-data: torrents/add's "torrents" field.
+type qbitUpload struct {
+	Field, Name string
+	Data        []byte
+}
+
+// callWith is call with a file sent along (up), nil for none.
+func (c *qbitClient) callWith(ctx context.Context, method, path string, form url.Values, up *qbitUpload) ([]byte, error) {
+	body, status, err := c.sendWith(ctx, method, path, form, up)
 	if err != nil {
 		return nil, err
 	}
@@ -118,7 +131,7 @@ func (c *qbitClient) call(ctx context.Context, method, path string, form url.Val
 		if err := c.login(ctx); err != nil {
 			return nil, err
 		}
-		if body, status, err = c.send(ctx, method, path, form); err != nil {
+		if body, status, err = c.sendWith(ctx, method, path, form, up); err != nil {
 			return nil, err
 		}
 	}
@@ -140,11 +153,38 @@ func (c *qbitClient) call(ctx context.Context, method, path string, form url.Val
 }
 
 func (c *qbitClient) send(ctx context.Context, method, path string, form url.Values) ([]byte, int, error) {
+	return c.sendWith(ctx, method, path, form, nil)
+}
+
+func (c *qbitClient) sendWith(ctx context.Context, method, path string, form url.Values, up *qbitUpload) ([]byte, int, error) {
 	target := c.endpoint(path)
 	var reqBody io.Reader
-	if method == http.MethodGet && len(form) > 0 {
+	contentType := "application/x-www-form-urlencoded"
+	switch {
+	case up != nil:
+		var buf bytes.Buffer
+		mw := multipart.NewWriter(&buf)
+		for k, vs := range form {
+			for _, v := range vs {
+				if err := mw.WriteField(k, v); err != nil {
+					return nil, 0, err
+				}
+			}
+		}
+		fw, err := mw.CreateFormFile(up.Field, up.Name)
+		if err != nil {
+			return nil, 0, err
+		}
+		if _, err := fw.Write(up.Data); err != nil {
+			return nil, 0, err
+		}
+		if err := mw.Close(); err != nil {
+			return nil, 0, err
+		}
+		reqBody, contentType = &buf, mw.FormDataContentType()
+	case method == http.MethodGet && len(form) > 0:
 		target += "?" + form.Encode()
-	} else if form != nil {
+	case form != nil:
 		reqBody = strings.NewReader(form.Encode())
 	}
 	req, err := http.NewRequestWithContext(ctx, method, target, reqBody)
@@ -152,7 +192,7 @@ func (c *qbitClient) send(ctx context.Context, method, path string, form url.Val
 		return nil, 0, err
 	}
 	if reqBody != nil {
-		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.Header.Set("Content-Type", contentType)
 	}
 	// qBittorrent's CSRF check wants Referer (or Origin) to match the host it is reached at.
 	req.Header.Set("Referer", c.base.Scheme+"://"+c.base.Host)
@@ -195,7 +235,11 @@ func (c *qbitClient) createCategory(ctx context.Context, name string) error {
 
 // qbitAddRequest is a torrents/add call for one magnet.
 type qbitAddRequest struct {
-	Magnet   string
+	Magnet string
+	// Metafile, when set, is the .torrent file itself, sent instead of the magnet: qBittorrent has
+	// the file list at once, with no peer to fetch it from (a torrent nobody seeds any more, adopted
+	// from files on disk, decisions/215).
+	Metafile []byte
 	SavePath string // qBittorrent's view
 	Category string
 	// StopAtMetadata adds with stopCondition=MetadataReceived: the torrent stops as soon as its file
@@ -210,7 +254,6 @@ type qbitAddRequest struct {
 
 func (c *qbitClient) add(ctx context.Context, r qbitAddRequest) error {
 	form := url.Values{
-		"urls":          {r.Magnet},
 		"savepath":      {r.SavePath},
 		"category":      {r.Category},
 		"autoTMM":       {"false"},
@@ -234,7 +277,13 @@ func (c *qbitClient) add(ctx context.Context, r qbitAddRequest) error {
 		form.Set("useDownloadPath", "true")
 		form.Set("downloadPath", r.DownloadPath)
 	}
-	body, err := c.call(ctx, http.MethodPost, "torrents/add", form)
+	var up *qbitUpload
+	if r.Metafile != nil {
+		up = &qbitUpload{Field: "torrents", Name: "metafile.torrent", Data: r.Metafile}
+	} else {
+		form.Set("urls", r.Magnet)
+	}
+	body, err := c.callWith(ctx, http.MethodPost, "torrents/add", form, up)
 	if errors.Is(err, errQBitConflict) {
 		// Web API 2.14+: 409 when every torrent of the call failed.
 		return fmt.Errorf("qBittorrent did not add the torrent: %w", err)

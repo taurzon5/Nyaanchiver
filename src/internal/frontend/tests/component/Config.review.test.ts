@@ -33,7 +33,7 @@ const saved = {
   episode_numbering: 'season', auto_delete_downloads: false, check_for_updates: false, recent_shelf_days: 3,
   keep_removed_release_cards: true, shoko_enabled: false, shoko_url: '',
   shoko_api_key: '', shoko_refresh_hours: 24, shoko_watch: true, shoko_full_resync_days: 30, shoko_full_packs: true,
-  delete_watched_episodes: true, notifications: { webhooks: [], batch_window_seconds: 60 },
+  delete_watched_episodes: true, keep_found_files: true, notifications: { webhooks: [], batch_window_seconds: 60 },
 }
 
 beforeEach(() => {
@@ -91,6 +91,18 @@ describe('Config — review fixes', () => {
     await submit()
     expect(client.updateConfig).toHaveBeenCalled()
     expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('keep found files (decisions/215): a switch with its hint, saved as turned', async () => {
+    render(Config)
+    await flush()
+    const toggle = document.getElementById('keep_found_files') as HTMLInputElement
+    expect(toggle.checked).toBe(true)
+    expect(toggle.getAttribute('aria-describedby')).toBe('keep_found_files-hint')
+    expect(document.getElementById('keep_found_files-hint')?.textContent).toMatch(/never deleted/)
+    await fireEvent.click(toggle)
+    await submit()
+    expect(vi.mocked(client.updateConfig).mock.calls[0][0]).toMatchObject({ keep_found_files: false })
   })
 
   it('39: a switch names its hint for screen readers', async () => {

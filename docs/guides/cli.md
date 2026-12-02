@@ -333,6 +333,35 @@ holds a release with its title again (and takes the other held ones with it), ne
 search hold it again. `unreject` undoes one (`--name` for a release, `--title` for a title, as
 `list --anime` shows them).
 
+## Found files
+
+```bash
+autoanimedownloader found scan "/media/anime/old downloads"   # list its video files and match them
+autoanimedownloader found                                      # each file and what became of it
+autoanimedownloader found list --state unmatched
+autoanimedownloader found anime 3fa1c2d4e5b6 154587 --folder   # its anime, for the whole folder
+autoanimedownloader found torrent 3fa1c2d4e5b6 https://nyaa.si/view/1234567
+autoanimedownloader found retry 3fa1c2d4e5b6
+autoanimedownloader found forget 3fa1c2d4e5b6                  # off the list; the file stays
+```
+
+Anime you downloaded elsewhere, even renamed and in renamed folders, can be adopted where they are:
+`scan` lists the video files of any folder qBittorrent can see (through `qbittorrent_path_map` if
+it runs in Docker) and guesses each one's anime from its own name and its folders' names. The
+anime's torrents are then looked for on Nyaa: the stored daily sweeps first, then one search of the
+search queue's budget, after the episodes' searches, so a big folder is matched over hours. A
+torrent matches a file only when one of its files has **exactly** the file's size and the same
+bytes (pieces hashed against its `.torrent` file); names never decide. A matched torrent is
+adopted: its episodes are recorded and qBittorrent seeds it from the files, nothing moved. Files of
+the torrent you don't have are not downloaded. `keep_found_files` (on by default) keeps the app
+from ever deleting adopted files; off, they follow the usual delete rules.
+
+A file whose anime wasn't guessed (`no_anime`) needs `anime`; one no torrent matched
+(`unmatched`) can be given another anime, or the Nyaa upload it came from (`torrent`, an id or a
+`/view/` address). `failed` says why in the list (qBittorrent doesn't see the folder, the torrent is
+already in qBittorrent, the app has those episodes already). Scanning a folder again retries its
+unmatched and failed files.
+
 ## Aliases
 
 ```bash

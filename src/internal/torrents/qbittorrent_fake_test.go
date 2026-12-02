@@ -3,6 +3,7 @@ package torrents
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -99,6 +100,7 @@ func (f *fakeQBit) expireSessions() {
 func (f *fakeQBit) handle(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	_ = r.ParseMultipartForm(1 << 20)
 	_ = r.ParseForm()
 	path := strings.TrimPrefix(r.URL.Path, "/api/v2/")
 	if path == "auth/login" {
@@ -166,7 +168,20 @@ func (f *fakeQBit) handle(w http.ResponseWriter, r *http.Request) {
 		f.record("setCategory %s", r.Form.Get("category"))
 		f.noContent(w)
 	case "torrents/add":
-		h, err := parseInfoHash(r.Form.Get("urls"))
+		magnet := r.Form.Get("urls")
+		var uploaded *Metainfo
+		if r.MultipartForm != nil && len(r.MultipartForm.File["torrents"]) > 0 {
+			file, _ := r.MultipartForm.File["torrents"][0].Open()
+			data, _ := io.ReadAll(file)
+			file.Close()
+			m, err := ParseMetainfo(data)
+			if err != nil {
+				w.WriteHeader(http.StatusConflict)
+				return
+			}
+			uploaded, magnet = &m, m.MagnetLink()
+		}
+		h, err := parseInfoHash(magnet)
 		if err != nil {
 			if f.modern {
 				w.WriteHeader(http.StatusConflict)
@@ -185,6 +200,20 @@ func (f *fakeQBit) handle(w http.ResponseWriter, r *http.Request) {
 				RatioLimit:   fakeFloat(r.Form.Get("ratioLimit"), -2), SeedingTimeLimit: fakeInt(r.Form.Get("seedingTimeLimit"), -2),
 				InactiveSeedingTimeLimit: fakeInt(r.Form.Get("inactiveSeedingTimeLimit"), -2), UpLimit: fakeInt(r.Form.Get("upLimit"), 0)},
 			stopAtMeta: r.Form.Get("stopCondition") == "MetadataReceived",
+		}
+		if uploaded != nil {
+			meta := true
+			t := f.torrents[h]
+			t.HasMetadata = &meta
+			for i, mf := range uploaded.RealFiles() {
+				t.files = append(t.files, qbitFile{Index: i, Name: mf.Path, Size: mf.Length})
+				t.TotalSize += mf.Length
+			}
+			t.Size = t.TotalSize
+			if t.stopAtMeta {
+				t.State = "stoppedDL"
+			}
+			f.record("upload %s", h)
 		}
 		f.record("add %s savepath=%s stopAtMeta=%v useDownloadPath=%s limits=%s/%s/%s upLimit=%s downloadPath=%s", h, r.Form.Get("savepath"),
 			f.torrents[h].stopAtMeta, r.Form.Get("useDownloadPath"), r.Form.Get("ratioLimit"), r.Form.Get("seedingTimeLimit"),
