@@ -1,22 +1,23 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 
 	"AutoAnimeDownloader/src/internal/api"
 
-	"github.com/urfave/cli/v2"
+	"github.com/urfave/cli/v3"
 )
 
 func torrentsCommand() *cli.Command {
 	return &cli.Command{
 		Name:  "torrents",
 		Usage: "List and manage torrents",
-		Action: func(c *cli.Context) error {
+		Action: func(_ context.Context, c *cli.Command) error {
 			return handleTorrents()
 		},
-		Subcommands: []*cli.Command{
+		Commands: []*cli.Command{
 			{
 				Name:      "files",
 				Usage:     "List files inside a torrent, numbered for skip and want",
@@ -103,7 +104,7 @@ func handleTorrents() error {
 	return printValue(list, "No torrents found")
 }
 
-func handleTorrentsRedownloadMissing(c *cli.Context) error {
+func handleTorrentsRedownloadMissing(_ context.Context, c *cli.Command) error {
 	result, err := getClient().RedownloadMissingFiles(c.Args().Slice())
 	if err != nil {
 		return mapClientError(err)
@@ -120,7 +121,7 @@ func handleTorrentsRedownloadMissing(c *cli.Context) error {
 	return nil
 }
 
-func handleTorrentClientTest(c *cli.Context) error {
+func handleTorrentClientTest(_ context.Context, c *cli.Command) error {
 	result, err := getClient().TestTorrentClient()
 	if err != nil {
 		return mapClientError(err)
@@ -165,7 +166,7 @@ func handleTorrentClientTest(c *cli.Context) error {
 	return nil
 }
 
-func handleTorrentFiles(c *cli.Context) error {
+func handleTorrentFiles(_ context.Context, c *cli.Command) error {
 	hash, err := torrentHashArg(c, "torrents files <hash>")
 	if err != nil {
 		return err
@@ -190,7 +191,7 @@ type numberedTorrentFile struct {
 	api.TorrentFileResponse
 }
 
-func handleTorrentSkip(c *cli.Context) error {
+func handleTorrentSkip(_ context.Context, c *cli.Command) error {
 	if err := requireYes(c, "--block"); err != nil {
 		return err
 	}
@@ -214,7 +215,7 @@ func handleTorrentSkip(c *cli.Context) error {
 	return nil
 }
 
-func handleTorrentWant(c *cli.Context) error {
+func handleTorrentWant(_ context.Context, c *cli.Command) error {
 	hash, paths, err := torrentFileArgs(c, "torrents want <hash> <file…>")
 	if err != nil {
 		return err
@@ -233,7 +234,7 @@ func handleTorrentWant(c *cli.Context) error {
 
 // torrentFileArgs reads <hash> <file…>: a file is a number of `torrents files` (1-based) or a path
 // it prints.
-func torrentFileArgs(c *cli.Context, usage string) (string, []string, error) {
+func torrentFileArgs(c *cli.Command, usage string) (string, []string, error) {
 	if c.NArg() < 2 {
 		return "", nil, fmt.Errorf("usage: %s", usage)
 	}
@@ -260,7 +261,7 @@ func torrentFileArgs(c *cli.Context, usage string) (string, []string, error) {
 	return hash, paths, nil
 }
 
-func handleTorrentPause(c *cli.Context) error {
+func handleTorrentPause(_ context.Context, c *cli.Command) error {
 	hash, err := torrentHashArg(c, "torrents pause <hash>")
 	if err != nil {
 		return err
@@ -271,7 +272,7 @@ func handleTorrentPause(c *cli.Context) error {
 	return printMessage("Torrent paused", "Torrent paused")
 }
 
-func handleTorrentResume(c *cli.Context) error {
+func handleTorrentResume(_ context.Context, c *cli.Command) error {
 	hash, err := torrentHashArg(c, "torrents resume <hash>")
 	if err != nil {
 		return err
@@ -282,7 +283,7 @@ func handleTorrentResume(c *cli.Context) error {
 	return printMessage("Torrent resumed", "Torrent resumed")
 }
 
-func handleTorrentAnnounce(c *cli.Context) error {
+func handleTorrentAnnounce(_ context.Context, c *cli.Command) error {
 	hash, err := torrentHashArg(c, "torrents announce <hash>")
 	if err != nil {
 		return err
@@ -293,7 +294,7 @@ func handleTorrentAnnounce(c *cli.Context) error {
 	return printMessage("Announce sent", "Announce sent")
 }
 
-func handleTorrentPrioritize(c *cli.Context) error {
+func handleTorrentPrioritize(_ context.Context, c *cli.Command) error {
 	if c.NArg() < 1 {
 		return fmt.Errorf("usage: torrents prioritize <hash> [hash…]")
 	}
@@ -310,7 +311,7 @@ func handleTorrentPrioritize(c *cli.Context) error {
 	return printMessage("Torrent(s) prioritized", "Torrents prioritized")
 }
 
-func handleTorrentDelete(c *cli.Context) error {
+func handleTorrentDelete(_ context.Context, c *cli.Command) error {
 	if err := requireYes(c, "--keep-data", "--block"); err != nil {
 		return err
 	}
@@ -324,7 +325,7 @@ func handleTorrentDelete(c *cli.Context) error {
 	return printMessage("Torrent deleted", "Torrent deleted")
 }
 
-func torrentHashArg(c *cli.Context, usage string) (string, error) {
+func torrentHashArg(c *cli.Command, usage string) (string, error) {
 	if err := requireArgs(c, 1, usage); err != nil {
 		return "", err
 	}

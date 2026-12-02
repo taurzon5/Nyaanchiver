@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -11,7 +12,7 @@ import (
 	"AutoAnimeDownloader/src/internal/files"
 	"AutoAnimeDownloader/src/internal/nyaa"
 
-	"github.com/urfave/cli/v2"
+	"github.com/urfave/cli/v3"
 )
 
 func queuesCommand() *cli.Command {
@@ -26,7 +27,7 @@ func queuesCommand() *cli.Command {
 			"searches the global Nyaa categories until `queues categories set` gives it its own. With\n" +
 			"no subcommand, lists the queues.",
 		Action: handleQueuesList,
-		Subcommands: []*cli.Command{
+		Commands: []*cli.Command{
 			{Name: "list", Usage: "List the queues in their order", Action: handleQueuesList},
 			{
 				Name:      "add",
@@ -52,7 +53,7 @@ func queuesCommand() *cli.Command {
 			{
 				Name:  "priorities",
 				Usage: "Show or set a queue's ranking",
-				Subcommands: []*cli.Command{
+				Commands: []*cli.Command{
 					{Name: "get", Usage: "Show a queue's ranking", ArgsUsage: "<id>", Action: handleQueuePrioritiesGet},
 					{
 						Name:      "set",
@@ -78,7 +79,7 @@ func queuesCommand() *cli.Command {
 	}
 }
 
-func handleQueuesList(c *cli.Context) error {
+func handleQueuesList(_ context.Context, c *cli.Command) error {
 	queues, err := getClient().GetQueues()
 	if err != nil {
 		return mapClientError(err)
@@ -104,7 +105,7 @@ func handleQueuesList(c *cli.Context) error {
 	return writeSliceTable(rows, "No queues")
 }
 
-func handleQueuesAdd(c *cli.Context) error {
+func handleQueuesAdd(_ context.Context, c *cli.Command) error {
 	if err := requireArgs(c, 1, "queues add <name>"); err != nil {
 		return err
 	}
@@ -120,7 +121,7 @@ func handleQueuesAdd(c *cli.Context) error {
 	return nil
 }
 
-func handleQueuesRename(c *cli.Context) error {
+func handleQueuesRename(_ context.Context, c *cli.Command) error {
 	if err := requireArgs(c, 2, "queues rename <id> <name>"); err != nil {
 		return err
 	}
@@ -130,7 +131,7 @@ func handleQueuesRename(c *cli.Context) error {
 	return printMessage("Queue renamed", "Queue renamed")
 }
 
-func handleQueuesOrder(c *cli.Context) error {
+func handleQueuesOrder(_ context.Context, c *cli.Command) error {
 	if c.NArg() < 1 {
 		return fmt.Errorf("usage: queues order <id> <id>...")
 	}
@@ -140,7 +141,7 @@ func handleQueuesOrder(c *cli.Context) error {
 	return printMessage("Queue order: "+strings.Join(c.Args().Slice(), ", "), "Queue order saved")
 }
 
-func handleQueuesDelete(c *cli.Context) error {
+func handleQueuesDelete(_ context.Context, c *cli.Command) error {
 	if err := requireArgs(c, 1, "queues delete <id>"); err != nil {
 		return err
 	}
@@ -167,7 +168,7 @@ func queueByID(id string) (*api.Queue, error) {
 	return nil, fmt.Errorf("no queue has the id %q (see `queues`)", id)
 }
 
-func handleQueuePrioritiesGet(c *cli.Context) error {
+func handleQueuePrioritiesGet(_ context.Context, c *cli.Command) error {
 	if err := requireArgs(c, 1, "queues priorities get <id>"); err != nil {
 		return err
 	}
@@ -185,7 +186,7 @@ func handleQueuePrioritiesGet(c *cli.Context) error {
 // a file for several queues is usually another queue's dump, whose copy nothing reads. A null list
 // is skipped, a family's included (dropNullLists): a dump can carry one, and it would clear the
 // list in every queue named.
-func handleQueuePrioritiesSet(c *cli.Context) error {
+func handleQueuePrioritiesSet(_ context.Context, c *cli.Command) error {
 	usage := "queues priorities set <id>... <file|-> | --all <file|->"
 	all := c.Bool("all")
 	if (all && c.NArg() != 1) || (!all && c.NArg() < 2) {

@@ -21,6 +21,7 @@ import (
 	processcli "AutoAnimeDownloader/src/internal/cli"
 	"AutoAnimeDownloader/src/internal/daemon"
 	"AutoAnimeDownloader/src/internal/version"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -32,7 +33,7 @@ import (
 	"strings"
 
 	"github.com/jedib0t/go-pretty/v6/table"
-	"github.com/urfave/cli/v2"
+	"github.com/urfave/cli/v3"
 )
 
 var (
@@ -50,11 +51,6 @@ type cliError struct {
 func (e *cliError) Error() string { return e.message }
 func (e *cliError) ExitCode() int { return e.exitCode }
 
-func init() {
-	// --verbose takes -v; version stays on --version (urfave's default -v would collide).
-	cli.VersionFlag = &cli.BoolFlag{Name: "version", Usage: "print the version"}
-}
-
 func main() {
 	if err := run(os.Args); err != nil {
 		printCLIError(err)
@@ -64,11 +60,11 @@ func main() {
 
 func run(args []string) error {
 	app := newApp()
-	return app.Run(reorderInterspersedFlags(app, args))
+	return app.Run(context.Background(), reorderInterspersedFlags(app, args))
 }
 
-func newApp() *cli.App {
-	return &cli.App{
+func newApp() *cli.Command {
+	app := &cli.Command{
 		Name:    "autoanimedownloader",
 		Usage:   "CLI for the Auto Anime Downloader daemon",
 		Version: version.Version,
@@ -79,7 +75,7 @@ func newApp() *cli.App {
 				Usage:       "API endpoint URL",
 				Value:       "http://localhost:8091",
 				Destination: &apiEndpoint,
-				EnvVars:     []string{"AAD_API_ENDPOINT"},
+				Sources:     cli.EnvVars("AAD_API_ENDPOINT"),
 			},
 			&cli.BoolFlag{
 				Name:        "json",
@@ -119,15 +115,17 @@ func newApp() *cli.App {
 			searchQueueCommand(),
 		},
 		// Tests (and main) inspect the returned error; the default handler would os.Exit.
-		ExitErrHandler: func(*cli.Context, error) {},
+		ExitErrHandler: func(context.Context, *cli.Command, error) {},
 	}
+	keepV2Behavior(app)
+	return app
 }
 
 func startCommand() *cli.Command {
 	return &cli.Command{
 		Name:  "start",
 		Usage: "Start the daemon process",
-		Action: func(c *cli.Context) error {
+		Action: func(_ context.Context, c *cli.Command) error {
 			return handleStart()
 		},
 	}
@@ -137,7 +135,7 @@ func stopCommand() *cli.Command {
 	return &cli.Command{
 		Name:  "stop",
 		Usage: "Stop the daemon process",
-		Action: func(c *cli.Context) error {
+		Action: func(_ context.Context, c *cli.Command) error {
 			return handleStop()
 		},
 	}
@@ -147,18 +145,18 @@ func loopCommand() *cli.Command {
 	return &cli.Command{
 		Name:  "loop",
 		Usage: "Control the daemon loop",
-		Subcommands: []*cli.Command{
+		Commands: []*cli.Command{
 			{
 				Name:  "start",
 				Usage: "Start the verification loop",
-				Action: func(c *cli.Context) error {
+				Action: func(_ context.Context, c *cli.Command) error {
 					return handleLoopStart()
 				},
 			},
 			{
 				Name:  "stop",
 				Usage: "Stop the verification loop",
-				Action: func(c *cli.Context) error {
+				Action: func(_ context.Context, c *cli.Command) error {
 					return handleLoopStop()
 				},
 			},
@@ -170,7 +168,7 @@ func openCommand() *cli.Command {
 	return &cli.Command{
 		Name:  "open",
 		Usage: "Open the web UI in the browser",
-		Action: func(c *cli.Context) error {
+		Action: func(_ context.Context, c *cli.Command) error {
 			return handleOpen()
 		},
 	}
@@ -227,7 +225,7 @@ func mapClientError(err error) error {
 	return &cliError{exitCode: 1, code: "DAEMON_UNREACHABLE", message: err.Error()}
 }
 
-func requireYes(c *cli.Context, extraFlags ...string) error {
+func requireYes(c *cli.Command, extraFlags ...string) error {
 	if c.Bool("yes") {
 		return nil
 	}
@@ -257,7 +255,7 @@ func parsePositiveInt(s, name string) (int, error) {
 	return n, nil
 }
 
-func requireArgs(c *cli.Context, n int, usage string) error {
+func requireArgs(c *cli.Command, n int, usage string) error {
 	if c.NArg() != n {
 		return fmt.Errorf("usage: %s", usage)
 	}

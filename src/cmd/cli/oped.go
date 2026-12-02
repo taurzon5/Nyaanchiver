@@ -1,10 +1,11 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"strings"
 
-	"github.com/urfave/cli/v2"
+	"github.com/urfave/cli/v3"
 
 	"AutoAnimeDownloader/src/internal/daemon"
 )
@@ -20,7 +21,7 @@ func animesOPEDCommand() *cli.Command {
 			"`queues op-ed`, the anime's own with `animes settings <id> op-ed on|off|default`), the\n" +
 			"search queue looks for them once the anime finished airing and its episodes are downloaded,\n" +
 			"and again every week while it finds none.",
-		Subcommands: []*cli.Command{
+		Commands: []*cli.Command{
 			{
 				Name:      "status",
 				Usage:     "Show the setting the anime follows, what was taken and the queued search",
@@ -40,7 +41,7 @@ func animesOPEDCommand() *cli.Command {
 	}
 }
 
-func handleAnimesOPEDStatus(c *cli.Context) error {
+func handleAnimesOPEDStatus(_ context.Context, c *cli.Command) error {
 	if err := requireArgs(c, 1, "animes op-ed status <id>"); err != nil {
 		return err
 	}
@@ -85,7 +86,7 @@ func handleAnimesOPEDStatus(c *cli.Context) error {
 	return nil
 }
 
-func handleAnimesOPEDGet(c *cli.Context) error {
+func handleAnimesOPEDGet(_ context.Context, c *cli.Command) error {
 	if err := requireArgs(c, 1, "animes op-ed get <id>"); err != nil {
 		return err
 	}
@@ -121,7 +122,7 @@ func queueOPEDCommand() *cli.Command {
 		Description: "A queue follows the global setting (`config set download_op_ed true`) until it has its own;\n" +
 			"the default queue always does. An anime's own setting (`animes settings <id> op-ed ...`)\n" +
 			"wins over its queue's.",
-		Subcommands: []*cli.Command{
+		Commands: []*cli.Command{
 			{Name: "get", Usage: "Show a queue's setting", ArgsUsage: "<id>", Action: handleQueueOPEDGet},
 			{
 				Name:      "set",
@@ -141,7 +142,7 @@ func queueOPEDCommand() *cli.Command {
 	}
 }
 
-func handleQueueOPEDGet(c *cli.Context) error {
+func handleQueueOPEDGet(_ context.Context, c *cli.Command) error {
 	if err := requireArgs(c, 1, "queues op-ed get <id>"); err != nil {
 		return err
 	}
@@ -176,7 +177,7 @@ func handleQueueOPEDGet(c *cli.Context) error {
 	return nil
 }
 
-func handleQueueOPEDSet(c *cli.Context) error {
+func handleQueueOPEDSet(_ context.Context, c *cli.Command) error {
 	usage := "queues op-ed set <id>... on|off | --all on|off"
 	args := c.Args().Slice()
 	if len(args) == 0 {
@@ -202,7 +203,7 @@ func handleQueueOPEDSet(c *cli.Context) error {
 	return printMessage(fmt.Sprintf("OP/ED download set for %s", strings.Join(ids, ", ")), "Queue OP/ED updated")
 }
 
-func handleQueueOPEDGlobal(c *cli.Context) error {
+func handleQueueOPEDGlobal(_ context.Context, c *cli.Command) error {
 	ids, err := queueIDsFor(c, c.Args().Slice(), "queues op-ed global <id>... | --all")
 	if err != nil {
 		return err

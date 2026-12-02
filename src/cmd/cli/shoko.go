@@ -2,19 +2,20 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"fmt"
 	"os"
 	"strings"
 	"time"
 
-	"github.com/urfave/cli/v2"
+	"github.com/urfave/cli/v3"
 )
 
 func shokoCommand() *cli.Command {
 	return &cli.Command{
 		Name:  "shoko",
 		Usage: "Sign in to Shoko, see what the app read from it, sync it",
-		Subcommands: []*cli.Command{
+		Commands: []*cli.Command{
 			{
 				Name:  "login",
 				Usage: "Sign in to Shoko; only the API key Shoko returns is saved",
@@ -43,7 +44,7 @@ func shokoCommand() *cli.Command {
 	}
 }
 
-func handleShokoLogin(c *cli.Context) error {
+func handleShokoLogin(_ context.Context, c *cli.Command) error {
 	if info, err := os.Stdin.Stat(); err == nil && info.Mode()&os.ModeCharDevice != 0 {
 		fmt.Fprint(os.Stderr, "Shoko password (shown as you type): ")
 	}
@@ -58,7 +59,7 @@ func handleShokoLogin(c *cli.Context) error {
 	return printMessage("Signed in to Shoko", "Signed in to Shoko")
 }
 
-func handleShokoStatus(c *cli.Context) error {
+func handleShokoStatus(_ context.Context, c *cli.Command) error {
 	st, err := getClient().ShokoStatus()
 	if err != nil {
 		return mapClientError(err)
@@ -124,7 +125,7 @@ func handleShokoStatus(c *cli.Context) error {
 	return nil
 }
 
-func handleShokoSync(c *cli.Context) error {
+func handleShokoSync(_ context.Context, c *cli.Command) error {
 	if err := mapClientError(getClient().ShokoSync(c.Bool("full"))); err != nil {
 		return err
 	}

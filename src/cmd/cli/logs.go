@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -10,7 +11,7 @@ import (
 
 	"AutoAnimeDownloader/src/internal/logger"
 
-	"github.com/urfave/cli/v2"
+	"github.com/urfave/cli/v3"
 )
 
 func logsCommand() *cli.Command {
@@ -36,7 +37,7 @@ func logsCommand() *cli.Command {
 				Usage:   "Filter lines containing text",
 			},
 		},
-		Action: func(c *cli.Context) error {
+		Action: func(_ context.Context, c *cli.Command) error {
 			return handleLogs(c.Int("lines"), c.String("level"), c.String("search"))
 		},
 	}

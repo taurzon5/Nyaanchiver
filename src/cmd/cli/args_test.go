@@ -59,6 +59,11 @@ func TestReorderInterspersedFlags(t *testing.T) {
 			want: []string{"aad", "animes", "--help"},
 		},
 		{
+			name: "double-dash after a positional stays a positional",
+			in:   []string{"aad", "animes", "search", "foo", "--", "--unreleased"},
+			want: []string{"aad", "animes", "search", "--", "foo", "--", "--unreleased"},
+		},
+		{
 			name: "help after double-dash is a positional",
 			in:   []string{"aad", "animes", "search", "--", "--help"},
 			want: []string{"aad", "animes", "search", "--", "--help"},

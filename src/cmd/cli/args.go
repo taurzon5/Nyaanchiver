@@ -1,18 +1,21 @@
 package main
 
 import (
+	"slices"
 	"strings"
 
-	"github.com/urfave/cli/v2"
+	"github.com/urfave/cli/v3"
 )
 
 // reorderInterspersedFlags moves flags that appear after positionals to the
-// flag-parse window urfave/cli v2 actually reads. Go's flag.FlagSet.Parse
-// stops at the first non-flag, so `animes add 21 --magnet URI` would otherwise
-// treat --magnet as a leftover arg. Command names stay in place; global flags
-// go to the front; each command's flags sit immediately after that command.
-// See decisions/109.
-func reorderInterspersedFlags(app *cli.App, args []string) []string {
+// flag-parse window urfave/cli v2 read: Go's flag.FlagSet.Parse stopped at the
+// first non-flag, so `animes add 21 --magnet URI` treated --magnet as a leftover
+// arg. urfave/cli v3 parses flags after positionals itself, but every flag here
+// is local to its command (keepV2Behavior), so a global flag typed after a
+// command still has to move to the front. Command names stay in place; global
+// flags go to the front; each command's flags sit immediately after that
+// command. See decisions/109.
+func reorderInterspersedFlags(app *cli.Command, args []string) []string {
 	if len(args) < 2 {
 		return args
 	}
@@ -59,7 +62,7 @@ func reorderInterspersedFlags(app *cli.App, args []string) []string {
 				scopes = append(scopes, cmdScope{
 					name:  tok,
 					index: indexFlags(cmd.Flags, false),
-					cmds:  commandMap(cmd.Subcommands),
+					cmds:  commandMap(cmd.Commands),
 				})
 				continue
 			}
@@ -77,6 +80,11 @@ func reorderInterspersedFlags(app *cli.App, args []string) []string {
 	// help asked nothing runs, so the positionals have nothing left to do.
 	if helpAsked {
 		return out
+	}
+	// A `--` typed after a positional is itself a positional, as it was for v2's parser, which
+	// had stopped at the first positional; v3 would drop it, so one more `--` goes in front.
+	if len(positionals) > 0 && positionals[0] != "--" && slices.Contains(positionals, "--") {
+		out = append(out, "--")
 	}
 	return append(out, positionals...)
 }

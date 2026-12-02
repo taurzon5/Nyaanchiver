@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -15,7 +16,7 @@ import (
 	"AutoAnimeDownloader/src/internal/torrents"
 
 	"github.com/jedib0t/go-pretty/v6/table"
-	"github.com/urfave/cli/v2"
+	"github.com/urfave/cli/v3"
 )
 
 func animesCommand() *cli.Command {
@@ -34,7 +35,7 @@ func animesCommand() *cli.Command {
 			&cli.BoolFlag{Name: "reverse", Usage: "Reverse the sort order"},
 		},
 		Action: handleAnimes,
-		Subcommands: []*cli.Command{
+		Commands: []*cli.Command{
 			{
 				Name:      "search",
 				Usage:     "Search AniList for animes to add",
@@ -145,7 +146,7 @@ func animesCommand() *cli.Command {
 					"option, off by default: `config set typed_aliases true` turns them on; off, the typed ones\n" +
 					"are kept but not used. With no subcommand, lists them.",
 				Action: handleAnimesAliasesList,
-				Subcommands: []*cli.Command{
+				Commands: []*cli.Command{
 					{
 						Name:      "add",
 						Usage:     "Add a typed alias (needs typed_aliases on)",
@@ -264,7 +265,7 @@ func animesCommand() *cli.Command {
 	}
 }
 
-func handleAnimes(c *cli.Context) error {
+func handleAnimes(_ context.Context, c *cli.Command) error {
 	view := animesView{
 		name:      c.String("name"),
 		unwatched: c.Bool("unwatched"),
@@ -318,7 +319,7 @@ func handleAnimes(c *cli.Context) error {
 	return printValue(animes, "No animes found")
 }
 
-func handleAnimesSearch(c *cli.Context) error {
+func handleAnimesSearch(_ context.Context, c *cli.Command) error {
 	if err := requireArgs(c, 1, "animes search <query>"); err != nil {
 		return err
 	}
@@ -329,7 +330,7 @@ func handleAnimesSearch(c *cli.Context) error {
 	return printValue(results, "No results")
 }
 
-func handleAnimesCandidates(c *cli.Context) error {
+func handleAnimesCandidates(_ context.Context, c *cli.Command) error {
 	if err := requireArgs(c, 1, "animes candidates <id>"); err != nil {
 		return err
 	}
@@ -344,7 +345,7 @@ func handleAnimesCandidates(c *cli.Context) error {
 	return printValue(candidates, "No candidates")
 }
 
-func handleAnimesEpisodeCandidates(c *cli.Context) error {
+func handleAnimesEpisodeCandidates(_ context.Context, c *cli.Command) error {
 	if err := requireArgs(c, 2, "animes episode-candidates <id> <episode>"); err != nil {
 		return err
 	}
@@ -363,7 +364,7 @@ func handleAnimesEpisodeCandidates(c *cli.Context) error {
 	return printValue(candidates, "No candidates")
 }
 
-func handleAnimesCandidate(c *cli.Context) error {
+func handleAnimesCandidate(_ context.Context, c *cli.Command) error {
 	if err := requireArgs(c, 2, "animes candidate <id> <nyaa_id>"); err != nil {
 		return err
 	}
@@ -448,7 +449,7 @@ func gibString(b int64) string {
 	return fmt.Sprintf("%.1f GiB", float64(b)/float64(1<<30))
 }
 
-func handleAnimesAdd(c *cli.Context) error {
+func handleAnimesAdd(_ context.Context, c *cli.Command) error {
 	if err := requireArgs(c, 1, "animes add <media_id>"); err != nil {
 		return err
 	}
@@ -509,7 +510,7 @@ func candidateForMagnet(mediaID int, query, magnet string) *api.TorrentCandidate
 	return nil
 }
 
-func handleAnimesRemove(c *cli.Context) error {
+func handleAnimesRemove(_ context.Context, c *cli.Command) error {
 	if err := requireYes(c, "--delete-episodes", "--blacklist"); err != nil {
 		return err
 	}
@@ -546,7 +547,7 @@ func animeRemovedMessage(r *api.AnimeDeleteResponse) string {
 	return strings.Join(parts, ", ")
 }
 
-func handleAnimesSettings(c *cli.Context) error {
+func handleAnimesSettings(_ context.Context, c *cli.Command) error {
 	switch {
 	case c.NArg() == 1:
 		id, err := parsePositiveInt(c.Args().Get(0), "id")
@@ -643,7 +644,7 @@ func handleAnimesSettings(c *cli.Context) error {
 	}
 }
 
-func handleAnimesQueue(c *cli.Context) error {
+func handleAnimesQueue(_ context.Context, c *cli.Command) error {
 	if err := requireArgs(c, 2, "animes queue <id> <queue-id>"); err != nil {
 		return err
 	}
@@ -658,7 +659,7 @@ func handleAnimesQueue(c *cli.Context) error {
 	return printMessage("Anime moved to queue "+queue, "Anime moved")
 }
 
-func handleAnimesEpisodes(c *cli.Context) error {
+func handleAnimesEpisodes(_ context.Context, c *cli.Command) error {
 	if err := requireArgs(c, 1, "animes episodes <id>"); err != nil {
 		return err
 	}
@@ -690,7 +691,7 @@ func handleAnimesEpisodes(c *cli.Context) error {
 	return nil
 }
 
-func handleAnimesReleases(c *cli.Context) error {
+func handleAnimesReleases(_ context.Context, c *cli.Command) error {
 	if err := requireArgs(c, 1, "animes releases <id>"); err != nil {
 		return err
 	}
@@ -773,7 +774,7 @@ func releaseTags(r nyaa.Release) string {
 	return strings.Join(tags, " ")
 }
 
-func handleAnimesDebug(c *cli.Context) error {
+func handleAnimesDebug(_ context.Context, c *cli.Command) error {
 	if err := requireArgs(c, 1, "animes debug <id>"); err != nil {
 		return err
 	}
@@ -793,7 +794,7 @@ func handleAnimesDebug(c *cli.Context) error {
 	return writeSliceTable(summary.Episodes, "No episodes selected")
 }
 
-func handleAnimesFindAgain(c *cli.Context) error {
+func handleAnimesFindAgain(_ context.Context, c *cli.Command) error {
 	// It removes the old release and its files once the new one is in the library (decisions/104).
 	if err := requireYes(c); err != nil {
 		return err
@@ -841,7 +842,7 @@ func printAsks(episodes []daemon.FindAgainEpisode) {
 	}
 }
 
-func handleAnimesGetNow(c *cli.Context) error {
+func handleAnimesGetNow(_ context.Context, c *cli.Command) error {
 	id, ep, err := animeEpisodeArgs(c, "animes get-now <id> <episode>")
 	if err != nil {
 		return err
@@ -861,7 +862,7 @@ func handleAnimesGetNow(c *cli.Context) error {
 	return nil
 }
 
-func handleAnimesDownload(c *cli.Context) error {
+func handleAnimesDownload(_ context.Context, c *cli.Command) error {
 	id, ep, err := animeEpisodeArgs(c, "animes download <id> <episode>")
 	if err != nil {
 		return err
@@ -872,7 +873,7 @@ func handleAnimesDownload(c *cli.Context) error {
 	return printMessage("Episode download started", "Episode download started")
 }
 
-func handleAnimesRedownload(c *cli.Context) error {
+func handleAnimesRedownload(_ context.Context, c *cli.Command) error {
 	if err := requireYes(c); err != nil {
 		return err
 	}
@@ -906,7 +907,7 @@ func handleAnimesRedownload(c *cli.Context) error {
 	return nil
 }
 
-func handleAnimesDelete(c *cli.Context) error {
+func handleAnimesDelete(_ context.Context, c *cli.Command) error {
 	if err := requireYes(c); err != nil {
 		return err
 	}
@@ -927,7 +928,7 @@ func handleAnimesDelete(c *cli.Context) error {
 	return printMessage(fmt.Sprintf("%d episodes deleted", len(episodes)), "Episodes deleted")
 }
 
-func handleAnimesRelease(c *cli.Context) error {
+func handleAnimesRelease(_ context.Context, c *cli.Command) error {
 	id, ep, err := animeEpisodeArgs(c, "animes release <id> <episode>")
 	if err != nil {
 		return err
@@ -938,7 +939,7 @@ func handleAnimesRelease(c *cli.Context) error {
 	return printMessage("Episode released", "Episode released")
 }
 
-func handleAnimesReplace(c *cli.Context) error {
+func handleAnimesReplace(_ context.Context, c *cli.Command) error {
 	if err := requireYes(c); err != nil {
 		return err
 	}
@@ -967,7 +968,7 @@ func handleAnimesReplace(c *cli.Context) error {
 	return printMessage("Anime replacement started", "Anime replacement started")
 }
 
-func handleAnimesReplaceEpisode(c *cli.Context) error {
+func handleAnimesReplaceEpisode(_ context.Context, c *cli.Command) error {
 	if err := requireYes(c); err != nil {
 		return err
 	}
@@ -985,7 +986,7 @@ func handleAnimesReplaceEpisode(c *cli.Context) error {
 	return printMessage("Episode replacement started", "Episode replacement started")
 }
 
-func animeEpisodeArgs(c *cli.Context, usage string) (int, int, error) {
+func animeEpisodeArgs(c *cli.Command, usage string) (int, int, error) {
 	if err := requireArgs(c, 2, usage); err != nil {
 		return 0, 0, err
 	}
@@ -1001,7 +1002,7 @@ func animeEpisodeArgs(c *cli.Context, usage string) (int, int, error) {
 }
 
 // animeEpisodesArgs is animeEpisodeArgs for commands that take one or more episodes.
-func animeEpisodesArgs(c *cli.Context, usage string) (int, []int, error) {
+func animeEpisodesArgs(c *cli.Command, usage string) (int, []int, error) {
 	if c.NArg() < 2 {
 		return 0, nil, fmt.Errorf("usage: %s", usage)
 	}

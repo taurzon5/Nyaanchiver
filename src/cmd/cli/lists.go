@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"slices"
 	"strconv"
@@ -9,7 +10,7 @@ import (
 	"AutoAnimeDownloader/src/internal/api"
 	"AutoAnimeDownloader/src/internal/files"
 
-	"github.com/urfave/cli/v2"
+	"github.com/urfave/cli/v3"
 )
 
 // listsCommand is `lists`: the lists made in the app, which the filters apply to (decisions/199).
@@ -24,7 +25,7 @@ func listsCommand() *cli.Command {
 			"only brings what the app fetches: a status in download_statuses, a custom list's entries\n" +
 			"in those statuses or a download custom list. With no subcommand, shows every list.",
 		Action: handleListsList,
-		Subcommands: []*cli.Command{
+		Commands: []*cli.Command{
 			{Name: "list", Usage: "Show every list", Action: handleListsList},
 			{Name: "show", Usage: "Show one list with the anime it holds now", ArgsUsage: "<id>", Action: handleListsShow},
 			{Name: "add", Usage: "Make an empty list", ArgsUsage: "<name>", Action: handleListsAdd},
@@ -33,7 +34,7 @@ func listsCommand() *cli.Command {
 			{
 				Name:  "source",
 				Usage: "Add or remove a list's sources",
-				Subcommands: []*cli.Command{
+				Commands: []*cli.Command{
 					{
 						Name:      "add",
 						Usage:     "Add a source: an account's status list, an AniList custom list or the anime added by hand",
@@ -52,7 +53,7 @@ func listsCommand() *cli.Command {
 			{
 				Name:  "anime",
 				Usage: "Pick anime one by one into a list, or take them out",
-				Subcommands: []*cli.Command{
+				Commands: []*cli.Command{
 					{Name: "add", Usage: "Pick anime (AniList media ids)", ArgsUsage: idsUsage, Action: listIDsAction(func(l *files.AnimeList) *[]int { return &l.Anime }, true)},
 					{Name: "remove", Usage: "Take picked anime out", ArgsUsage: idsUsage, Action: listIDsAction(func(l *files.AnimeList) *[]int { return &l.Anime }, false)},
 				},
@@ -60,7 +61,7 @@ func listsCommand() *cli.Command {
 			{
 				Name:  "except",
 				Usage: "Leave anime out of a list even when a source brings them",
-				Subcommands: []*cli.Command{
+				Commands: []*cli.Command{
 					{Name: "add", Usage: "Add exceptions (AniList media ids)", ArgsUsage: idsUsage, Action: listIDsAction(func(l *files.AnimeList) *[]int { return &l.Except }, true)},
 					{Name: "remove", Usage: "Remove exceptions", ArgsUsage: idsUsage, Action: listIDsAction(func(l *files.AnimeList) *[]int { return &l.Except }, false)},
 				},
@@ -82,7 +83,7 @@ func listByID(id string) (*api.AnimeList, error) {
 	return nil, fmt.Errorf("no list has the id %q (see `lists`)", id)
 }
 
-func handleListsList(c *cli.Context) error {
+func handleListsList(_ context.Context, c *cli.Command) error {
 	lists, err := getClient().GetLists()
 	if err != nil {
 		return mapClientError(err)
@@ -111,7 +112,7 @@ func sourceText(s files.ListSource) string {
 	return fmt.Sprintf("%s %s", s.Account, s.Status)
 }
 
-func handleListsShow(c *cli.Context) error {
+func handleListsShow(_ context.Context, c *cli.Command) error {
 	if err := requireArgs(c, 1, "lists show <id>"); err != nil {
 		return err
 	}
@@ -147,7 +148,7 @@ func idsText(ids []int) string {
 	return strings.Join(parts, ", ")
 }
 
-func handleListsAdd(c *cli.Context) error {
+func handleListsAdd(_ context.Context, c *cli.Command) error {
 	if err := requireArgs(c, 1, "lists add <name>"); err != nil {
 		return err
 	}
@@ -173,7 +174,7 @@ func saveList(l *api.AnimeList, done string) error {
 	return printMessage(done, done)
 }
 
-func handleListsRename(c *cli.Context) error {
+func handleListsRename(_ context.Context, c *cli.Command) error {
 	if c.NArg() < 2 {
 		return fmt.Errorf("usage: lists rename <id> <name>")
 	}
@@ -185,7 +186,7 @@ func handleListsRename(c *cli.Context) error {
 	return saveList(l, "List renamed")
 }
 
-func handleListsDelete(c *cli.Context) error {
+func handleListsDelete(_ context.Context, c *cli.Command) error {
 	if err := requireYes(c); err != nil {
 		return err
 	}
@@ -198,7 +199,7 @@ func handleListsDelete(c *cli.Context) error {
 	return printMessage("List deleted", "List deleted")
 }
 
-func handleListsSourceAdd(c *cli.Context) error {
+func handleListsSourceAdd(_ context.Context, c *cli.Command) error {
 	if err := requireArgs(c, 1, "lists source add <id> (--account A --status S | --account A --custom-list X | --added-by-hand)"); err != nil {
 		return err
 	}
@@ -222,7 +223,7 @@ func handleListsSourceAdd(c *cli.Context) error {
 	return saveList(l, "Source added: "+sourceText(src))
 }
 
-func handleListsSourceRemove(c *cli.Context) error {
+func handleListsSourceRemove(_ context.Context, c *cli.Command) error {
 	if err := requireArgs(c, 2, "lists source remove <id> <n>"); err != nil {
 		return err
 	}
@@ -241,7 +242,7 @@ func handleListsSourceRemove(c *cli.Context) error {
 
 // listIDsAction adds media ids to, or removes them from, the id list field picks.
 func listIDsAction(field func(*files.AnimeList) *[]int, add bool) cli.ActionFunc {
-	return func(c *cli.Context) error {
+	return func(_ context.Context, c *cli.Command) error {
 		if c.NArg() < 2 {
 			return fmt.Errorf("usage: <list-id> <media-id>...")
 		}

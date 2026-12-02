@@ -1,13 +1,14 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"os"
 
 	"AutoAnimeDownloader/src/internal/datadir"
 	"AutoAnimeDownloader/src/internal/diagnostics"
 
-	"github.com/urfave/cli/v2"
+	"github.com/urfave/cli/v3"
 )
 
 func reportCommand() *cli.Command {
@@ -22,11 +23,11 @@ func reportCommand() *cli.Command {
 			&cli.StringFlag{Name: "anime", Usage: "Anime id or name to include as context"},
 		},
 		Action: handleReport,
-		Subcommands: []*cli.Command{
+		Commands: []*cli.Command{
 			{
 				Name:  "crash-ack",
 				Usage: "Archive the pending crash file",
-				Action: func(c *cli.Context) error {
+				Action: func(_ context.Context, c *cli.Command) error {
 					return handleReportCrashAck()
 				},
 			},
@@ -34,7 +35,7 @@ func reportCommand() *cli.Command {
 	}
 }
 
-func handleReport(c *cli.Context) error {
+func handleReport(_ context.Context, c *cli.Command) error {
 	dir, err := datadir.Path()
 	if err != nil {
 		return err

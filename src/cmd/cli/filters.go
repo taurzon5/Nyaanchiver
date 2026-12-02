@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"strconv"
@@ -8,7 +9,7 @@ import (
 
 	"AutoAnimeDownloader/src/internal/files"
 
-	"github.com/urfave/cli/v2"
+	"github.com/urfave/cli/v3"
 )
 
 // filtersCommand is `filters`: the filters on the lists made in the app (decisions/200). Every
@@ -23,7 +24,7 @@ func filtersCommand() *cli.Command {
 			"(start from `filters show <id> --json`): every field set must pass, an empty one matches\n" +
 			"anything. With no subcommand, shows every filter.",
 		Action: handleFiltersList,
-		Subcommands: []*cli.Command{
+		Commands: []*cli.Command{
 			{Name: "list", Usage: "Show every filter", Action: handleFiltersList},
 			{Name: "show", Usage: "Show one filter (--json for the file `set` takes)", ArgsUsage: "<id>", Action: handleFiltersShow},
 			{Name: "add", Usage: "Make a filter (enabled, priority 0, on no list)", ArgsUsage: "<name>", Action: handleFiltersAdd},
@@ -65,7 +66,7 @@ func filterByID(id string) (*files.Filter, error) {
 	return nil, fmt.Errorf("no filter has the id %q (see `filters`)", id)
 }
 
-func handleFiltersList(c *cli.Context) error {
+func handleFiltersList(_ context.Context, c *cli.Command) error {
 	filters, err := getClient().GetFilters()
 	if err != nil {
 		return mapClientError(err)
@@ -91,7 +92,7 @@ func handleFiltersList(c *cli.Context) error {
 	return nil
 }
 
-func handleFiltersShow(c *cli.Context) error {
+func handleFiltersShow(_ context.Context, c *cli.Command) error {
 	if err := requireArgs(c, 1, "filters show <id>"); err != nil {
 		return err
 	}
@@ -110,7 +111,7 @@ func handleFiltersShow(c *cli.Context) error {
 	return nil
 }
 
-func handleFiltersAdd(c *cli.Context) error {
+func handleFiltersAdd(_ context.Context, c *cli.Command) error {
 	if err := requireArgs(c, 1, "filters add <name>"); err != nil {
 		return err
 	}
@@ -137,7 +138,7 @@ func saveFilter(f *files.Filter, done string) error {
 
 // filterEdit reads a filter, changes it with the arguments after the id, and saves it whole.
 func filterEdit(minArgs int, usage string, change func(*files.Filter, []string) error) cli.ActionFunc {
-	return func(c *cli.Context) error {
+	return func(_ context.Context, c *cli.Command) error {
 		if c.NArg() < minArgs {
 			return fmt.Errorf("usage: %s", usage)
 		}
@@ -152,7 +153,7 @@ func filterEdit(minArgs int, usage string, change func(*files.Filter, []string) 
 	}
 }
 
-func handleFiltersDelete(c *cli.Context) error {
+func handleFiltersDelete(_ context.Context, c *cli.Command) error {
 	if err := requireYes(c); err != nil {
 		return err
 	}
@@ -167,7 +168,7 @@ func handleFiltersDelete(c *cli.Context) error {
 
 // handleFiltersSet merges the file over the saved filter: a field the file names replaces the
 // filter's, the others stay; the id stays whatever the file says.
-func handleFiltersSet(c *cli.Context) error {
+func handleFiltersSet(_ context.Context, c *cli.Command) error {
 	if err := requireArgs(c, 2, "filters set <id> <file|->"); err != nil {
 		return err
 	}
@@ -183,7 +184,7 @@ func handleFiltersSet(c *cli.Context) error {
 	return saveFilter(f, "Filter updated")
 }
 
-func handleFiltersFor(c *cli.Context) error {
+func handleFiltersFor(_ context.Context, c *cli.Command) error {
 	if err := requireArgs(c, 1, "filters for <anime-id>"); err != nil {
 		return err
 	}

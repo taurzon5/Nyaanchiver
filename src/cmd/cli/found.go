@@ -1,10 +1,11 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"strings"
 
-	"github.com/urfave/cli/v2"
+	"github.com/urfave/cli/v3"
 )
 
 // Found files (decisions/215): video files already on disk, matched to the Nyaa torrent each came
@@ -21,7 +22,7 @@ func foundCommand() *cli.Command {
 			"and qBittorrent seeds it from them. Nothing is moved. keep_found_files (on by default) keeps\n" +
 			"the app from ever deleting them. With no subcommand, lists the found files.",
 		Action: handleFoundList,
-		Subcommands: []*cli.Command{
+		Commands: []*cli.Command{
 			{
 				Name:   "list",
 				Usage:  "List the found files and what became of each",
@@ -73,7 +74,7 @@ type foundRow struct {
 	Torrent string `json:"torrent"`
 }
 
-func handleFoundList(c *cli.Context) error {
+func handleFoundList(_ context.Context, c *cli.Command) error {
 	resp, err := getClient().GetFoundFiles()
 	if err != nil {
 		return mapClientError(err)
@@ -101,7 +102,7 @@ func handleFoundList(c *cli.Context) error {
 	return printValue(rows, "No found files; scan a folder with `found scan <folder>`")
 }
 
-func handleFoundScan(c *cli.Context) error {
+func handleFoundScan(_ context.Context, c *cli.Command) error {
 	if err := requireArgs(c, 1, "found scan <folder>"); err != nil {
 		return err
 	}
@@ -116,7 +117,7 @@ func handleFoundScan(c *cli.Context) error {
 	return printMessage(msg, msg)
 }
 
-func handleFoundAnime(c *cli.Context) error {
+func handleFoundAnime(_ context.Context, c *cli.Command) error {
 	if err := requireArgs(c, 2, "found anime <id> <anime-id> [--folder]"); err != nil {
 		return err
 	}
@@ -135,7 +136,7 @@ func handleFoundAnime(c *cli.Context) error {
 	return printMessage(msg, msg)
 }
 
-func handleFoundTorrent(c *cli.Context) error {
+func handleFoundTorrent(_ context.Context, c *cli.Command) error {
 	if err := requireArgs(c, 2, "found torrent <id> <nyaa-id-or-url>"); err != nil {
 		return err
 	}
@@ -150,7 +151,7 @@ func handleFoundTorrent(c *cli.Context) error {
 	return printMessage(msg, msg)
 }
 
-func handleFoundRetry(c *cli.Context) error {
+func handleFoundRetry(_ context.Context, c *cli.Command) error {
 	if err := requireArgs(c, 1, "found retry <id>"); err != nil {
 		return err
 	}
@@ -165,7 +166,7 @@ func handleFoundRetry(c *cli.Context) error {
 	return printMessage(msg, msg)
 }
 
-func handleFoundForget(c *cli.Context) error {
+func handleFoundForget(_ context.Context, c *cli.Command) error {
 	if err := requireArgs(c, 1, "found forget <id>"); err != nil {
 		return err
 	}
