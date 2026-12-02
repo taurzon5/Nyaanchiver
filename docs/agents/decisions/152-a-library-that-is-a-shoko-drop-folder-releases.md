@@ -155,3 +155,8 @@ Pinned by:
   placement forgotten and delete its library files, as for a record with no torrent left.
 - Calling Shoko from `organizeTorrent` itself, synchronously: a slow Shoko would hold the job queue.
 - Allowing `"in_place"` writes, or an `incomplete_path`, with a download folder in Shoko.
+
+**Amendment (see [#208](208-find-again-keeps-the-old-release-until-the-new-one.md)):** one exception to "the app never deletes what it handed over":
+a release Find again replaced. Its files are deleted by the app, also where Shoko moved them (same
+name and size), and only those files' locations are dropped from Shoko's records, off the job queue
+(Shoko is never called from `organizeTorrent` synchronously). Every other removal keeps the rule.

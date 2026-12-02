@@ -123,3 +123,7 @@ and may be released (out of the client): `pruneOrphanPlacements` treats the old 
 `replacements.json` as referenced, so it doesn't sweep them. Once the new one is organized,
 `completeReplacement` removes a released old release's placed files and forgets its placement, the
 way every removal treats a released record (only forgetting it when it was handed to Shoko).
+
+**Amendment (see [#208](208-find-again-keeps-the-old-release-until-the-new-one.md)):** one exception to the two Shoko sentences above: a release Find
+again replaced has its files deleted when the new one is in the library, handed to Shoko or not,
+also where Shoko moved them, and only those files' locations are dropped from Shoko's records.

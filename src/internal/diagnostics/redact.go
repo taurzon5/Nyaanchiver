@@ -36,14 +36,14 @@ var keyClasses = map[string]keyClass{
 	// Nyaa URLs: their query is the search term.
 	"url": title,
 	// Library paths end in the anime's folder and file names.
-	"path": title, "folder_path": title, "source": title, "destination": title, "series_dir": title, "download_folder": title,
+	"path": title, "file": title, "folder_path": title, "source": title, "destination": title, "series_dir": title, "download_folder": title,
 	"anilist_response": title,
 	// An AniList/MAL id is a title by lookup.
 	"anime_id": title, "alias": title, "media_id": title, "mal_id": title, "anidb_id": title, "owner_anime_id": title, "nyaa_id": title,
 	"entries_no_longer_on_anilist": title,
 
 	"absolute_episode": keep, "addr": keep, "animes_checked": keep, "animes_found": keep,
-	"attempt": keep, "attempts": keep, "avg_time_per_episode": keep, "body": keep, "body_size": keep,
+	"attempt": keep, "shoko_location": keep, "attempts": keep, "avg_time_per_episode": keep, "body": keep, "body_size": keep,
 	"clients": keep, "category": keep, "webapi": keep, "max_active_downloads": keep, "full": keep, "completed_anime_path": keep, "incomplete_path": keep, "bytes": keep, "direct": keep, "kind": keep, "count": keep, "debug-anime": keep, "paused": keep, "resumed": keep,
 	"categories": keep, "pages": keep, "requests": keep, "uploads": keep,
 	"debug_dir": keep, "disable_seeding": keep, "download_path": keep, "downloaded_episodes": keep, "duration": keep,

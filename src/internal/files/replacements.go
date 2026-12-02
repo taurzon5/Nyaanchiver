@@ -26,6 +26,28 @@ type PendingReplacement struct {
 	// in the library, and they are written back if NewHash fails.
 	Old       []EpisodeStruct `json:"old"`
 	CreatedAt time.Time       `json:"created_at"`
+	// OldFiles are the old torrents' files as they were on disk when the replacement began: a
+	// release handed to Shoko is looked up in Shoko by them once its files are deleted, also
+	// where Shoko moved them (decisions/208).
+	OldFiles []ReplacedFile `json:"old_files,omitempty"`
+}
+
+// ReplacedFile is one file of a replaced torrent: its path as the app placed it and its size.
+type ReplacedFile struct {
+	Hash string `json:"hash"`
+	Path string `json:"path"`
+	Size int64  `json:"size"`
+}
+
+// FilesOf is the recorded files of the old torrent hash.
+func (r PendingReplacement) FilesOf(hash string) []ReplacedFile {
+	var out []ReplacedFile
+	for _, f := range r.OldFiles {
+		if strings.EqualFold(f.Hash, hash) {
+			out = append(out, f)
+		}
+	}
+	return out
 }
 
 // ReplacementStore is replacements.json. Every change goes through it under one lock.
@@ -93,6 +115,7 @@ func (s *ReplacementStore) Add(r PendingReplacement) error {
 		return err
 	}
 	var carried []EpisodeStruct
+	var carriedFiles []ReplacedFile
 	for _, old := range r.Old {
 		for j := range list {
 			if !strings.EqualFold(list[j].NewHash, old.EpisodeHash) || strings.EqualFold(list[j].NewHash, r.NewHash) {
@@ -101,6 +124,11 @@ func (s *ReplacementStore) Add(r PendingReplacement) error {
 			list[j].Old = slices.DeleteFunc(list[j].Old, func(o EpisodeStruct) bool {
 				if o.Key() == old.Key() {
 					carried = append(carried, o)
+					for _, f := range list[j].FilesOf(o.EpisodeHash) {
+						if !slices.Contains(carriedFiles, f) {
+							carriedFiles = append(carriedFiles, f)
+						}
+					}
 					return true
 				}
 				return false
@@ -110,6 +138,7 @@ func (s *ReplacementStore) Add(r PendingReplacement) error {
 	list = slices.DeleteFunc(list, func(p PendingReplacement) bool { return len(p.Old) == 0 })
 	// The carried records come first: they are what the episodes had before any find again.
 	r.Old = append(carried, r.Old...)
+	r.OldFiles = append(carriedFiles, r.OldFiles...)
 	i := slices.IndexFunc(list, func(p PendingReplacement) bool { return p.NewHash == r.NewHash })
 	if i < 0 {
 		list = append(list, r)
@@ -118,6 +147,11 @@ func (s *ReplacementStore) Add(r PendingReplacement) error {
 	for _, old := range r.Old {
 		if !slices.ContainsFunc(list[i].Old, func(o EpisodeStruct) bool { return o.Key() == old.Key() }) {
 			list[i].Old = append(list[i].Old, old)
+		}
+	}
+	for _, f := range r.OldFiles {
+		if !slices.Contains(list[i].OldFiles, f) {
+			list[i].OldFiles = append(list[i].OldFiles, f)
 		}
 	}
 	return s.saveLocked(list)

@@ -1,9 +1,13 @@
 package daemon
 
 import (
+	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -134,7 +138,7 @@ func TestFindAgainKeepsAPackOtherEpisodesStillUse(t *testing.T) {
 
 // A released release that find again replaced has no record and no torrent while the new one
 // downloads: the orphan sweep must not take its files (decisions/208), and once the new one is in
-// the library its files go, except files handed to Shoko, which are only forgotten.
+// the library its files go, handed to Shoko or not.
 func TestFindAgainReleasedOldReleaseWaitsAndThenGoes(t *testing.T) {
 	store := withReplacementStore(t)
 	lib := t.TempDir()
@@ -165,8 +169,8 @@ func TestFindAgainReleasedOldReleaseWaitsAndThenGoes(t *testing.T) {
 	if _, err := os.Stat(releasedFile); !os.IsNotExist(err) {
 		t.Errorf("once the new one is in the library the old files go: %v", err)
 	}
-	if _, err := os.Stat(shokoFile); err != nil {
-		t.Errorf("files handed to Shoko stay: %v", err)
+	if _, err := os.Stat(shokoFile); !os.IsNotExist(err) {
+		t.Errorf("files handed to Shoko go too: %v", err)
 	}
 	if _, ok := backend.Placement(shokoOwned); ok {
 		t.Error("the Shoko release's placement is forgotten, not kept")
@@ -321,4 +325,102 @@ func (m *laterRecordFM) LoadSavedEpisodes() ([]files.EpisodeStruct, error) {
 		return nil, nil
 	}
 	return m.orchestrationFM.LoadSavedEpisodes()
+}
+
+// A replaced release handed to Shoko: the app deletes its files, also where Shoko moved them (a
+// Shoko file of the same name and size with no location at the placed path), and drops only those
+// locations from Shoko's records. Another location of the file the app deleted is a copy and stays;
+// so do a file of another size and one a torrent still places (the new release), and Shoko is told
+// off the job queue (decisions/208, decisions/152).
+func TestFindAgainDeletesAReleaseHandedToShokoAndDropsItsShokoRecords(t *testing.T) {
+	store := withReplacementStore(t)
+	inLine := runOffQueue
+	runOffQueue = func(f func()) { f() }
+	t.Cleanup(func() { runOffQueue = inLine })
+	lib := t.TempDir()
+	configs := directConfig(lib)
+	backend := torrents.NewFakeBackend()
+	backend.LibraryRoot = lib
+	const inPlace = "8000000000000000000000000000000000000008"
+	const movedOld = "a00000000000000000000000000000000000000a"
+	const newHash = "9000000000000000000000000000000000000009"
+	inPlaceFile := placedOnDisk(t, backend, configs, inPlace, 2)
+	movedFrom := placedOnDisk(t, backend, configs, movedOld, 3)
+	newFile := placedOnDisk(t, backend, configs, newHash, 2)
+	dir := t.TempDir()
+	copyOf := filepath.Join(dir, "Copy", "ep02.mkv")
+	movedTo := filepath.Join(dir, "Shoko", "ep03.mkv")
+	otherSize := filepath.Join(dir, "Other", "ep03.mkv")
+	for path, body := range map[string]string{copyOf: "video", movedTo: "video", otherSize: "longer video"} {
+		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(body), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	old := []files.EpisodeStruct{
+		{AnimeID: 3, EpisodeNumber: 2, EpisodeHash: inPlace, TorrentReleased: true, HandedToShoko: true},
+		{AnimeID: 3, EpisodeNumber: 3, EpisodeHash: movedOld, TorrentReleased: true, HandedToShoko: true},
+	}
+	recorded := replacedFiles(backend, old)
+	// Shoko moved episode 3 after the replacement began: the placed file is gone from its path.
+	if err := os.Remove(movedFrom); err != nil {
+		t.Fatal(err)
+	}
+
+	type loc struct {
+		ID           int    `json:"ID"`
+		AbsolutePath string `json:"AbsolutePath"`
+	}
+	type file struct {
+		ID        int   `json:"ID"`
+		Size      int64 `json:"Size"`
+		Locations []loc `json:"Locations"`
+	}
+	answers := map[string][]file{
+		"ep02.mkv": {
+			{ID: 1, Size: 5, Locations: []loc{{ID: 11, AbsolutePath: inPlaceFile}, {ID: 12, AbsolutePath: copyOf}}},
+			{ID: 3, Size: 5, Locations: []loc{{ID: 31, AbsolutePath: newFile}}},
+		},
+		"ep03.mkv": {
+			{ID: 5, Size: 5, Locations: []loc{{ID: 51, AbsolutePath: movedTo}}},
+			{ID: 2, Size: 12, Locations: []loc{{ID: 21, AbsolutePath: otherSize}}},
+		},
+	}
+	var forgotten []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/api/v3/File/PathEndsWith":
+			_ = json.NewEncoder(w).Encode(answers[r.URL.Query().Get("path")])
+		case r.Method == http.MethodDelete && strings.HasPrefix(r.URL.Path, "/api/v3/File/Location/"):
+			if r.URL.Query().Get("deleteFile") != "false" {
+				t.Errorf("Shoko must not delete files itself: %s", r.URL)
+			}
+			forgotten = append(forgotten, strings.TrimPrefix(r.URL.Path, "/api/v3/File/Location/"))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	configs.ShokoURL, configs.ShokoAPIKey = srv.URL, "key"
+
+	if err := store.Add(files.PendingReplacement{NewHash: newHash, AnimeID: 3, Old: old, OldFiles: recorded}); err != nil {
+		t.Fatal(err)
+	}
+	fm := &orchestrationFM{configs: configs, saved: []files.EpisodeStruct{
+		{AnimeID: 3, EpisodeNumber: 2, EpisodeHash: newHash}, {AnimeID: 3, EpisodeNumber: 3, EpisodeHash: newHash},
+	}}
+	completeReplacement(fm, backend, files.NewLibrarian(files.NewOSFileSystem()), newHash)
+
+	for path, want := range map[string]bool{inPlaceFile: false, movedTo: false, copyOf: true, otherSize: true, newFile: true} {
+		if _, err := os.Stat(path); (err == nil) != want {
+			t.Errorf("%s: want present=%v, got err %v", path, want, err)
+		}
+	}
+	slices.Sort(forgotten)
+	if strings.Join(forgotten, ",") != "11,51" {
+		t.Errorf("want only locations 11 and 51 dropped from Shoko, got %v", forgotten)
+	}
 }

@@ -518,7 +518,8 @@ autoanimedownloader torrents test
 ### Shoko
 
 Shoko is optional. With it, episodes already in your Shoko library are never searched for or
-downloaded, and the anime page marks them **In Shoko**. The app never deletes Shoko's files.
+downloaded, and the anime page marks them **In Shoko**. The app never deletes Shoko's files, except
+the old release **Find again** replaced, once the new one is downloaded.
 
 #### Signing in
 
@@ -609,7 +610,8 @@ autoanimedownloader config set shoko_full_packs false
 
 The group lists Shoko's import folders as Shoko reads them. To download into Shoko, add one of them as a [download folder](#download-folders): when a download there finishes, the
 app asks Shoko to import it at once, and the torrent keeps seeding. The app never deletes a file
-it handed to Shoko. When Shoko or the app runs in Docker or on another machine, the Path Map lists
+it handed to Shoko, except the old release **Find again** replaced: the app deletes it, also where
+Shoko moved it, and removes just those files from Shoko's records. When Shoko or the app runs in Docker or on another machine, the Path Map lists
 each folder as the app sees it and as Shoko sees it.
 
 Example: the app sees `/mnt/shoko-drop`, Shoko sees `/import`.

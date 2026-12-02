@@ -1,12 +1,15 @@
 # 208. Find again keeps the old release until the new one is in the library
 
 **Location:** `internal/daemon/findagain.go` — `FindAgainEpisodeNow`, `FindAgainAnimeNow`,
-`applyFindAgain`, `completeReplacement`, `revertReplacement`; `internal/files/replacements.go` —
-`ReplacementStore` (`replacements.json`); the hooks in `organizeTorrent` (`jobs.go`, right after the
+`applyFindAgain`, `completeReplacement`, `revertReplacement`, `replacedFiles`, `placedFilesOnDisk`,
+`forgetInShoko`, `runOffQueue`; `internal/files/replacements.go` — `ReplacementStore`
+(`replacements.json`), `PendingReplacement.OldFiles`, `ReplacedFile`, `FilesOf`;
+`internal/shoko/client.go` — `FileLocationsEndingWith`, `ForgetFileLocation`; the hooks in `organizeTorrent` (`jobs.go`, right after the
 records are written) and `HandleTorrentFailure` (`helpers.go`); `internal/api/endpoint_find_again.go`;
 `cmd/cli/animes.go` — `animes find-again`. Tests: `TestFindAgainKeepsTheOldReleaseUntilTheNewOneIsInTheLibrary`,
 `TestFindAgainLeavesTheBestReleaseAlone`, `TestFindAgainNewReleaseFailingRestoresTheOld`,
 `TestFindAgainKeepsAPackOtherEpisodesStillUse`, `TestFindAgainReleasedOldReleaseWaitsAndThenGoes`,
+`TestFindAgainDeletesAReleaseHandedToShokoAndDropsItsShokoRecords`,
 `TestFindAgainNeverTouchesAKeptPlacement`, `TestFindAgainTwiceCarriesTheOriginalReleaseForward`,
 `TestAnimesFindAgain`, the `AnimeDetail — find again`
 component test.
@@ -31,10 +34,26 @@ missing ones included.
   released old release is out of the client, and the sweep would otherwise take its files).
   `replacements.json` remembers what to remove.
 - **Once the new torrent is organized** (`organizeTorrent`, once per hash), its replaced torrents go
-  with their files, except a pack another record still uses and files handed to Shoko (kept, like
-  every removal, decisions/152). One released after seeding is no longer in the client: its placed
-  files are removed and its placement forgotten (only forgotten when handed to Shoko), as every
-  removal treats a released record (decisions/137).
+  with their files, except a pack another record still uses. One released after seeding is no
+  longer in the client: its placed files are removed and its placement forgotten, as every removal
+  treats a released record (decisions/137). **Amendment (2026-12-01):** a release handed to Shoko
+  goes too, unlike every other removal (decisions/152): the user asked for the replaced copy to
+  leave, as BOCCHI THE ROCK! (130003) kept its Judas files next to the Trix ones. Its files, as
+  they were on disk when the replacement began (`PendingReplacement.OldFiles`, path and size), are
+  deleted by the app; `forgetInShoko` then looks each one up in Shoko by name (`File/PathEndsWith`),
+  among the files of the same size. A Shoko file with a location at the placed path is the deleted
+  file: that location is dropped, its other locations are copies and stay. A Shoko file with no
+  location there is where Shoko moved it, and the app deletes it there (Shoko doesn't always delete
+  its own). It runs off the job queue (`runOffQueue`): a slow Shoko must not hold the organize
+  (decisions/152). Pinned by `TestFindAgainDeletesAReleaseHandedToShokoAndDropsItsShokoRecords`.
+  The risk accepted: a Shoko file of the same name and size elsewhere, with no location at the
+  placed path, is taken for the moved copy even if it was the user's own. Only those
+  locations are dropped from Shoko (`DELETE File/Location/{id}` with `deleteFile=false`), never
+  Shoko's "remove missing files", which would also drop every file on an unplugged drive. A path a
+  torrent still places (the new release under the same name and size) is never touched. Files
+  Shoko moved before the replacement began, with their placement already forgotten, are unknown
+  and stay. Don't "fix" by asking Shoko to delete the files (it may not) or by running its full
+  missing-files scan.
 - **Find again twice before the first new release finished** (`ReplacementStore.Add`): the second
   replaces a torrent that is itself a pending replacement's new one. That replacement's old records
   for the same episodes move to the newest one, first in its list, so the original release goes when

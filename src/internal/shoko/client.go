@@ -91,11 +91,15 @@ func Login(ctx context.Context, rawURL, user, pass string) (string, error) {
 }
 
 func (c *Client) get(ctx context.Context, path string, query url.Values, out any) error {
+	return c.do(ctx, http.MethodGet, path, query, out)
+}
+
+func (c *Client) do(ctx context.Context, method, path string, query url.Values, out any) error {
 	u := c.base.String() + "/api/v3/" + path
 	if len(query) > 0 {
 		u += "?" + query.Encode()
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+	req, err := http.NewRequestWithContext(ctx, method, u, nil)
 	if err != nil {
 		return err
 	}
@@ -270,6 +274,48 @@ func (a apiFile) file() File {
 		f.Accessible = f.Accessible || l.IsAccessible
 	}
 	return f
+}
+
+// FileLocation is one place Shoko keeps a file: the location's id, the file's size, and the path
+// as Shoko sees it (empty when Shoko gives none: before v6, measured on v6.0.0).
+type FileLocation struct {
+	ID           int    `json:"id"`
+	FileID       int    `json:"file_id"`
+	Size         int64  `json:"size"`
+	AbsolutePath string `json:"absolute_path"`
+}
+
+// FileLocationsEndingWith lists every location of the files whose path ends with name (GET
+// File/PathEndsWith, with the absolute paths). An unrecognized file is listed too (measured on
+// v6.0.0).
+func (c *Client) FileLocationsEndingWith(ctx context.Context, name string) ([]FileLocation, error) {
+	var list []struct {
+		ID        int   `json:"ID"`
+		Size      int64 `json:"Size"`
+		Locations []struct {
+			ID           int    `json:"ID"`
+			AbsolutePath string `json:"AbsolutePath"`
+		} `json:"Locations"`
+	}
+	q := url.Values{"path": {name}, "include": {"AbsolutePaths"}, "limit": {"100"}}
+	if err := c.get(ctx, "File/PathEndsWith", q, &list); err != nil {
+		return nil, err
+	}
+	var out []FileLocation
+	for _, f := range list {
+		for _, l := range f.Locations {
+			out = append(out, FileLocation{ID: l.ID, FileID: f.ID, Size: f.Size, AbsolutePath: l.AbsolutePath})
+		}
+	}
+	return out, nil
+}
+
+// ForgetFileLocation drops one location from Shoko's records, leaving the disk alone (DELETE
+// File/Location/{id} with deleteFile and deleteFolder false): the app already deleted the file
+// (decisions/208).
+func (c *Client) ForgetFileLocation(ctx context.Context, locationID int) error {
+	q := url.Values{"deleteFile": {"false"}, "deleteFolder": {"false"}}
+	return c.do(ctx, http.MethodDelete, "File/Location/"+strconv.Itoa(locationID), q, nil)
 }
 
 // AllSeries reads every series, page by page.

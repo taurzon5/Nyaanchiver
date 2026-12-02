@@ -91,3 +91,9 @@ Pinned by:
 - Dropping an episode the app has a record of.
 - Adding `idMal` to the pass's list query or `GetMediaByID` without re-recording the golden set.
 - Failing the pass when the Shoko sync fails.
+
+**Amendment (see [#208](208-find-again-keeps-the-old-release-until-the-new-one.md)):** one exception: when Find again replaces a release handed to
+Shoko, the app deletes that release's files also where Shoko moved them. A Shoko file of the same
+name and size with no location where the app placed it counts as the moved copy, so a user's own
+copy under exactly that name and size could go; a second location of the file the app deleted is a
+copy and stays.

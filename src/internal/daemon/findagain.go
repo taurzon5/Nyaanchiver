@@ -1,8 +1,11 @@
 package daemon
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -12,6 +15,7 @@ import (
 	"AutoAnimeDownloader/src/internal/files"
 	"AutoAnimeDownloader/src/internal/logger"
 	"AutoAnimeDownloader/src/internal/nyaa"
+	"AutoAnimeDownloader/src/internal/shoko"
 	"AutoAnimeDownloader/src/internal/torrents"
 )
 
@@ -386,7 +390,7 @@ func applyFindAgain(fm FileManagerInterface, backend torrents.TorrentBackend, co
 		}
 		if len(old) > 0 {
 			if s := replacementStore.Load(); s != nil {
-				if err := s.Add(files.PendingReplacement{NewHash: hash, AnimeID: animeID, Old: old, CreatedAt: now}); err != nil {
+				if err := s.Add(files.PendingReplacement{NewHash: hash, AnimeID: animeID, Old: old, OldFiles: replacedFiles(backend, old), CreatedAt: now}); err != nil {
 					return FindAgainResult{}, fmt.Errorf("failed to record the replacement: %w", err)
 				}
 			}
@@ -424,9 +428,44 @@ func applyFindAgain(fm FileManagerInterface, backend torrents.TorrentBackend, co
 	return result, nil
 }
 
+// replacedFiles is the files the old torrents of old have on disk now, with their sizes: what
+// forgetInShoko looks up once they are deleted (decisions/208).
+func replacedFiles(backend torrents.TorrentBackend, old []files.EpisodeStruct) []files.ReplacedFile {
+	var out []files.ReplacedFile
+	seen := map[string]bool{}
+	for _, o := range old {
+		h := strings.ToLower(o.EpisodeHash)
+		if h == "" || seen[h] {
+			continue
+		}
+		seen[h] = true
+		out = append(out, placedFilesOnDisk(backend, h)...)
+	}
+	return out
+}
+
+func placedFilesOnDisk(backend torrents.TorrentBackend, hash string) []files.ReplacedFile {
+	p, ok := backend.Placement(hash)
+	if !ok {
+		return nil
+	}
+	var out []files.ReplacedFile
+	for _, f := range p.Files {
+		if f.Skipped {
+			continue
+		}
+		if st, err := os.Stat(f.Path); err == nil && st.Mode().IsRegular() {
+			out = append(out, files.ReplacedFile{Hash: hash, Path: f.Path, Size: st.Size()})
+		}
+	}
+	return out
+}
+
 // completeReplacement is a new torrent in the library: the torrents it replaced go, with their
-// files, unless another record still points at one (a pack that holds other episodes stays). A file
-// handed to Shoko stays: Shoko owns it (decisions/152). Called by organizeTorrent once per hash.
+// files, unless another record still points at one (a pack that holds other episodes stays). A
+// release handed to Shoko goes too: the app deletes its files, also where Shoko moved them, and
+// drops only those files' records in Shoko (forgetInShoko, decisions/208). Called by
+// organizeTorrent once per hash.
 func completeReplacement(fm FileManagerInterface, backend torrents.TorrentBackend, librarian files.Librarian, newHash string) {
 	s := replacementStore.Load()
 	if s == nil {
@@ -457,19 +496,28 @@ func completeReplacement(fm FileManagerInterface, backend torrents.TorrentBacken
 		o.released = o.released || old.TorrentReleased
 		olds[h] = o
 	}
+	var shokoGone []files.ReplacedFile
 	for h, o := range olds {
 		if slices.ContainsFunc(saved, func(e files.EpisodeStruct) bool { return strings.EqualFold(e.EpisodeHash, h) }) {
 			continue // a pack another episode still uses
 		}
+		if p, placed := backend.Placement(h); placed && p.Kept {
+			continue // a Kept placement's files are the user's: never deleted nor forgotten (decisions/137)
+		}
+		if o.shoko {
+			// The files as they were when the replacement began, or as they are now for a
+			// replacement recorded before that list existed.
+			gone := r.FilesOf(h)
+			if len(gone) == 0 {
+				gone = placedFilesOnDisk(backend, h)
+			}
+			shokoGone = append(shokoGone, gone...)
+		}
 		if _, inClient := backend.Get(h); !inClient || o.released {
 			// Released after seeding: no torrent to remove, only its placed files, the way every
-			// removal treats a released record (decisions/137); files handed to Shoko are only
-			// forgotten, never deleted (decisions/152).
+			// removal treats a released record (decisions/137), handed to Shoko or not.
 			p, placed := backend.Placement(h)
-			if placed && p.Kept {
-				continue // a Kept placement's files are the user's: never deleted nor forgotten (decisions/137)
-			}
-			if placed && !o.shoko {
+			if placed {
 				if err := torrents.RemovePlacedFiles(p); err != nil {
 					logger.Logger.Warn().Err(err).Str("hash", h).Msg("Find again: failed to delete the replaced release's files")
 					continue
@@ -481,17 +529,104 @@ func completeReplacement(fm FileManagerInterface, backend torrents.TorrentBacken
 			logger.Logger.Info().Str("hash", h).Str("by", newHash).Msg("Find again: removed the replaced release")
 			continue
 		}
-		if o.shoko {
-			if err := backend.SetPlacementKept(h, true); err != nil {
-				logger.Logger.Warn().Err(err).Str("hash", h).Msg("Find again: failed to keep the files handed to Shoko; the replaced torrent stays")
-				continue
-			}
-		}
-		if err := RemoveTorrentWithEpisodes(fm, backend, librarian, h, RemoveTorrentOptions{KeepData: o.shoko}); err != nil {
+		if err := RemoveTorrentWithEpisodes(fm, backend, librarian, h, RemoveTorrentOptions{}); err != nil {
 			logger.Logger.Warn().Err(err).Str("hash", h).Msg("Find again: failed to remove the replaced torrent")
 			continue
 		}
 		logger.Logger.Info().Str("hash", h).Str("by", newHash).Msg("Find again: removed the replaced torrent")
+	}
+	if len(shokoGone) > 0 {
+		if cfg, err := fm.LoadConfigs(); err == nil {
+			// Off the job queue: a slow Shoko must not hold the organize (decisions/152).
+			runOffQueue(func() { forgetInShoko(cfg, backend, shokoGone) })
+		}
+	}
+}
+
+// runOffQueue runs f on its own goroutine; the tests run it in line.
+var runOffQueue = func(f func()) { go f() }
+
+// forgetInShoko tells Shoko a replaced release handed to it is gone (decisions/208). Each file is
+// looked up in Shoko by its name, among the files of the same size. A Shoko file with a location at
+// the path the app placed it is the file the app just deleted: that location is dropped, and its
+// other locations are copies, left alone. A Shoko file with no location there is where Shoko moved
+// it: the app deletes it at that location (Shoko doesn't always delete its own) and drops the
+// location. Only those locations leave Shoko's records: its "remove missing files" would also drop
+// every file on an unplugged drive. A path a torrent the app has still places (the new release's
+// file under the same name and size) is never touched.
+func forgetInShoko(cfg *files.Config, backend torrents.TorrentBackend, gone []files.ReplacedFile) {
+	if cfg.ShokoURL == "" {
+		return
+	}
+	client, err := shoko.NewClient(cfg.ShokoURL, cfg.ShokoAPIKey)
+	if err != nil {
+		logger.Logger.Warn().Err(err).Msg("Find again: no Shoko to tell about the replaced files")
+		return
+	}
+	placed := map[string]bool{}
+	for _, p := range backend.Placements() {
+		for _, f := range p.Files {
+			placed[filepath.Clean(f.Path)] = true
+		}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	for _, f := range gone {
+		if _, err := os.Stat(f.Path); err == nil {
+			continue // still there: the removal failed, Shoko's record is right
+		}
+		locs, err := client.FileLocationsEndingWith(ctx, filepath.Base(f.Path))
+		if err != nil {
+			logger.Logger.Warn().Err(err).Str("file", f.Path).Msg("Find again: failed to look the replaced file up in Shoko")
+			continue
+		}
+		byFile := map[int][]shoko.FileLocation{}
+		var order []int
+		for _, loc := range locs {
+			if loc.AbsolutePath == "" || loc.Size != f.Size {
+				continue
+			}
+			if _, ok := byFile[loc.FileID]; !ok {
+				order = append(order, loc.FileID)
+			}
+			byFile[loc.FileID] = append(byFile[loc.FileID], loc)
+		}
+		for _, id := range order {
+			var drop []shoko.FileLocation
+			for _, loc := range byFile[id] {
+				if filepath.Clean(cfg.AppPathFromShoko(loc.AbsolutePath)) == filepath.Clean(f.Path) {
+					drop = []shoko.FileLocation{loc} // the deleted file; the others are copies
+					break
+				}
+			}
+			moved := drop == nil
+			if moved {
+				drop = byFile[id]
+			}
+			for _, loc := range drop {
+				at := filepath.Clean(cfg.AppPathFromShoko(loc.AbsolutePath))
+				if moved {
+					if placed[at] {
+						continue
+					}
+					st, err := os.Stat(at)
+					if err == nil && st.Size() != f.Size {
+						continue
+					}
+					if err == nil {
+						if err := os.Remove(at); err != nil {
+							logger.Logger.Warn().Err(err).Str("file", at).Msg("Find again: failed to delete the replaced file where Shoko moved it")
+							continue
+						}
+					}
+				}
+				if err := client.ForgetFileLocation(ctx, loc.ID); err != nil {
+					logger.Logger.Warn().Err(err).Str("file", at).Msg("Find again: failed to drop the replaced file from Shoko")
+					continue
+				}
+				logger.Logger.Info().Str("file", at).Int("shoko_location", loc.ID).Msg("Find again: dropped the replaced file from Shoko")
+			}
+		}
 	}
 }
 
