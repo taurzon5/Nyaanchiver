@@ -12,6 +12,7 @@
     updateQueuePriorities,
     setQueueNyaaSections,
     setQueueRightAway,
+    setQueueOPED,
     clearQueueNyaaSections,
     type Config,
     type Priorities,
@@ -84,7 +85,17 @@
   let rightAway: Record<string, boolean | null> = {};
   let rightAwayBaselines: Record<string, boolean | null> = {};
   $: changedRightAway = Object.keys(rightAway).filter((id) => rightAway[id] !== rightAwayBaselines[id]);
-  $: changed = [...new Set([...changedRankings, ...changedSections, ...changedRightAway])];
+  // Each queue's own creditless opening/ending download (decisions/211), saved the same way.
+  let opEd: Record<string, boolean | null> = {};
+  let opEdBaselines: Record<string, boolean | null> = {};
+  $: changedOpEd = Object.keys(opEd).filter((id) => opEd[id] !== opEdBaselines[id]);
+  $: changed = [...new Set([...changedRankings, ...changedSections, ...changedRightAway, ...changedOpEd])];
+  $: shownOpEd = sectionIds.length > 0 ? opEd[sectionIds[0]] ?? null : null;
+  function setOpEd(value: string): void {
+    const v = value === "on" ? true : value === "off" ? false : null;
+    for (const id of sectionIds) opEd[id] = v;
+    opEd = opEd;
+  }
   $: shownRightAway = sectionIds.length > 0 ? rightAway[sectionIds[0]] ?? null : null;
   function setRightAway(value: string): void {
     const v = value === "on" ? true : value === "off" ? false : null;
@@ -152,8 +163,10 @@
         if (!q.default) rankings[q.id] = clone(q.priorities);
         if (!q.default) sections[q.id] = q.nyaa_sections ? normalizeSections(q.nyaa_sections) : null;
         if (!q.default) rightAway[q.id] = q.right_away ?? null;
+        if (!q.default) opEd[q.id] = q.op_ed ?? null;
       }
       rightAwayBaselines = { ...rightAway };
+      opEdBaselines = { ...opEd };
       sectionBaselines = Object.fromEntries(Object.entries(sections).map(([id, s]) => [id, snapshot(s)]));
       baselines = Object.fromEntries(Object.entries(rankings).map(([id, p]) => [id, snapshot(p)]));
       selection = queues.length > 1 ? [] : [DEFAULT_QUEUE_ID];
@@ -279,6 +292,9 @@
       delete rightAway[q.id];
       delete rightAwayBaselines[q.id];
       rightAway = rightAway;
+      delete opEd[q.id];
+      delete opEdBaselines[q.id];
+      opEd = opEd;
       selection = queues.length > 1 ? selection.filter((x) => x !== q.id) : [DEFAULT_QUEUE_ID];
       toast.success(m.queues_toast_deleted({ name: q.name, count: moved_to_default }));
     } catch (err) {
@@ -318,6 +334,11 @@
         rightAwayBaselines[id] = rightAway[id];
       }
       rightAwayBaselines = rightAwayBaselines;
+      for (const id of changedOpEd) {
+        await setQueueOPED(id, opEd[id]);
+        opEdBaselines[id] = opEd[id];
+      }
+      opEdBaselines = opEdBaselines;
       toast.success(m.priorities_toast_saved());
     } catch (err) {
       toast.error(err instanceof Error ? err.message : m.priorities_toast_save_error());
@@ -528,6 +549,19 @@
                     <option value="global">{$locale && m.priorities_right_away_global()}</option>
                     <option value="on">{$locale && m.priorities_right_away_on()}</option>
                     <option value="off">{$locale && m.priorities_right_away_off()}</option>
+                  </select>
+                </div>
+                <div class="space-y-1">
+                  <label for="queue-op-ed" class="text-sm font-semibold text-heading">{$locale && m.priorities_op_ed()}</label>
+                  <select
+                    id="queue-op-ed"
+                    class="w-full rounded-field border border-default bg-control px-3 py-2 text-copy text-body"
+                    value={shownOpEd === null ? "global" : shownOpEd ? "on" : "off"}
+                    on:change={(e) => setOpEd(e.currentTarget.value)}
+                  >
+                    <option value="global">{$locale && m.priorities_op_ed_global()}</option>
+                    <option value="on">{$locale && m.priorities_op_ed_on()}</option>
+                    <option value="off">{$locale && m.priorities_op_ed_off()}</option>
                   </select>
                 </div>
               {/if}

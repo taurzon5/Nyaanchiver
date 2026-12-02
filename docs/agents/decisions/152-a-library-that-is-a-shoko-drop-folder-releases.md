@@ -160,3 +160,9 @@ Pinned by:
 a release Find again replaced. Its files are deleted by the app, also where Shoko moved them (same
 name and size), and only those files' locations are dropped from Shoko's records, off the job queue
 (Shoko is never called from `organizeTorrent` synchronously). Every other removal keeps the rule.
+**Amendment (see [#211](211-a-finished-animes-creditless-openings-and-endings.md)):** an OP/ED torrent that finishes in one of Shoko's import folders is
+handed over like an episode's: the job queue asks Shoko to import it and `organizeOPED` marks its
+`op_ed.json` record `HandedToShoko`. Its removal with the anime (`removeOPEDTorrent`) then never
+deletes its files: one still seeding is marked Kept and removed with `keepData`, a released one has
+its placement forgotten. One whose files Shoko moved is not released by `releaseMovedByShoko`,
+which reads episode records: it stays stopped with its files missing, the #139 warning.

@@ -30,8 +30,10 @@ type torrentTarget struct {
 	// pass reads it from the disk budget instead (decisions/154).
 	root string
 	// skip is the picker's unticked files (PlacementRequest.Skip, decisions/165); the pass never
-	// sets it.
+	// sets it. An OP/ED torrent skips every file but its creditless videos.
 	skip []string
+	// extras is an OP/ED torrent: its files go to <series>/Extras (decisions/211).
+	extras bool
 }
 
 // placedOrder is order for a torrent whose hash already has a placement (a retry of a failed one, a
@@ -205,6 +207,8 @@ func placementRequest(configs *files.Config, hash string, target torrentTarget) 
 		Skip:           target.skip,
 	}
 	switch {
+	case target.extras:
+		req.Kind = torrents.PlacementExtras
 	case target.anime.Media.Format == anilist.MediaFormatMovie:
 		req.Kind = torrents.PlacementMovie
 	case target.batch:
@@ -358,6 +362,11 @@ func pruneOrphanPlacements(backend torrents.TorrentBackend, saved []files.Episod
 	if pending["*"] {
 		return
 	}
+	// An OP/ED torrent has no episode record: op_ed.json references it (decisions/211).
+	oped, ok := opedReferencedHashes()
+	if !ok {
+		return
+	}
 	for _, p := range backend.Placements() {
 		_, inSession := backend.Get(p.Hash)
 		// Removed by hand with keep_data: the files are the user's. A Kept placement is never swept
@@ -367,7 +376,7 @@ func pruneOrphanPlacements(backend torrents.TorrentBackend, saved []files.Episod
 			continue
 		}
 		// Unresolved paths (no session yet) would be relative to the process's working dir.
-		if inSession || referenced[p.Hash] || pending[strings.ToLower(p.Hash)] || now.Sub(p.CreatedAt) < orphanPlacementGrace || !filepath.IsAbs(p.SeriesDir) {
+		if inSession || referenced[p.Hash] || pending[strings.ToLower(p.Hash)] || oped[strings.ToLower(p.Hash)] || now.Sub(p.CreatedAt) < orphanPlacementGrace || !filepath.IsAbs(p.SeriesDir) {
 			continue
 		}
 		if err := torrents.RemovePlacedFiles(p); err != nil {

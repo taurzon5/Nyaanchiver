@@ -58,3 +58,7 @@ once the anime shows up blacklisted in a processed list.
 
 **Amendment (see [#208](208-find-again-keeps-the-old-release-until-the-new-one.md)):** Find again also writes `manually_managed` records, like a manual
 download.
+
+**Amendment (see [#211](211-a-finished-animes-creditless-openings-and-endings.md)):** the anime page's **Get OP/ED** is a hand download too: its
+`op_ed.json` record has `FollowsEpisodes` false, so no automatic path removes it. Only the OP/ED
+torrent the search queue added goes with the anime's last episode record.

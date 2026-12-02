@@ -117,3 +117,8 @@ on any sure row. The unsure rows of every category walked come along for review
 category a sure one, the later one downloads and the English row is held until that episode is no
 longer missing; before #172 that English row was no match at all, so the outcome is the same as it
 was, plus a review entry while it lasts.
+
+**Amendment (see [#211](211-a-finished-animes-creditless-openings-and-endings.md)):** OP/EDs are no longer a section apart: they became a per-anime
+option whose own search reads `c=1_0`, the whole anime section (Anime Music Video included, where
+the standalone creditless releases sit), page 1 only. The episode searches keep this entry's rule:
+one search per category, never `c=1_0`.

@@ -32,7 +32,9 @@ var keyClasses = map[string]keyClass{
 	"username": pseudonymize, "usernames": pseudonymize, "mal_user": pseudonymize, "mal_usernames": pseudonymize,
 
 	"anime": title, "anime_name": title, "title": title, "term": title, "name": title,
-	"torrent": title, "torrents": title, "matched_torrents": title, "hash": title, "by": title,
+	"torrent": title, "torrents": title, "matched_torrents": title, "hash": title, "by": title, "release": title,
+	// Counts of an OP/ED search (decisions/211).
+	"candidates": keep, "checked": keep,
 	// Nyaa URLs: their query is the search term.
 	"url": title,
 	// Library paths end in the anime's folder and file names.

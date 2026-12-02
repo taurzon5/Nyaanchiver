@@ -118,3 +118,7 @@ queues, a change gives only the part changed (the categories, or trusted-only) t
 part staying each queue's own, as with the lists. A queue without them, and always the default queue,
 follows `config.json`'s `nyaa_sections`, the way the default queue's ranking is `config.json`'s
 `priorities`. The pass's searcher carries both (`queueSearcher`).
+
+**Amendment (see [#211](211-a-finished-animes-creditless-openings-and-endings.md)):** the search queue's OP/ED entries (creditless openings and endings)
+come after every episode search, whatever their anime's download queue: `dueEntry` orders by the
+download queues only within each kind.

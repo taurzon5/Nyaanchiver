@@ -23,7 +23,17 @@ type animeSettingsRequest struct {
 	// Root is the download root this anime's new torrents go to first (decisions/154): a root's
 	// name, or "" to drop the override. Absent leaves it as it is.
 	Root *string `json:"root"`
+	// OPED overrides the anime's queue and download_op_ed for its creditless openings and endings
+	// (decisions/211): "on", "off", or "default" to follow the queue again. Absent leaves it as it is.
+	OPED *string `json:"op_ed"`
 }
+
+// The values of op_ed in PUT /animes/{id}/settings.
+const (
+	OPEDOn      = "on"
+	OPEDOff     = "off"
+	OPEDDefault = "default"
+)
 
 // ShokoPackDefault is the value of shoko_pack_episodes that clears the anime's own setting.
 const ShokoPackDefault = "default"
@@ -84,6 +94,11 @@ func handleAnimeSettings(server *Server) http.HandlerFunc {
 				return
 			}
 
+			if o := req.OPED; o != nil && *o != OPEDOn && *o != OPEDOff && *o != OPEDDefault {
+				JSONError(w, http.StatusBadRequest, "VALIDATION_ERROR", "op_ed takes one of: on, off, default")
+				return
+			}
+
 			if req.Root != nil && *req.Root != "" {
 				configs, err := server.FileManager.LoadConfigs()
 				if err != nil {
@@ -130,6 +145,14 @@ func handleAnimeSettings(server *Server) http.HandlerFunc {
 				if *req.Root != "" {
 					root := *req.Root
 					settings.Root = &root
+				}
+			}
+
+			if o := req.OPED; o != nil {
+				settings.OPED = nil
+				if *o != OPEDDefault {
+					on := *o == OPEDOn
+					settings.OPED = &on
 				}
 			}
 

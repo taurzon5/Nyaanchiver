@@ -104,3 +104,6 @@ origin `review` (`PickedRelease.Origin`).
 **Amendment (see [#208](208-find-again-keeps-the-old-release-until-the-new-one.md)):** one more add path records here, `applyFindAgain` (Find again), with
 origin `find_again` (`files.ReleaseOriginFindAgain`), and Get now through the same function, with
 origin `get_now` (`files.ReleaseOriginGetNow`, [#209](209-get-now-takes-a-waiting-episode-the-way-the-check.md)).
+
+**Amendment (see [#211](211-a-finished-animes-creditless-openings-and-endings.md)):** the OP/ED add (`addOPED`) does not record here: its torrent brings
+no episode, and `op_ed.json` records it instead (anime, hash, release, files).

@@ -132,6 +132,8 @@ func (s *Server) SetupRoutes() *http.ServeMux {
 	apiMux.HandleFunc("/api/v1/queues/{id}/priorities", handleQueuePriorities(s))
 	apiMux.HandleFunc("/api/v1/queues/{id}/nyaa-sections", handleQueueNyaaSections(s))
 	apiMux.HandleFunc("/api/v1/queues/{id}/right-away", handleQueueRightAway(s))
+	apiMux.HandleFunc("/api/v1/queues/{id}/op-ed", handleQueueOPED(s))
+	apiMux.HandleFunc("/api/v1/animes/{id}/op-ed", handleAnimeOPED(s))
 	apiMux.HandleFunc("/api/v1/sweep", handleSweep(s))
 	apiMux.HandleFunc("/api/v1/search-queue", handleSearchQueue(s))
 	apiMux.HandleFunc("/api/v1/animes/{id}/releases", handleAnimeReleases(s))

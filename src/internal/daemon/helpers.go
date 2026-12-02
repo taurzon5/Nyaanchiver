@@ -241,6 +241,9 @@ func HandleTorrentFailure(hash string, cause error, backend torrents.TorrentBack
 	// A release "Find again" took in place of another failed: the old records come back, after the
 	// webhook and the drop count read the failed torrent's own records (decisions/208).
 	revertReplacement(fileManager, backend, hash)
+	// A failed OP/ED torrent loses its record, and its anime's OP/ED search waits a week
+	// (decisions/211).
+	forgetFailedOPED(hash, time.Now())
 
 	if backend == nil {
 		return

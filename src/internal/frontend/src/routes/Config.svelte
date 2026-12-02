@@ -291,6 +291,7 @@
     airing_pick: "upgrade",
     airing_wait_hours: 6,
     right_away_airing: false,
+    download_op_ed: false,
     download_statuses: ["CURRENT", "REPEATING"],
     download_media_statuses: ["RELEASING", "FINISHED"],
     delete_statuses: [],
@@ -1549,6 +1550,10 @@
             <div class="space-y-1.5 p-4.5">
               <Toggle id="right_away_airing" describedBy="right_away_airing-hint" bind:checked={config.right_away_airing} label={($locale && m.config_label_right_away_airing()) || ""} inline={true} />
               <p id="right_away_airing-hint" class="text-caption text-subtle">{$locale && m.config_hint_right_away_airing()}</p>
+            </div>
+            <div class="space-y-1.5 p-4.5">
+              <Toggle id="download_op_ed" describedBy="download_op_ed-hint" bind:checked={config.download_op_ed} label={($locale && m.config_label_download_op_ed()) || ""} inline={true} />
+              <p id="download_op_ed-hint" class="text-caption text-subtle">{$locale && m.config_hint_download_op_ed()}</p>
             </div>
 
             <div class="p-4.5">

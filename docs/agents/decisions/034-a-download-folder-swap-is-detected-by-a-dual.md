@@ -95,3 +95,9 @@ permission failure would start wiping library records — that is why `readRootI
 `IsNotExist`); cleaning `LibraryPaths` on every pass instead of only on a swap (that really would be
 the #29 violation); re-adding the placed torrents on a swap (that is the re-download #139 rules
 out).
+
+**Amendment (see [#211](211-a-finished-animes-creditless-openings-and-endings.md)):** a swap also drops the `op_ed.json` records released into the vanished
+library (`forgetReleasedOPED`), the way it clears `TorrentReleased`: their files went with it, and
+a released record would otherwise read as "taken" forever. Only placements in the library (not on
+another download root, not Kept), and each placement is forgotten first, deleting nothing: with no
+record, the orphan sweep would delete same-named files in the folder that replaced the library.

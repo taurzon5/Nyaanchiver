@@ -9,8 +9,8 @@ import (
 
 // Nyaa's anime categories the search can read, by the names config.json uses (decisions/180).
 // Nyaa's fourth anime category, Anime Music Video (1_1), is left out: it holds OP/EDs, trailers and
-// mis-filed episodes, and OP/EDs get a section of the app of their own (the download procurement
-// spec, step 1).
+// mis-filed episodes, and OP/EDs get a search of their own, which reads the whole section
+// (opedSearchURL, decisions/211).
 const (
 	CategoryEnglish    = "english"     // 1_2, Anime - English-translated
 	CategoryNonEnglish = "non-english" // 1_3, Anime - Non-English-translated

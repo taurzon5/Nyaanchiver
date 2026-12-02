@@ -118,6 +118,9 @@ autoanimedownloader animes settings 154587 shoko-packs remove   # a pack's episo
 autoanimedownloader animes settings 154587 shoko-packs default  # back to shoko_full_packs
 autoanimedownloader animes settings 154587 root hdd    # new torrents of this anime go to the hdd download folder first
 autoanimedownloader animes settings 154587 root none   # back to the fill order
+autoanimedownloader animes settings 154587 op-ed on     # take its creditless openings and endings (off, default)
+autoanimedownloader animes op-ed status 154587          # the OP/ED setting it follows, what was taken, the next search
+autoanimedownloader animes op-ed get 154587             # search Nyaa now and download them
 autoanimedownloader animes episodes 154587
 autoanimedownloader animes releases 154587   # the torrents that brought its episodes, with their tags
 autoanimedownloader animes debug 154587
@@ -148,6 +151,21 @@ limits), and the episode stays the app's own download, unlike `download`, which 
 and marks it manual. It never replaces a release and spends no search-queue budget. It is refused for
 an episode downloaded, blocked, watched, not yet aired or already in Shoko, and for an anime the
 checks don't follow (another list status, blacklisted); use `download` there.
+
+`op-ed` is the anime's creditless openings and endings (NCOP/NCED, never menus or promotional
+videos). The app finds them in whatever Nyaa torrent carries them (standalone creditless releases,
+BD batches), reading at most four torrents' file lists per search, and downloads only those files
+of it into the series' `Extras` folder. With the setting on (`config set download_op_ed true`, a
+queue's own with `queues op-ed`, the anime's own with `animes settings <id> op-ed on|off|default`;
+the anime's wins over its queue's, the queue's over the global one), the search queue looks for
+them once the anime has finished airing and every episode is downloaded, after the episode
+searches, and again every week while it finds none; each look spends one search of the budget.
+`op-ed get` searches now whatever the setting, without spending budget; it is refused when they
+were taken and their torrent is still there, or a downloaded pack of the anime holds some. `op-ed
+status` says which setting the anime follows, the release taken and its files, and the next
+search. The ones the search queue took are deleted with the anime's last episode (a blacklisted
+anime keeps them); the ones `op-ed get` took are a manual download and stay until you delete their
+torrent. Turning the setting off keeps what was taken.
 
 `debug` runs the daemon's `--debug-anime` pass inside the running daemon: it prints which episodes
 would be searched and how many magnets each found, downloads nothing, and leaves the full trace in
@@ -216,6 +234,8 @@ autoanimedownloader queues categories global raws
 autoanimedownloader queues right-away get airing
 autoanimedownloader queues right-away set airing on
 autoanimedownloader queues right-away global airing
+autoanimedownloader queues op-ed set finished on
+autoanimedownloader queues op-ed global finished
 autoanimedownloader queues delete watch-first --yes
 autoanimedownloader animes queue 154587 watch-first
 autoanimedownloader animes add 154587 --queue watch-first
@@ -247,6 +267,11 @@ follows the global setting. `get` says which set the queue uses and where it com
 on every check, instead of waiting for the daily sweep. A queue follows the global setting
 (`config set right_away_airing true`, off by default) until `set <id>... on|off` gives it its own;
 `global` makes it follow again. Same ids and `--all` as `queues categories`.
+
+`queues op-ed` is whether a queue's finished anime get their creditless openings and endings
+(`animes op-ed`). A queue follows the global setting (`config set download_op_ed true`, off by
+default) until `set <id>... on|off` gives it its own; `global` makes it follow again. An anime's own
+setting wins over its queue's. Same ids and `--all` as `queues categories`.
 
 ## Sweep and search queue
 

@@ -193,6 +193,10 @@ type Config struct {
 	// instead of waiting for the sweep (decisions/193). A download queue can override it
 	// (DownloadQueue.RightAway).
 	RightAwayAiring bool `json:"right_away_airing"`
+	// DownloadOPED takes a finished anime's creditless openings and endings on their own, into its
+	// series' Extras folder, once its episodes are downloaded (decisions/211). A download queue
+	// (DownloadQueue.OPED) and the anime itself (AnimeSettings.OPED) can override it. Off by default.
+	DownloadOPED bool `json:"download_op_ed"`
 	// MinFreeDiskGB is the slack the disk guard keeps on the library volume, in GiB (2^30).
 	// Adding a torrent is refused when free - reserved would fall below this. 0 disables the
 	// policy; a torrent bigger than free - reserved is still refused (decisions/093).
@@ -627,6 +631,9 @@ type AnimeSettings struct {
 	// Aliases are more names the anime is searched and matched by (decisions/173): learned when a
 	// held release is accepted, or typed while typed_aliases is on.
 	Aliases []Alias `json:"aliases,omitempty"`
+	// OPED overrides the anime's queue and download_op_ed: take its creditless openings and
+	// endings (true) or not (false); nil follows the queue (decisions/211).
+	OPED *bool `json:"op_ed,omitempty"`
 }
 
 // Alias is one more name of an anime. Typed ones count only while typed_aliases is on; learned

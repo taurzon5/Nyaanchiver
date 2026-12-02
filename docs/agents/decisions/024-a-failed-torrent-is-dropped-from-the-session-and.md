@@ -62,3 +62,9 @@ become permanent junk) or a fixed `false` (a transient error costs the whole dow
 another. `HandleTorrentFailure` writes the replaced records back (after the webhook and the drop
 count, which read the failed torrent's own records), so the episodes are on their old torrents again
 and the next pass finds nothing missing.
+
+**Amendment (see [#211](211-a-finished-animes-creditless-openings-and-endings.md)):** a failed OP/ED torrent (creditless openings and endings, which have no
+episode record) is not re-added by the next pass: `HandleTorrentFailure` also calls
+`forgetFailedOPED`, which drops its `op_ed.json` record and makes the anime's OP/ED search wait a
+week. The `keepData` rule above still applies, but nothing re-adds it within the hour, so the
+orphan sweep deletes the partial data then.

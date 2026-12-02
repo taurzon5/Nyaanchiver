@@ -257,6 +257,8 @@ export interface Config {
   airing_wait_hours?: number
   /** Take an airing episode from Nyaa's RSS feed at once (decisions/193). */
   right_away_airing?: boolean
+  /** Take a finished anime's creditless openings and endings into its Extras folder (decisions/211). */
+  download_op_ed?: boolean
   /** Slack the disk guard keeps on the library volume, in GiB. 0 disables the policy. */
   min_free_disk_gb: number
   episode_retry_limit: number
@@ -632,11 +634,20 @@ export interface Queue {
   nyaa_sections?: NyaaSections | null
   /** The queue's own right-away download for airing anime; null follows the global setting (decisions/193). */
   right_away?: boolean | null
+  /** The queue's own creditless opening/ending download; null follows the global setting (decisions/211). */
+  op_ed?: boolean | null
 }
 
 /** Gives a queue its own right-away download, or (null) makes it follow the global setting. */
 export async function setQueueRightAway(id: string, on: boolean | null): Promise<void> {
   const path = '/queues/' + encodeURIComponent(id) + '/right-away'
+  if (on === null) return apiRequest<void>('DELETE', path)
+  return apiRequest<void>('PUT', path, { on })
+}
+
+/** Gives a queue its own creditless opening/ending download, or (null) makes it follow the global setting. */
+export async function setQueueOPED(id: string, on: boolean | null): Promise<void> {
+  const path = '/queues/' + encodeURIComponent(id) + '/op-ed'
   if (on === null) return apiRequest<void>('DELETE', path)
   return apiRequest<void>('PUT', path, { on })
 }
@@ -946,6 +957,8 @@ export interface AnimeSettings {
   progress?: number
   /** The download folder this anime's new torrents go to first; absent = the fill order. */
   root?: string
+  /** The anime's own creditless opening/ending setting; absent follows its queue (decisions/211). */
+  op_ed?: boolean
 }
 
 export async function getAnimeSettings(animeId: number): Promise<AnimeSettings | null> {
@@ -955,6 +968,65 @@ export async function getAnimeSettings(animeId: number): Promise<AnimeSettings |
 /** Sets the download folder an anime's new torrents go to first; "" drops the override. */
 export async function updateAnimeRoot(animeId: number, root: string): Promise<void> {
   return apiRequest<void>('PUT', `/animes/${animeId}/settings`, { root })
+}
+
+/** What the anime's creditless openings and endings follow: its own setting, its queue's, or the global one. */
+export type OPEDSource = 'anime' | 'queue' | 'global'
+
+/** The creditless openings and endings the app took for an anime (op_ed.json). */
+export interface OPEDRecord {
+  media_id: number
+  name: string
+  hash: string
+  release: string
+  nyaa_id?: number
+  files: string[]
+  added_at: string
+  follows_episodes?: boolean
+  released?: boolean
+}
+
+/** GET /animes/{id}/op-ed (decisions/211). */
+export interface OPEDStatus {
+  enabled: boolean
+  source: OPEDSource
+  /** What the anime gets without a setting of its own: its queue's, else the global one. */
+  inherited: boolean
+  record: OPEDRecord | null
+  /** The record's torrent is in qBittorrent or was released into the library. */
+  in_library: boolean
+  /** A downloaded pack of the anime already holds creditless videos. */
+  in_pack: boolean
+  queued: boolean
+  next_search_at: string | null
+  last_search_at: string | null
+}
+
+/** One OP/ED search's outcome. */
+export interface OPEDResult {
+  found: boolean
+  release?: string
+  hash?: string
+  files?: string[]
+  candidates: number
+  checked: number
+}
+
+export async function getAnimeOPED(animeId: number): Promise<OPEDStatus> {
+  return apiRequest<OPEDStatus>('GET', `/animes/${animeId}/op-ed`)
+}
+
+/**
+ * Get OP/ED: search Nyaa now for the anime's creditless openings and endings and download only
+ * those files. 409 OP_ED_TAKEN or OP_ED_IN_PACK when there is nothing to take.
+ */
+export async function getOPEDNow(animeId: number): Promise<OPEDResult> {
+  return apiRequest<OPEDResult>('POST', `/animes/${animeId}/op-ed`)
+}
+
+/** Sets the anime's own OP/ED setting: on, off, or default to follow its queue again. */
+export async function updateAnimeOPED(animeId: number, value: 'on' | 'off' | 'default'): Promise<void> {
+  return apiRequest<void>('PUT', `/animes/${animeId}/settings`, { op_ed: value })
 }
 
 export async function getAnimeDetail(animeId: number): Promise<AnimeDetailResponse> {

@@ -115,7 +115,7 @@ func animesCommand() *cli.Command {
 			{
 				Name:      "settings",
 				Usage:     "Show or update anime settings",
-				ArgsUsage: "<id> [progress <n> | shoko <series-id> [offset] | shoko none | shoko auto | shoko-packs download|remove|default | root <name> | root none]",
+				ArgsUsage: "<id> [progress <n> | shoko <series-id> [offset] | shoko none | shoko auto | shoko-packs download|remove|default | root <name> | root none | op-ed on|off|default]",
 				Description: "With one argument, shows the anime's settings. progress sets a standalone anime's\n" +
 					"progress. shoko sets its Shoko match by hand: a Shoko series id (and the offset, its\n" +
 					"episode N being the series' N+offset), none for \"not in Shoko\", or auto to go back to\n" +
@@ -124,7 +124,8 @@ func animesCommand() *cli.Command {
 					"remove skips them (and deletes one already written), default follows the\n" +
 					"config's shoko_full_packs. root sends the anime's new torrents to that download folder\n" +
 					"first (with download_roots; a full folder falls through to the others);\n" +
-					"none drops the override.",
+					"none drops the override. op-ed sets whether the app takes the anime's creditless\n" +
+					"openings and endings (`animes op-ed`); default follows its queue again.",
 				Action: handleAnimesSettings,
 			},
 			{
@@ -201,6 +202,7 @@ func animesCommand() *cli.Command {
 					"episode stays the app's own, not a manual download. Spends no search queue budget.",
 				Action: handleAnimesGetNow,
 			},
+			animesOPEDCommand(),
 			{
 				Name:      "find-again",
 				Usage:     "Search Nyaa now and take the best release of an anime, or of one episode",
@@ -623,8 +625,21 @@ func handleAnimesSettings(c *cli.Context) error {
 			return printMessage("Download folder override removed", "Download folder override removed")
 		}
 		return printMessage("New torrents of this anime go to "+root+" first", "Download folder set")
+	case c.NArg() == 3 && c.Args().Get(1) == "op-ed":
+		id, err := parsePositiveInt(c.Args().Get(0), "id")
+		if err != nil {
+			return err
+		}
+		value := c.Args().Get(2)
+		if value != api.OPEDOn && value != api.OPEDOff && value != api.OPEDDefault {
+			return fmt.Errorf("op-ed takes on, off or default, not %q", value)
+		}
+		if err := mapClientError(getClient().UpdateAnimeOPED(id, value)); err != nil {
+			return err
+		}
+		return printMessage("OP/ED setting updated", "OP/ED setting updated")
 	default:
-		return fmt.Errorf("usage: animes settings <id> [progress <n> | shoko <series-id> [offset] | shoko none | shoko auto | shoko-packs download|remove|default | root <name> | root none]")
+		return fmt.Errorf("usage: animes settings <id> [progress <n> | shoko <series-id> [offset] | shoko none | shoko auto | shoko-packs download|remove|default | root <name> | root none | op-ed on|off|default]")
 	}
 }
 

@@ -371,6 +371,10 @@ func organizeTorrent(hash string, backend torrents.TorrentBackend, librarian fil
 	if !info.Completed {
 		return false // not seeding yet, retry
 	}
+	// An OP/ED torrent has no episode record to write paths into (decisions/211).
+	if rec, ok := opedRecordByHash(hash); ok {
+		return organizeOPED(hash, backend, configs, rec, toShoko)
+	}
 
 	saved, err := fm.LoadSavedEpisodes()
 	if err != nil {

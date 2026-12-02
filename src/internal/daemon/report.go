@@ -148,7 +148,10 @@ func aggregateIssues(raw []Issue) (problems, limits []Issue) {
 func splitWaiting(issues []Issue, st files.SearchQueueState, animes map[int]anilist.MediaList) (rest, waiting []Issue) {
 	entries := make(map[int]files.SearchQueueEntry, len(st.Entries))
 	for _, e := range st.Entries {
-		entries[e.MediaID] = e
+		// An OP/ED entry searches no episode (decisions/211).
+		if e.Reason != files.SearchReasonOPED {
+			entries[e.MediaID] = e
+		}
 	}
 	for _, in := range issues {
 		if in.Code != IssueNoTorrentFound {
