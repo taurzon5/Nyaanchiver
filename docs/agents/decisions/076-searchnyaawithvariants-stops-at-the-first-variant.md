@@ -29,7 +29,8 @@ removes that.
   returned the same list (measured by the TokyoTosho session). Punctuation is kept apart: it changes
   what Nyaa matches.
 - **Sorted again after the union:** each scrape returns its own list sorted, and a non-finished
-  series with the default queue isn't sorted again downstream (`rankSeriesResults`), so the union
+  series with the default queue isn't sorted again downstream (`rankResults` sorts again only with a
+  queue's own ranking), so the union
   must be.
 - **The fallbacks still run only when nothing sure was found:** the single-episode offset and
   split-entry searches (#131) are other episode numbers, not other titles.
@@ -51,6 +52,11 @@ paid for.
 
 **Don't "fix" by:** going back to stopping at the first result (the Kousetsu case), or stopping at the
 first live result (the pick would still depend on the variant order, not the ranking).
+
+**Amendment (see [#195](195-a-release-is-ranked-by-uncensored-then-resolution.md)):** movies sort with `nyaa.SortTorrentResults` like everything
+else, and the daemon sorts again only with a queue's own ranking (`rankResults`). The golden case
+`sao-ii-roman-sequel` now picks KH's SAO II BD pack (re-recorded 2026-11-29); the variant rule is
+unchanged.
 
 **Amendment (see [#206](206-a-title-is-also-searched-up-to-its-first-comma-or.md)):** an anime with no
 related anime is also searched by each title cut at its first comma or colon, after the other title

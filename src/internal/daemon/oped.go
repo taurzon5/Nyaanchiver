@@ -474,7 +474,8 @@ func searchOPED(fm FileManagerInterface, backend torrents.TorrentBackend, config
 	if !answered && firstErr != nil {
 		return result, firstErr
 	}
-	results, _ = filterBySeeders(results, configs.MinSeeders)
+	// The queue's own seeders floor (decisions/197).
+	results, _ = filterBySeeders(results, animeConfig(configs, id).MinSeeders)
 	// Named creditless releases first, then the most seeded; a torrent already in qBittorrent (the
 	// anime's own pack) is not one to add again.
 	seen := map[string]bool{}

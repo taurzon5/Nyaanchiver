@@ -265,10 +265,10 @@ func TestManager_LoadConfigs_AppliesDefaultPrioritiesToNyaa(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	if len(config.Priorities.Fansubs) == 0 || config.Priorities.Fansubs[0] != "subsplease" {
-		t.Fatalf("expected default priorities on config, got %v", config.Priorities.Fansubs)
+	if len(config.Priorities.Web.Fansubs) == 0 || config.Priorities.Web.Fansubs[0] != "subsplease" {
+		t.Fatalf("expected default priorities on config, got %v", config.Priorities.Web.Fansubs)
 	}
-	if nyaa.ActivePriorities().Fansubs[0] != "subsplease" {
+	if nyaa.ActivePriorities().Web.Fansubs[0] != "subsplease" {
 		t.Fatal("expected LoadConfigs to apply priorities to nyaa active state")
 	}
 	if config.MaxSearchPages != 5 {

@@ -613,7 +613,7 @@ func sweepCandidates(ml anilist.MediaList) []foundCandidate {
 
 // searchFoundAnime is the anime's online search, as its download queue searches it.
 func searchFoundAnime(configs *files.Config, ml anilist.MediaList) []foundCandidate {
-	searcher := animeSearcher(configs, ml.Media.Id)
+	searcher := animeSearcher(configs, ml)
 	var results []nyaa.TorrentResult
 	if isAnimeMovie(ml) {
 		results = searcher.searchMovie(ml.Media.Title, ml.Media.Format == anilist.MediaFormatMovie)

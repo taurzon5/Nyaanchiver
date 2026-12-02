@@ -67,7 +67,7 @@ autoanimedownloader config set anilist_usernames me,other
 autoanimedownloader config set check_interval 15
 autoanimedownloader config set completed_anime_path "/mnt/Anime, Series"
 autoanimedownloader config set notifications.batch_window_seconds 30
-autoanimedownloader config set priorities.fansubs SubsPlease,Erai-raws
+autoanimedownloader config set priorities.web.fansubs SubsPlease,Erai-raws
 autoanimedownloader priorities defaults
 autoanimedownloader priorities get --json > priorities.json
 autoanimedownloader priorities set priorities.json
@@ -83,9 +83,9 @@ is gone, webhooks included. A value under `notifications` / `notifications.webho
 back after saving: webhook URLs and headers hold tokens. Neither are `qbittorrent_password`,
 `qbittorrent_api_key` and `shoko_api_key`, which `config get` shows as a placeholder.
 
-`priorities defaults` is the default torrent priority lists. To change one: `config set priorities.<list> …`.
+`priorities defaults` is the default torrent priority lists: the shared ones (`resolutions`, `families`, `ignore_list`) and each source family's own (`bd`, `web`, `dvd_tv`, decisions/195). To change one: `config set priorities.<list> …` or `config set priorities.<family>.<list> …`.
 `priorities get` prints the saved lists; `priorities set <file|->` saves them from JSON (`-` reads
-stdin) and nothing else. A list the file leaves out keeps its saved value, as the Priorities page does (`PUT /config/priorities`): unlike `config set`,
+stdin) and nothing else. A list the file leaves out keeps its saved value, and so does a null one, inside a family too; an old one-ranking file (`fansubs`, `codecs`… at the top) sets that list in every family, as the Priorities page does (`PUT /config/priorities`): unlike `config set`,
 it doesn't run the folder and torrent-client checks, so an unplugged download drive doesn't block it.
 
 ## Animes
@@ -138,10 +138,12 @@ autoanimedownloader animes replace-episode 154587 3 --magnet "magnet:?xt=…" --
 ```
 
 `find-again` searches Nyaa now (the whole anime in one search, or one episode with `--episode`) and
-takes each episode's best release by the anime's queue ranking and limits, like a check. An episode
+takes each episode's best release by the anime's queue ranking, filters and limits, like a check. An episode
 already on that release is left alone (`same`); one on another release gets it (`replaced`): the old
 torrent and its files stay until the new one is in the library, then go, and come back if it fails.
-Missing episodes download too (`added`). Every episode the same? Check the priorities (`priorities`,
+Missing episodes download too (`added`). A best release over `ask_first_above_gb` downloads nothing
+(`ask`): a missing episode's release is held in `reviews list` right away (accept or skip it there),
+and for a replacement `animes episode-candidates` takes the release by hand. Releases you skipped in `reviews` are left out. Every episode the same? Check the priorities (`priorities`,
 `queues`) for different results.
 
 `get-now` is for an aired episode the app hasn't downloaded yet and is waiting for: the next sweep,
@@ -150,7 +152,9 @@ It searches Nyaa now and downloads the best release the way a check would (ranki
 limits), and the episode stays the app's own download, unlike `download`, which ignores the limits
 and marks it manual. It never replaces a release and spends no search-queue budget. It is refused for
 an episode downloaded, blocked, watched, not yet aired or already in Shoko, and for an anime the
-checks don't follow (another list status, blacklisted); use `download` there.
+checks don't follow (another list status, blacklisted); use `download` there. Over
+`ask_first_above_gb` it downloads nothing and answers `ask`: the release is held in `reviews list`
+right away for your OK.
 
 `op-ed` is the anime's creditless openings and endings (NCOP/NCED, never menus or promotional
 videos). The app finds them in whatever Nyaa torrent carries them (standalone creditless releases,
@@ -234,6 +238,9 @@ autoanimedownloader queues categories global raws
 autoanimedownloader queues right-away get airing
 autoanimedownloader queues right-away set airing on
 autoanimedownloader queues right-away global airing
+autoanimedownloader queues limits get bd
+autoanimedownloader queues limits set bd --pack-gb 300 --min-seeders 1
+autoanimedownloader queues limits global bd
 autoanimedownloader queues op-ed set finished on
 autoanimedownloader queues op-ed global finished
 autoanimedownloader queues delete watch-first --yes
@@ -252,8 +259,9 @@ set` replaces the lists the JSON names and keeps the others; given several ids (
 that for each queue, as the Priorities page does for the queues ticked: the lists the file names
 become the same in all of them, the others stay each queue's own. The ignore list is the default
 queue's alone (every queue shares it): only `queues priorities set default <file>` sends it, and
-with several ids or `--all` the file's is sent to no queue. A null list in the file is skipped
-(`[]` empties one), and a mistyped id changes no queue. `animes queue <id> default` moves an
+with several ids or `--all` the file's is sent to no queue. A family's lists go under its key
+(`{"bd": {"fansubs": [...]}}` changes BD's alone). A null list in the file is skipped, inside a
+family too (`[]` empties one), and a mistyped id changes no queue. `animes queue <id> default` moves an
 anime back.
 
 `queues categories` is which Nyaa categories a queue searches: `english`, `non-english` and `raw`,
@@ -268,6 +276,13 @@ on every check, instead of waiting for the daily sweep. A queue follows the glob
 (`config set right_away_airing true`, off by default) until `set <id>... on|off` gives it its own;
 `global` makes it follow again. Same ids and `--all` as `queues categories`.
 
+`queues limits` is a queue's own size ceilings and seeders floor over the global
+`max_episode_torrent_size_gb`, `max_batch_torrent_size_gb` and `min_seeders` (`PUT/DELETE
+/queues/{id}/limits`, decisions/197). `set` changes only the limits its flags name
+(`--episode-gb`, `--pack-gb`, `--min-seeders`; `0` turns one off for the queue) and keeps each
+queue's others; `global` makes every limit follow the global value again; `get` shows each value
+and whether it is the queue's own. The default queue always follows the global ones. Same ids and
+`--all` as `queues categories`.
 `queues op-ed` is whether a queue's finished anime get their creditless openings and endings
 (`animes op-ed`). A queue follows the global setting (`config set download_op_ed true`, off by
 default) until `set <id>... on|off` gives it its own; `global` makes it follow again. An anime's own
@@ -314,6 +329,66 @@ torrents are paused, and its files stay; no automatic delete rule touches them. 
 off and resumes the torrents the blacklist paused (not one you had paused yourself). It is not
 `excluded_lists`, which names AniList custom lists. `animes --type blacklisted` shows both kinds.
 
+## Lists
+
+```bash
+autoanimedownloader lists                                   # every list, with how many anime it holds now
+autoanimedownloader lists add "Kids — dubbed"               # an empty list; its id is printed
+autoanimedownloader lists source add kids-dubbed --account anilist:me --status CURRENT
+autoanimedownloader lists source add kids-dubbed --account anilist:me --custom-list Kids
+autoanimedownloader lists source add kids-dubbed --added-by-hand
+autoanimedownloader lists anime add kids-dubbed 21 154587   # picked one by one (AniList media ids)
+autoanimedownloader lists except add kids-dubbed 101922     # left out even when a source brings it
+autoanimedownloader lists show kids-dubbed                  # sources numbered, and the anime it holds now
+autoanimedownloader lists source remove kids-dubbed 2
+autoanimedownloader lists rename kids-dubbed "Kids"
+autoanimedownloader lists delete kids-dubbed --yes
+```
+
+The lists made in the app say which anime a filter applies to (decisions/199). A list holds the anime
+of its sources, plus the anime picked one by one, minus its exceptions. A source is an account's
+status list (`--account anilist:<user>|mal:<user> --status CURRENT|PLANNING|COMPLETED|DROPPED|PAUSED|REPEATING`),
+an AniList custom list (`--account anilist:<user> --custom-list <name>`) or the anime added by hand
+(`--added-by-hand`). A source only brings what the app downloads at all: a status in
+`download_statuses`, and a custom list's entries in those statuses or a download custom list. What a
+list holds comes from the last check's fetch, so a new source shows its anime after the next check.
+Every change reads the list (`GET /lists`) and saves it whole (`PUT /lists/{id}`).
+
+## Filters
+
+```bash
+autoanimedownloader filters                                  # every filter: priority, on/off, lists
+autoanimedownloader filters add "Dual audio BD"              # enabled, priority 0, on no list
+autoanimedownloader filters lists dual-audio-bd kids-dubbed  # the lists it applies to
+autoanimedownloader filters priority dual-audio-bd 20
+autoanimedownloader filters show dual-audio-bd --json > f.json   # edit the fields, then:
+autoanimedownloader filters set dual-audio-bd f.json
+autoanimedownloader filters disable dual-audio-bd
+autoanimedownloader filters for 154587                       # its lists and the filters that apply
+autoanimedownloader filters delete dual-audio-bd --yes
+```
+
+A filter applies to the anime of its lists (decisions/200). A release is taken by the
+highest-priority filter that accepts it, and the ranking orders only the releases of one filter; an
+anime with filters takes nothing they all refuse, and the check reports `filtered_out` with the
+field that refused the most. An anime in no list a filter uses downloads as before, and a torrent you
+pick yourself is never refused. `set` merges a JSON file over the filter: every field set must pass,
+an empty one matches anything. A list field (`resolutions`, `sources`, `services`, `video_codecs`,
+`bit_depths`, `audio_codecs`, `audio_channels`, `audio_languages`, `subtitle_languages`,
+`subtitles` — `hardsub`/`softsub`, `containers`, `release_groups` — wildcards, `other` —
+`uncensored`, `repack`, `batch`, `trusted`, `remake`) is `{"match": [...], "except": [...], "logic":
+"any"|"all"}`, Except winning; `releases` is `{"match", "except", "regex": true|false}` over the whole
+name; `size_gb_per_episode` and `seeders` are `{"min", "max"}`; `kinds` limits it to `episode`,
+`pack` or `movie`; `when_not_stated` picks its own mode (decisions/201; the default is
+`config set filters_when_not_stated …`).
+
+```json
+{"audio_languages": {"match": ["ja", "en"], "logic": "all"},
+ "subtitles": {"except": ["hardsub"]},
+ "sources": {"match": ["bd", "bdrip", "bdremux"]},
+ "kinds": ["pack", "movie"]}
+```
+
 ## Reviews
 
 ```bash
@@ -321,6 +396,7 @@ autoanimedownloader reviews                         # every release held for rev
 autoanimedownloader reviews list --anime 20605      # one anime's, with its remembered rejections
 autoanimedownloader reviews accept 20605-1234567    # download it and keep its title as an alias
 autoanimedownloader reviews reject 20605-1234567 --title   # and every release with that title
+autoanimedownloader reviews skip 20605-7654321      # a large download: leave it out, the next one goes
 autoanimedownloader reviews unreject 20605 --title "Tokyo Ghoul re"
 ```
 
@@ -333,6 +409,10 @@ holds a release with its title again (and takes the other held ones with it), ne
 search hold it again. `unreject` undoes one (`--name` for a release, `--title` for a title, as
 `list --anime` shows them).
 
+A **large download** (`kind` `large`) is a release that matched outright but is over
+`ask_first_above_gb` (decisions/196): its episodes wait here for your OK. `accept` downloads it
+(no alias is kept, its name already matches); `skip` is `reject --release`: the release is left out
+for good and the next one for those episodes goes.
 ## Found files
 
 ```bash

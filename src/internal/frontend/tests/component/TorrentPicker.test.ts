@@ -641,3 +641,48 @@ describe('TorrentPicker — choosing files', () => {
     expect(screen.getByText('Tick at least one file to download.')).toBeTruthy()
   })
 })
+
+// A pack only the pack ceiling refused is listed last, greyed with its chip, never recommended; a
+// pick of it says "Download anyway" (decisions/197).
+describe('TorrentPicker — above the size ceiling', () => {
+  it('lists the pack greyed out and downloads it anyway on a pick', async () => {
+    getTorrentCandidates.mockResolvedValue({
+      query: 'Frieren',
+      media: media(),
+      items: [
+        candidate(),
+        candidate({ name: '[Big] Frieren BDRemux', nyaa_id: 333, magnet: 'magnet:?xt=urn:btih:ccc', size_bytes: 180_000_000_000, above_ceiling: true }),
+      ],
+    })
+    await mountPicker()
+    const options = screen.getAllByRole('option')
+    expect(within(options[1]).getByText('Above the size ceiling')).toBeInTheDocument()
+    expect(within(options[1]).queryByText('Recommended')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Download this' })).toBeInTheDocument()
+
+    await fireEvent.click(options[1])
+    await fireEvent.click(await screen.findByRole('button', { name: 'Download anyway' }))
+    await waitFor(() => expect(addStandaloneAnime).toHaveBeenCalled())
+    expect(JSON.stringify(addStandaloneAnime.mock.calls[0])).toContain('magnet:?xt=urn:btih:ccc')
+  })
+})
+
+// Grouped by filter (decisions/200): the filter that takes a release is a chip, a release no
+// filter takes says so, is never recommended, and is still selectable.
+describe('TorrentPicker — filters', () => {
+  it('shows the filter or the refusing field on each row', async () => {
+    getTorrentCandidates.mockResolvedValue({
+      query: 'Frieren',
+      media: media(),
+      items: [
+        candidate({ filter: 'Dual audio', filter_priority: 20 }),
+        candidate({ name: 'Plain pack', nyaa_id: 444, magnet: 'magnet:?xt=urn:btih:ddd', rejected: true, failed_field: 'audio_languages' }),
+      ],
+    })
+    await mountPicker()
+    const options = screen.getAllByRole('option')
+    expect(within(options[0]).getByText('Filter: Dual audio')).toBeInTheDocument()
+    expect(within(options[1]).getByText('No filter takes it (audio_languages)')).toBeInTheDocument()
+    expect(within(options[1]).queryByText('Recommended')).toBeNull()
+  })
+})

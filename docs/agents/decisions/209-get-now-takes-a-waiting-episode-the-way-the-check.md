@@ -67,3 +67,7 @@ its next check reads the feed sooner, and the button works the same. Without the
   each with its own semantics.
 - Charging the search queue's budget: it would make the click wait or fail when the day's budget is
   spent, and the budget exists to pace the app's own searches.
+
+**Amendment (see [#196](196-a-download-over-the-ask-first-size-waits-for-the.md), [#200](200-a-release-is-taken-by-the-highest-priority-filter.md)):** "the way the check would" includes the filters, the queue's
+own limits, the skipped releases and the ask-first gate: over `ask_first_above_gb` Get now
+downloads nothing, answers `ask` and holds the release in To review at once ([#196](196-a-download-over-the-ask-first-size-waits-for-the.md)).

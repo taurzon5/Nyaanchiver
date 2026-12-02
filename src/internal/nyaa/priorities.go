@@ -1,53 +1,188 @@
 package nyaa
 
 import (
+	"encoding/json"
+	"slices"
 	"sort"
 	"strings"
 	"sync/atomic"
 )
 
-// Priorities defines the ordered lists that govern torrent ranking and filtering.
-// Index in the list = priority (lower = better). An item missing from the list
-// is treated as worst (goes to the end).
+// The source families (decisions/195): every release belongs to one by its source, and each has a
+// ranking of its own. An untagged release is WEB-DL (decisions/107).
+const (
+	FamilyBD    = "bd"
+	FamilyWeb   = "web"
+	FamilyDVDTV = "dvd_tv"
+)
+
+// Families are the family keys, in the default order.
+var Families = []string{FamilyBD, FamilyWeb, FamilyDVDTV}
+
+// familySources are the canonical sources (the Release vocabulary) of each family.
+var familySources = map[string][]string{
+	FamilyBD:    {"bdremux", "bd", "bdrip"},
+	FamilyWeb:   {"web-dl", "webrip"},
+	FamilyDVDTV: {"tv", "dvd", "hdtv"},
+}
+
+// FamilyCriteria are the criteria a family's ranking can order. Uncensored and resolution are not
+// among them: they compare every release before the family does (decisions/195).
+var FamilyCriteria = []string{"health", "source", "codec", "fansub", "audio", "size"}
+
+// FamilyRanking is how one source family orders its releases: its own criteria order and its own
+// lists. A list's index is its priority (lower = better); a token missing from a list is the worst.
+type FamilyRanking struct {
+	// CriteriaOrder is the order the family's criteria apply in: health, source, codec, fansub,
+	// audio, size. A criterion left out doesn't count.
+	CriteriaOrder []string `json:"criteria_order"`
+	// Sources orders the family's own sources (bdremux, bd, bdrip in BD).
+	Sources []string `json:"sources"`
+	Fansubs []string `json:"fansubs"`
+	Codecs  []string `json:"codecs"`
+	Audio   []string `json:"audio"`
+}
+
+// Priorities is a ranking: what every release is compared by first, the order of the source
+// families, and each family's own ranking (decisions/195). A release is compared by uncensored,
+// then resolution (one shared list), then its family's place in Families; two releases of the same
+// family are then ordered by that family's ranking.
 type Priorities struct {
-	// CriteriaOrder is the order in which sort criteria are applied.
-	// Valid values: uncensored, source, resolution, codec, fansub, audio, health, size.
+	Resolutions []string `json:"resolutions"`
+	// Families orders the source families: bd, web, dvd_tv.
+	Families []string      `json:"families"`
+	BD       FamilyRanking `json:"bd"`
+	Web      FamilyRanking `json:"web"`
+	DVDTV    FamilyRanking `json:"dvd_tv"`
+	// IgnoreList: substrings (case-insensitive) that discard the release outright. Shared by every
+	// queue (decisions/164).
+	IgnoreList []string `json:"ignore_list"`
+}
+
+// Family is the ranking of family (one of Families); nil for an unknown key.
+func (p *Priorities) Family(family string) *FamilyRanking {
+	switch family {
+	case FamilyBD:
+		return &p.BD
+	case FamilyWeb:
+		return &p.Web
+	case FamilyDVDTV:
+		return &p.DVDTV
+	}
+	return nil
+}
+
+// legacyPriorities is the ranking before the families (one criteria order and one list of each kind
+// for every release). config.json, queues.json and an old `priorities set` file still carry it.
+type legacyPriorities struct {
 	CriteriaOrder []string `json:"criteria_order"`
 	Fansubs       []string `json:"fansubs"`
-	Resolutions   []string `json:"resolutions"`
 	Sources       []string `json:"sources"`
 	Codecs        []string `json:"codecs"`
 	Audio         []string `json:"audio"`
-	// IgnoreList: substrings (case-insensitive) that discard the release outright.
-	IgnoreList []string `json:"ignore_list"`
+}
+
+// UnmarshalJSON decodes over p, so a list the JSON leaves out keeps its value (the partial PUTs,
+// decisions/161, and LoadConfigs over the defaults). The old one-ranking keys are read too and
+// applied to every family first (decisions/195): its criteria order without uncensored and
+// resolution, which now come first for every release, and without audio in WEB and DVD/TV, where
+// audio never counted for episodes; its sources split into the families' own lists, the family
+// order taken from where each family first appears. The new keys then apply on top.
+func (p *Priorities) UnmarshalJSON(data []byte) error {
+	var legacy legacyPriorities
+	if err := json.Unmarshal(data, &legacy); err != nil {
+		return err
+	}
+	p.applyLegacy(legacy)
+	type plain Priorities
+	return json.Unmarshal(data, (*plain)(p))
+}
+
+func (p *Priorities) applyLegacy(l legacyPriorities) {
+	if l.CriteriaOrder != nil {
+		for _, family := range Families {
+			order := make([]string, 0, len(l.CriteriaOrder))
+			for _, c := range l.CriteriaOrder {
+				if c == "uncensored" || c == "resolution" || (c == "audio" && family != FamilyBD) {
+					continue
+				}
+				order = append(order, c)
+			}
+			p.Family(family).CriteriaOrder = order
+		}
+	}
+	for _, family := range Families {
+		r := p.Family(family)
+		if l.Fansubs != nil {
+			r.Fansubs = slices.Clone(l.Fansubs)
+		}
+		if l.Codecs != nil {
+			r.Codecs = slices.Clone(l.Codecs)
+		}
+		if l.Audio != nil {
+			r.Audio = slices.Clone(l.Audio)
+		}
+	}
+	if l.Sources != nil {
+		var order []string
+		for _, s := range l.Sources {
+			if family := sourceFamily(s); !slices.Contains(order, family) {
+				order = append(order, family)
+			}
+		}
+		for _, family := range Families {
+			if !slices.Contains(order, family) {
+				order = append(order, family)
+			}
+			var own []string
+			for _, s := range l.Sources {
+				if sourceFamily(s) == family {
+					own = append(own, strings.ToLower(s))
+				}
+			}
+			p.Family(family).Sources = own
+		}
+		p.Families = order
+	}
 }
 
 // DefaultPriorities faithfully reproduces the original hardcoded maps/regexes.
 // All lowercase (the lookup compares against lowercase tokens).
 func DefaultPriorities() Priorities {
+	// health comes before fansub: it was 7th of 8 in a lexicographic sort and was never reached
+	// (resolution/fansub decided first), so a torrent with 12 seeders beat one with 400 for being
+	// from a better-placed fansub.
+	fansubs := []string{
+		"subsplease", "erai-raws", "judas", "toonshub", "asw",
+		"ember", "hd-zone", "kamig", "remix", "aniverse", "dub", "raw",
+	}
+	// H.264 first: plays directly on any player, no server-side transcode (which burns the subtitle
+	// into the video and desyncs it). Whoever prefers a smaller file switches via the preset on the
+	// priorities screen. "x265"/"x264" don't go in because ExtractCodec already canonicalizes them to
+	// "hevc"/"h.264" — they would be inert tokens.
+	codecs := []string{"h.264", "hevc", "av1", "xvid"}
+	audio := []string{"flac", "dts-hd", "truehd", "ddp", "dts", "aac", "ac3", "mp3"}
+	family := func(order, sources []string) FamilyRanking {
+		return FamilyRanking{
+			CriteriaOrder: order,
+			Sources:       sources,
+			Fansubs:       slices.Clone(fansubs),
+			Codecs:        slices.Clone(codecs),
+			Audio:         slices.Clone(audio),
+		}
+	}
 	return Priorities{
-		// health comes before fansub: it was 7th of 8 in a lexicographic sort and was never
-		// reached (resolution/fansub decided first), so a torrent with 12 seeders beat one
-		// with 400 for being from a better-placed fansub. source sits after health and after
-		// resolution so a healthy 1080p WEB beats a fragile or 720p BD.
-		CriteriaOrder: []string{"uncensored", "resolution", "health", "source", "codec", "fansub", "audio", "size"},
-		Fansubs: []string{
-			"subsplease", "erai-raws", "judas", "toonshub", "asw",
-			"ember", "hd-zone", "kamig", "remix", "aniverse", "dub", "raw",
-		},
-		// Only the canonical tokens ExtractResolution can return: "4k"/"uhd" become
-		// "2160p", "fhd" becomes "1080p", "hd" becomes "720p". 4K below 720p is deliberate —
-		// 4K anime is almost always an upscale of a 1080p master.
+		// Only the canonical tokens ExtractResolution can return: "4k"/"uhd" become "2160p", "fhd"
+		// becomes "1080p", "hd" becomes "720p". 4K below 720p is deliberate — 4K anime is almost
+		// always an upscale of a 1080p master.
 		Resolutions: []string{"1080p", "720p", "1440p", "2160p", "480p"},
-		// BDRemux is the untouched bitstream from the disc; BDRip is a reencode.
-		Sources: []string{"bdremux", "bd", "bdrip", "web-dl", "webrip", "tv", "dvd", "hdtv"},
-		// H.264 first: plays directly on any player, no server-side transcode (which burns
-		// the subtitle into the video and desyncs it). Whoever prefers a smaller file
-		// switches via the preset on the priorities screen. "x265"/"x264" don't go in
-		// because ExtractCodec already canonicalizes them to "hevc"/"h.264" — they would
-		// be inert tokens.
-		Codecs:     []string{"h.264", "hevc", "av1", "xvid"},
-		Audio:      []string{"flac", "dts-hd", "truehd", "ddp", "dts", "aac", "ac3", "mp3"},
+		Families:    slices.Clone(Families),
+		// The BD encodes before BDRemux, the untouched bitstream from the disc: a remux of a season is
+		// tens of GiB for what an encode gives in a few (the user's choice, decisions/195). Audio ranks
+		// BD only: it is where the tracks differ (FLAC, dual audio), the place it had before the families.
+		BD:         family([]string{"health", "source", "codec", "fansub", "audio", "size"}, []string{"bd", "bdrip", "bdremux"}),
+		Web:        family([]string{"health", "source", "codec", "fansub", "size"}, []string{"web-dl", "webrip"}),
+		DVDTV:      family([]string{"health", "source", "codec", "fansub", "size"}, []string{"tv", "dvd", "hdtv"}),
 		IgnoreList: []string{"[dub]", "[raw]", "[hardcoded]", "[hc]", "re-encode"},
 	}
 }
@@ -97,23 +232,21 @@ func ShouldIgnore(torrentName string) bool {
 	return false
 }
 
-// criterionCompare maps criterion name → comparator (a better than b ⇒ <0). p is the ranking in
-// use: the active one, or a download queue's own (decisions/164).
-var criterionCompare = map[string]func(p *Priorities, a, b TorrentResult) int{
-	"uncensored": func(_ *Priorities, a, b TorrentResult) int {
-		return boolBetter(isUncensored(a.Name), isUncensored(b.Name))
+// familyCompare maps a family criterion → comparator (a better than b ⇒ <0), with the family's
+// ranking r.
+var familyCompare = map[string]func(r *FamilyRanking, a, b TorrentResult) int{
+	"fansub": func(r *FamilyRanking, a, b TorrentResult) int {
+		return fansubPriority(r.Fansubs, a.Name) - fansubPriority(r.Fansubs, b.Name)
 	},
-	"resolution": resCompare,
-	"fansub": func(p *Priorities, a, b TorrentResult) int {
-		return fansubPriority(p, a.Name) - fansubPriority(p, b.Name)
+	"source": func(r *FamilyRanking, a, b TorrentResult) int {
+		return priorityIndex(r.Sources, releaseSource(a.Name)) - priorityIndex(r.Sources, releaseSource(b.Name))
 	},
-	"source": sourceCompare,
-	"codec":  codecCompare,
-	"audio": func(p *Priorities, a, b TorrentResult) int {
-		return audioPriority(p, extractAudio(a.Name)) - audioPriority(p, extractAudio(b.Name))
+	"codec": codecCompare,
+	"audio": func(r *FamilyRanking, a, b TorrentResult) int {
+		return priorityIndex(r.Audio, extractAudio(a.Name)) - priorityIndex(r.Audio, extractAudio(b.Name))
 	},
-	"health": func(_ *Priorities, a, b TorrentResult) int { return healthTier(b) - healthTier(a) }, // higher tier is better
-	"size":   func(_ *Priorities, a, b TorrentResult) int { return sizeCompare(a, b) },
+	"health": func(_ *FamilyRanking, a, b TorrentResult) int { return healthTier(b) - healthTier(a) }, // higher tier is better
+	"size":   func(_ *FamilyRanking, a, b TorrentResult) int { return sizeCompare(a, b) },
 }
 
 // healthTierFloors are the floors of the health tiers: seeders 0–9 / 10–49 / 50+ ⇒ tier
@@ -159,16 +292,16 @@ func boolBetter(a, b bool) int {
 // x265 — exactly the opposite of what the codec list configures. Same rule as an
 // unreadable size in filterBySize: data that couldn't be read is no reason to punish
 // the release.
-func codecCompare(p *Priorities, a, b TorrentResult) int {
+func codecCompare(r *FamilyRanking, a, b TorrentResult) int {
 	ca, cb := ExtractCodec(a.Name), ExtractCodec(b.Name)
 	if ca == "" || cb == "" {
 		return 0
 	}
-	return codecPriority(p, ca) - codecPriority(p, cb)
+	return priorityIndex(r.Codecs, ca) - priorityIndex(r.Codecs, cb)
 }
 
-// resCompare reproduces the current logic: both with a resolution → by index;
-// whoever has a resolution beats whoever is nil; both nil → tie.
+// resCompare: both with a resolution → by index; whoever has a resolution beats whoever is nil;
+// both nil → tie.
 func resCompare(p *Priorities, a, b TorrentResult) int {
 	switch {
 	case a.Resolution != nil && b.Resolution != nil:
@@ -196,67 +329,70 @@ func sizeCompare(a, b TorrentResult) int {
 	return 0
 }
 
-// sortByCriteria sorts results by p, applying the criteria in the given order and skipping those
-// not in the registry.
-func sortByCriteria(p *Priorities, results []TorrentResult, criteria []string) []TorrentResult {
+// releaseSource is the name's source in the Release vocabulary, an untagged name being WEB-DL:
+// weekly SubsPlease and most WEB packs carry no source token, and "either side empty ⇒ tie" would
+// make untagged WEB tie a tagged BD and throw the source away (decisions/107).
+func releaseSource(name string) string {
+	if s := canonicalSources[ExtractSource(name)]; s != "" {
+		return s
+	}
+	return defaultSource
+}
+
+// sourceFamily is the family of a source token (any case); an unknown one is WEB, like an untagged
+// name.
+func sourceFamily(source string) string {
+	s := strings.ToLower(source)
+	for family, sources := range familySources {
+		if slices.Contains(sources, s) {
+			return family
+		}
+	}
+	return FamilyWeb
+}
+
+// ReleaseFamily is the source family of a release name.
+func ReleaseFamily(name string) string { return sourceFamily(releaseSource(name)) }
+
+// compareReleases is the ranking (decisions/195): uncensored, then resolution, then the family's
+// place in Families, then — same family — that family's criteria in its order. a better than b ⇒ <0.
+func compareReleases(p *Priorities, a, b TorrentResult) int {
+	if d := boolBetter(isUncensored(a.Name), isUncensored(b.Name)); d != 0 {
+		return d
+	}
+	if d := resCompare(p, a, b); d != 0 {
+		return d
+	}
+	fa, fb := ReleaseFamily(a.Name), ReleaseFamily(b.Name)
+	if fa != fb {
+		return priorityIndex(p.Families, fa) - priorityIndex(p.Families, fb)
+	}
+	r := p.Family(fa)
+	for _, c := range r.CriteriaOrder {
+		cmp, ok := familyCompare[c]
+		if !ok {
+			continue
+		}
+		if d := cmp(r, a, b); d != 0 {
+			return d
+		}
+	}
+	return 0
+}
+
+// SortTorrentResults sorts releases with the active ranking: every kind (loose episodes, packs,
+// movies) the same way, the source included (decisions/195).
+func SortTorrentResults(results []TorrentResult) []TorrentResult {
+	return SortTorrentResultsBy(ActivePriorities(), results)
+}
+
+// SortTorrentResultsBy is SortTorrentResults with a ranking of its own: a download queue's
+// (decisions/164). A stable sort: releases the ranking can't tell apart keep their order.
+func SortTorrentResultsBy(p Priorities, results []TorrentResult) []TorrentResult {
 	sorted := make([]TorrentResult, len(results))
 	copy(sorted, results)
 	sort.SliceStable(sorted, func(i, j int) bool {
-		for _, c := range criteria {
-			cmp, ok := criterionCompare[c]
-			if !ok {
-				continue
-			}
-			if d := cmp(p, sorted[i], sorted[j]); d != 0 {
-				return d < 0
-			}
-		}
-		return false
+		return compareReleases(&p, sorted[i], sorted[j]) < 0
 	})
 	return sorted
-}
-
-var episodeCriteria = map[string]bool{"uncensored": true, "resolution": true, "codec": true, "fansub": true, "health": true, "size": true}
-
-var finishedSeriesCriteria = map[string]bool{
-	"uncensored": true, "resolution": true, "health": true, "source": true,
-	"codec": true, "fansub": true, "size": true,
-}
-
-// sourceCompare ranks by the sources list. An empty extract (weekly SubsPlease, most WEB
-// packs) canonicalizes to web-dl so it ties a tagged WEB-DL and loses to BD — the codec-style
-// "either side empty ⇒ tie" would make untagged WEB tie a tagged BD and throw the criterion
-// away (decisions/107).
-func sourceCompare(p *Priorities, a, b TorrentResult) int {
-	return sourcePriority(p, canonicalSource(ExtractSource(a.Name))) - sourcePriority(p, canonicalSource(ExtractSource(b.Name)))
-}
-
-func canonicalSource(source string) string {
-	if source == "" {
-		return "web-dl"
-	}
-	return source
-}
-
-// SortFinishedSeriesResults is the series sort when Media.Status is FINISHED: same
-// criteria as SortTorrentResults plus source. The daemon calls this as a second full
-// sort; ScrapNyaa* keep using SortTorrentResults (decisions/107).
-func SortFinishedSeriesResults(results []TorrentResult) []TorrentResult {
-	return SortFinishedSeriesResultsBy(ActivePriorities(), results)
-}
-
-// SortFinishedSeriesResultsBy is SortFinishedSeriesResults with a ranking of its own: a download
-// queue's (decisions/164).
-func SortFinishedSeriesResultsBy(p Priorities, results []TorrentResult) []TorrentResult {
-	return sortByCriteria(&p, results, filterCriteria(p.CriteriaOrder, finishedSeriesCriteria))
-}
-
-func filterCriteria(order []string, allowed map[string]bool) []string {
-	out := make([]string, 0, len(order))
-	for _, c := range order {
-		if allowed[c] {
-			out = append(out, c)
-		}
-	}
-	return out
 }

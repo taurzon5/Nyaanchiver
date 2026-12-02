@@ -44,6 +44,7 @@
   import ShokoMatchPanel from "../components/ShokoMatchPanel.svelte";
   import AnimeRootPicker from "../components/AnimeRootPicker.svelte";
   import AnimeQueuePicker from "../components/AnimeQueuePicker.svelte";
+  import AnimeFiltersPanel from "../components/AnimeFiltersPanel.svelte";
   import AnimeOPEDPanel from "../components/AnimeOPEDPanel.svelte";
   import AnimeReleasesPanel from "../components/AnimeReleasesPanel.svelte";
   import AnimeReviewPanel from "../components/AnimeReviewPanel.svelte";
@@ -348,6 +349,8 @@
         toast.success(m.detail_toast_get_now_added({ number: ep.episode_number }));
       } else if (result.episodes.some((e) => e.outcome === "same")) {
         toast.info(m.detail_toast_get_now_already({ number: ep.episode_number }));
+      } else if (result.episodes.some((e) => e.outcome === "ask")) {
+        toast.info(m.detail_toast_get_now_ask({ number: ep.episode_number }));
       } else {
         toast.info(m.detail_toast_get_now_none({ number: ep.episode_number }));
       }
@@ -364,9 +367,18 @@
   function findAgainToast(result: FindAgainResult) {
     const changed = result.episodes.filter((e) => e.outcome === "replaced" || e.outcome === "added").length;
     const none = result.episodes.filter((e) => e.outcome === "none").length;
+    // Over the ask-first size the app waits for an OK instead (decisions/196).
+    const asks = result.episodes.filter((e) => e.outcome === "ask").length;
     if (changed > 0) {
       toast.success(m.detail_toast_find_again_changed({ count: changed }));
-    } else if (none === result.episodes.length) {
+    }
+    if (asks > 0) {
+      toast.info(m.detail_toast_find_again_ask({ count: asks }));
+    }
+    if (changed > 0 || asks > 0) {
+      return;
+    }
+    if (none === result.episodes.length) {
       toast.info(m.detail_toast_find_again_none());
     } else {
       toast.info(m.detail_toast_find_again_same());
@@ -1142,6 +1154,7 @@
   <ShokoMatchPanel animeId={animeId} shoko={detail?.shoko} />
   <AnimeRootPicker {animeId} />
   <AnimeQueuePicker {animeId} />
+  <AnimeFiltersPanel {animeId} />
   <AnimeOPEDPanel {animeId} />
   <AnimeReviewPanel {animeId} />
 
@@ -1195,6 +1208,10 @@
             {#each animeIssues as issue (issue.code)}
               <li>
                 {issueMessage(issue)}{#if batchNote(issue)} · {batchNote(issue)}{/if}
+                <!-- Packs only the ceiling refused: the picker offers them greyed out (decisions/197). -->
+                {#if issue.code === "packs_above_size_limit"}
+                  · <a href="#/status/{animeId}/torrents" class="font-semibold underline" data-testid="download-anyway-link">{$locale && m.lastcheck_packs_above_size_limit_link()}</a>
+                {/if}
               </li>
             {/each}
           </ul>

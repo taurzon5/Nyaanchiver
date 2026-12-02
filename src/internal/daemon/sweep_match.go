@@ -157,11 +157,16 @@ func (c *checkRows) offlineFor(configs *files.Config, anime anilist.MediaList, q
 // stored rows instead of Nyaa's pages. No miss backoff: nothing goes online. A pack's file list is
 // still read from its Nyaa page when its name has no range: the page opened only when needed.
 func (c *checkRows) offlineSearcher(configs *files.Config, anime anilist.MediaList, queue files.DownloadQueue, aliases []string) nyaaSearcher {
-	fb := fallbackFor(configs, searchSections(configs, queue))
+	fb := fallbackFor(queue.Limited(configs), searchSections(configs, queue))
+	af := filtersFor(configs, anime.Media.Id, isAnimeMovie(anime))
+	if af != nil {
+		fb.counts = af.counts
+	}
 	rows := c.offlineFor(configs, anime, queue)
 	fb.offline = rows.offline
 	s := defaultNyaaSearcherFor(fb, aliases)
 	s.ranking = queue.Priorities
+	s.filters = af
 	s.misses = nil
 	if id := anime.Media.Id; c.isNew(id) || c.awaitingFirst[id] {
 		// Until its first online search, a new anime's old episodes stay out of every check, not

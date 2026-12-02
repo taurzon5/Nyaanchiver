@@ -1988,7 +1988,7 @@ func TestScrapNyaaForMovie_FindsMovieTorrents(t *testing.T) {
 	}
 }
 
-func TestSortMovieResults_SortsByTechnicalQuality(t *testing.T) {
+func TestSortTorrentResults_MovieBDBeatsWEBAtTheSameResolution(t *testing.T) {
 	resolution1080p := "1080p"
 	resolution720p := "720p"
 
@@ -1999,15 +1999,19 @@ func TestSortMovieResults_SortsByTechnicalQuality(t *testing.T) {
 		{Name: "[Group] Movie HDTV 720p AAC [720p]", Resolution: &resolution720p},
 	}
 
-	sorted := nyaa.SortMovieResults(results)
+	sorted := nyaa.SortTorrentResults(results)
 
-	// First must be BD (best source)
+	// First must be BD (the BD family before WEB, decisions/195)
 	if !strings.Contains(sorted[0].Name, "BD ") && !strings.Contains(sorted[0].Name, "BDRip") {
 		t.Fatalf("Expected BD or BDRip first, got: %s", sorted[0].Name)
 	}
 
-	// Second must have the better priority (priority: source > resolution > codec > fansub > audio >
-	// seeders > size)
+	if !strings.Contains(sorted[0].Name, "Movie BD 1080p") {
+		t.Fatalf("BD must beat BDRip inside the BD family, got: %s", sorted[0].Name)
+	}
+	if !strings.Contains(sorted[len(sorted)-1].Name, "HDTV 720p") {
+		t.Fatalf("the 720p release must be last (resolution first), got: %s", sorted[len(sorted)-1].Name)
+	}
 }
 
 func TestTitleMatchesQuery_AcceptsCorrectTorrents(t *testing.T) {
@@ -2496,11 +2500,49 @@ func TestScrapNyaaForAnime_OversizedBatchDoesNotStopPagination(t *testing.T) {
 	if len(urls) < 2 {
 		t.Fatalf("3 giant packs must not end the descent: want >=2 fetches, got %d: %v", len(urls), urls)
 	}
-	if len(results) != 1 {
-		t.Fatalf("want only the 61 GiB pack, got %d: %v", len(results), results)
+	// The giant packs stay in the results, flagged, for "download anyway" (decisions/197); only the
+	// 61 GiB one fits.
+	var fit []string
+	for _, r := range results {
+		if !r.AboveCeiling {
+			fit = append(fit, r.Name)
+		}
 	}
-	if !strings.Contains(results[0].Name, "575-782") {
-		t.Fatalf("want the 61 GiB partial pack, got %q", results[0].Name)
+	if len(results) != 4 || len(fit) != 1 || !strings.Contains(fit[0], "575-782") {
+		t.Fatalf("want 4 rows with only the 61 GiB partial pack under the ceiling, got %d rows, fit %v", len(results), fit)
+	}
+}
+
+// A scope's own ceiling (a download queue's, decisions/197) replaces the pushed global one: at 200
+// GiB the 171.8 and 190.3 GiB packs fit and count toward the floor, so page 1 is enough.
+func TestScrapNyaaForAnime_ScopeCeilingReplacesTheGlobalOne(t *testing.T) {
+	defer nyaa.SetMaxSearchPages(5)()
+	defer nyaa.SetMaxBatchTorrentSizeGB(100)()
+
+	var urls []string
+	defer mockHttpGetPerURL(func(url string) string {
+		if strings.Contains(url, "&p=") {
+			return pageWithRows()
+		}
+		return pageWithRows(
+			rowWithSize("[G] One Piece 001-1100 [1080p] (Batch)", "587.5 GiB"),
+			rowWithSize("[G] One Piece 001-574 [1080p] (Batch)", "171.8 GiB"),
+			rowWithSize("[G] One Piece 0892-1089 [1080p] (Batch)", "190.3 GiB"),
+		)
+	}, &urls)()
+
+	results, err := nyaa.ScrapNyaaForAnime(nyaa.EnglishScope.WithBatchCeiling(200), "One Piece", nil, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	above := 0
+	for _, r := range results {
+		if r.AboveCeiling {
+			above++
+		}
+	}
+	if above != 1 {
+		t.Fatalf("want only the 587.5 GiB pack above a 200 GiB ceiling, got %d", above)
 	}
 }
 
@@ -2820,6 +2862,37 @@ func TestTitleMatchesQuery_OldUnmarkedReleases(t *testing.T) {
 		if nyaa.TitleMatchesQuery(c.name, c.query) {
 			t.Errorf("%q should not match %q", c.name, c.query)
 		}
+	}
+}
+
+// A row the anime's filters refuse doesn't count toward the pagination floor (decisions/200), the
+// #80 trap again: three refused packs on page 1 must not end the descent.
+func TestScrapNyaaForAnime_RowsTheFiltersRefuseDoNotStopPagination(t *testing.T) {
+	defer nyaa.SetMaxSearchPages(5)()
+	defer nyaa.SetMaxBatchTorrentSizeGB(0)()
+
+	var urls []string
+	defer mockHttpGetPerURL(func(url string) string {
+		if strings.Contains(url, "&p=2") {
+			return pageWithRows(rowWithSize("[Good] One Piece 575-782 [1080p] (Batch)", "61.0 GiB"))
+		}
+		if strings.Contains(url, "&p=") {
+			return pageWithRows()
+		}
+		return pageWithRows(
+			rowWithSize("[Bad] One Piece 001-100 [1080p] (Batch)", "60 GiB"),
+			rowWithSize("[Bad] One Piece 101-200 [1080p] (Batch)", "60 GiB"),
+			rowWithSize("[Bad] One Piece 201-300 [1080p] (Batch)", "60 GiB"),
+		)
+	}, &urls)()
+
+	scope := nyaa.EnglishScope.WithCounts(func(tr nyaa.TorrentResult) bool { return !strings.HasPrefix(tr.Name, "[Bad]") })
+	results, err := nyaa.ScrapNyaaForAnime(scope, "One Piece", nil, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(urls) < 2 || len(results) != 4 {
+		t.Fatalf("the refused packs must not end the descent: %d fetches, %d rows", len(urls), len(results))
 	}
 }
 

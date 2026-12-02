@@ -30,6 +30,15 @@ type TorrentCandidate struct {
 	// MegapackSignals is what the name says about holding several AniList entries (season range,
 	// "Complete Series", "+ Movies"); the detail's mapping confirms it. Empty for most packs.
 	MegapackSignals []string `json:"megapack_signals,omitempty"`
+	// AboveCeiling: a pack over max_batch_torrent_size_gb (its queue's, when it has one), listed
+	// after the others; a pick of it is "download anyway" (decisions/197).
+	AboveCeiling bool `json:"above_ceiling,omitempty"`
+	// Filter is the best filter that accepts it (and its priority); Rejected means the anime has
+	// filters and none does, FailedField naming the field. Every row stays selectable (decisions/200).
+	Filter         string `json:"filter,omitempty"`
+	FilterPriority int    `json:"filter_priority,omitempty"`
+	Rejected       bool   `json:"rejected,omitempty"`
+	FailedField    string `json:"failed_field,omitempty"`
 }
 
 type TorrentCandidateMedia struct {
@@ -285,6 +294,11 @@ func mapTorrentCandidates(in []daemon.TorrentCandidate) []TorrentCandidate {
 			Category:   c.Category,
 
 			MegapackSignals: nyaa.MegapackSignals(c.Name),
+			AboveCeiling:    c.AboveCeiling,
+			Filter:          c.Filter,
+			FilterPriority:  c.FilterPriority,
+			Rejected:        c.Rejected,
+			FailedField:     c.FailedField,
 		})
 	}
 	return out

@@ -261,6 +261,22 @@ Example: the drive is shared with other media and must keep 100 GiB.
 autoanimedownloader config set min_free_disk_gb 100
 ```
 
+#### Check Free Disk Space
+
+`disk_check` · default `true`
+
+The disk guard's switch. On, a new torrent must leave Min Free Disk Space (and each download
+folder's Keep Free) after what queued downloads still have to write. Off, a download starts
+whatever the free space: only a torrent bigger than all the free space is still refused, since it
+would stall half-way. Independent of [Ask First](#ask-first-for-large-downloads): both, either or
+neither can be on.
+
+Example: the app shares a drive you manage yourself.
+
+```bash
+autoanimedownloader config set disk_check false
+```
+
 ### Lists
 
 #### AniList Usernames
@@ -784,6 +800,45 @@ Example: you want BD packs of long shows and have the space.
 autoanimedownloader config set max_batch_torrent_size_gb 300
 ```
 
+A pack above the ceiling is not downloaded on its own, but the whole-title picker (**Choose
+torrent**) lists it after the others, greyed out with **Above the size ceiling**, and picking it
+says **Download anyway**. When the app took no pack because of it, the anime's page says how many it
+found, with a link to the picker. A [download queue](#download-queues) can have its own value.
+
+#### Filters: When the Name Doesn't Say
+
+`filters_when_not_stated` · default `smart_and_groups` · `known_groups` · default SubsPlease
+
+What a [filter](webui.md#filters-filters) does with a field the release name leaves out (SubsPlease
+names no source, codec or audio). **Smart defaults, then known groups**: a missing source reads as
+WEB-DL, missing audio as Japanese and, in English-translated, missing subtitles as English; then the
+**Known groups** table fills in what a group's releases always are. **Smart defaults only**: the same
+without the table. **Not stated passes**: a filter only refuses what the name contradicts. **Not
+stated fails**: a missing field fails any filter that checks it. A filter can choose its own.
+
+Known groups lists groups whose every release is the same: SubsPlease ships as Crunchyroll WEB-DL,
+H.264, AAC 2.0, Japanese audio, English subtitles. Leave out a group whose output varies.
+
+```bash
+autoanimedownloader config set filters_when_not_stated not_stated_passes
+```
+
+#### Ask First for Large Downloads
+
+`ask_first` · default `true` · `ask_first_above_gb` · default `50` (GiB)
+
+A download over this size doesn't start on its own: it waits for your OK in **To review** and on
+the anime's page, and the [`approval_needed`](#webhooks) notification goes out once. Its episodes
+wait for your answer; they don't take a smaller release meanwhile. **Download** starts it; **Skip**
+leaves it out for good and lets the next release for those episodes go. A torrent you pick yourself
+never asks. Normal season packs start on their own at the default; big BD packs and megapacks wait.
+
+Example: ask only above 100 GiB.
+
+```bash
+autoanimedownloader config set ask_first_above_gb 100
+```
+
 #### Max Episode Torrent Size
 
 `max_episode_torrent_size_gb` · default `5` (GiB)
@@ -799,7 +854,8 @@ autoanimedownloader config set max_episode_torrent_size_gb 2
 
 An episode you download by hand (its **Download** button, or **Choose torrent**) skips Max Episode
 Torrent Size and Minimum Seeders: a click is your choice. The whole-title picker still applies the
-limits, and Min Free Disk Space applies to everything.
+limits, except that it offers the packs above the pack ceiling for **Download anyway**, and Min Free
+Disk Space applies to everything while Check Free Disk Space is on.
 
 #### Nyaa Categories
 
@@ -855,6 +911,12 @@ A queue searches the global [Nyaa Categories](#nyaa-categories) until it gets it
 criteria, open **Nyaa categories** and turn on **Its own Nyaa categories** (a "Raws" queue, say).
 Default always follows the global setting.
 
+A queue also follows the global [Max Batch Torrent Size](#max-batch-torrent-size), [Max Episode
+Torrent Size](#max-episode-torrent-size) and [Minimum Seeders](#minimum-seeders) until it gets its own:
+under **Its own limits**, type a value (`0` turns that limit off for the queue) or leave a field
+empty to follow the global one (`autoanimedownloader queues limits set <id> --pack-gb 300`,
+`queues limits global <id>`).
+
 An anime is put in a queue on the Add anime screen (**Queue**) or on its page
 ([Download queue](#download-queue)).
 
@@ -871,8 +933,9 @@ autoanimedownloader queues categories set watch-first english,raw
 
 #### The ranking lists
 
-`priorities.criteria_order`, `priorities.fansubs`, `priorities.resolutions`, `priorities.sources`,
-`priorities.codecs`, `priorities.audio`, `priorities.ignore_list`
+`priorities.resolutions`, `priorities.families`, `priorities.ignore_list`, and for each source
+family (`bd`, `web`, `dvd_tv`) `priorities.<family>.criteria_order`, `.sources`, `.fansubs`,
+`.codecs`, `.audio`
 
 The Priorities page ranks Nyaa releases. Each list is an order: higher in the list is better, and
 an item not in the list ranks last. The page lists the queues first: click one to edit its lists
@@ -884,28 +947,56 @@ alone stay each queue's own, and a highlighted line says how many queues a chang
 **Reset all** bring back the defaults for the queues being edited
 (`autoanimedownloader priorities defaults` prints them).
 
-| List | Default | Applies to |
+**How releases are compared**, the same way for loose episodes, packs and movies:
+
+1. **Uncensored** first: an uncensored release beats one that isn't.
+2. **Resolution**, by the shared Resolutions list.
+3. **Source family**, by the Families list: BD (BD, BDRip, BDRemux), WEB (WEB-DL, WEBRip, and every
+   release whose name names no source) and DVD & TV (DVD, TV, HDTV).
+4. Two releases of the same family: **that family's own ranking**, its criteria in its own order.
+
+Under **Every release** the page shows the shared lists:
+
+| List | Default | What it does |
 |---|---|---|
-| **Criteria order** (`criteria_order`) | `uncensored`, `resolution`, `health`, `source`, `codec`, `fansub`, `audio`, `size` | the order the criteria below are compared in |
-| **Fansubs** (`fansubs`) | `subsplease`, `erai-raws`, `judas`, `toonshub`, `asw`, `ember`, `hd-zone`, `kamig`, `remix`, `aniverse`, `dub`, `raw` | a group's name found anywhere in the release name |
-| **Resolutions** (`resolutions`) | `1080p`, `720p`, `1440p`, `2160p`, `480p` | every release (`4k` reads as `2160p`) |
-| **Source** (`sources`) | `bdremux`, `bd`, `bdrip`, `web-dl`, `webrip`, `tv`, `dvd`, `hdtv` | movies and finished series only; a name with no source counts as `web-dl` |
-| **Codec** (`codecs`) | `h.264`, `hevc`, `av1`, `xvid` | every release; a name with no codec ties |
-| **Audio** (`audio`) | `flac`, `dts-hd`, `truehd`, `ddp`, `dts`, `aac`, `ac3`, `mp3` | movies only |
+| **Resolutions** (`resolutions`) | `1080p`, `720p`, `1440p`, `2160p`, `480p` | step 2, for every release (`4k` reads as `2160p`) |
+| **Source families** (`families`) | BD, WEB, DVD & TV | step 3 |
 | **Block list** (`ignore_list`) | `[dub]`, `[raw]`, `[hardcoded]`, `[hc]`, `re-encode` | a release whose name contains one is dropped, never ranked |
 
-The other criteria: **uncensored** prefers an uncensored release, **health** compares seeders in
-three bands (under 10, 10 to 49, 50 and more), and **size** prefers the smaller of two releases of
-the same resolution.
+Under **Family rankings**, the BD, WEB and DVD & TV buttons pick whose own lists show:
+
+| List | BD default | WEB default | DVD & TV default |
+|---|---|---|---|
+| **Criteria order** (`criteria_order`) | `health`, `source`, `codec`, `fansub`, `audio`, `size` | the same without `audio` | the same without `audio` |
+| **Source** (`sources`) | `bd`, `bdrip`, `bdremux` | `web-dl`, `webrip` | `tv`, `dvd`, `hdtv` |
+| **Fansubs** (`fansubs`) | `subsplease`, `erai-raws`, `judas`, `toonshub`, `asw`, `ember`, `hd-zone`, `kamig`, `remix`, `aniverse`, `dub`, `raw` | the same | the same |
+| **Codec** (`codecs`) | `h.264`, `hevc`, `av1`, `xvid` | the same | the same |
+| **Audio** (`audio`) | `flac`, `dts-hd`, `truehd`, `ddp`, `dts`, `aac`, `ac3`, `mp3` | the same, not in its criteria | the same, not in its criteria |
+
+The criteria: **health** compares seeders in three bands (under 10, 10 to 49, 50 and more),
+**source** orders the family's own sources, **fansub** finds a group's name anywhere in the release
+name, **codec** ties when a name has no codec, **audio** compares the audio codec, and **size**
+prefers the smaller of two releases. A criterion left unticked doesn't count; tick **audio** in WEB
+to rank WEB releases by it too.
 
 The Codec list has two one-click presets: **I prefer compatibility** (H.264 first: plays in any
 player with no transcode, subtitles stay soft) and **I prefer smaller files** (AV1 and HEVC first:
 up to half the size, but a browser has to transcode them).
 
-Example: you'd rather have smaller files.
+An install from before the families (2026-11-29) keeps what it had: its one criteria order goes to
+every family (audio only to BD), its Source list is split into the families' own and sets their
+order, and its other lists are copied to every family.
+
+Example: you'd rather have smaller BD encodes.
 
 ```bash
-autoanimedownloader config set priorities.codecs av1,hevc,h.264,xvid
+autoanimedownloader config set priorities.bd.codecs av1,hevc,h.264,xvid
+```
+
+Example: WEB releases before BD ones.
+
+```bash
+autoanimedownloader config set priorities.families web,bd,dvd_tv
 ```
 
 Example: you never want releases from one group.
@@ -914,9 +1005,7 @@ Example: you never want releases from one group.
 autoanimedownloader config set priorities.ignore_list "[dub],[raw],[hardcoded],[hc],re-encode,[somegroup]"
 ```
 
-**How two releases get ranked.** Episode 5 of a show still airing, with the default lists. For an
-episode of an airing show the app compares uncensored, resolution, health, codec, fansub and size
-(source and audio don't apply):
+**How two releases get ranked.** Episode 5 of a show still airing, with the default lists:
 
 | | A | B |
 |---|---|---|
@@ -925,11 +1014,15 @@ episode of an airing show the app compares uncensored, resolution, health, codec
 
 1. Uncensored: neither says so, a tie.
 2. Resolution: both 1080p, a tie.
-3. Health: A is in the 10 to 49 band, B in the 50-and-more band. **B wins**, and the comparison
-   stops there.
+3. Family: neither names a source, so both are WEB, a tie.
+4. WEB's ranking. Health: A is in the 10 to 49 band, B in the 50-and-more band. **B wins**, and the
+   comparison stops there.
 
-With 120 seeders on A instead, both are in the same band. Codec: A's name has no codec, so it
-ties. Fansub: SubsPlease is above Erai-raws. **A wins**.
+With 120 seeders on A instead, both are in the same band. Source: both count as WEB-DL. Codec: A's
+name has no codec, so it ties. Fansub: SubsPlease is above Erai-raws. **A wins**.
+
+A BD release of the same episode at 1080p would beat both at step 3, whatever its seeders: health
+is compared only inside a family.
 
 ### Notifications page
 
@@ -1015,6 +1108,7 @@ only. The other Library events are reminders you opt into.
 | Finished anime fully in the library | `season_complete` | every episode you haven't watched of a finished anime is in the library |
 | Next episode unwatched for 30 days | `unwatched_backlog` | the next episode to watch has waited 30 days |
 | Weekly digest of watched files still on disk | `leftover_files` | weekly, while files you are done with are still on disk |
+| A large download waits for your OK | `approval_needed` | a download over [Ask Above](#ask-first-for-large-downloads) is held in To review; once per torrent |
 | **System** | | |
 | Library folder is gone | `library_missing` | the library folder vanished or was replaced (an unmounted drive) |
 | Daemon crashed | `daemon_crashed` | at start, when the previous run crashed |

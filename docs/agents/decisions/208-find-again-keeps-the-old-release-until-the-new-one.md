@@ -94,3 +94,9 @@ decisions/136). The disk guard counts both releases while they overlap.
 - searching each episode on its own for the series: the user chose one search;
 - comparing a pack's name range with the entry's episode numbers directly: a cour-1 pack would
   "cover" a cour-2 entry's episodes (decisions/079).
+
+**Amendment (see [#196](196-a-download-over-the-ask-first-size-waits-for-the.md), [#197](197-the-pack-ceiling-is-a-queues-own-when-it-has-one.md), [#200](200-a-release-is-taken-by-the-highest-priority-filter.md)):** "the check's own" now includes the anime's
+filters (applied after the ranking), its queue's own size and seeders limits (`animeConfig`), the
+releases the user skipped (left out) and the ask-first gate (over `ask_first_above_gb` the outcome is
+`ask` and nothing downloads). In the series search a chosen pack keeps every episode it covers
+(`packsKeepTheirEpisodes`), even one a higher-tier single took first.

@@ -68,7 +68,7 @@ func TestQueueGroups_FollowTheQueueOrder(t *testing.T) {
 // A queue's own ranking reorders the results; the default queue keeps the active ranking.
 func TestQueueRanking_SortsWithTheQueuesPriorities(t *testing.T) {
 	judasFirst := nyaa.DefaultPriorities()
-	judasFirst.Fansubs = []string{"judas", "subsplease"}
+	judasFirst.Web.Fansubs = []string{"judas", "subsplease"}
 	withQueueStore(t, []files.DownloadQueue{
 		{ID: files.DefaultQueueID},
 		{ID: "judas", Name: "Judas", Priorities: &judasFirst, Animes: []int{7}},
@@ -78,10 +78,10 @@ func TestQueueRanking_SortsWithTheQueuesPriorities(t *testing.T) {
 		{Name: "[SubsPlease] Show - 01 (1080p)", Seeders: "100", Resolution: &res},
 		{Name: "[Judas] Show - 01 (1080p)", Seeders: "100", Resolution: &res},
 	}
-	if got := rankSeriesResults(results, false, queueRanking(7)); got[0].Name != "[Judas] Show - 01 (1080p)" {
+	if got := rankResults(results, queueRanking(7)); got[0].Name != "[Judas] Show - 01 (1080p)" {
 		t.Errorf("queue ranking picked %q first", got[0].Name)
 	}
-	if got := rankSeriesResults(results, false, queueRanking(8)); got[0].Name != results[0].Name {
+	if got := rankResults(results, queueRanking(8)); got[0].Name != results[0].Name {
 		t.Errorf("default queue reordered the scrape's ranking: %q first", got[0].Name)
 	}
 }

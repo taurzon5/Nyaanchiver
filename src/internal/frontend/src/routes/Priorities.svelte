@@ -12,11 +12,13 @@
     updateQueuePriorities,
     setQueueNyaaSections,
     setQueueRightAway,
+    setQueueLimits,
     setQueueOPED,
     clearQueueNyaaSections,
     type Config,
     type Priorities,
     type Queue,
+    type QueueLimits,
   } from "../lib/api/client.js";
   import ConfirmDialog from "../components/ConfirmDialog.svelte";
   import PriorityListsEditor from "../components/PriorityListsEditor.svelte";
@@ -28,6 +30,7 @@
   import { normalizeSections, summarizeSections, type NyaaCategory, type NyaaSections } from "../lib/domain/nyaaSections.js";
   import { toast } from "../lib/stores/toast.js";
   import { applyPreset } from "../lib/domain/priorityPresets.js";
+  import { getList, LIST_KEYS, withList, type ListKey } from "../lib/domain/priorityLists.js";
   import * as m from "../lib/i18n/messages.js";
   import { locale } from "../lib/stores/locale.js";
   import { setUnsaved, snapshot } from "../lib/stores/unsavedChanges.js";
@@ -85,17 +88,34 @@
   let rightAway: Record<string, boolean | null> = {};
   let rightAwayBaselines: Record<string, boolean | null> = {};
   $: changedRightAway = Object.keys(rightAway).filter((id) => rightAway[id] !== rightAwayBaselines[id]);
+  // Each queue's own size ceilings and seeders floor (decisions/197): null follows every global
+  // value, a field left out follows that one. Saved with the rankings, per queue.
+  let limits: Record<string, QueueLimits | null> = {};
+  let limitBaselines: Record<string, string> = {};
+  $: changedLimits = Object.keys(limits).filter((id) => snapshot(limits[id]) !== limitBaselines[id]);
+  $: shownLimits = sectionIds.length > 0 ? limits[sectionIds[0]] ?? null : null;
+  type LimitKey = keyof QueueLimits;
+  /** A change gives that one limit to every queue edited; an empty field follows the global one. */
+  function setLimit(key: LimitKey, raw: string): void {
+    const v = raw.trim() === "" ? undefined : Number(raw);
+    for (const id of sectionIds) {
+      const next: QueueLimits = { ...(limits[id] ?? {}), [key]: v };
+      if (v === undefined) delete next[key];
+      limits[id] = Object.keys(next).length > 0 ? next : null;
+    }
+    limits = limits;
+  }
   // Each queue's own creditless opening/ending download (decisions/211), saved the same way.
   let opEd: Record<string, boolean | null> = {};
   let opEdBaselines: Record<string, boolean | null> = {};
   $: changedOpEd = Object.keys(opEd).filter((id) => opEd[id] !== opEdBaselines[id]);
-  $: changed = [...new Set([...changedRankings, ...changedSections, ...changedRightAway, ...changedOpEd])];
   $: shownOpEd = sectionIds.length > 0 ? opEd[sectionIds[0]] ?? null : null;
   function setOpEd(value: string): void {
     const v = value === "on" ? true : value === "off" ? false : null;
     for (const id of sectionIds) opEd[id] = v;
     opEd = opEd;
   }
+  $: changed = [...new Set([...changedRankings, ...changedSections, ...changedRightAway, ...changedLimits, ...changedOpEd])];
   $: shownRightAway = sectionIds.length > 0 ? rightAway[sectionIds[0]] ?? null : null;
   function setRightAway(value: string): void {
     const v = value === "on" ? true : value === "off" ? false : null;
@@ -163,8 +183,10 @@
         if (!q.default) rankings[q.id] = clone(q.priorities);
         if (!q.default) sections[q.id] = q.nyaa_sections ? normalizeSections(q.nyaa_sections) : null;
         if (!q.default) rightAway[q.id] = q.right_away ?? null;
+        if (!q.default) limits[q.id] = q.limits ?? null;
         if (!q.default) opEd[q.id] = q.op_ed ?? null;
       }
+      limitBaselines = Object.fromEntries(Object.entries(limits).map(([id, l]) => [id, snapshot(l)]));
       rightAwayBaselines = { ...rightAway };
       opEdBaselines = { ...opEd };
       sectionBaselines = Object.fromEntries(Object.entries(sections).map(([id, s]) => [id, snapshot(s)]));
@@ -177,13 +199,17 @@
     }
   }
 
-  /** The lists (the shared block list aside) whose value isn't the same in every queue edited. */
-  function listsThatDiffer(ids: string[], all: Record<string, Priorities>): (keyof Priorities)[] {
+  /**
+   * The lists (the shared block list aside) whose value isn't the same in every queue edited. A
+   * family's lists count one by one ("bd.fansubs"), so a family's tab can say which of its lists
+   * differ (decisions/195).
+   */
+  function listsThatDiffer(ids: string[], all: Record<string, Priorities>): ListKey[] {
     if (ids.length < 2) return [];
     const first = all[ids[0]];
     if (!first) return [];
-    return (Object.keys(first) as (keyof Priorities)[]).filter(
-      (key) => key !== "ignore_list" && ids.some((id) => all[id] && snapshot(all[id][key]) !== snapshot(first[key])),
+    return LIST_KEYS.filter(
+      (key) => key !== "ignore_list" && ids.some((id) => all[id] && snapshot(getList(all[id], key)) !== snapshot(getList(first, key))),
     );
   }
 
@@ -191,18 +217,18 @@
    * Gives the list to every queue edited. The block list is the default queue's alone (every queue
    * shares it): it goes to that queue only.
    */
-  function setList(key: keyof Priorities, list: string[]) {
+  function setList(key: ListKey, list: string[]) {
     for (const id of editingIds) {
       if (key === "ignore_list" && id !== DEFAULT_QUEUE_ID) continue;
-      rankings[id] = { ...rankings[id], [key]: [...list] };
+      rankings[id] = withList(rankings[id], key, list);
     }
     rankings = rankings;
   }
 
   /** A preset promotes tokens in each queue's own list, so none loses one it added by hand. */
-  function applyListPreset(key: keyof Priorities, first: string[]) {
+  function applyListPreset(key: ListKey, first: string[]) {
     for (const id of editingIds) {
-      rankings[id] = { ...rankings[id], [key]: applyPreset(rankings[id][key], first) };
+      rankings[id] = withList(rankings[id], key, applyPreset(getList(rankings[id], key), first));
     }
     rankings = rankings;
   }
@@ -238,6 +264,9 @@
       sections[q.id] = null;
       sectionBaselines[q.id] = snapshot(null);
       sections = sections;
+      limits[q.id] = null;
+      limitBaselines[q.id] = snapshot(null);
+      limits = limits;
       newQueueName = "";
       selection = [q.id];
       toast.success(m.queues_toast_created({ name: q.name }));
@@ -292,6 +321,9 @@
       delete rightAway[q.id];
       delete rightAwayBaselines[q.id];
       rightAway = rightAway;
+      delete limits[q.id];
+      delete limitBaselines[q.id];
+      limits = limits;
       delete opEd[q.id];
       delete opEdBaselines[q.id];
       opEd = opEd;
@@ -334,6 +366,11 @@
         rightAwayBaselines[id] = rightAway[id];
       }
       rightAwayBaselines = rightAwayBaselines;
+      for (const id of changedLimits) {
+        await setQueueLimits(id, limits[id]);
+        limitBaselines[id] = snapshot(limits[id]);
+      }
+      limitBaselines = limitBaselines;
       for (const id of changedOpEd) {
         await setQueueOPED(id, opEd[id]);
         opEdBaselines[id] = opEd[id];
@@ -550,6 +587,30 @@
                     <option value="on">{$locale && m.priorities_right_away_on()}</option>
                     <option value="off">{$locale && m.priorities_right_away_off()}</option>
                   </select>
+                </div>
+                <div class="space-y-2" data-testid="queue-limits">
+                  <p class="text-sm font-semibold text-heading">{$locale && m.queues_limits_title()}</p>
+                  <p class="text-xs text-subtle">{$locale && m.queues_limits_hint()}</p>
+                  {#each [
+                    { key: "max_episode_torrent_size_gb", label: m.queues_limits_episode, global: config.max_episode_torrent_size_gb, unit: "GiB" },
+                    { key: "max_batch_torrent_size_gb", label: m.queues_limits_pack, global: config.max_batch_torrent_size_gb, unit: "GiB" },
+                    { key: "min_seeders", label: m.queues_limits_seeders, global: config.min_seeders, unit: "" },
+                  ] as f (f.key)}
+                    {@const own = shownLimits?.[f.key as LimitKey]}
+                    <label class="flex flex-wrap items-center gap-2 text-sm text-body">
+                      <span class="min-w-[10rem] flex-1">{$locale && f.label()}</span>
+                      <input
+                        type="number"
+                        min="0"
+                        step={f.unit ? "0.1" : "1"}
+                        value={own ?? ""}
+                        placeholder={$locale && m.queues_limits_global({ value: String(f.global ?? 0) })}
+                        on:change={(e) => setLimit(f.key as LimitKey, e.currentTarget.value)}
+                        class="w-40 rounded-field border border-default bg-control px-3 py-1.5 text-copy text-body"
+                      />
+                      {#if f.unit}<span class="text-xs text-subtle">{f.unit}</span>{/if}
+                    </label>
+                  {/each}
                 </div>
                 <div class="space-y-1">
                   <label for="queue-op-ed" class="text-sm font-semibold text-heading">{$locale && m.priorities_op_ed()}</label>

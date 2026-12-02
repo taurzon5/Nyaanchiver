@@ -1,10 +1,10 @@
 {
   "anime_id": 129874,
-  "note": "Later-season entry: AniList's synonym says season 2, so the pack search asks Nyaa for season 2. Its own season 2 pack wins (Tsundere's WEB S02 since 2026-11-27, 51 seeders against NAN0's BD remux at 38: the 50+ health tier ranks before source); the franchise pack \"[DB] ... (Season 1+2+3+4+5+Movie)\" on the same page is dropped by the season filter. Pins that a later-season entry keeps its own season's pack and doesn't take the whole franchise.",
+  "note": "Later-season entry: AniList's synonym says season 2, so the pack search asks Nyaa for season 2. Its own season 2 pack wins: NAN0's BD remux since 2026-11-29 (the only BD pack, so the BD encodes placed before remuxes don't change it), over Tsundere's WEB S02 at 51 seeders against 38, because the BD family ranks before health, which is inside a family's own ranking (decisions/195); the franchise pack \"[DB] ... (Season 1+2+3+4+5+Movie)\" on the same page is dropped by the season filter. Pins that a later-season entry keeps its own season's pack and doesn't take the whole franchise.",
   "searched": [
     {
       "episodes": "1-7",
-      "picked": "Demon Slayer Kimetsu no Yaiba S02 MULTi 1080p WEB x264 AAC -Tsundere-Raws (CR) (Multi-Subs, VF, VOSTFR, Kimetsu no Yaiba: Mugen Ressha-hen, Demon Slayer: Kimetsu no Yaiba Mugen Train Arc)"
+      "picked": "[NAN0] Demon Slayer: Kimetsu no Yaiba Season 2 (BD Remux 1080p x264 8-bit FLAC) [Dual Audio] | Demon Slayer: Kimetsu no Yaiba Mugen Train Arc | Kimetsu no Yaiba: Mugen Ressha-hen"
     }
   ]
 }

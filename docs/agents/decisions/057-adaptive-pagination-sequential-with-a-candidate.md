@@ -32,3 +32,9 @@ descent and no floor ([#190](190-a-check-matches-the-stored-daily-sweep-not-nyaa
 - Fetching pages 1..N in parallel "to make it faster" (see (a) and (c)).
 - Swapping the floor for "always fetch the ceiling" (see (a)).
 - Keeping descending after an empty page (see (b)).
+
+**Amendment (see [#200](200-a-release-is-taken-by-the-highest-priority-filter.md)):** an anime whose
+filters refuse most rows reaches the worst case too: the floor counts only rows a filter accepts
+(the seeders range aside, since the pages come sorted by seeders), so such a search can go to
+`max_search_pages` in each category it walks. Accepted: those rows are not candidates, and stopping
+early would hide the ones a filter takes further down.

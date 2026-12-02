@@ -58,15 +58,18 @@ Per-anime episode list, opened by clicking an anime on the Status page:
 - Per-episode actions: download, delete, re-download, replace with a manual magnet link (the
   per-episode modal stays here), and **Find again** on a downloaded episode
 - **Find again** (header, and in a downloaded episode's ⋯ menu) searches Nyaa now and takes the best
-  release by the anime's ranking and limits, like a check: an episode already on it is left alone;
+  release by the anime's ranking, filters and limits, like a check: an episode already on it is left alone;
   one on another release gets the new one, and the old torrent and its files stay until the new one
   is downloaded, then go (and come back if it fails). From the header it covers every aired episode
   in one search, missing ones included (not blocked ones, nor ones Shoko already has). It asks first.
-  "Already the best release" means a different result needs different priorities
+  "Already the best release" means a different result needs different priorities. A best release
+  over the Ask First size doesn't download: the toast says so, a missing episode's release waits in
+  To review right away, and for a replacement **Choose torrent** takes it by hand
 - **Get now** on an aired episode the app hasn't downloaded yet: the row says what it waits for
   (**Waiting for the sweep at** the next sweep's time, or **Waiting for the search queue**), and the
   button searches Nyaa now and downloads the best release the way a check would after the sweep,
-  with your ranking, filters and limits. The episode stays the app's own download (deleted after
+  with your ranking, filters and limits (over the Ask First size it downloads nothing and holds
+  the release in To review for your OK). The episode stays the app's own download (deleted after
   watching like any other, when that's on). **Download** is in the ⋯ menu for a copy that ignores
   the limits and is kept as yours
 - **Torrents** — below the episode table, one card per torrent that brought the anime's episodes:
@@ -112,6 +115,11 @@ packs, not singles. At most 8 rows; the first is the auto-pick. Selecting a row 
 description on demand (the other rows are not fetched). The query field is a labeled Nyaa `q`
 with a Search button and is not saved.
 
+After the packs that fit come the packs only the pack ceiling refuses (Max Batch Torrent Size, or the
+anime's queue's own), greyed out with an **Above the size ceiling** chip and never recommended.
+Picking one turns the button into **Download anyway**. When a check took no pack for that reason,
+the anime's page says how many it found, with a **Download anyway…** link here.
+
 A row whose name says it holds more than one season or the movies (`S01-05`, `Complete Series`,
 `+ Movies`) carries a **Megapack** chip. When the selected torrent's videos belong to two entries
 or more of the anime's franchise, the detail shows **What goes where**: each entry (season, movie,
@@ -147,6 +155,16 @@ Daemon configuration, grouped into sections: Library, Lists (AniList and MyAnime
 
 If required config is missing, the daemon opens this page automatically with a `?missingConfig=true` banner.
 
+### To review (`/review`)
+
+Its own entry in the sidebar, with a count badge. Two kinds of release wait here, each with its
+anime; an anime's page lists its own. A release whose name is one word off the anime's title is
+never downloaded on its own: **Accept** downloads it and keeps its title as a name of the anime,
+**Reject** takes it off the list (remembering the release, its title, both or neither). A **large
+download** matched outright but is over the Ask First size: its episodes wait for your answer.
+**Download** starts it; **Skip** leaves it out for good and lets the next release for those episodes
+go.
+
 ### Found files (`/found`)
 
 Its own entry in the sidebar (in **More** on a phone). For anime you downloaded elsewhere, even
@@ -172,7 +190,7 @@ AniList list named in Excluded Lists are not listed here; that list is changed o
 
 ### Priorities (`/priorities`)
 
-Reorderable lists that drive torrent ranking during search (fansub groups, resolutions, sources, codecs, audio, an ignore list, and the order criteria are applied in). Sources rank movies and series whose AniList media status is FINISHED; audio stays movies-only. Restore-defaults is how an existing install picks up the new `criteria_order`. See [Config Reference](../agents/config.md#fields) for what each list does.
+Reorderable lists that drive torrent ranking during search. **Every release** holds the shared lists: resolutions, the order of the source families (BD, WEB, DVD & TV) and the ignore list (**Block list**). **Family rankings** has a button per family; each family has its own criteria order, sources, fansub groups, codecs and audio list, and ranks the releases of its family the same way for episodes, packs and movies. A release is compared by uncensored, then resolution, then its family's place, then its family's own ranking. See [Options](options.md#the-ranking-lists) and the [Config Reference](../agents/config.md#fields) for what each list does.
 
 **Download queues** sit at the top. The app starts with one, Default, which holds every anime you
 haven't put in another queue (those from your AniList and MyAnimeList lists included). Add a queue
@@ -194,10 +212,34 @@ which categories it searches: the global ones (set in Configuration under Torren
 **Its own Nyaa categories** is turned on, which gives the queues being edited their own set (a
 "Raws" queue, say). Default always follows the global setting. Under it, **Airing episodes right
 away** gives the queues being edited their own choice of taking a new airing episode from Nyaa's
+RSS feed at once (on), waiting for the daily sweep (off), or following the global setting. **Its
+own limits** gives them their own episode and pack ceilings and seeders floor: an empty field
+follows the global value (shown in it), `0` turns that limit off for the queue. An anime is put in a queue on
 RSS feed at once (on), waiting for the daily sweep (off), or following the global setting.
 **Creditless openings and endings** does the same for taking a finished anime's NCOP/NCED videos
 (on, off, or the global setting). An anime is put in a queue on
 the Add screen or on its page (**Download queue**).
+
+### Lists (`/lists`)
+
+In **More**. The lists made in the app, which the filters apply to. Add a list by name; on its
+card, add sources (an account's status list, an AniList custom list, or the anime added by hand),
+anime picked one by one and exceptions (type an anime's name or its AniList id). A source whose
+status is not in Download Statuses says it holds nothing, since the app never fetches it. **Holds
+now** lists the anime the list holds as the last check read each account; every change saves at
+once. Rename keeps the list's id; Delete asks first and touches no anime.
+
+### Filters (`/filters`)
+
+In **More**. Each filter is a card: its name, **On**, its **Priority** (higher wins), the lists it
+applies to, its kinds (episodes, packs, movies; none ticked is all three), its "when the name
+doesn't say" mode (the default is in Configuration, Torrent Search), and its fields in closed groups
+— Quality, Audio and subtitles, Release, Limits — each with **Match** and **Except** (type a value and
+press Enter; Except wins), and **any**/**all** for the fields a release holds several of. **Save**
+saves the card; a card with changes says **Unsaved**. A filter on no list applies to nothing. In the
+torrent pickers each release shows the filter that takes it (**Filter: …**) or, when the anime has
+filters and none takes it, **No filter takes it (field)**, last and still selectable. An anime's page
+says which lists hold it and which filters apply, best first.
 
 ### Notifications (`/notifications`)
 

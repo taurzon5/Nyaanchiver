@@ -19,7 +19,7 @@ func queueServer(t *testing.T) (*Server, *mockFileManager, *files.QueueStore) {
 	prev := daemon.QueueStore()
 	daemon.SetQueueStore(store)
 	t.Cleanup(func() { daemon.SetQueueStore(prev) })
-	fm := &mockFileManager{configs: &files.Config{Priorities: nyaa.Priorities{Fansubs: []string{"subsplease"}, Codecs: []string{"h.264"}}}}
+	fm := &mockFileManager{configs: &files.Config{Priorities: nyaa.Priorities{Web: nyaa.FamilyRanking{Fansubs: []string{"subsplease"}, Codecs: []string{"h.264"}}}}}
 	return &Server{State: daemon.NewState(), FileManager: fm}, fm, store
 }
 
@@ -43,7 +43,7 @@ func TestQueues_CreateRenameOrderMoveAndDelete(t *testing.T) {
 	}
 	var created struct{ Data Queue }
 	_ = json.Unmarshal(w.Body.Bytes(), &created)
-	if created.Data.ID != "favorites" || created.Data.Priorities.Fansubs[0] != "subsplease" {
+	if created.Data.ID != "favorites" || created.Data.Priorities.Web.Fansubs[0] != "subsplease" {
 		t.Fatalf("created = %+v, want a copy of the default ranking", created.Data)
 	}
 	if w := queueCall(t, handleQueues(server), http.MethodPost, "/api/v1/queues", `{"name":"favorites"}`); w.Code != http.StatusConflict {
@@ -74,10 +74,10 @@ func TestQueues_CreateRenameOrderMoveAndDelete(t *testing.T) {
 		t.Fatalf("default priorities: %d %s", w.Code, w.Body.String())
 	}
 	list, _ := store.All()
-	if list[0].Name != "Top" || list[0].Animes[0] != 21 || list[0].Priorities.Fansubs[0] != "judas" || list[0].Priorities.Codecs[0] != "h.264" || !list[1].IsDefault() {
+	if list[0].Name != "Top" || list[0].Animes[0] != 21 || list[0].Priorities.Web.Fansubs[0] != "judas" || list[0].Priorities.Web.Codecs[0] != "h.264" || !list[1].IsDefault() {
 		t.Fatalf("store = %+v", list)
 	}
-	if fm.configs.Priorities.Codecs[0] != "hevc" || fm.configs.Priorities.Fansubs[0] != "subsplease" {
+	if fm.configs.Priorities.Web.Codecs[0] != "hevc" || fm.configs.Priorities.Web.Fansubs[0] != "subsplease" {
 		t.Errorf("config priorities = %+v", fm.configs.Priorities)
 	}
 
@@ -101,7 +101,7 @@ func TestQueues_ListGivesTheDefaultQueueTheConfigRanking(t *testing.T) {
 		t.Fatalf("list: %s", w.Body.String())
 	}
 	q := out.Data[0]
-	if !q.Default || q.Animes == nil || q.Priorities.Fansubs[0] != "subsplease" {
+	if !q.Default || q.Animes == nil || q.Priorities.Web.Fansubs[0] != "subsplease" {
 		t.Errorf("default = %+v", q)
 	}
 }

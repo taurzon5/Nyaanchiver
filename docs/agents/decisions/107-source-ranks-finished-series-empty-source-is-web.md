@@ -1,8 +1,8 @@
 # 107. source ranks finished series, empty source is web-dl, health bands are 10/50
 
-**Location:** `nyaa/priorities.go` — `finishedSeriesCriteria`, `SortFinishedSeriesResults`,
-`sourceCompare`, `healthTierFloors`; `nyaa/nyaa_regex.go` — `[BD]`; `daemon/search.go` —
-`rankSeriesResults`.
+**Location:** `nyaa/priorities.go` — `sourceFamily` (`finishedSeriesCriteria`,
+`SortFinishedSeriesResults` and `sourceCompare` are gone since #195), `healthTierFloors`; `nyaa/nyaa_regex.go` — `[BD]`; `daemon/search.go` —
+`rankResults` (formerly `rankSeriesResults`).
 
 **What it looks like:** `source` is in the default `criteria_order` and on the Priorities
 screen but `SortTorrentResults` still ignores it. A second function re-sorts the same list
@@ -35,3 +35,13 @@ matched AniList's `(TV)` format marker in titles.
 **Don't "fix" by:** putting source in episodeCriteria "so one sort does both"; gating on
 MediaListStatus; auto-migrating criteria_order; treating empty source as a codec-style
 tie; putting audio on episodes; auto-replacing a saved WEB episode when a BD appears.
+
+**Amendment (see [#195](195-a-release-is-ranked-by-uncensored-then-resolution.md)):** source now
+ranks every release, airing episodes included, and the FINISHED-only second sort
+(`SortFinishedSeriesResults`, `finishedSeriesCriteria`) is gone: each source family (BD, WEB, DVD &
+TV) has a ranking of its own, and the family decides after uncensored and resolution, **before**
+health, which moved inside each family's order. (b) still holds: an empty source is WEB-DL. (c) holds
+for resolution only; "health before source" is reversed by the user's choice. (e) holds. The "Don't
+fix by" lines about putting source in the episode sort and audio on episodes no longer apply, and
+neither does (d) or "auto-migrating criteria_order": the old ranking is migrated into the families
+on read, which puts the family before health, by the user's choice.

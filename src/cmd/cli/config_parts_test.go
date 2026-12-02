@@ -19,7 +19,7 @@ func TestConfigPartsSetSendTheirPartOnly(t *testing.T) {
 	cases := []struct {
 		cmd, path, body, want string
 	}{
-		{"priorities", "/api/v1/config/priorities", `{"codecs":["hevc","h.264"]}`, `"codecs":["hevc","h.264"]`},
+		{"priorities", "/api/v1/config/priorities", `{"web":{"codecs":["hevc","h.264"],"audio":null},"families":null}`, `{"web":{"codecs":["hevc","h.264"]}}`},
 		{"notifications", "/api/v1/config/notifications", `{"webhooks":[],"batch_window_seconds":30}`, `"batch_window_seconds":30`},
 	}
 	for _, tc := range cases {

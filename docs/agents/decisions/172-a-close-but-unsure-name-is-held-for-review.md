@@ -2,7 +2,7 @@
 
 **Location:** `internal/nyaa/nyaa_unsure.go` — `MatchVerdict`, `unsureBand`, `activeUnsureBand`,
 `titleVerdict`, `TitleSet`, `ReleaseTitle`; the three scrapers keep such rows with
-`TorrentResult.Unsure` and count only sure ones toward the pagination floor (`sureCount`);
+`TorrentResult.Unsure` and count only sure ones toward the pagination floor (`Scope.floorCount`, once `sureCount`);
 `internal/daemon/search.go` — `searchNyaaWithVariants`, `rejudgeUnsure`, `splitUnsure`,
 `categoryFallback.found`/`run` (Nyaa's categories, #180);
 `internal/daemon/review.go` (`heldFor`, `heldFromAnimeSearch`, `packCovers`, `stillMissing`,
@@ -75,6 +75,11 @@ upload against every anime, is where they reach that far.
 - Letting a synonym match outright: another entry's synonym would download that entry.
 - Stopping the variant search early (#76): the unsure rows of the later variants would be lost
   with their sure ones.
+
+**Amendment (see [#196](196-a-download-over-the-ask-first-size-waits-for-the.md)):** the store also
+holds a second kind, `large`: a sure match over `ask_first_above_gb` waiting for the user's OK.
+Accept downloads it without keeping an alias, and Skip (a Reject that remembers the release) makes the
+pass leave it out. `Sync` returns the releases it newly held.
 
 **Amendment (see [#207](207-a-parenthesized-group-before-the-marker-that-is-one.md)):** the re-judge
 (`TitleSet.Verdict`) also looks at a name without a parenthesized group before its marker when that

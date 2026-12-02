@@ -702,3 +702,19 @@ func TestFireBatch_LeftoverTitleIsTheFilteredTotal(t *testing.T) {
 // reasonStalled is the text HandleTorrentFailure passes for a stalled torrent — any free-text
 // reason goes through the templates the same way.
 const reasonStalled = "stalled: no peers for 1h0m"
+
+// approval_needed is an alert: its lines are the Text the daemon wrote, its title counts the
+// downloads waiting (decisions/196).
+func TestApprovalNeeded_TitleCountsTheDownloadsWaiting(t *testing.T) {
+	srv, got := collector(t)
+	cfg := &files.Config{Notifications: files.NotificationsConfig{Webhooks: []files.WebhookPreset{
+		{Name: "all", URL: srv.URL, Method: "POST", Body: "{{title}}|{{message}}", Events: []string{"approval_needed"}},
+	}}}
+	NotifyAll(cfg, ApprovalNeeded, []Episode{
+		{AnimeID: 1, AnimeName: "Frieren", Text: "Frieren: [Big] pack (80 GB) waits for your OK"},
+		{AnimeID: 2, AnimeName: "Dandadan", Text: "Dandadan: [Huge] pack (120 GB) waits for your OK"},
+	})
+	if lines := drain(got, 1, time.Second); len(lines) != 1 || !strings.HasPrefix(lines[0], "2 large downloads wait for your OK|") {
+		t.Errorf("got %v", lines)
+	}
+}

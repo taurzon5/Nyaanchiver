@@ -43,6 +43,10 @@ const (
 	FindAgainSame = "same"
 	// FindAgainNone: Nyaa has no release the anime's ranking and limits take.
 	FindAgainNone = "none"
+	// FindAgainAsk: the best release is over ask_first_above_gb, so nothing downloads: the app waits
+	// for the user's OK, as the check does (decisions/196). A missing episode's release is held in To
+	// review at once; the torrent picker takes a replacement by hand.
+	FindAgainAsk = "ask"
 )
 
 // FindAgainEpisode is one episode's outcome.
@@ -137,8 +141,12 @@ func findEpisodeNow(fm FileManagerInterface, backend torrents.TorrentBackend, co
 	// The check's own search, size and seeder limits included: find again asks the app to choose,
 	// unlike a picker click (decisions/160). Unsure rows wait for review (decisions/172).
 	found, _ := splitUnsure(searchNyaaForSingleEpisode(animeFallback(configs, media.Id), *node, media, AnimeAliases(fm, configs, media.Id), anilist.LastAiredEpisode(details.mediaList)))
-	ranked := rankSeriesResults(found, details.isFinished, queueRanking(media.Id))
-	singles, _ := filterSearchResults(slices.DeleteFunc(ranked, func(tr nyaa.TorrentResult) bool { return tr.IsBatch }), configs.MaxEpisodeTorrentSizeGB, configs.MinSeeders)
+	// The queue's ranking, the anime's filters and the queue's own limits, as a check (decisions/195,
+	// decisions/197, decisions/200).
+	// A release the user skipped for the anime stays out, as in the check (decisions/196).
+	ranked, _ := filtersFor(configs, media.Id, false).apply(rankResults(withoutUserSkipped(media.Id, found), queueRanking(media.Id)))
+	limits := animeConfig(configs, media.Id)
+	singles, _ := filterSearchResults(slices.DeleteFunc(ranked, func(tr nyaa.TorrentResult) bool { return tr.IsBatch }), limits.MaxEpisodeTorrentSizeGB, limits.MinSeeders)
 	var picks []findPick
 	if len(singles) > 0 {
 		picks = append(picks, findPick{tr: singles[0], episodes: []int{episode}})
@@ -213,7 +221,9 @@ func FindAgainAnimeNow(fm FileManagerInterface, backend torrents.TorrentBackend,
 	var picks []findPick
 	if isAnimeMovie(anime) {
 		found, _ := splitUnsure(searchNyaaForMovie(fallback, media.Title, matchNames{aliases: aliases}, anime.Media.Format == anilist.MediaFormatMovie))
-		movies, _ := filterSearchResults(rankMovieResults(found, queueRanking(media.Id)), configs.MaxEpisodeTorrentSizeGB, configs.MinSeeders)
+		ranked, _ := filtersFor(configs, media.Id, true).apply(rankResults(withoutUserSkipped(media.Id, found), queueRanking(media.Id)))
+		limits := animeConfig(configs, media.Id)
+		movies, _ := filterSearchResults(ranked, limits.MaxEpisodeTorrentSizeGB, limits.MinSeeders)
 		if len(movies) > 0 {
 			picks = append(picks, findPick{tr: movies[0], episodes: episodes})
 		}
@@ -222,8 +232,8 @@ func FindAgainAnimeNow(fm FileManagerInterface, backend torrents.TorrentBackend,
 
 	season, part := seasonPartOf(media)
 	found, _ := splitUnsure(searchNyaaForAnime(fallback, media.Title, animeNames(media, aliases), episodes))
-	ranked := rankSeriesResults(found, details.isFinished, queueRanking(media.Id))
-	packs, singles, _ := partitionSearchResults(configs, anime, season, ranked)
+	ranked, _ := filtersFor(configs, media.Id, false).apply(rankResults(withoutUserSkipped(media.Id, found), queueRanking(media.Id)))
+	packs, singles, _ := partitionSearchResults(animeConfig(configs, media.Id), anime, season, ranked)
 	allowed := map[string]bool{}
 	for _, tr := range singles {
 		allowed[tr.MagnetLink] = true
@@ -265,6 +275,16 @@ func FindAgainAnimeNow(fm FileManagerInterface, backend torrents.TorrentBackend,
 			break
 		}
 	}
+	// A chosen pack keeps every episode it covers, even one a higher-tier single took first: the pack
+	// is added whole, so that episode would download twice (decisions/200).
+	picks = packsKeepTheirEpisodes(picks, func(p findPick, ep int) bool {
+		r := set.rangeOf(packIndex[p.tr.MagnetLink])
+		if r.EndEpisode <= 0 {
+			return false
+		}
+		_, covers := axis.localRange(r, ep)
+		return covers
+	})
 	// The episodes Shoko already has that a chosen pack brings: with shoko_full_packs (or the anime's
 	// own choice) on they get records like the rest of the pack (decisions/149); off, the pack's
 	// files for them are removed by the check (decisions/153).
@@ -310,6 +330,9 @@ func applyFindAgain(fm FileManagerInterface, backend torrents.TorrentBackend, co
 	}
 
 	outcome := map[int]FindAgainEpisode{}
+	// The large downloads waiting for the user's OK, for the episodes still missing (decisions/196).
+	var asks []heldRow
+	var askMissing []int
 	var firstErr error
 	for _, p := range picks {
 		hash, err := torrents.InfoHash(p.tr.MagnetLink)
@@ -327,6 +350,23 @@ func applyFindAgain(fm FileManagerInterface, backend torrents.TorrentBackend, co
 			if cur, ok := current[ep]; ok && how.automatic {
 				// A check took it between the click and the search: Get now never replaces.
 				outcome[ep] = FindAgainEpisode{Episode: ep, Outcome: FindAgainSame, Name: cur.EpisodeName}
+				continue
+			}
+			// A click on the anime or the episode, not on a release whose size the user saw: over
+			// ask_first_above_gb it waits for the user's OK like the check's choice, and no smaller
+			// release is taken in its place (decisions/196).
+			if needsAsk(configs, p.tr) {
+				outcome[ep] = FindAgainEpisode{Episode: ep, Outcome: FindAgainAsk, Name: p.tr.Name}
+				// Held now for a missing episode. A replacement isn't: the check drops a held row whose
+				// episode is downloaded, and the picker takes the release by hand.
+				if _, has := current[ep]; !has {
+					if i := slices.IndexFunc(asks, func(h heldRow) bool { return h.tr.MagnetLink == p.tr.MagnetLink }); i >= 0 {
+						asks[i].episodes = append(asks[i].episodes, ep)
+					} else {
+						asks = append(asks, heldRow{tr: p.tr, episodes: []int{ep}, kind: files.HeldKindLarge})
+					}
+					askMissing = append(askMissing, ep)
+				}
 				continue
 			}
 			change = append(change, ep)
@@ -410,6 +450,8 @@ func applyFindAgain(fm FileManagerInterface, backend torrents.TorrentBackend, co
 		logger.Logger.Info().Int("anime_id", animeID).Ints("episodes", change).Str("torrent", p.tr.Name).Int("replaced", len(old)).
 			Msg("Find again: took a release")
 	}
+
+	holdLargeNow(configs, details.mediaList, asks, askMissing)
 
 	var result FindAgainResult
 	for _, ep := range episodes {
@@ -698,4 +740,27 @@ func revertReplacement(fm FileManagerInterface, backend torrents.TorrentBackend,
 		}
 		logger.Logger.Info().Str("hash", h).Msg("Find again: removed a release a later find again had already replaced")
 	}
+}
+
+// packsKeepTheirEpisodes moves each episode a single pick took to the first chosen pack that covers
+// it, and drops the singles left with no episode (decisions/200).
+func packsKeepTheirEpisodes(picks []findPick, covers func(p findPick, ep int) bool) []findPick {
+	out := slices.Clone(picks)
+	for i := range out {
+		if out[i].batch {
+			continue
+		}
+		out[i].episodes = slices.DeleteFunc(slices.Clone(out[i].episodes), func(ep int) bool {
+			j := slices.IndexFunc(out, func(p findPick) bool { return p.batch && covers(p, ep) })
+			if j < 0 {
+				return false
+			}
+			if !slices.Contains(out[j].episodes, ep) {
+				out[j].episodes = append(out[j].episodes, ep)
+				slices.Sort(out[j].episodes)
+			}
+			return true
+		})
+	}
+	return slices.DeleteFunc(out, func(p findPick) bool { return !p.batch && len(p.episodes) == 0 })
 }

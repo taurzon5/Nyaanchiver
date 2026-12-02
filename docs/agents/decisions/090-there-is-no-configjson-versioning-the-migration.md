@@ -78,3 +78,13 @@ old→new mapping is not mechanical. Today it is 2 in ~2 years, both mechanical.
   **not** an error state (#49 — a standalones-only install never configures an account), so a
   pre-April config would load with no accounts, without complaining, and the daemon would simply
   download nothing from a list.
+
+**Amendment (see [#195](195-a-release-is-ranked-by-uncensored-then-resolution.md)):** a third migration, of `priorities` from one ranking to the
+source families, lives in the type, `nyaa.Priorities.UnmarshalJSON`, not in `LoadConfigs`. It is
+still one place: every reader of a ranking decodes through it, so `config.json`, `queues.json`, the
+partial `PUT /config/priorities` and `PUT /queues/{id}/priorities` bodies and a `priorities set`
+file all migrate the same way, and the PUT handlers repeat nothing. It has to run on a PUT body
+because an older tab or a saved CLI dump still sends the old keys; decoding them as unknown would
+drop the user's lists. That makes three migrations in 2026 (episode_retry_limit, library_mode,
+priorities): the "When to revisit" count is reached; versioning is still not needed while each
+migration reads a shape no new config can have.

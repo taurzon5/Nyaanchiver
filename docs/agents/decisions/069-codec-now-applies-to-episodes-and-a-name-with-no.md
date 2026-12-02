@@ -40,6 +40,11 @@ instead of solving it).
 reads as H.264. Erai-raws writes `[1080p CR WEB-DL AVC AAC]`, so its names carry a codec and no
 longer get the tie: the codec list decides between them and a tagged release, where `fansub` used to.
 
+**Amendment (see [#195](195-a-release-is-ranked-by-uncensored-then-resolution.md)):** there is no
+`episodeCriteria` any more: source ranks every release and each source family has its own criteria
+order and codec list. The untagged-codec tie (`codecCompare`) is unchanged; its instability is in
+`docs/backlog/codec-tie-makes-the-order-depend-on-the-input.md`.
+
 **Amendment (see [#208](208-find-again-keeps-the-old-release-until-the-new-one.md)):** `H.265` and `H265` now read as HEVC, and `H264` (no dot) as H.264.
 ToonsHub writes "1080p BILI WEB-DL AAC2.0 H.265" and Yameii "H264": their names carry a codec and no
 longer get the tie, so picks can move (the codec list decides where the group list used to). The

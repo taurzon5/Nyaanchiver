@@ -127,3 +127,9 @@ organize handles anyway. Search queue entries for an anime that has nothing miss
 - Letting `pruneOPED` remove the button's OP/ED: it is a hand download.
 - Deleting the files of an OP/ED torrent handed to Shoko, or keeping a released record across a
   root swap.
+
+**Amendment (see [#197](197-the-pack-ceiling-is-a-queues-own-when-it-has-one.md), [#200](200-a-release-is-taken-by-the-highest-priority-filter.md)):** the seeders floor is the anime's queue's own when it has
+one (`animeConfig`), as everywhere else. The filters don't apply to the OP/ED search, like the
+ranking: they judge a release of the anime's episodes, and a creditless file is taken from whatever
+torrent carries it. Don't "fix" by filtering it: a filter on group or resolution would refuse the
+very batches the creditless files hide in.

@@ -13,6 +13,7 @@
   // The whole box gets the focus ring via `focus-within`, since the actually focused element
   // is the inner input and not the border the user sees.
   import { X } from '@lucide/svelte'
+  import { createEventDispatcher } from 'svelte'
 
   export let values: string[] = []
   /** Visible label, associated with the real input via `for`/`id` — never a loose <label>. */
@@ -34,6 +35,13 @@
   let draft = ''
   let inputEl: HTMLInputElement
 
+  // `change` carries the new list, for a parent that can't bind (a value deep in an each block).
+  const dispatch = createEventDispatcher<{ change: string[] }>()
+  function set(next: string[]) {
+    values = next
+    dispatch('change', next)
+  }
+
   /**
    * A raw entry can become SEVERAL values (the paste case). Splitting on comma here, not
    * only in the paste handler, is what makes "a,b,c" + Enter behave the same as pasting
@@ -50,7 +58,7 @@
     for (const part of parts) {
       if (!next.includes(part)) next.push(part)
     }
-    values = next
+    set(next)
   }
 
   function commitDraft() {
@@ -59,7 +67,7 @@
   }
 
   function remove(item: string) {
-    values = values.filter((v) => v !== item)
+    set(values.filter((v) => v !== item))
   }
 
   function handleKeydown(event: KeyboardEvent) {
@@ -73,7 +81,7 @@
     if (event.key === 'Backspace' && draft === '' && values.length > 0) {
       // Only remove with the field EMPTY — with typed text, Backspace keeps deleting letters.
       event.preventDefault()
-      values = values.slice(0, -1)
+      set(values.slice(0, -1))
     }
   }
 

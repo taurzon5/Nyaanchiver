@@ -424,3 +424,76 @@ func TestFindAgainDeletesAReleaseHandedToShokoAndDropsItsShokoRecords(t *testing
 		t.Errorf("want only locations 11 and 51 dropped from Shoko, got %v", forgotten)
 	}
 }
+
+// A chosen pack keeps every episode it covers: a higher-tier single that took one of them first
+// gives it back and goes when it has none left, so the episode isn't downloaded twice. An episode
+// two chosen packs cover goes to the first; one no pack covers keeps its single (decisions/200).
+func TestPacksKeepTheirEpisodes(t *testing.T) {
+	packA := findPick{tr: nyaa.TorrentResult{Name: "A 01-06"}, batch: true, info: nyaa.BatchInfo{StartEpisode: 1, EndEpisode: 6}, episodes: []int{1, 2}}
+	packB := findPick{tr: nyaa.TorrentResult{Name: "B 05-12"}, batch: true, info: nyaa.BatchInfo{StartEpisode: 5, EndEpisode: 12}, episodes: []int{7}}
+	single3 := findPick{tr: nyaa.TorrentResult{Name: "S 03"}, episodes: []int{3}}
+	single5 := findPick{tr: nyaa.TorrentResult{Name: "S 05"}, episodes: []int{5}}
+	single13 := findPick{tr: nyaa.TorrentResult{Name: "S 13"}, episodes: []int{13}}
+	covers := func(p findPick, ep int) bool { return ep >= p.info.StartEpisode && ep <= p.info.EndEpisode }
+
+	got := packsKeepTheirEpisodes([]findPick{single3, packA, single5, packB, single13}, covers)
+
+	var names []string
+	for _, p := range got {
+		names = append(names, p.tr.Name)
+	}
+	if !slices.Equal(names, []string{"A 01-06", "B 05-12", "S 13"}) {
+		t.Fatalf("picks = %v, want both packs and the single no pack covers", names)
+	}
+	if !slices.Equal(got[0].episodes, []int{1, 2, 3, 5}) || !slices.Equal(got[1].episodes, []int{7}) || !slices.Equal(got[2].episodes, []int{13}) {
+		t.Errorf("episodes = %v / %v / %v", got[0].episodes, got[1].episodes, got[2].episodes)
+	}
+}
+
+// Over ask_first_above_gb Find again and Get now don't download: the episode's outcome is ask,
+// nothing is added or replaced, and a missing episode's release is held in To review at once (the
+// stored sweep may not have it yet), once. The release already downloaded stays "same" whatever its
+// size (decisions/196).
+func TestFindAgainWaitsForTheOKOverTheAskFirstSize(t *testing.T) {
+	withReplacementStore(t)
+	reviews := withReviewStore(t)
+	fm, backend, details := findAgainSetup(t, files.EpisodeStruct{AnimeID: 42, EpisodeNumber: 1, EpisodeHash: findOldHash})
+	fm.configs.AskFirst, fm.configs.AskFirstAboveGB = true, 50
+	before := len(backend.List())
+	big := nyaa.TorrentResult{Name: "[Big] Show - 01-02 [BD remux]", MagnetLink: fakeMagnet(21), Size: 80 << 30}
+	for _, how := range []findHow{{}, {automatic: true}} {
+		res, err := applyFindAgain(fm, backend, fm.configs, details, []int{2}, []findPick{{tr: big, episodes: []int{2}}}, how)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(res.Episodes) != 1 || res.Episodes[0].Outcome != FindAgainAsk || res.Episodes[0].Name != big.Name {
+			t.Fatalf("automatic=%v: want ask, got %+v", how.automatic, res.Episodes)
+		}
+	}
+	if len(backend.List()) != before || len(fm.upserted) != 0 {
+		t.Fatalf("nothing may be added: %d torrents, upserts %+v", len(backend.List()), fm.upserted)
+	}
+	held, err := reviews.List(42)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(held) != 1 || held[0].Kind != files.HeldKindLarge || held[0].Name != big.Name || !slices.Equal(held[0].Episodes, []int{2}) {
+		t.Fatalf("want the big release held once for episode 2, got %+v", held)
+	}
+	old := nyaa.TorrentResult{Name: "[Old] Show - 01", MagnetLink: "magnet:?xt=urn:btih:" + findOldHash, Size: 80 << 30}
+	res, err := applyFindAgain(fm, backend, fm.configs, details, []int{1}, []findPick{{tr: old, episodes: []int{1}}}, findHow{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Episodes[0].Outcome != FindAgainSame {
+		t.Errorf("the downloaded release stays same, got %+v", res.Episodes)
+	}
+	// A replacement over the size waits too, but isn't held: the check would drop the row.
+	res, err = applyFindAgain(fm, backend, fm.configs, details, []int{1}, []findPick{{tr: big, episodes: []int{1}}}, findHow{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if held, _ := reviews.List(42); res.Episodes[0].Outcome != FindAgainAsk || len(held) != 1 || !slices.Equal(held[0].Episodes, []int{2}) {
+		t.Errorf("a replacement asks without a held row: %+v, held %+v", res.Episodes, held)
+	}
+}

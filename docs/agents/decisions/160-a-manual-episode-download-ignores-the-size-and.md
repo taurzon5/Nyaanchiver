@@ -29,5 +29,14 @@ answers 409 `EPISODE_FILE_UNTICKED`; the file is ticked again from Downloads.
 - Removing the disk guard from `addAndPrioritize` "for consistency": it is the one limit that
   protects the rest of the library.
 
+**Amendment (see [#196](196-a-download-over-the-ask-first-size-waits-for-the.md),
+[#197](197-the-pack-ceiling-is-a-queues-own-when-it-has-one.md)):** a hand pick never asks first, and
+the whole-title picker now lists the packs only the pack ceiling refuses, after the others, for
+"download anyway".
+
+**Amendment (see [#198](198-with-the-disk-check-off-only-the-wont-fit-rule.md)):** with `disk_check` off, the disk guard a manual download keeps shrinks to "bigger than all the free space"; the user turned the rest off.
+
+**Amendment (see [#200](200-a-release-is-taken-by-the-highest-priority-filter.md)):** a hand pick ignores the filters too; the pickers list every candidate, grouped by the filter that takes it, the refused ones last and selectable.
+
 **Amendment (see [#208](208-find-again-keeps-the-old-release-until-the-new-one.md)):** Find again is not a click on a release: it asks the app to choose,
 so it keeps the check's size and seeder limits.

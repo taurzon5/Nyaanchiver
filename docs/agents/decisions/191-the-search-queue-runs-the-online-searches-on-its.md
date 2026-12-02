@@ -79,6 +79,7 @@ anime's creditless openings and endings, joined after a check by `observeOPED` (
 `observeQueue`, which leaves it alone), searched after every episode entry, one search of the
 budget, a week's wait when nothing is found. An anime can hold both kinds at once, so the readers
 of the episode entry filter on the reason.
+
 **Amendment (see [#215](215-a-file-already-on-disk-is-tied-to-its-nyaa.md)):** the worker also
 matches the files found on disk to their torrents. What costs no search (a torrent the user named,
 the stored sweeps, candidates already searched) runs on any step; an anime's online search for its

@@ -39,12 +39,58 @@ type DownloadQueue struct {
 	// RightAway is the queue's own right-away download for airing anime (decisions/193); nil
 	// follows config.json's right_away_airing. Always nil on the default queue.
 	RightAway *bool `json:"right_away,omitempty"`
+	// Limits are the queue's own size ceilings and seeders floor; nil, or a nil field, follows
+	// config.json's. Always nil on the default queue (decisions/197).
+	Limits *QueueLimits `json:"limits,omitempty"`
 	// OPED is the queue's own creditless opening/ending download (decisions/211); nil follows
 	// config.json's download_op_ed. Always nil on the default queue.
 	OPED *bool `json:"op_ed,omitempty"`
 	// Animes are the media ids in the queue. Always empty on the default queue: it holds every anime
 	// no other queue lists, the ones from AniList and MyAnimeList lists included.
 	Animes []int `json:"animes,omitempty"`
+}
+
+// QueueLimits is a queue's own hard limits over config.json's: the episode and pack size ceilings
+// (GiB, 0 = off) and the seeders floor (0 = off). A nil field follows the global value.
+type QueueLimits struct {
+	MaxEpisodeTorrentSizeGB *float64 `json:"max_episode_torrent_size_gb,omitempty"`
+	MaxBatchTorrentSizeGB   *float64 `json:"max_batch_torrent_size_gb,omitempty"`
+	MinSeeders              *int     `json:"min_seeders,omitempty"`
+}
+
+// IsZero reports limits that follow every global value.
+func (l *QueueLimits) IsZero() bool {
+	return l == nil || (l.MaxEpisodeTorrentSizeGB == nil && l.MaxBatchTorrentSizeGB == nil && l.MinSeeders == nil)
+}
+
+// Validate refuses a negative limit.
+func (l QueueLimits) Validate() error {
+	if (l.MaxEpisodeTorrentSizeGB != nil && *l.MaxEpisodeTorrentSizeGB < 0) || (l.MaxBatchTorrentSizeGB != nil && *l.MaxBatchTorrentSizeGB < 0) {
+		return fmt.Errorf("torrent size limits must be non-negative")
+	}
+	if l.MinSeeders != nil && *l.MinSeeders < 0 {
+		return fmt.Errorf("min seeders must be non-negative")
+	}
+	return nil
+}
+
+// Limited is cfg with the queue's own limits in place of the global ones: a copy when the queue has
+// some, cfg itself when it has none (decisions/197). A nil cfg stays nil.
+func (q DownloadQueue) Limited(cfg *Config) *Config {
+	if cfg == nil || q.Limits.IsZero() {
+		return cfg
+	}
+	c := *cfg
+	if v := q.Limits.MaxEpisodeTorrentSizeGB; v != nil {
+		c.MaxEpisodeTorrentSizeGB = *v
+	}
+	if v := q.Limits.MaxBatchTorrentSizeGB; v != nil {
+		c.MaxBatchTorrentSizeGB = *v
+	}
+	if v := q.Limits.MinSeeders; v != nil {
+		c.MinSeeders = *v
+	}
+	return &c
 }
 
 // IsDefault reports the default queue.
@@ -137,6 +183,7 @@ func withDefaultQueue(list []DownloadQueue) []DownloadQueue {
 			list[i].Priorities = nil
 			list[i].NyaaSections = nil
 			list[i].RightAway = nil
+			list[i].Limits = nil
 			list[i].OPED = nil
 			list[i].Animes = nil
 			return list
@@ -175,6 +222,12 @@ func (s *QueueStore) Update(change func([]DownloadQueue) ([]DownloadQueue, error
 // QueueID makes a stable id from a name: lowercase letters, digits and dashes, made unique
 // against taken. Renaming keeps the id, so the anime in the queue keep pointing at it.
 func QueueID(name string, taken func(string) bool) string {
+	return slugID(name, "queue", DefaultQueueID, taken)
+}
+
+// slugID is name as lowercase letters, digits and dashes (fallback when nothing is left, or when it
+// is reserved), made unique against taken with a -2, -3… suffix.
+func slugID(name, fallback, reserved string, taken func(string) bool) string {
 	var b strings.Builder
 	dash := false
 	for _, r := range strings.ToLower(strings.TrimSpace(name)) {
@@ -187,8 +240,8 @@ func QueueID(name string, taken func(string) bool) string {
 		}
 	}
 	base := strings.Trim(b.String(), "-")
-	if base == "" || base == DefaultQueueID {
-		base = "queue"
+	if base == "" || base == reserved {
+		base = fallback
 	}
 	id := base
 	for n := 2; taken(id); n++ {

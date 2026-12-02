@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"math"
 	"path/filepath"
+	"slices"
 	"time"
 )
 
@@ -230,7 +231,6 @@ func processAnimeEpisodes(
 	// batchSkipped is why max_episodes_per_anime is in force for this anime. It lives outside the if
 	// because the report publishes it further down, after sel may have been redone.
 	batchSkipped := ""
-	finished := anime.Media.Status == anilist.MediaStatusFinished
 
 	if isAnimeMovie(anime) {
 		var movieHeld []nyaa.TorrentResult
@@ -242,8 +242,13 @@ func processAnimeEpisodes(
 
 	if magnetsForEpisodes == nil && len(sel.toDownload) > 0 {
 		found, unsure := splitUnsure(searcher.searchAnime(anime.Media, episodeNumbers(sel.toDownload)))
-		packs, singles, packStats := partitionSearchResults(configs, anime, animeSeason, rankSeriesResults(found, finished, searcher.ranking))
-		heldRows = append(heldRows, heldFromAnimeSearch(configs, anime, animeSeason, newPackAxis(anime, animePart, seriesIndex, totalEpisodes), unsure, episodeNumbers(sel.toDownload))...)
+		// The anime's filters keep what they accept, best tier first; a pack that covers the window
+		// still wins its episodes over their own releases, whatever their filters (decisions/200).
+		accepted, _ := searcher.filters.apply(rankResults(found, searcher.ranking))
+		packs, singles, packStats := partitionSearchResults(configs, anime, animeSeason, accepted)
+		// Held for review only what a filter takes (decisions/172, decisions/200).
+		heldUnsure, _ := searcher.filters.apply(unsure)
+		heldRows = append(heldRows, heldFromAnimeSearch(configs, anime, animeSeason, newPackAxis(anime, animePart, seriesIndex, totalEpisodes), heldUnsure, episodeNumbers(sel.toDownload))...)
 
 		// Pack eligibility: not a movie, more than one pending episode, and the FILTERED search returned
 		// a pack covering the window. None of this is AniList metadata — the torrent that's there decides
@@ -257,6 +262,8 @@ func processAnimeEpisodes(
 			}
 			order := rootOrder(configs, backend, packTarget, disk.override(anime.Media.Id))
 			orderFor := func(magnet string) []files.DownloadRoot { return placedOrder(configs, backend, magnet, order) }
+			// A pack the user skipped leaves the window to the next one (decisions/196).
+			windowPacks = withoutUserSkipped(anime.Media.Id, windowPacks)
 			batches := chooseCoveringPacks(configs, disk, orderFor, windowPacks, packDetail(searcher, totalEpisodes), axis, firstPending, packWindowEnd(configs, sel.toDownload))
 			switch {
 			case batches.len() > 0:
@@ -282,6 +289,17 @@ func processAnimeEpisodes(
 				batchSkipped = BatchSkippedAboveSizeLimit
 			default:
 				batchSkipped = BatchSkippedNoCoverage
+			}
+			// No pack taken, some refused for their size: the anime's page offers them for
+			// "download anyway" in the picker (decisions/197).
+			if batches.len() == 0 && packStats.BySize > 0 {
+				result.issues = append(result.issues, Issue{
+					AnimeID:    anime.Media.Id,
+					AnimeName:  animeTitle,
+					Code:       IssuePacksAboveSizeLimit,
+					Candidates: packStats.BySize,
+					LimitGB:    configs.MaxBatchTorrentSizeGB,
+				})
 			}
 		}
 
@@ -337,6 +355,29 @@ func processAnimeEpisodes(
 		}
 		return base
 	}
+	// holdForApproval holds a large download for the user's OK: To review lists it (approval_needed
+	// goes out when it is first held, syncHeld) and the episode waits (decisions/196).
+	holdForApproval := func(tr nyaa.TorrentResult, episode int) {
+		// A pack waits once, for every episode it covers.
+		if i := slices.IndexFunc(heldRows, func(h heldRow) bool { return h.kind == files.HeldKindLarge && h.tr.MagnetLink == tr.MagnetLink }); i >= 0 {
+			heldRows[i].episodes = append(heldRows[i].episodes, episode)
+		} else {
+			heldRows = append(heldRows, heldRow{tr: tr, episodes: []int{episode}, kind: files.HeldKindLarge})
+		}
+		result.issues = append(result.issues, Issue{
+			AnimeID:   anime.Media.Id,
+			AnimeName: animeTitle,
+			Episodes:  []int{episode},
+			Code:      IssueAwaitingApproval,
+			LimitGB:   configs.AskFirstAboveGB,
+		})
+		logger.Logger.Info().
+			Str("anime", animeTitle).
+			Int("episode", episode).
+			Str("torrent", tr.Name).
+			Int64("size_bytes", tr.Size).
+			Msg("Waiting for the user's OK: the download is over ask_first_above_gb")
+	}
 	for _, ep := range episodesToDownload {
 		epName := fmt.Sprintf("%s - Episode %d", animeTitle, ep.Episode)
 		missKey := files.EpisodeKey{AnimeID: anime.Media.Id, Episode: ep.Episode}
@@ -356,7 +397,14 @@ func processAnimeEpisodes(
 		// coverage (decisions/078).
 		candidates := withoutUntickedRepicks(backend, resolved.candidates, target)
 		untickedRepicks := len(resolved.candidates) - len(candidates)
-		if len(candidates) == 0 && untickedRepicks > 0 {
+		// Over ask_first_above_gb the best candidate waits for the user's OK, and the episode with
+		// it; one the user skipped is left out (decisions/196).
+		candidates, ask, skipped := askFirst(configs, anime.Media.Id, candidates)
+		if ask != nil {
+			holdForApproval(*ask, ep.Episode)
+			continue
+		}
+		if len(candidates) == 0 && (untickedRepicks > 0 || skipped > 0) {
 			resolved = resolvedMagnets{}
 			target.batch, target.episode = false, ep.Episode
 		}
@@ -386,7 +434,11 @@ func processAnimeEpisodes(
 					Msg("Skipping per-episode search: a recent search came back empty")
 			} else {
 				sureRows, unsureRows := splitUnsure(searcher.searchSingleEpisode(ep, anime.Media, seriesLength))
-				candidates, searchStats = filterSearchResults(rankSeriesResults(sureRows, finished, searcher.ranking), configs.MaxEpisodeTorrentSizeGB, configs.MinSeeders)
+				ranked := rankResults(sureRows, searcher.ranking)
+				kept, cut := searcher.filters.apply(ranked)
+				candidates, searchStats = filterSearchResults(kept, configs.MaxEpisodeTorrentSizeGB, configs.MinSeeders)
+				searchStats.Input, searchStats.ByFilters, searchStats.FilterField = len(ranked), cut.count, cut.field
+				unsureRows, _ = searcher.filters.apply(unsureRows)
 				unsureRows, _ = filterSearchResults(unsureRows, configs.MaxEpisodeTorrentSizeGB, configs.MinSeeders)
 				for _, tr := range unsureRows {
 					heldRows = append(heldRows, heldRow{tr: tr, episodes: []int{ep.Episode}})
@@ -394,6 +446,11 @@ func processAnimeEpisodes(
 				found := len(candidates)
 				candidates = withoutUntickedRepicks(backend, candidates, target)
 				untickedRepicks += found - len(candidates)
+				var ask *nyaa.TorrentResult
+				if candidates, ask, _ = askFirst(configs, anime.Media.Id, candidates); ask != nil {
+					holdForApproval(*ask, ep.Episode)
+					continue
+				}
 				if len(candidates) == 0 && searcher.misses != nil {
 					searcher.misses.record(missKey, time.Now(), searchStats)
 				}
@@ -541,7 +598,9 @@ func resolveMovie(configs *files.Config, anime anilist.MediaList, animeTitle str
 		Msg("Detected movie - searching for movie torrent")
 
 	found, unsure := splitUnsure(searcher.searchMovie(anime.Media.Title, true))
-	movieResult, _ := filterSearchResults(rankMovieResults(found, searcher.ranking), configs.MaxEpisodeTorrentSizeGB, configs.MinSeeders)
+	accepted, _ := searcher.filters.apply(rankResults(found, searcher.ranking))
+	movieResult, _ := filterSearchResults(accepted, configs.MaxEpisodeTorrentSizeGB, configs.MinSeeders)
+	unsure, _ = searcher.filters.apply(unsure)
 	held, _ := filterSearchResults(unsure, configs.MaxEpisodeTorrentSizeGB, configs.MinSeeders)
 	if len(movieResult) == 0 {
 		return episodes, nil, held
@@ -667,7 +726,7 @@ func batchNames(batches *packSet) []string {
 // partitionSearchResults splits ScrapNyaaForAnime's single list into packs and episodes, and
 // applies to each its OWN size ceiling: the two ceilings are independent (a 40 GiB pack is still
 // valid with max_episode_torrent_size_gb = 1.5). The relative order is the ranked list the caller
-// passed (SortTorrentResults inside the scrape, then rankSeriesResults when FINISHED), so each
+// passed (SortTorrentResults inside the scrape, then rankResults with the queue's ranking), so each
 // list comes out sorted by quality.
 //
 // packStats describes what the filter did to the PACK rows, and only to them: it answers whether
@@ -749,6 +808,11 @@ func chooseCoveringPacks(configs *files.Config, disk *diskBudget, orderFor func(
 				continue
 			}
 			seen[key] = true
+			// A pack that will wait for the user's OK adds nothing this pass: it must not hold the
+			// disk budget the pass's other downloads need (decisions/196).
+			if needsAsk(configs, item.torrent) {
+				continue
+			}
 			var order []files.DownloadRoot
 			if orderFor != nil {
 				order = orderFor(item.torrent.MagnetLink)

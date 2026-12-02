@@ -1,6 +1,6 @@
 # 80. The pack size ceiling is applied TWICE: in the Nyaa search and in the daemon filter
 
-**Location:** `nyaa/nyaa.go` — `maxBatchSizeBytes`, `SetMaxBatchTorrentSizeGB`, `batchTooBig`, applied in `ScrapNyaaForAnime`'s `parseRow`; and `daemon/search.go` — `filterBySize`, via `partitionSearchResults`.
+**Location:** `nyaa/nyaa.go` — `maxBatchSizeBytes`, `SetMaxBatchTorrentSizeGB`, applied in `ScrapNyaaForAnime`'s `parseRow`; `nyaa/categories.go` — `Scope.batchTooBig`, `Scope.WithBatchCeiling`, `Scope.floorCount` (decisions/197); and `daemon/search.go` — `filterBySize`, via `partitionSearchResults`.
 
 **What it looks like:** `max_batch_torrent_size_gb` is already applied by the daemon in `filterBySize`, and yet the `nyaa` package receives the same ceiling by push (`ApplyNyaaSettings`) and drops the pack row before adding it to the result. Looks like a duplicated filter, and `ScrapNyaaForAnime`'s old comment said explicitly that pushing a filter into `nyaa` was what `ApplyNyaaSettings` avoided.
 
@@ -30,3 +30,11 @@ Pushing config into `nyaa` is not a new pattern: it is the same as `SetPrioritie
 - Removing the daemon's filter "because `nyaa` already filters now" — `filterBySize` also covers `max_episode_torrent_size_gb` and is what guarantees the result when config was not pushed (tests, direct use of the package).
 - Pushing `min_seeders` into `nyaa` too "for symmetry" — Nyaa already returns ordered by seeders desc, so the seeders filter does not truncate the descent the same way: the best come first by construction.
 - Raising `max_batch_torrent_size_gb` as a "solution" for a long series — see above.
+
+**Amendment (see [#197](197-the-pack-ceiling-is-a-queues-own-when-it-has-one.md)):** a pack above the
+ceiling is no longer dropped in the scrape: it is kept, flagged `AboveCeiling`, and left out of the
+floor's count (`Scope.floorCount`), so pagination behaves as this entry requires and the picker can offer it
+for "download anyway". The ceiling now comes with each search (`Scope.WithBatchCeiling`, a download
+queue's own when it has one); the pushed global is the fallback with no config.
+
+**Amendment (see [#200](200-a-release-is-taken-by-the-highest-priority-filter.md)):** a scope can also carry the anime's filters (`Scope.WithCounts`): a row they refuse is returned but not counted toward the floor, for the same reason as a pack above the ceiling. Their seeders range is left out of that count (`judgeFor(..., forFloor)`), for this entry's reason: the pages come sorted by seeders, so a row refused for too few has no better one further down.

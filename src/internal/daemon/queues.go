@@ -58,21 +58,36 @@ func searchSections(configs *files.Config, queue files.DownloadQueue) nyaa.Secti
 // with the pass's filters as "found something" (fallbackFor).
 func animeFallback(configs *files.Config, mediaID int) categoryFallback {
 	_, q := files.QueueOf(loadQueues(), mediaID)
-	return fallbackFor(configs, searchSections(configs, q))
+	return fallbackFor(q.Limited(configs), searchSections(configs, q))
 }
 
-// queueSearcher searches as queue does: in its Nyaa categories, ranked with its priorities (nil for
-// the default queue: the active priorities). aliases are the anime's (decisions/173).
-func queueSearcher(configs *files.Config, queue files.DownloadQueue, aliases ...string) nyaaSearcher {
-	searcher := defaultNyaaSearcherFor(fallbackFor(configs, searchSections(configs, queue)), aliases)
-	searcher.ranking = queue.Priorities
-	return searcher
-}
-
-// animeSearcher is queueSearcher for mediaID's queue.
-func animeSearcher(configs *files.Config, mediaID int, aliases ...string) nyaaSearcher {
+// animeConfig is configs with mediaID's queue's own limits in place of the global ones
+// (decisions/197): what the pass, the search queue and Download now judge that anime's releases by.
+func animeConfig(configs *files.Config, mediaID int) *files.Config {
 	_, q := files.QueueOf(loadQueues(), mediaID)
-	return queueSearcher(configs, q, aliases...)
+	return q.Limited(configs)
+}
+
+// animeSearcher is queueSearcherFor the anime's queue.
+func animeSearcher(configs *files.Config, anime anilist.MediaList, aliases ...string) nyaaSearcher {
+	_, q := files.QueueOf(loadQueues(), anime.Media.Id)
+	return queueSearcherFor(configs, q, anime, aliases...)
+}
+
+// queueSearcherFor searches as queue does for one anime: in the queue's Nyaa categories, ranked with
+// its priorities (nil for the default queue: the active priorities), with the anime's filters
+// judging the rows of every search, the pass keeping what they accept (decisions/200). aliases are
+// the anime's (decisions/173).
+func queueSearcherFor(configs *files.Config, queue files.DownloadQueue, anime anilist.MediaList, aliases ...string) nyaaSearcher {
+	af := filtersFor(configs, anime.Media.Id, isAnimeMovie(anime))
+	fb := fallbackFor(queue.Limited(configs), searchSections(configs, queue))
+	if af != nil {
+		fb.counts = af.counts
+	}
+	searcher := defaultNyaaSearcherFor(fb, aliases)
+	searcher.ranking = queue.Priorities
+	searcher.filters = af
+	return searcher
 }
 
 // queueGroups splits the pass's anime by queue, in the queues' order: the pass searches one group

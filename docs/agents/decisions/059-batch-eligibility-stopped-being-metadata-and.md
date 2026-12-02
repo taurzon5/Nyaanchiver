@@ -15,3 +15,5 @@ Today who decides is `partitionSearchResults` (splits packs from loose episodes 
 **Don't "fix" by:**
 - Reintroducing an episode-count cap on the anime: count is a bad proxy for size (see above), and the `FINISHED` gate excluded who needs packs the most.
 - Accepting `EndEpisode == 0` as "range 0-0" instead of "complete pack": a real pack whose range failed to parse would disappear from selection.
+
+**Amendment (see [#197](197-the-pack-ceiling-is-a-queues-own-when-it-has-one.md)):** a pack above the ceiling no longer leaves the search: it stays flagged `AboveCeiling` and is not counted toward the floor.

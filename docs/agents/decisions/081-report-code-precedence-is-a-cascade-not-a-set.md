@@ -14,3 +14,5 @@ Same discipline as `deriveAnimeChip`'s cascade (`lib/domain/animeState.ts`): the
 - Returning a list of codes "because all three conditions hold" — the UI would start showing three lines per episode, two of them noise.
 - Reordering to put `no_torrent_found` first "because it's the most common case" — common is not the criterion; actionable is.
 - Feeding the cascade with `partitionSearchResults`'s `packStats` — the pack is decided for the anime, not for the episode, and the per-episode fallback is who has the last word on that episode.
+
+**Amendment (see [#200](200-a-release-is-taken-by-the-highest-priority-filter.md)):** `filtered_out` joins the cascade before the size and seeders codes: the filters run first, and when they cut every candidate the code is theirs, with the field that refused the most.

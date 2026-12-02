@@ -11,6 +11,7 @@ import (
 	"AutoAnimeDownloader/src/internal/anilist"
 	"AutoAnimeDownloader/src/internal/files"
 	"AutoAnimeDownloader/src/internal/logger"
+	"AutoAnimeDownloader/src/internal/nyaa"
 )
 
 // DebugSummary is the machine-readable summary of a RunAnimeDebug pass,
@@ -34,6 +35,10 @@ type EpisodeDebugResult struct {
 	WouldSearch  bool   `json:"would_search"`
 	MagnetsFound int    `json:"magnets_found"`
 	Picked       string `json:"picked,omitempty"`
+	// AwaitingApproval: Picked is over ask_first_above_gb, so the pass would hold it for the user's
+	// OK instead of adding it (decisions/196). Picked stays the release, so the golden set keeps
+	// pinning the search and the match, not the size switch.
+	AwaitingApproval bool `json:"awaiting_approval,omitempty"`
 	// InShoko: the user already has it in Shoko, so the pass would not search for it (decisions/147).
 	InShoko bool `json:"in_shoko,omitempty"`
 }
@@ -113,7 +118,9 @@ func RunAnimeDebug(animeId int, configs *files.Config, fileManager FileManagerIn
 		return summary, nil
 	}
 
-	searcher := animeSearcher(configs, anime.Media.Id, AnimeAliases(fileManager, configs, anime.Media.Id)...)
+	searcher := animeSearcher(configs, anime, AnimeAliases(fileManager, configs, anime.Media.Id)...)
+	// The anime's queue's own limits, as the pass judges it (decisions/197).
+	configs = animeConfig(configs, anime.Media.Id)
 	synonyms := anime.Media.OwnSynonyms()
 	season, part := ExtractAnimeSeasonPart(anime.Media.Title, synonyms)
 
@@ -127,12 +134,18 @@ func RunAnimeDebug(animeId int, configs *files.Config, fileManager FileManagerIn
 	if magnetsForEpisodes == nil {
 		// Unsure rows are held for review by the pass, never candidates (decisions/172).
 		found, _ := splitUnsure(searcher.searchAnime(anime.Media, episodeNumbers(episodesToDownload)))
-		packs, singles, _ := partitionSearchResults(configs, anime, season, rankSeriesResults(found, details.isFinished, searcher.ranking))
+		// The anime's filters, as in the pass; each refused release is logged with its field
+		// (decisions/200).
+		logFilterVerdicts(searcher.filters, animeTitle, found)
+		accepted, _ := searcher.filters.apply(rankResults(found, searcher.ranking))
+		packs, singles, _ := partitionSearchResults(configs, anime, season, accepted)
 		if windowPacks, ok := packsForWindow(packs, mediaTotalEpisodes(anime), episodesToDownload); !isAnimeMovie(anime) && ok {
 			firstPending := episodesToDownload[0].Episode
 			// Same numbering axis as production: without it debug would report "no pack covers" for every
 			// entry whose pack is numbered by season or by series (packAxis).
 			axis := newPackAxis(anime, part, resolveSeriesIndex([]int{animeId}, nil), mediaTotalEpisodes(anime))
+			// A pack the user skipped leaves the window to the next one, as in the pass (decisions/196).
+			windowPacks = withoutUserSkipped(anime.Media.Id, windowPacks)
 			if batches := chooseCoveringPacks(configs, nil, nil, windowPacks, packDetail(searcher, mediaTotalEpisodes(anime)), axis, firstPending, packWindowEnd(configs, episodesToDownload)); batches.len() > 0 {
 				// The episodes in Shoko the pack brings join it when the anime keeps them, through
 				// the same checks as the pass's second selection (decisions/149); their row keeps
@@ -153,26 +166,36 @@ func RunAnimeDebug(animeId int, configs *files.Config, fileManager FileManagerIn
 	seriesLength := anilist.LastAiredEpisode(anime)
 
 	type searchResult struct {
-		found  int
-		picked string
+		found    int
+		picked   string
+		awaiting bool
 	}
 	resultByEpisode := make(map[int]searchResult, len(episodesToDownload))
 	for _, ep := range episodesToDownload {
 		resolved := magnetsForEpisodes[ep.Episode]
-		magnets := resolved.candidates
+		// The pass's ask-first gate (decisions/196): a skipped release is left out, and a best
+		// candidate over the size is what the pass would hold.
+		magnets, ask, _ := askFirst(configs, anime.Media.Id, resolved.candidates)
 
 		// Same fallback as processAnimeEpisodes: the multi search carries no episode number in the query,
 		// and in a long series the first pages sorted by seeders are only the recent episodes.
 		// searchSingleEpisode is what carries the zero-padding (decisions/056). Without this call
 		// debug reported "0 magnets" on One Piece/Naruto because it hadn't searched, not because Nyaa
 		// didn't have them.
-		if len(magnets) == 0 {
+		if len(magnets) == 0 && ask == nil {
 			found, _ := splitUnsure(searcher.searchSingleEpisode(ep, anime.Media, seriesLength))
-			magnets, _ = filterSearchResults(rankSeriesResults(found, details.isFinished, searcher.ranking), configs.MaxEpisodeTorrentSizeGB, configs.MinSeeders)
+			logFilterVerdicts(searcher.filters, animeTitle, found)
+			accepted, _ := searcher.filters.apply(rankResults(found, searcher.ranking))
+			magnets, _ = filterSearchResults(accepted, configs.MaxEpisodeTorrentSizeGB, configs.MinSeeders)
+			magnets, ask, _ = askFirst(configs, anime.Media.Id, magnets)
 		}
 
 		r := searchResult{found: len(magnets)}
-		if len(magnets) > 0 {
+		switch {
+		case ask != nil:
+			r.found, r.picked, r.awaiting = len(magnets)+1, ask.Name, true
+			logger.Logger.Info().Str("anime", animeTitle).Int("episode", ep.Episode).Str("torrent", ask.Name).Msg("Debug: the pass would hold this release for the user's OK (ask_first_above_gb)")
+		case len(magnets) > 0:
 			r.picked = magnets[0].Name
 		}
 		resultByEpisode[ep.Episode] = r
@@ -187,6 +210,7 @@ func RunAnimeDebug(animeId int, configs *files.Config, fileManager FileManagerIn
 		if r, ok := resultByEpisode[summary.Episodes[i].Episode]; ok {
 			summary.Episodes[i].MagnetsFound = r.found
 			summary.Episodes[i].Picked = r.picked
+			summary.Episodes[i].AwaitingApproval = r.awaiting
 		}
 	}
 
@@ -242,4 +266,20 @@ func WriteDebugSummary(dir string, summary *DebugSummary) error {
 	}
 
 	return nil
+}
+
+// logFilterVerdicts logs what the anime's filters said of each release: the filter that took it, or
+// the field that refused it (decisions/200). Nothing with no filter.
+func logFilterVerdicts(af *animeFilters, animeTitle string, results []nyaa.TorrentResult) {
+	if af == nil {
+		return
+	}
+	for _, tr := range results {
+		v := af.judge(tr, episodesCovered(tr, af.movie))
+		if v.ok {
+			logger.Logger.Info().Str("anime", animeTitle).Str("torrent", tr.Name).Str("filter", v.filter.Name).Int("priority", v.priority).Msg("Debug: filter accepts")
+			continue
+		}
+		logger.Logger.Info().Str("anime", animeTitle).Str("torrent", tr.Name).Str("field", v.failed).Msg("Debug: no filter accepts")
+	}
 }

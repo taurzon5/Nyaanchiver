@@ -158,7 +158,7 @@ func DownloadStandaloneAnime(fm FileManagerInterface, backend torrents.TorrentBa
 
 	// A download asked for by hand searches every episode now: the pass's miss backoff would make
 	// the button do nothing for up to a day.
-	searcher := animeSearcher(configs, mediaID)
+	searcher := animeSearcher(configs, *anime)
 	searcher.misses = nil
 	torrentsNow := backend.List()
 	// What Shoko already has stays out, as in the pass (decisions/147); the download roots and this
@@ -167,9 +167,12 @@ func DownloadStandaloneAnime(fm FileManagerInterface, backend torrents.TorrentBa
 	animeSettings := all[mediaID]
 	owned := shokoOwned{episodes: inShoko.OwnedFor(configs, *anime, animeSettings), trackInPacks: configs.KeepsShokoPackEpisodes(animeSettings)}
 	disk := newDiskBudget(torrentsNow, savedEpisodes).withRoots(configs, backend, all)
-	result := processAnimeEpisodes(configs, backend, *anime, torrentsNow, savedEpisodes, seriesIndex, blockedMap, searcher, disk, owned)
+	result := processAnimeEpisodes(animeConfig(configs, mediaID), backend, *anime, torrentsNow, savedEpisodes, seriesIndex, blockedMap, searcher, disk, owned)
 
 	saveEpisodesToFile(fm, result.newEpisodes)
+	// What the search held goes to To review as in the pass: a large download waiting for the
+	// user's OK (decisions/196) would otherwise hold its episodes with nothing to approve.
+	syncHeld(configs, result)
 
 	return len(result.newEpisodes), nil
 }

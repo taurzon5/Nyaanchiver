@@ -20,6 +20,13 @@ const (
 	// of the same anime is still missing (decisions/100). Without its own code it fell into
 	// no_torrent_found, which claims a search that never happened.
 	IssueAwaitingEarlierEpisode = "awaiting_earlier_episode"
+	// IssueAwaitingApproval: the episode's best release is over ask_first_above_gb and waits for the
+	// user's OK in To review (decisions/196). Waiting on the user, not stuck: episode_stuck leaves it
+	// out.
+	IssueAwaitingApproval = "awaiting_approval"
+	// IssueFilteredOut: releases were found and no filter of the anime's lists accepts any
+	// (decisions/200). Field names the field that refused the most, Candidates how many there were.
+	IssueFilteredOut = "filtered_out"
 )
 
 // WAITING codes: an episode a check that matched the stored sweeps (decisions/190) didn't find, and
@@ -34,9 +41,15 @@ const (
 	IssueAwaitingSearchQueue = "awaiting_search_queue"
 )
 
-// LIMIT code: the config working as configured. Different visual weight in the UI because the user
+// LIMIT codes: the config working as configured. Different visual weight in the UI because the user
 // often doesn't connect the limit with the symptom ("why did it only download 12 of 47?").
-const IssueMaxEpisodesPerAnime = "max_episodes_per_anime"
+const (
+	IssueMaxEpisodesPerAnime = "max_episodes_per_anime"
+	// IssuePacksAboveSizeLimit: the pack search found packs over max_batch_torrent_size_gb and took
+	// none; the anime's page offers them in the picker for "download anyway" (decisions/197).
+	// Candidates is how many, LimitGB the ceiling.
+	IssuePacksAboveSizeLimit = "packs_above_size_limit"
+)
 
 // Values of Issue.BatchSkipped — why max_episodes_per_anime is in force in THAT anime. A skipped
 // batch blocks nothing by itself: it only leaves the per-anime limit in force, and the symptom the
@@ -73,6 +86,8 @@ type Issue struct {
 	Downloaded   int    `json:"downloaded,omitempty" example:"12"`
 	Pending      int    `json:"pending,omitempty" example:"35"`
 	BatchSkipped string `json:"batch_skipped,omitempty" example:"no_result"`
+	// Field is filtered_out's field that refused the most releases ("audio_languages").
+	Field string `json:"field,omitempty" example:"audio_languages"`
 }
 
 // CheckReport is the report of the LAST pass, and only of it. It isn't history.
@@ -91,10 +106,10 @@ type CheckReport struct {
 	Waiting []Issue `json:"waiting"`
 }
 
-// isLimitCode separates the two categories. Today there's a single limit code; the function exists
-// so that adding the second one is one line and not a hunt for scattered comparisons.
+// isLimitCode separates the two categories, so that adding a limit code is one line and not a hunt
+// for scattered comparisons.
 func isLimitCode(code string) bool {
-	return code == IssueMaxEpisodesPerAnime
+	return code == IssueMaxEpisodesPerAnime || code == IssuePacksAboveSizeLimit
 }
 
 // aggregateIssues merges the raw Issues of every anime into one per (anime, code) pair and splits
@@ -225,6 +240,10 @@ func sortIssues(issues []Issue) {
 func searchIssue(animeID int, animeName string, episode int, stats dropStats, configs *files.Config) Issue {
 	issue := Issue{AnimeID: animeID, AnimeName: animeName, Episodes: []int{episode}}
 	switch {
+	case stats.Input > 0 && stats.ByFilters == stats.Input:
+		issue.Code = IssueFilteredOut
+		issue.Candidates = stats.Input
+		issue.Field = stats.FilterField
 	case stats.Input > 0 && stats.BySize > 0:
 		issue.Code = IssueAllAboveSizeLimit
 		issue.Candidates = stats.Input

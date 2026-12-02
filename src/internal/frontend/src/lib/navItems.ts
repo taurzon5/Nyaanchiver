@@ -12,7 +12,7 @@
  * then does a language switch trigger a new render. Whoever consumes this array should map
  * `item.label()` inside that reactive block, not straight in the template.
  */
-import { Activity, Ban, Bell, Bug, Download, Ellipsis, FileSearch, Globe, Link, ListChecks, ListOrdered, Plus, ScrollText, Settings } from '@lucide/svelte'
+import { Activity, Ban, Bell, Bug, Download, Ellipsis, FileSearch, Filter, Globe, Link, List, ListChecks, ListOrdered, Plus, ScrollText, Settings } from '@lucide/svelte'
 import * as m from './i18n/messages.js'
 
 /** Every Lucide icon used here has this same component signature. */
@@ -76,6 +76,8 @@ export const secondaryNavItems: NavItem[] = [
 export const moreMenuItems: NavItem[] = [
   { id: 'notifications', path: '/notifications', icon: Bell, label: m.nav_notifications },
   { id: 'priorities', path: '/priorities', icon: ListOrdered, label: m.nav_priorities },
+  { id: 'lists', path: '/lists', icon: List, label: m.nav_lists },
+  { id: 'filters', path: '/filters', icon: Filter, label: m.nav_filters },
   { id: 'logs', path: '/logs', icon: ScrollText, label: m.nav_logs },
   { id: 'report', path: '/report', icon: Bug, label: m.nav_report },
 ]

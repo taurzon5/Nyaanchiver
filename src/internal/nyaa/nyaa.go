@@ -54,18 +54,10 @@ type TorrentResult struct {
 	// decisions/172): the daemon holds it for review and never downloads it on its own. It passed every
 	// other filter of the search, and doesn't count toward the pagination floor.
 	Unsure bool `json:"unsure,omitempty"`
-}
-
-// sureCount is how many results matched the title outright: the pagination floor counts these
-// only, so a page of unsure rows doesn't end the descent before the real candidates.
-func sureCount(results []TorrentResult) int {
-	n := 0
-	for _, r := range results {
-		if !r.Unsure {
-			n++
-		}
-	}
-	return n
+	// AboveCeiling marks a pack over the pack ceiling the search ran with (Scope.batchTooBig): the
+	// daemon never downloads it on its own, the picker offers it for "download anyway", and it
+	// doesn't count toward the pagination floor (decisions/080, decisions/197).
+	AboveCeiling bool `json:"above_ceiling,omitempty"`
 }
 
 var videoExtensions = map[string]bool{
@@ -932,11 +924,12 @@ func ActiveMaxSearchPages() int {
 // filterBySize, but dropping ONLY there is too late: enoughCandidates counts what the search
 // accepted, so three giant packs on page 1 end the descent and the partial packs that would fit
 // stay on the following pages, never seen (One Piece: the 587 GiB / 171 GiB packs stop the search
-// before the 61 GiB / 20 GiB / 16 GiB ones). Applying the ceiling here keeps the counter honest —
-// only packs the daemon can still use count.
+// before the 61 GiB / 20 GiB / 16 GiB ones). Flagging the packs above the ceiling here keeps the
+// counter honest — only packs the daemon can still use count (Scope.floorCount).
 //
-// 0 turns it off, and is the default: with no config push (tests, the package used alone) the
-// behavior is the old one.
+// It is the fallback: a search whose Scope carries its own ceiling (a download queue's,
+// Scope.WithBatchCeiling, decisions/197) uses that one. 0 turns it off, and is the default: with no
+// config push (tests, the package used alone) the behavior is the old one.
 var maxBatchSizeBytes atomic.Int64
 
 // SetMaxBatchTorrentSizeGB applies the pack size ceiling and returns a function that restores the
@@ -949,13 +942,6 @@ func SetMaxBatchTorrentSizeGB(gb float64) (restore func()) {
 		maxBatchSizeBytes.Store(int64(gb * 1024 * 1024 * 1024))
 	}
 	return func() { maxBatchSizeBytes.Store(prev) }
-}
-
-// batchTooBig reports whether the pack exceeds the ceiling in use. Size 0 (not parsed) passes, the
-// same rule as daemon.filterBySize — a size that couldn't be read is no reason to drop it.
-func batchTooBig(size int64) bool {
-	max := maxBatchSizeBytes.Load()
-	return max > 0 && size > 0 && size > max
 }
 
 // fetchSearchPages fetches page 1 of nyaaURL and goes on to the next ones WHILE there are rows and
@@ -1204,7 +1190,7 @@ func ScrapNyaa(scope Scope, animeName string, episode int, requestedSeason, requ
 			Int("episode", episode).
 			Msg("Searching Nyaa for single episode")
 
-		err := fetchSearchPages(scope, nyaaURL, enoughCandidates, func() int { return sureCount(results) }, parseRow)
+		err := fetchSearchPages(scope, nyaaURL, enoughCandidates, func() int { return scope.floorCount(results) }, parseRow)
 		if err != nil {
 			if firstErr == nil {
 				firstErr = err
@@ -1317,15 +1303,16 @@ func ScrapNyaaForAnime(scope Scope, animeName string, episodes []int, requestedS
 			if requestedPart != nil && part != nil && *part != *requestedPart {
 				return
 			}
-			// A pack above the ceiling goes here and not in the daemon's filterBySize: accepting it now
-			// would count toward enoughCandidates and end the descent before the partial packs that fit (see
-			// maxBatchSizeBytes).
-			if batchTooBig(row.Size) {
+			// A pack above the ceiling is flagged here, not only cut in the daemon's filterBySize: counted,
+			// it would end the descent before the partial packs that fit (see maxBatchSizeBytes). It is
+			// kept, flagged, for "download anyway" (decisions/197): the picker lists it, the pass never
+			// takes it.
+			if scope.batchTooBig(row.Size) {
 				logger.Logger.Debug().
 					Str("torrent", name).
 					Int64("size_bytes", row.Size).
-					Msg("Batch above max_batch_torrent_size_gb, skipping row")
-				return
+					Msg("Batch above max_batch_torrent_size_gb: kept for download anyway, not counted")
+				row.AboveCeiling = true
 			}
 			row.IsBatch = true
 			row.UnlabeledPack = unlabeled
@@ -1361,10 +1348,11 @@ func ScrapNyaaForAnime(scope Scope, animeName string, episodes []int, requestedS
 	}
 
 	// The pagination floor counts both lists together, so a pack the daemon will drop for size can't
-	// count — that's why the pack ceiling arrives here by push (maxBatchSizeBytes), the same way as
-	// max_search_pages. The seeders filter stays only in the daemon: it doesn't truncate the search
-	// the same way, because Nyaa already returns results sorted by seeders desc.
-	if err := fetchSearchPages(scope, nyaaURL, enoughCandidates, func() int { return sureCount(results) }, parseRow); err != nil {
+	// count — that's why the pack ceiling reaches the search, with its Scope or by push
+	// (maxBatchSizeBytes), and a pack above it is flagged AboveCeiling, not counted. The seeders filter
+	// stays only in the daemon: it doesn't truncate the search the same way, because Nyaa already
+	// returns results sorted by seeders desc.
+	if err := fetchSearchPages(scope, nyaaURL, enoughCandidates, func() int { return scope.floorCount(results) }, parseRow); err != nil {
 		return nil, err
 	}
 	results = deduplicateByMagnet(results)
@@ -1442,7 +1430,7 @@ func ScrapNyaaForMovie(scope Scope, animeName string, isFormatMovie ...bool) ([]
 		results = append(results, tr)
 	}
 
-	if err := fetchSearchPages(scope, nyaaURL, enoughCandidates, func() int { return sureCount(results) }, parseRow); err != nil {
+	if err := fetchSearchPages(scope, nyaaURL, enoughCandidates, func() int { return scope.floorCount(results) }, parseRow); err != nil {
 		return nil, err
 	}
 
@@ -1456,8 +1444,8 @@ func ScrapNyaaForMovie(scope Scope, animeName string, isFormatMovie ...bool) ([]
 		return nil, nil // No movie found
 	}
 
-	// Sort the results using the movie-specific ordering
-	sortedResults := SortMovieResults(results)
+	// Sort the results with the ranking every release uses (decisions/195)
+	sortedResults := SortTorrentResults(results)
 	return sortedResults, nil
 }
 
@@ -1632,9 +1620,8 @@ func isUncensored(torrentName string) bool {
 
 // fansubPriority returns a priority value for the fansub (lower = better). Based on Nyaa's rules
 // (Section 4 of the rules document)
-func fansubPriority(p *Priorities, torrentName string) int {
+func fansubPriority(fansubs []string, torrentName string) int {
 	nameLower := strings.ToLower(torrentName)
-	fansubs := p.Fansubs
 	best := len(fansubs)
 	for i, f := range fansubs {
 		if strings.Contains(nameLower, f) && i < best {
@@ -1682,35 +1669,6 @@ func extractAudio(name string) string {
 		}
 	}
 	return ""
-}
-
-// sourcePriority returns the source priority (lower = better)
-func sourcePriority(p *Priorities, source string) int {
-	return priorityIndex(p.Sources, source)
-}
-
-// codecPriority returns the codec priority (lower = better)
-func codecPriority(p *Priorities, codec string) int {
-	return priorityIndex(p.Codecs, codec)
-}
-
-// audioPriority returns the audio priority (lower = better)
-func audioPriority(p *Priorities, audio string) int {
-	return priorityIndex(p.Audio, audio)
-}
-
-// SortTorrentResults sorts torrents by quality, applying the CriteriaOrder criteria that apply to
-// episodes (episodeCriteria): uncensored, resolution, codec, health, fansub and size. Source stays
-// out because a weekly episode is WEB-DL in almost every release; finished series go through
-// SortFinishedSeriesResults. Based on Nyaa's rules (Section 8 of the rules document)
-func SortTorrentResults(results []TorrentResult) []TorrentResult {
-	return SortTorrentResultsBy(ActivePriorities(), results)
-}
-
-// SortTorrentResultsBy is SortTorrentResults with a ranking of its own: a download queue's
-// (decisions/164).
-func SortTorrentResultsBy(p Priorities, results []TorrentResult) []TorrentResult {
-	return sortByCriteria(&p, results, filterCriteria(p.CriteriaOrder, episodeCriteria))
 }
 
 // ParseSeeders converts the seeders string to int (Nyaa's column can come as "-"). Consumed outside
@@ -1784,16 +1742,4 @@ func extractSeasonFromName(name string) string {
 		result = re.ReplaceAllString(result, "")
 	}
 	return strings.TrimSpace(result)
-}
-
-// SortMovieResults sorts movie search results by quality. Uses CriteriaOrder as-is
-// (every criterion, including source and audio).
-func SortMovieResults(results []TorrentResult) []TorrentResult {
-	return SortMovieResultsBy(ActivePriorities(), results)
-}
-
-// SortMovieResultsBy is SortMovieResults with a ranking of its own: a download queue's
-// (decisions/164).
-func SortMovieResultsBy(p Priorities, results []TorrentResult) []TorrentResult {
-	return sortByCriteria(&p, results, p.CriteriaOrder)
 }

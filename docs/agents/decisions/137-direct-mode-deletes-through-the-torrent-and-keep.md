@@ -127,11 +127,13 @@ way every removal treats a released record (only forgetting it when it was hande
 **Amendment (see [#208](208-find-again-keeps-the-old-release-until-the-new-one.md)):** one exception to the two Shoko sentences above: a release Find
 again replaced has its files deleted when the new one is in the library, handed to Shoko or not,
 also where Shoko moved them, and only those files' locations are dropped from Shoko's records.
+
 **Amendment (see [#211](211-a-finished-animes-creditless-openings-and-endings.md)):** `pruneOrphanPlacements` also counts the OP/ED torrents in
 `op_ed.json` as referenced: they have no episode record. When the anime's last episode record goes,
 `pruneOPED` removes a queue-added OP/ED torrent the same way, through the torrent: removed with
 `keepData=false` and its files deleted by the app, a released one's files deleted and its placement
 forgotten, a Kept one left alone.
+
 **Amendment (see [#215](215-a-file-already-on-disk-is-tied-to-its-nyaa.md)):** a placement adopted
 from files already on disk (`PlacementRequest.Existing`) is `Protected` while `keep_found_files` is
 on: `RemovePlacedFiles` deletes nothing for it, `QBitBackend.Remove` without `keepData` keeps the

@@ -5,6 +5,8 @@
   import AnimeDetail from "./routes/AnimeDetail.svelte";
   import Config from "./routes/Config.svelte";
   import Priorities from "./routes/Priorities.svelte";
+  import Lists from "./routes/Lists.svelte";
+  import Filters from "./routes/Filters.svelte";
   import Logs from "./routes/Logs.svelte";
   import Notifications from "./routes/Notifications.svelte";
   import Downloads from "./routes/Downloads.svelte";
@@ -37,6 +39,8 @@
     "/downloads": Downloads,
     "/config": Config,
     "/priorities": Priorities,
+    "/lists": Lists,
+    "/filters": Filters,
     "/logs": Logs,
     "/notifications": Notifications,
     "/blacklist": Blacklist,

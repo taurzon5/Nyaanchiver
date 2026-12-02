@@ -4,10 +4,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"slices"
 	"strings"
 
 	"AutoAnimeDownloader/src/internal/api"
 	"AutoAnimeDownloader/src/internal/files"
+	"AutoAnimeDownloader/src/internal/nyaa"
 
 	"github.com/urfave/cli/v2"
 )
@@ -70,6 +72,7 @@ func queuesCommand() *cli.Command {
 			},
 			queueCategoriesCommand(),
 			queueRightAwayCommand(),
+			queueLimitsCommand(),
 			queueOPEDCommand(),
 		},
 	}
@@ -180,7 +183,8 @@ func handleQueuePrioritiesGet(c *cli.Context) error {
 // Several queues are checked against `queues` first, so a mistyped id changes none of them. The
 // ignore list is the default queue's alone (decisions/164): it goes only with `set default`, since
 // a file for several queues is usually another queue's dump, whose copy nothing reads. A null list
-// is skipped: a dump can carry one, and it would clear the list in every queue named.
+// is skipped, a family's included (dropNullLists): a dump can carry one, and it would clear the
+// list in every queue named.
 func handleQueuePrioritiesSet(c *cli.Context) error {
 	usage := "queues priorities set <id>... <file|-> | --all <file|->"
 	all := c.Bool("all")
@@ -192,10 +196,8 @@ func handleQueuePrioritiesSet(c *cli.Context) error {
 	if err := readJSONArg(args[len(args)-1], &lists); err != nil {
 		return err
 	}
-	for key, value := range lists {
-		if string(value) == "null" {
-			delete(lists, key)
-		}
+	if err := dropNullLists(lists); err != nil {
+		return err
 	}
 	ids := args[:len(args)-1]
 	several := all || len(ids) > 1
@@ -241,4 +243,34 @@ func handleQueuePrioritiesSet(c *cli.Context) error {
 		return printMessage("Queue ranking updated", "Queue ranking updated")
 	}
 	return printMessage(fmt.Sprintf("Ranking updated for %d queues: %s", len(ids), strings.Join(ids, ", ")), "Queue rankings updated")
+}
+
+// dropNullLists removes the null lists of a ranking file: the top-level ones and those inside a
+// family's ranking ("bd": {"fansubs": null}), which the server would otherwise decode as empty
+// (decisions/195).
+func dropNullLists(lists map[string]json.RawMessage) error {
+	for key, value := range lists {
+		if string(value) == "null" {
+			delete(lists, key)
+			continue
+		}
+		if !slices.Contains(nyaa.Families, key) {
+			continue
+		}
+		var family map[string]json.RawMessage
+		if err := json.Unmarshal(value, &family); err != nil {
+			return fmt.Errorf("%s: %w", key, err)
+		}
+		for k, v := range family {
+			if string(v) == "null" {
+				delete(family, k)
+			}
+		}
+		data, err := json.Marshal(family)
+		if err != nil {
+			return err
+		}
+		lists[key] = data
+	}
+	return nil
 }

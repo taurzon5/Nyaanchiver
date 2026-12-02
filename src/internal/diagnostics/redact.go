@@ -34,12 +34,14 @@ var keyClasses = map[string]keyClass{
 	"anime": title, "anime_name": title, "title": title, "term": title, "name": title,
 	"torrent": title, "torrents": title, "matched_torrents": title, "hash": title, "by": title, "release": title,
 	// Counts of an OP/ED search (decisions/211).
-	"checked": keep,
+	"candidates": keep, "checked": keep,
 	// Nyaa URLs: their query is the search term.
 	"url": title,
 	// Library paths end in the anime's folder and file names.
 	"path": title, "file": title, "folder_path": title, "folder": title, "source": title, "destination": title, "series_dir": title, "download_folder": title,
 	"anilist_response": title,
+	// A filter's name is the user's own words, which can name an anime (decisions/200).
+	"filter": title,
 	// An AniList/MAL id is a title by lookup.
 	"anime_id": title, "alias": title, "media_id": title, "mal_id": title, "anidb_id": title, "owner_anime_id": title, "nyaa_id": title,
 	"entries_no_longer_on_anilist": title,
@@ -48,11 +50,12 @@ var keyClasses = map[string]keyClass{
 	"attempt": keep, "shoko_location": keep, "attempts": keep, "avg_time_per_episode": keep, "body": keep, "body_size": keep,
 	"clients": keep, "category": keep, "webapi": keep, "max_active_downloads": keep, "full": keep, "completed_anime_path": keep, "incomplete_path": keep, "bytes": keep, "direct": keep, "kind": keep, "count": keep, "debug-anime": keep, "paused": keep, "resumed": keep,
 	"categories": keep, "pages": keep, "requests": keep, "uploads": keep,
+	"field": keep, "priority": keep,
 	"debug_dir": keep, "disable_seeding": keep, "download_path": keep, "downloaded_episodes": keep, "duration": keep,
 	"earlier_episode_missing": keep, "end_episode": keep, "entries_resolved": keep,
 	"environment": keep, "episode": keep, "episode_number": keep, "episodes": keep,
 	"episodes_checked": keep, "episodes_count": keep, "episodes_downloaded": keep,
-	"episodes_rewritten": keep, "candidates": keep, "episodes_would_search": keep, "failed": keep, "files": keep,
+	"episodes_rewritten": keep, "episodes_would_search": keep, "failed": keep, "files": keep,
 	"first_episode": keep, "frontend_lists": keep, "groups": keep, "graphql_message": keep, "graphql_status": keep, "id": keep,
 	"last_episode": keep, "lines": keep, "magnets_found": keep,
 	"max_attempts": keep, "max_bytes": keep, "max_episodes": keep, "media_entries": keep,

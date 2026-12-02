@@ -424,6 +424,27 @@ func TestCheckDiskSpace_PolicyOffStillRefusesBiggerThanFreeMinusReserved(t *test
 	}
 }
 
+// With the disk check off (decisions/198) the floor and the reservations stop counting; a torrent
+// bigger than all the free space is still refused.
+func TestCheckDiskSpace_CheckOffKeepsOnlyTheWontFitRule(t *testing.T) {
+	dir := t.TempDir()
+	_, free, err := files.DiskSpace(dir)
+	if err != nil || free < 4 {
+		t.Skipf("no free-space reading for the temp dir: %v", err)
+	}
+	cfg := &files.Config{CompletedAnimePath: dir, MinFreeDiskGB: int(free>>30) + 1, DiskCheck: new(false)}
+	if err := checkLibrarySpace(cfg, 1, int64(free)); err != nil {
+		t.Errorf("with the check off a floor over the free space and a full reservation must not refuse, got %v", err)
+	}
+	if err := checkLibrarySpace(cfg, int64(free)+giB, 0); !errors.Is(err, ErrInsufficientDiskSpace) {
+		t.Errorf("a torrent bigger than all the free space must still be refused, got %v", err)
+	}
+	cfg.DiskCheck = nil
+	if err := checkLibrarySpace(cfg, 1, 0); !errors.Is(err, ErrInsufficientDiskSpace) {
+		t.Errorf("an unset disk_check is on: the floor must refuse, got %v", err)
+	}
+}
+
 // diskFullConfig returns a config whose disk guard always blocks.
 func diskFullConfig(t *testing.T) *files.Config {
 	t.Helper()

@@ -23,6 +23,10 @@ type dropStats struct {
 	Input     int
 	BySize    int
 	BySeeders int
+	// ByFilters is what the anime's filters cut, FilterField the field that refused the most
+	// (decisions/200). The filters run before the size and seeders limits.
+	ByFilters   int
+	FilterField string
 }
 
 type nyaaSearchFunc func(title string) ([]nyaa.TorrentResult, error)
@@ -45,12 +49,15 @@ type nyaaSearcher struct {
 	// manual download and the tests.
 	misses *searchMisses
 	// ranking is the anime's download queue's own ranking, nil for the default queue (the active
-	// priorities). rankSeriesResults and rankMovieResults read it (decisions/164).
+	// priorities). rankResults reads it (decisions/164).
 	ranking *nyaa.Priorities
+	// filters are the anime's filters, nil when none applies: processAnimeEpisodes keeps only what
+	// they accept, best tier first (decisions/200).
+	filters *animeFilters
 }
 
 // defaultNyaaSearcher searches Nyaa in the categories of fallback, the anime's queue's
-// (queueSearcher).
+// (queueSearcherFor).
 func defaultNyaaSearcher(fallback categoryFallback) nyaaSearcher {
 	return defaultNyaaSearcherFor(fallback, nil)
 }
@@ -409,6 +416,27 @@ type categoryFallback struct {
 	// offline, when set, is the stored rows each category's search judges instead of Nyaa's pages:
 	// the check's rematch of the sweep (decisions/190).
 	offline *nyaa.Offline
+	// batchGB, when batchSet, is the pack ceiling each category's search flags packs above: the
+	// config's, a download queue's own when it has one (decisions/197).
+	batchGB  float64
+	batchSet bool
+	// counts, when set, is the anime's filters: a row they refuse doesn't count toward a search's
+	// pagination floor, nor as "found something" for the walk (decisions/200).
+	counts func(nyaa.TorrentResult) bool
+}
+
+// scopes is the categories to search, in order, each with the walk's pack ceiling and filters.
+func (f categoryFallback) scopes() []nyaa.Scope {
+	scopes := f.sections.Scopes()
+	for i := range scopes {
+		if f.batchSet {
+			scopes[i] = scopes[i].WithBatchCeiling(f.batchGB)
+		}
+		if f.counts != nil {
+			scopes[i] = scopes[i].WithCounts(f.counts)
+		}
+	}
+	return scopes
 }
 
 // englishOnly is the search the app made before the categories: English-translated, any row.
@@ -422,6 +450,7 @@ func fallbackFor(configs *files.Config, sections nyaa.Sections) categoryFallback
 		return f
 	}
 	minSeeders, maxEpisodeGB, maxBatchGB := configs.MinSeeders, configs.MaxEpisodeTorrentSizeGB, configs.MaxBatchTorrentSizeGB
+	f.batchGB, f.batchSet = maxBatchGB, true
 	f.keeps = func(results []nyaa.TorrentResult) bool {
 		for _, tr := range results {
 			maxGB := maxEpisodeGB
@@ -452,6 +481,9 @@ func (f categoryFallback) anyRow() categoryFallback {
 // unsure one is held for review, never taken (decisions/172).
 func (f categoryFallback) found(results []nyaa.TorrentResult) bool {
 	sure, _ := splitUnsure(results)
+	if f.counts != nil {
+		sure = slices.DeleteFunc(slices.Clone(sure), func(tr nyaa.TorrentResult) bool { return !f.counts(tr) })
+	}
 	return len(sure) > 0 && (f.keeps == nil || f.keeps(sure))
 }
 
@@ -467,7 +499,7 @@ func (f categoryFallback) run(search func(nyaa.Scope) ([]nyaa.TorrentResult, boo
 	withHeld := func(results []nyaa.TorrentResult) []nyaa.TorrentResult {
 		return withoutSeenMagnets(append(results, held...))
 	}
-	scopes := f.sections.Scopes()
+	scopes := f.scopes()
 	if f.offline != nil {
 		// Offline only the first category: "English found nothing" in a day of stored uploads is not
 		// "nothing on Nyaa", and a raw from that day would beat an older English release for good.
@@ -626,7 +658,7 @@ func searchNyaaForMovie(fallback categoryFallback, titles anilist.Title, names m
 	return fallback.run(func(scope nyaa.Scope) ([]nyaa.TorrentResult, bool) {
 		return searchNyaaWithVariants(titles, names, func(title string) ([]nyaa.TorrentResult, error) {
 			return nyaa.ScrapNyaaForMovie(scope, title, isFormatMovie)
-		}, nyaa.SortMovieResults, scopeLabel("movie", scope))
+		}, nyaa.SortTorrentResults, scopeLabel("movie", scope))
 	})
 }
 
@@ -641,26 +673,12 @@ func searchNyaaForAnime(fallback categoryFallback, titles anilist.Title, names m
 	})
 }
 
-// rankSeriesResults ranks a series' results: the scrape already sorted them by the active
-// priorities, so with no queue ranking only a FINISHED series is sorted again (source counts there,
-// decisions/107). A download queue's own ranking sorts them again in full (decisions/164).
-func rankSeriesResults(results []nyaa.TorrentResult, finished bool, ranking *nyaa.Priorities) []nyaa.TorrentResult {
-	switch {
-	case ranking != nil && finished:
-		return nyaa.SortFinishedSeriesResultsBy(*ranking, results)
-	case ranking != nil:
-		return nyaa.SortTorrentResultsBy(*ranking, results)
-	case finished:
-		return nyaa.SortFinishedSeriesResults(results)
-	}
-	return results
-}
-
-// rankMovieResults sorts a movie's results again by a download queue's own ranking; with none they
-// keep the scrape's order (decisions/164).
-func rankMovieResults(results []nyaa.TorrentResult, ranking *nyaa.Priorities) []nyaa.TorrentResult {
+// rankResults sorts results again by a download queue's own ranking; with none they keep the
+// scrape's order, which already sorted them with the active ranking (decisions/164). Every kind
+// sorts the same way, the source included (decisions/195).
+func rankResults(results []nyaa.TorrentResult, ranking *nyaa.Priorities) []nyaa.TorrentResult {
 	if ranking == nil {
 		return results
 	}
-	return nyaa.SortMovieResultsBy(*ranking, results)
+	return nyaa.SortTorrentResultsBy(*ranking, results)
 }

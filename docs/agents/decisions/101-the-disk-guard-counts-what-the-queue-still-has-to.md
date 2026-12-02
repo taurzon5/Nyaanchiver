@@ -64,3 +64,5 @@ per episode); checking free space alone in `packsThatFit`; or splitting `reserve
 separate count (the parallel animes would race between the two).
 
 **Amendment (see [#154](154-several-download-roots-each-placement-records-its.md)):** the budget counts per download root (`withRoots`, `onRootLocked`, roots on one filesystem together), and `reserve` takes the order of roots and returns the one it reserved on. A manual add reserves through a nil budget (`addAndPrioritize`), and `RedownloadMissingFiles` checks each torrent's own root (`checkOn`) and counts its bytes there (`addOn`).
+
+**Amendment (see [#198](198-with-the-disk-check-off-only-the-wont-fit-rule.md)):** with `disk_check` off, `checkRootBudgetSpace` counts nothing reserved and no floor: only "bigger than all the free space" refuses. With it on (the default) this entry holds unchanged.

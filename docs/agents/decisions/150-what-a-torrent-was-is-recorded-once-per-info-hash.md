@@ -107,6 +107,7 @@ origin `get_now` (`files.ReleaseOriginGetNow`, [#209](209-get-now-takes-a-waitin
 
 **Amendment (see [#211](211-a-finished-animes-creditless-openings-and-endings.md)):** the OP/ED add (`addOPED`) does not record here: its torrent brings
 no episode, and `op_ed.json` records it instead (anime, hash, release, files).
+
 **Amendment (see [#215](215-a-file-already-on-disk-is-tied-to-its-nyaa.md)):** a torrent adopted from files on disk is recorded too, with origin `found`
 (`files.ReleaseOriginFound`, "Found on disk" on the card): its name and size from the `.torrent`
 file, its Nyaa page from the matched id, and the episodes it was adopted for.

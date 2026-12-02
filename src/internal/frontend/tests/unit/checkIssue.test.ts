@@ -37,10 +37,17 @@ describe('issueMessage', () => {
       'disk_full',
       'torrent_rejected',
       'awaiting_earlier_episode',
+      'awaiting_approval',
+      'filtered_out',
       'awaiting_sweep',
       'awaiting_search_queue',
       'max_episodes_per_anime',
+      'packs_above_size_limit',
     ]
+    // The unknown-code fallback says "code" in it; a known code must not land there.
+    for (const code of codes) {
+      expect(issueMessage(issue({ code })), code).not.toContain(code)
+    }
     for (const code of codes) {
       expect(issueMessage(issue({ code })), code).not.toBe('')
     }

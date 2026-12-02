@@ -647,15 +647,15 @@ func searchOneAnime(fm FileManagerInterface, backend torrents.TorrentBackend, st
 	seriesIndex := resolveSeriesIndex([]int{id}, saved)
 	all, _ := fm.LoadAllAnimeSettings()
 	settings := all[id]
-	searcher := animeSearcher(configs, id, settings.MatchAliases(configs.TypedAliases)...)
+	searcher := animeSearcher(configs, anime, settings.MatchAliases(configs.TypedAliases)...)
 	torrentsNow := backend.List()
 	var owned shokoOwned
 	if state != nil {
 		owned = shokoOwned{episodes: state.Shoko().OwnedFor(configs, anime, settings), trackInPacks: configs.KeepsShokoPackEpisodes(settings)}
 	}
 	disk := newDiskBudget(torrentsNow, saved).withRoots(configs, backend, all)
-	result := processAnimeEpisodes(configs, backend, anime, torrentsNow, saved, seriesIndex, blockedMap, searcher, disk, owned)
+	result := processAnimeEpisodes(animeConfig(configs, id), backend, anime, torrentsNow, saved, seriesIndex, blockedMap, searcher, disk, owned)
 	saveEpisodesToFile(fm, result.newEpisodes)
-	syncHeld(result)
+	syncHeld(configs, result)
 	return result.missing, nil
 }

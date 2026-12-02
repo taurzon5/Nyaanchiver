@@ -209,8 +209,24 @@ type Config struct {
 	// MinFreeDiskGB is the slack the disk guard keeps on the library volume, in GiB (2^30).
 	// Adding a torrent is refused when free - reserved would fall below this. 0 disables the
 	// policy; a torrent bigger than free - reserved is still refused (decisions/093).
-	MinFreeDiskGB     int `json:"min_free_disk_gb"`
-	EpisodeRetryLimit int `json:"episode_retry_limit"`
+	MinFreeDiskGB int `json:"min_free_disk_gb"`
+	// DiskCheck is the disk guard's switch (decisions/198): off, no free-space floor and no counting of
+	// what the queued torrents still have to write; a torrent bigger than all the free space is still
+	// refused. Independent of AskFirst. A pointer so a Config built in code (tests, nil field) keeps
+	// the guard on: only a saved false turns it off (DiskCheckOn).
+	DiskCheck *bool `json:"disk_check"`
+	// AskFirst holds a download over AskFirstAboveGB GiB for the user's OK instead of starting it
+	// (decisions/196): the episodes wait for it, listed in To review and on the anime's page.
+	// A hand pick never asks.
+	AskFirst        bool    `json:"ask_first"`
+	AskFirstAboveGB float64 `json:"ask_first_above_gb"`
+	// FiltersWhenNotStated is the filters' default for a field the release name leaves out
+	// (NotStatedModes, decisions/201); a filter can pick its own.
+	FiltersWhenNotStated string `json:"filters_when_not_stated"`
+	// KnownGroups are the groups with one fixed pipeline the default mode reads unstated fields from
+	// (decisions/201).
+	KnownGroups       []KnownGroup `json:"known_groups"`
+	EpisodeRetryLimit int          `json:"episode_retry_limit"`
 	// MaxConcurrentDownloads limits how many INCOMPLETE torrents download at the same time; the excess
 	// waits in qBittorrent's queue, which the app sets only with qbittorrent_manage_settings
 	// (decisions/144). 0 disables the limit. Seeding never counts.
@@ -398,6 +414,10 @@ const DefaultQBittorrentURL = "http://127.0.0.1:8080"
 // GET /config returns. A PUT that sends it back keeps the saved value (KeepSecrets), so the web UI
 // and `config set` never need the secret itself to save the rest of the config.
 const SecretPlaceholder = "__saved__"
+
+// DiskCheckOn reports the disk guard's switch: on unless disk_check is saved as false
+// (decisions/198).
+func (c *Config) DiskCheckOn() bool { return c.DiskCheck == nil || *c.DiskCheck }
 
 // CustomListSource is one AniList custom list whose anime download: the account as
 // "anilist:<username>" (the key the webhook sources and the dashboard filter use) and the list's
@@ -787,11 +807,18 @@ func DefaultConfig() *Config {
 		AiringPick:              AiringPickUpgrade,
 		AiringWaitHours:         6,
 		MinFreeDiskGB:           10,
-		EpisodeRetryLimit:       5,
-		MaxConcurrentDownloads:  3,
-		DeleteWatchedEpisodes:   true,
-		CheckForUpdates:         true,
-		KeepFoundFiles:          true,
+		DiskCheck:               new(true),
+		// Normal season packs start on their own; big BD packs and megapacks wait (the procurement
+		// spec, step 5).
+		AskFirst:               true,
+		AskFirstAboveGB:        50,
+		FiltersWhenNotStated:   NotStatedSmartAndGroups,
+		KnownGroups:            DefaultKnownGroups(),
+		EpisodeRetryLimit:      5,
+		MaxConcurrentDownloads: 3,
+		DeleteWatchedEpisodes:  true,
+		CheckForUpdates:        true,
+		KeepFoundFiles:         true,
 		// DeleteWatchedEpisodes comes on by default: with no slack the episode disappears as soon as it's
 		// marked watched. Two forgive "I marked it by mistake" and "I wanted to rewatch".
 		WatchedEpisodesToKeep:   2,

@@ -4,9 +4,9 @@
 `withDefaultQueue`; `internal/daemon/queues.go` — `queueGroups`, `queueRanking`, the package-level
 `queueStore`; `internal/daemon/verification.go` — the pass's loop over `queueGroups` with an
 `animeWg.Wait()` after each group; `internal/daemon/search.go` — `nyaaSearcher.ranking`,
-`rankSeriesResults`, `rankMovieResults`; `internal/nyaa/priorities.go` and `nyaa.go` —
-`SortTorrentResultsBy`, `SortFinishedSeriesResultsBy`, `SortMovieResultsBy` (comparators take the
-ranking); `internal/api/endpoint_queues.go`. Tests: `TestQueueStore_*`, `TestQueueOfAndMoveAnime`,
+`rankResults`; `internal/nyaa/priorities.go` and `nyaa.go` —
+`SortTorrentResultsBy` (comparators take the ranking; the FINISHED and movie variants are gone since
+#195); `internal/api/endpoint_queues.go`. Tests: `TestQueueStore_*`, `TestQueueOfAndMoveAnime`,
 `TestQueueGroups_FollowTheQueueOrder`, `TestQueueRanking_SortsWithTheQueuesPriorities`,
 `TestQueues_*` (API), `TestQueuesCommandsHitTheirEndpoints`, the Priorities, Add anime and
 `AnimeQueuePicker` component tests.
@@ -37,7 +37,8 @@ note that this change deleted).
   the old names with the active one. The scrape still sorts with the active ranking (it has no
   anime), and the daemon sorts again with the queue's when the anime is in one: a full stable sort
   by the queue's criteria, so the scrape's order doesn't leak into it. The default queue sorts
-  exactly as before (`rankSeriesResults` only re-sorts a FINISHED series,
+  exactly as before (`rankSeriesResults` only re-sorts a FINISHED series; since #195 there is no
+  FINISHED-only sort and `rankResults` re-sorts only with a queue's own ranking,
   [#107](107-source-ranks-finished-series-empty-source-is-web.md)), so a user with no queue sees no
   change.
 - **The ignore list is shared.** It filters rows inside the scrape, before any anime is known, so it
@@ -63,7 +64,8 @@ note that this change deleted).
   earlier add left in another queue goes where the screen says.
 - **The pack picker ranks as the pass.** The whole-title list is the pass's own choice offered to
   confirm ([#160](160-a-manual-episode-download-ignores-the-size-and.md)), so a FINISHED series
-  ranks there with its source too, whatever its queue (#107). Before queues the picker skipped that
+  ranks there with its source too, whatever its queue (#107; since #195 every release ranks with
+  its source). Before queues the picker skipped that
   second sort for every anime.
 - **Ids, not names.** A queue keeps the id made from its first name (`QueueID`), so renaming
   rewrites nothing else.
@@ -117,7 +119,19 @@ categories set` or the Priorities page's **Its own Nyaa categories**). Edited fo
 queues, a change gives only the part changed (the categories, or trusted-only) to each, the other
 part staying each queue's own, as with the lists. A queue without them, and always the default queue,
 follows `config.json`'s `nyaa_sections`, the way the default queue's ranking is `config.json`'s
-`priorities`. The pass's searcher carries both (`queueSearcher`).
+`priorities`. The pass's searcher carries both (`queueSearcherFor`).
+
+**Amendment (see [#195](195-a-release-is-ranked-by-uncensored-then-resolution.md)):** a queue's
+ranking is now shared lists plus one ranking per source family, and the comparators take it through
+`compareReleases`; `SortTorrentResultsBy` is the one sort (the movie and FINISHED variants are gone),
+and `rankResults` sorts again only with a queue's own ranking. The Priorities page edits a family's
+lists by key (`bd.fansubs`) for the queues ticked, as it did one list. `queues priorities set` skips
+a null list inside a family's ranking too.
+
+**Amendment (see [#197](197-the-pack-ceiling-is-a-queues-own-when-it-has-one.md)):** a queue can also
+have its own size ceilings and seeders floor (`DownloadQueue.Limits`, `PUT /queues/{id}/limits`,
+`queues limits set`, the Priorities page's **Its own limits**); a field left unset follows
+`config.json`'s.
 
 **Amendment (see [#211](211-a-finished-animes-creditless-openings-and-endings.md)):** the search queue's OP/ED entries (creditless openings and endings)
 come after every episode search, whatever their anime's download queue: `dueEntry` orders by the

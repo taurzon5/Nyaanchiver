@@ -1,6 +1,6 @@
 # 14. `nyaaSearcher` — dependency injection for Nyaa search in `processAnimeEpisodes`
 
-**Location:** `internal/daemon/search.go` (`nyaaSearcher` struct + `defaultNyaaSearcher(fallback)`, built per queue by `queueSearcher`,
+**Location:** `internal/daemon/search.go` (`nyaaSearcher` struct + `defaultNyaaSearcher(fallback)`, built per queue and anime by `queueSearcherFor`,
 [#180](180-nyaas-categories-are-a-fallback-in-a-fixed-order.md)); `internal/daemon/episodes.go` (`processAnimeEpisodes`).
 
 **What it looks like:** `processAnimeEpisodes` receives a `nyaaSearcher` struct with function-valued fields (`searchAnime`, `searchSingleEpisode`, `searchMovie`) instead of calling `searchNyaaForAnime`, `searchNyaaForMovie`, etc. directly. Looks like unnecessary indirection — these are pure functions with no state.

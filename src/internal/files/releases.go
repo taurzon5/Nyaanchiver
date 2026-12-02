@@ -26,6 +26,8 @@ const (
 	ReleaseOriginMagnet = "magnet"
 	// ReleaseOriginReview: the user accepted it on the To review page (decisions/172).
 	ReleaseOriginReview = "review"
+	// ReleaseOriginApproved: the user OK'd a large download the pass held (decisions/196).
+	ReleaseOriginApproved = "approved"
 	// ReleaseOriginFindAgain: the user's "Find again" picked it from a search (decisions/208).
 	ReleaseOriginFindAgain = "find_again"
 	// ReleaseOriginGetNow: the user's "Get now" on an episode waiting for the sweep or the search

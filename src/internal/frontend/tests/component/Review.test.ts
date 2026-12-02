@@ -97,3 +97,24 @@ describe("anime page's review panel (decisions/173)", () => {
     await screen.findByText('Dunmeshi')
   })
 })
+
+// A large download waits for an OK (decisions/196): Download accepts it, Skip remembers the release
+// with no dialog, and no title line is shown since it already matched.
+describe('To review: large downloads', () => {
+  it('downloads one and skips another', async () => {
+    const big = { ...held('20605-9', '[Big] Tokyo Ghoul BD pack', 'Tokyo Ghoul'), kind: 'large' as const, is_batch: true, episodes: [1, 2], size: 80 * 2 ** 30 }
+    const huge = { ...big, id: '20605-10', name: '[Huge] Tokyo Ghoul remux' }
+    vi.mocked(client.getReviews).mockResolvedValue({ held: [big, huge], rejected: [] })
+    vi.mocked(client.acceptReview).mockResolvedValue({ episodes: 2, alias: '' })
+    vi.mocked(client.rejectReview).mockResolvedValue({ removed: 1 })
+    render(Review)
+
+    await screen.findByText('[Big] Tokyo Ghoul BD pack')
+    expect(screen.getAllByText('Large download, waits for your OK')).toHaveLength(2)
+    expect(screen.queryByRole('button', { name: 'Accept' })).toBeNull()
+    await fireEvent.click(screen.getAllByRole('button', { name: 'Download' })[0])
+    expect(client.acceptReview).toHaveBeenCalledWith('20605-9')
+    await fireEvent.click(screen.getAllByRole('button', { name: 'Skip' })[1])
+    await waitFor(() => expect(client.rejectReview).toHaveBeenCalledWith('20605-10', { release: true, title: false }))
+  })
+})

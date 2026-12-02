@@ -62,4 +62,17 @@ describe('AnimeDetail — get now', () => {
     expect(client.downloadEpisode).not.toHaveBeenCalled()
     expect(success).toHaveBeenCalledWith('Episode 9 is downloading.')
   })
+
+  // Over the ask-first size nothing downloads: the toast says it waits for an OK (decisions/196).
+  it('says when the best release waits for an OK over the ask-first size', async () => {
+    vi.mocked(client.getEpisodeNow).mockResolvedValue({ episodes: [{ episode: 9, outcome: 'ask', name: '[Big] Test Anime - 09 [remux]' }] })
+    const info = vi.spyOn(toast, 'info')
+    render(AnimeDetail, { props: { params: { id: '42' } } })
+    for (let i = 0; i < 4; i++) await tick()
+
+    await fireEvent.click(screen.getAllByRole('button', { name: 'Get now' })[0])
+    for (let i = 0; i < 4; i++) await tick()
+
+    expect(info).toHaveBeenCalledWith(expect.stringMatching(/^The best release of episode 9 is over the Ask First size/))
+  })
 })

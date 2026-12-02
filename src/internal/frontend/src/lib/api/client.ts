@@ -198,13 +198,25 @@ export interface WebhookPreset {
   anime_sources?: string[]
 }
 
-export interface Priorities {
+/** How one source family (BD, WEB, DVD & TV) orders its own releases (decisions/195). */
+export interface FamilyRanking {
   criteria_order: string[]
-  fansubs: string[]
-  resolutions: string[]
   sources: string[]
+  fansubs: string[]
   codecs: string[]
   audio: string[]
+}
+
+/**
+ * A ranking (decisions/195): uncensored and the resolutions list compare every release, the
+ * families list orders BD, WEB and DVD & TV, and each family ranks its own releases.
+ */
+export interface Priorities {
+  resolutions: string[]
+  families: string[]
+  bd: FamilyRanking
+  web: FamilyRanking
+  dvd_tv: FamilyRanking
   ignore_list: string[]
 }
 
@@ -263,6 +275,18 @@ export interface Config {
   download_op_ed?: boolean
   /** Slack the disk guard keeps on the library volume, in GiB. 0 disables the policy. */
   min_free_disk_gb: number
+  /**
+   * The disk guard's switch (decisions/198): off, no free-space floor and no counting of what queued
+   * torrents still write; a torrent bigger than all the free space is still refused.
+   */
+  disk_check?: boolean
+  /** Hold a download over ask_first_above_gb GiB for the user's OK in To review (decisions/196). */
+  ask_first?: boolean
+  ask_first_above_gb?: number
+  /** The filters' default for a field the release name doesn't state (decisions/201). */
+  filters_when_not_stated?: NotStatedMode
+  /** Groups with one fixed pipeline that the default mode reads unstated fields from. */
+  known_groups?: KnownGroup[]
   episode_retry_limit: number
   max_concurrent_downloads: number
   delete_watched_episodes: boolean
@@ -576,6 +600,8 @@ export interface Issue {
   downloaded?: number
   pending?: number
   batch_skipped?: string
+  /** filtered_out's field that refused the most releases (decisions/200). */
+  field?: string
 }
 
 /** The report of the LAST pass, and only of it. It's not history. */
@@ -636,8 +662,24 @@ export interface Queue {
   nyaa_sections?: NyaaSections | null
   /** The queue's own right-away download for airing anime; null follows the global setting (decisions/193). */
   right_away?: boolean | null
+  /** The queue's own size ceilings and seeders floor; null, or a field left out, follows the global one (decisions/197). */
+  limits?: QueueLimits | null
   /** The queue's own creditless opening/ending download; null follows the global setting (decisions/211). */
   op_ed?: boolean | null
+}
+
+/** A queue's own hard limits: GiB ceilings and a seeders floor, 0 = off. */
+export interface QueueLimits {
+  max_episode_torrent_size_gb?: number
+  max_batch_torrent_size_gb?: number
+  min_seeders?: number
+}
+
+/** Gives a queue its own limits, or (null, or none set) makes it follow every global one. */
+export async function setQueueLimits(id: string, limits: QueueLimits | null): Promise<void> {
+  const path = '/queues/' + encodeURIComponent(id) + '/limits'
+  if (!limits || Object.values(limits).every((v) => v === undefined)) return apiRequest<void>('DELETE', path)
+  return apiRequest<void>('PUT', path, limits)
 }
 
 /** Gives a queue its own right-away download, or (null) makes it follow the global setting. */
@@ -1050,7 +1092,7 @@ export async function releaseEpisode(animeId: number, episodeNumber: number): Pr
 /** What "Find again" did for one episode (decisions/208). */
 export interface FindAgainEpisode {
   episode: number
-  outcome: 'replaced' | 'added' | 'same' | 'none'
+  outcome: 'replaced' | 'added' | 'same' | 'none' | 'ask'
   name?: string
 }
 
@@ -1125,7 +1167,7 @@ export interface ReleaseTags {
 }
 
 export type ReleaseState = 'downloading' | 'queued' | 'seeding' | 'stopped' | 'released' | 'missing' | 'removed'
-export type ReleaseOrigin = 'search' | 'manual' | 'picker' | 'magnet' | 'review' | 'find_again' | 'get_now' | 'found'
+export type ReleaseOrigin = 'search' | 'manual' | 'picker' | 'magnet' | 'review' | 'approved' | 'find_again' | 'get_now' | 'found'
 
 /** One torrent that brought an anime's episodes. recorded false: added before release details were kept. */
 export interface AnimeReleaseCard {
@@ -1300,6 +1342,13 @@ export interface TorrentCandidate {
   category?: NyaaCategory
   /** What the name says about holding several AniList entries; the detail's mapping confirms it. */
   megapack_signals?: string[]
+  /** A pack over the pack ceiling, listed after the ones that fit: picking it is "download anyway" (decisions/197). */
+  above_ceiling?: boolean
+  /** The best filter that accepts it; `rejected` when the anime has filters and none does (decisions/200). */
+  filter?: string
+  filter_priority?: number
+  rejected?: boolean
+  failed_field?: string
 }
 
 export interface TorrentCandidateMedia {
@@ -1538,6 +1587,132 @@ export interface HeldRelease {
   /** The anime's episodes it was found for that are still missing. */
   episodes: number[]
   held_at: string
+  /**
+   * Why it is held: absent for a name one word off the title (decisions/172); "large" for a sure
+   * match over ask_first_above_gb waiting for the user's OK (decisions/196).
+   */
+  kind?: "large"
+}
+
+/**
+ * One source of a list made in the app (decisions/199): exactly one of an account's status list
+ * (account + status), an AniList custom list (account + custom_list) or the anime added by hand.
+ */
+export interface ListSource {
+  account?: string
+  status?: string
+  custom_list?: string
+  added_by_hand?: boolean
+}
+
+/** A list made in the app, and the anime it holds now (what the last check read). */
+export interface AnimeList {
+  id: string
+  name: string
+  sources?: ListSource[]
+  anime?: number[]
+  except?: number[]
+  members: number[]
+}
+
+/** The list statuses a source can name; MyAnimeList's arrive mapped onto them. */
+export const LIST_STATUSES = ['CURRENT', 'PLANNING', 'COMPLETED', 'DROPPED', 'PAUSED', 'REPEATING'] as const
+
+export async function getLists(): Promise<AnimeList[]> {
+  return (await apiRequest<AnimeList[]>('GET', '/lists')) ?? []
+}
+
+export async function createList(name: string): Promise<AnimeList> {
+  return apiRequest<AnimeList>('POST', '/lists', { name })
+}
+
+/** Saves a whole list; the server keeps its id. */
+export async function saveList(list: AnimeList): Promise<AnimeList> {
+  const { members: _members, ...body } = list
+  return apiRequest<AnimeList>('PUT', '/lists/' + encodeURIComponent(list.id), body)
+}
+
+export async function deleteList(id: string): Promise<void> {
+  return apiRequest<void>('DELETE', '/lists/' + encodeURIComponent(id))
+}
+
+export type NotStatedMode = 'smart_and_groups' | 'smart' | 'not_stated_passes' | 'not_stated_fails'
+export const NOT_STATED_MODES: NotStatedMode[] = ['smart_and_groups', 'smart', 'not_stated_passes', 'not_stated_fails']
+
+export interface KnownGroup {
+  group: string
+  service?: string
+  source?: string
+  video_codec?: string
+  audio_codec?: string
+  audio_channels?: string
+  audio_languages?: string[]
+  subtitle_languages?: string[]
+}
+
+/** One field of a filter: one of Match (all of it with logic "all"), none of Except. */
+export interface ValueSet {
+  match?: string[]
+  except?: string[]
+  logic?: 'any' | 'all'
+}
+
+export interface NumberRange {
+  min?: number
+  max?: number
+}
+
+/** A filter on the lists made in the app (decisions/200): every field set must pass. */
+export interface Filter {
+  id: string
+  name: string
+  enabled: boolean
+  lists?: string[]
+  priority: number
+  kinds?: ('episode' | 'pack' | 'movie')[]
+  when_not_stated?: NotStatedMode | ''
+  resolutions?: ValueSet
+  sources?: ValueSet
+  services?: ValueSet
+  video_codecs?: ValueSet
+  bit_depths?: ValueSet
+  audio_codecs?: ValueSet
+  audio_channels?: ValueSet
+  audio_languages?: ValueSet
+  subtitle_languages?: ValueSet
+  subtitles?: ValueSet
+  containers?: ValueSet
+  release_groups?: ValueSet
+  other?: ValueSet
+  releases?: { match?: string[]; except?: string[]; regex?: boolean }
+  size_gb_per_episode?: NumberRange
+  seeders?: NumberRange
+}
+
+export async function getFilters(): Promise<Filter[]> {
+  return (await apiRequest<Filter[]>('GET', '/filters')) ?? []
+}
+
+export async function createFilter(name: string): Promise<Filter> {
+  return apiRequest<Filter>('POST', '/filters', { name })
+}
+
+export async function saveFilter(filter: Filter): Promise<Filter> {
+  return apiRequest<Filter>('PUT', '/filters/' + encodeURIComponent(filter.id), filter)
+}
+
+export async function deleteFilter(id: string): Promise<void> {
+  return apiRequest<void>('DELETE', '/filters/' + encodeURIComponent(id))
+}
+
+/** The lists that hold an anime now and the filters that apply to it, best first. */
+export interface AnimeFilters {
+  lists: string[]
+  filters: { id: string; name: string; priority: number }[]
+}
+
+export async function getAnimeFilters(id: number, opts: { silent?: boolean } = {}): Promise<AnimeFilters> {
+  return apiRequest<AnimeFilters>('GET', `/animes/${id}/filters`, null, opts)
 }
 
 /** A remembered Reject: a release by its name, or every release whose title part is `title`. */

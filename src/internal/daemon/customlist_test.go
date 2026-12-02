@@ -108,7 +108,7 @@ func TestWithoutCustomListed_UnreadableListPausesStatusDeletion(t *testing.T) {
 func TestCustomListExtras_OnlyForTheAccountsLists(t *testing.T) {
 	configs := customListConfig()
 	configs.DownloadCustomLists = []files.CustomListSource{{Account: "anilist:someone-else", CustomList: "To download"}}
-	if extras, members := customListExtras("customlist-user", configs); extras != nil || members != nil {
+	if extras, members, _ := customListExtras("customlist-user", configs); extras != nil || members != nil {
 		t.Fatalf("extras %v members %v for an account with no list", extras, members)
 	}
 }

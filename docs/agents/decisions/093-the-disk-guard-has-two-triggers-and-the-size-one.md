@@ -60,3 +60,7 @@ covers both.
 (whole-title replace) sends its size minus the files the user unticked, like `POST
 /standalone-animes` always sent its size, so the size trigger applies to it too. A pasted magnet
 still has no size and still passes `0`, and so does `ManualDownloadEpisodeWithMagnet`.
+
+**Amendment (see [#198](198-with-the-disk-check-off-only-the-wont-fit-rule.md)):** a third switch,
+`disk_check`, turns the floor **and** the reservations of #101 off at once; the "torrent bigger than
+the free space" trigger still holds with it off, for the reason this entry gives.

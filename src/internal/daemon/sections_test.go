@@ -170,7 +170,7 @@ func TestQueueSearcher_SearchesTheQueuesCategoriesInOrder(t *testing.T) {
 		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body)), Header: make(http.Header)}, nil
 	})()
 	raws := nyaa.Sections{Categories: []string{"raw", "english"}, TrustedOnly: true}
-	searcher := queueSearcher(&files.Config{}, files.DownloadQueue{ID: "raws", NyaaSections: &raws})
+	searcher := queueSearcherFor(&files.Config{}, files.DownloadQueue{ID: "raws", NyaaSections: &raws}, anilist.MediaList{})
 	results := searcher.searchAnime(anilist.Media{Title: anilist.Title{Romaji: strPtr("Show")}}, []int{3})
 	if len(results) != 1 || results[0].Category != nyaa.CategoryRaw {
 		t.Fatalf("results %+v, want the raw episode", results)

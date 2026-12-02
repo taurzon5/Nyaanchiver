@@ -158,8 +158,9 @@ func (c *Client) UpdateConfig(config *files.Config) error {
 	return c.send(http.MethodPut, "/api/v1/config", config, nil)
 }
 
-// UpdatePriorities writes the priority lists only (PUT /config/priorities).
-func (c *Client) UpdatePriorities(priorities nyaa.Priorities) error {
+// UpdatePriorities writes the priority lists only (PUT /config/priorities): the lists the JSON
+// names, merged over the saved ones.
+func (c *Client) UpdatePriorities(priorities json.RawMessage) error {
 	return c.send(http.MethodPut, "/api/v1/config/priorities", priorities, nil)
 }
 
@@ -597,6 +598,79 @@ func (c *Client) GetQueues() ([]Queue, error) {
 	return queues, nil
 }
 
+// GetFilters is every filter (decisions/200).
+func (c *Client) GetFilters() ([]files.Filter, error) {
+	var filters []files.Filter
+	if err := c.get("/api/v1/filters", &filters); err != nil {
+		return nil, err
+	}
+	return filters, nil
+}
+
+// CreateFilter makes a filter: enabled, priority 0, on no list.
+func (c *Client) CreateFilter(name string) (*files.Filter, error) {
+	var f files.Filter
+	if err := c.send(http.MethodPost, "/api/v1/filters", map[string]string{"name": name}, &f); err != nil {
+		return nil, err
+	}
+	return &f, nil
+}
+
+// UpdateFilter saves a whole filter; its id stays.
+func (c *Client) UpdateFilter(f files.Filter) (*files.Filter, error) {
+	var out files.Filter
+	if err := c.send(http.MethodPut, "/api/v1/filters/"+url.PathEscape(f.ID), f, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// DeleteFilter deletes a filter.
+func (c *Client) DeleteFilter(id string) error {
+	return c.send(http.MethodDelete, "/api/v1/filters/"+url.PathEscape(id), nil, nil)
+}
+
+// GetAnimeFilters is which lists hold an anime and which filters apply to it.
+func (c *Client) GetAnimeFilters(id int) (*AnimeFilters, error) {
+	var out AnimeFilters
+	if err := c.get("/api/v1/animes/"+strconv.Itoa(id)+"/filters", &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// GetLists is every list made in the app with the anime it holds now (decisions/199).
+func (c *Client) GetLists() ([]AnimeList, error) {
+	var lists []AnimeList
+	if err := c.get("/api/v1/lists", &lists); err != nil {
+		return nil, err
+	}
+	return lists, nil
+}
+
+// CreateList makes an empty list.
+func (c *Client) CreateList(name string) (*AnimeList, error) {
+	var l AnimeList
+	if err := c.send(http.MethodPost, "/api/v1/lists", map[string]string{"name": name}, &l); err != nil {
+		return nil, err
+	}
+	return &l, nil
+}
+
+// UpdateList saves a whole list (name, sources, anime, except); its id stays.
+func (c *Client) UpdateList(l files.AnimeList) (*AnimeList, error) {
+	var out AnimeList
+	if err := c.send(http.MethodPut, "/api/v1/lists/"+url.PathEscape(l.ID), l, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// DeleteList deletes a list.
+func (c *Client) DeleteList(id string) error {
+	return c.send(http.MethodDelete, "/api/v1/lists/"+url.PathEscape(id), nil, nil)
+}
+
 // CreateQueue makes a queue at the end of the order, ranking as a copy of the default queue.
 func (c *Client) CreateQueue(name string) (*Queue, error) {
 	var q Queue
@@ -707,6 +781,17 @@ func (c *Client) GetSearchQueue() (*daemon.SearchQueueStatus, error) {
 // ClearQueueNyaaSections makes a queue follow the global Nyaa categories again.
 func (c *Client) ClearQueueNyaaSections(id string) error {
 	return c.send(http.MethodDelete, "/api/v1/queues/"+url.PathEscape(id)+"/nyaa-sections", nil, nil)
+}
+
+// SetQueueLimits gives a queue its own size ceilings and seeders floor; a nil field follows the
+// global value (decisions/197).
+func (c *Client) SetQueueLimits(id string, limits files.QueueLimits) error {
+	return c.send(http.MethodPut, "/api/v1/queues/"+url.PathEscape(id)+"/limits", limits, nil)
+}
+
+// ClearQueueLimits makes every limit of a queue follow config.json's again.
+func (c *Client) ClearQueueLimits(id string) error {
+	return c.send(http.MethodDelete, "/api/v1/queues/"+url.PathEscape(id)+"/limits", nil, nil)
 }
 
 // MoveAnimeToQueue puts an anime in a queue ("default" for the default queue).

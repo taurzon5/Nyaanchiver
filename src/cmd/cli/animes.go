@@ -821,6 +821,7 @@ func handleAnimesFindAgain(c *cli.Context) error {
 	if err := writeSliceTable(result.Episodes, "No aired episodes"); err != nil {
 		return err
 	}
+	printAsks(result.Episodes)
 	for _, e := range result.Episodes {
 		if e.Outcome != daemon.FindAgainSame {
 			return nil
@@ -828,6 +829,16 @@ func handleAnimesFindAgain(c *cli.Context) error {
 	}
 	fmt.Println("Already the best releases. Check the priorities for different results.")
 	return nil
+}
+
+// printAsks explains the "ask" outcome: the best release is over the ask-first size (decisions/196).
+func printAsks(episodes []daemon.FindAgainEpisode) {
+	for _, e := range episodes {
+		if e.Outcome == daemon.FindAgainAsk {
+			fmt.Println("\"ask\": the best release is over ask_first_above_gb and waits for your OK. A missing episode's release is held in `reviews list` now; for a replacement, `animes episode-candidates` downloads it by hand.")
+			return
+		}
+	}
 }
 
 func handleAnimesGetNow(c *cli.Context) error {
@@ -843,7 +854,11 @@ func handleAnimesGetNow(c *cli.Context) error {
 		outputJSONResponse(result)
 		return nil
 	}
-	return writeSliceTable(result.Episodes, "No aired episodes")
+	if err := writeSliceTable(result.Episodes, "No aired episodes"); err != nil {
+		return err
+	}
+	printAsks(result.Episodes)
+	return nil
 }
 
 func handleAnimesDownload(c *cli.Context) error {
