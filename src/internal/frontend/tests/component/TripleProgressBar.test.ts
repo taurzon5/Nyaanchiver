@@ -25,11 +25,15 @@ describe('TripleProgressBar', () => {
 
   it('segment width is the same number the legend shows', () => {
     const { container } = render(TripleProgressBar, { props })
+    // jsdom 31 serializes `style.width` rounded to 6 significant digits (as browsers do), so the
+    // numbers are compared, not the strings.
     const widths = [...container.querySelectorAll<HTMLElement>('.bg-ok, .bg-accent, .bg-warn')].map(
       (el) => el.style.width,
     )
-    const pct = (n: number) => `${(n / 13) * 100}%`
-    expect(widths).toEqual([pct(5), pct(5), pct(2)])
+    expect(widths.every((w) => w.endsWith('%'))).toBe(true)
+    const expected = [5, 5, 2].map((n) => (n / 13) * 100)
+    expect(widths).toHaveLength(expected.length)
+    widths.forEach((w, i) => expect(parseFloat(w)).toBeCloseTo(expected[i], 3))
   })
 
   it('nothing watched and nothing missing does not produce a negative term', () => {

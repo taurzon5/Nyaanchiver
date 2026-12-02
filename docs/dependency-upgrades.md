@@ -79,7 +79,12 @@ every `push(...)` and `params` reader) and the tests that set `window.location.h
 
 ### F5 — test DOM stack
 
-- [ ] jsdom 25 → 31 (was 30 in October); `@testing-library/jest-dom` went to 8 with F2
+- [x] jsdom 25 → 31 (31.0.1; was 30 in October); `@testing-library/jest-dom` went to 8 with F2.
+      jsdom 31 serializes `style.width` rounded to 6 significant digits, as browsers do
+- [x] The rest to their latest minor/patch: svelte 5.59.2, svelte-check 4.7.9, `@lucide/svelte`
+      1.85.0, `@playwright/test` 1.65.2 (same Firefox build, 1572), `@tsconfig/svelte` 5.0.9,
+      `@types/node` 25.9.12 (26 is a major: it waits), autoprefixer 10.7.1, postcss 8.5.34.
+      TypeScript 6.0.3 and Paraglide 2.29.3 were already the latest of their majors
 
 ---
 
