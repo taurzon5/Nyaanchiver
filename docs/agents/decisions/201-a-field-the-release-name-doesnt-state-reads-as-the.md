@@ -33,3 +33,8 @@ SubsPlease only.
 - Treating the smart defaults as stated in the two `not_stated` modes: those modes exist to read only
   what the name says.
 - Adding a group with a varying output to the shipped table.
+
+**Amendment (see [#216](216-a-name-that-doesnt-say-its-subtitle-languages-is.md)):** the subtitle
+languages a name leaves open ("Multi-Subs", or a Non-English-translated name naming none) are read
+from the release's Nyaa description when a filter reads subtitles, a few per search; what it lists
+counts as stated, in every mode. An English-translated name with none stays the smart default above.

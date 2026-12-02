@@ -145,7 +145,9 @@ func previewWholeTitle(configs *files.Config, mediaID int, query string, queue f
 	}
 
 	// Grouped by filter, then cut: the release the best filter takes must not fall off the list for
-	// ranking ninth.
+	// ranking ninth. The descriptions are read like the check's, one budget for the whole open
+	// (decisions/216).
+	af = af.withReads(maxDescriptionReads)
 	items := capCandidates(filterGroups(af, results))
 	for _, c := range capCandidates(filterGroups(af, above)) {
 		c.AboveCeiling = true
@@ -217,7 +219,7 @@ func PreviewEpisodeTorrents(configs *files.Config, mediaID, episode int, query s
 		}
 	}
 	results = rankResults(results, queueRanking(mediaID))
-	return WholeTitlePreview{Query: used, Media: media, Items: capCandidates(filterGroups(filtersFor(configs, mediaID, isAnimeMovie(*anime)), results))}, nil
+	return WholeTitlePreview{Query: used, Media: media, Items: capCandidates(filterGroups(filtersFor(configs, mediaID, isAnimeMovie(*anime)).withReads(maxDescriptionReads), results))}, nil
 }
 
 func wrapNyaaSearchError(err error) error {

@@ -42,3 +42,9 @@ out. Writing the id before the torrent leaves a tracked anime with nothing in qB
 `/view/<id>` inside the candidates handler "so the pane is instant"; writing the standalone id
 before `backend.Add`; persisting the picker cache or the custom `q`; inventing `1..total`
 coverage from a magnet that has no `name`/`nyaa_id`.
+
+**Amendment (see [#216](216-a-name-that-doesnt-say-its-subtitle-languages-is.md)):** the candidates list may now fetch a few view pages before a
+row is selected: at most four per open, only for releases whose name doesn't say their subtitle
+languages, and only when a filter of the anime reads subtitles, so the list groups them as the
+check takes them. Everything else above holds: the description pane is still fetched for the
+selected row, and nothing is fetched up front for an anime with no such filter.

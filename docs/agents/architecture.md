@@ -409,7 +409,11 @@ split too, or an unsure row becomes a candidate. Aliases reach the search throug
   covers the window keeps its episodes whatever their own releases' filters, and the unsure rows held
   for review go through the filters too. A store that can't be read keeps its last good read
   (`loadFilters`, `loadLists`, `standaloneIDs`). A nil
-  `animeFilters` (no filter, or the anime in none of their lists) changes nothing. The lists'
+  `animeFilters` (no filter, or the anime in none of their lists) changes nothing. A name that
+  doesn't say its subtitle languages ("Multi-Subs", a Non-English one naming none) is read from its
+  Nyaa description when a filter reads subtitles: `viewOf` asks `describedLanguages`, which fetches
+  only inside `apply` and the picker (`withReads`, 4 a judging) and never from `counts`, which runs
+  inside the scrape ([decisions/216](decisions/216-a-name-that-doesnt-say-its-subtitle-languages-is.md)). The lists'
   "added by hand" source reads the standalone file through `SetStandaloneSource`, since
   `processAnimeEpisodes` has no FileManager
 - **Ask first** (`askfirst.go`, [decisions/196](decisions/196-a-download-over-the-ask-first-size-waits-for-the.md)):
@@ -849,8 +853,13 @@ daemon callers that only have an id use `ViewURL`.
 (season range, "Complete Series", "+ Movies"); it only drives the picker's chip. A torrent's file
 list is kept in `nyaa-files/<nyaa id>.json` in the data folder once read (`SetFileListCacheDir`,
 set in `cmd/daemon/main.go`; unset in tests and the debug run, which then read Nyaa every time).
-`FetchTorrentDetail` and `PackFileRange` write it, `PackFileRange` reads it; an empty list is never
-kept.
+`FetchTorrentDetail`, `PackFileRange` and the description read write it, `PackFileRange` reads it; an
+empty list is never kept.
+
+**`description_subs.go` — the description's subtitle languages.** `DescriptionSubtitleLanguages`
+keeps its readings **in memory only** (by Nyaa id, for the run; a failed read isn't kept), unlike the
+file lists above: there is no `nyaa-files/*.subs` file. It reads the description's subtitle segments,
+not the whole text ([decisions/216](decisions/216-a-name-that-doesnt-say-its-subtitle-languages-is.md)).
 The cache is keyed by Nyaa id only, so a sandbox pointed at a mock Nyaa must use its own data folder
 (it does). The mapping of files onto entries is **not** here: `daemon/megapack.go` (`MapMegapack`)
 needs AniList's group and the series axis

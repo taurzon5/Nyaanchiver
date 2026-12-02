@@ -209,3 +209,4 @@ do not edit by hand.
 - [**#210** — An episode the stored sweeps lack is waiting, not not-found, until the search queue has searched Nyaa for it](210-an-episode-the-stored-sweeps-lack-is-waiting-not.md)
 - [**#211** — A finished anime's creditless openings and endings are taken on their own from any torrent, only those files, into Extras, and leave with the anime's last episode](211-a-finished-animes-creditless-openings-and-endings.md)
 - [**#215** — A file already on disk is tied to its Nyaa torrent by exact length and piece hashes, never by name, and adopted where it is](215-a-file-already-on-disk-is-tied-to-its-nyaa.md)
+- [**#216** — A name that doesn't say its subtitle languages is judged by its Nyaa description's listing, read a few at a time and kept](216-a-name-that-doesnt-say-its-subtitle-languages-is.md)

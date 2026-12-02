@@ -1461,7 +1461,11 @@ Example: Japanese audio and English subtitles in 1080p, never a hardsub, for eve
 - **When the name doesn't say.** Many names don't state audio or subtitles. Four modes, a default
   in Settings and a choice per filter: smart defaults plus known groups (the default), smart
   defaults only, "not stated passes", "not stated fails". Smart defaults: Japanese audio, English
-  subtitles, WEB-DL when no source is named.
+  subtitles, WEB-DL when no source is named. A name that says "Multi-Subs" without naming the
+  languages (most weekly WEB releases), or a Non-English one naming none, is read from its Nyaa
+  description when a filter asks for subtitle languages: the app opens a few of those pages per
+  search, best first, and remembers them, so a PT-BR filter can take a ToonsHub or Judas release
+  whose description lists Portuguese (Brazil).
 - **Known groups.** An editable table of groups whose releases always look the same. It ships with
   SubsPlease only (Crunchyroll WEB-DL, H.264, AAC 2.0, Japanese audio, English softsubs).
 - **Only accept after.** Per filter, off by default: since airing (the episode aired that long

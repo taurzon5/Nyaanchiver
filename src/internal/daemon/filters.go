@@ -75,6 +75,55 @@ type animeFilters struct {
 	movie   bool
 	mode    string
 	groups  []files.KnownGroup
+	// subtitles: some filter reads the subtitle languages or kind, so a name that doesn't say its
+	// languages has its description read (decisions/216).
+	subtitles bool
+	// reads is how many descriptions this judging may still fetch from Nyaa; nil fetches none and
+	// uses only the readings kept (the pagination floor).
+	reads *int
+}
+
+// maxDescriptionReads is how many release descriptions one search's judging fetches, best ranked
+// first; the readings are kept, so the next search reads the next ones (decisions/216).
+const maxDescriptionReads = 4
+
+// withReads is af allowed to fetch up to n descriptions, for one judging of a search's results.
+func (af *animeFilters) withReads(n int) *animeFilters {
+	if af == nil {
+		return nil
+	}
+	c := *af
+	c.reads = &n
+	return &c
+}
+
+// describedLanguages is the subtitle languages a release's Nyaa description lists, for a name that
+// doesn't say them: "Multi-Subs" without naming them (read as "multi"), or a Non-English-translated
+// release naming none. The name's named languages stay and "multi" is replaced by the listed ones;
+// false when the name says them, the description lists none, or it can't be read (decisions/216).
+func (af *animeFilters) describedLanguages(tr nyaa.TorrentResult, named []string) ([]string, bool) {
+	// Only "Multi-Subs" or a Non-English-translated name naming none: a raw has no subtitles, and an
+	// English-translated hardsub with no language is English (decisions/181).
+	open := slices.Contains(named, "multi") || (len(named) == 0 && tr.Category == nyaa.CategoryNonEnglish)
+	if !af.subtitles || !open {
+		return nil, false
+	}
+	id := nyaa.ParseNyaaID(tr.DetailURL)
+	langs, read := nyaa.DescriptionSubtitleLanguages(id, false)
+	if !read && af.reads != nil && *af.reads > 0 {
+		*af.reads--
+		langs, read = nyaa.DescriptionSubtitleLanguages(id, true)
+	}
+	if !read || len(langs) == 0 {
+		return nil, false
+	}
+	out := slices.DeleteFunc(slices.Clone(named), func(l string) bool { return l == "multi" })
+	for _, l := range langs {
+		if !slices.Contains(out, l) {
+			out = append(out, l)
+		}
+	}
+	return out, true
 }
 
 // filtersFor is the filters for mediaID, or nil when none applies (no store, no filter, or the
@@ -102,6 +151,7 @@ func filtersFor(configs *files.Config, mediaID int, movie bool) *animeFilters {
 	}
 	sort.SliceStable(apply, func(i, j int) bool { return apply[i].Priority > apply[j].Priority })
 	af := &animeFilters{filters: apply, movie: movie, mode: files.NotStatedSmartAndGroups}
+	af.subtitles = slices.ContainsFunc(apply, func(f files.Filter) bool { return !f.SubtitleLanguages.IsZero() || !f.Subtitles.IsZero() })
 	if configs != nil {
 		if configs.FiltersWhenNotStated != "" {
 			af.mode = configs.FiltersWhenNotStated
@@ -216,6 +266,14 @@ func (af *animeFilters) viewOf(tr nyaa.TorrentResult, mode string) releaseView {
 			fill("audio_channels", one(g.AudioChannels))
 			fill("audio_languages", g.AudioLanguages)
 			fill("subtitle_languages", g.SubtitleLanguages)
+		}
+	}
+	// A name that doesn't say its subtitle languages: its description's, when it lists them
+	// (decisions/216). An English-translated name with none is English by its category
+	// (decisions/181) and isn't read.
+	if !assumed("subtitle_languages") {
+		if langs, ok := af.describedLanguages(tr, r.SubtitleLanguages); ok {
+			v["subtitle_languages"] = langs
 		}
 	}
 	// A hardsub is stated; softsubs are what a release with subtitle languages and no hardsub
@@ -407,6 +465,7 @@ func (af *animeFilters) apply(results []nyaa.TorrentResult) ([]nyaa.TorrentResul
 	if af == nil || len(results) == 0 {
 		return results, filterCut{}
 	}
+	af = af.withReads(maxDescriptionReads)
 	type judged struct {
 		tr       nyaa.TorrentResult
 		priority int

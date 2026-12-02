@@ -20,9 +20,9 @@ filters, use autobrr filters as reference" — autobrr being the reference for *
 torrent — then "design the whole app in a way that less overall requests are made to nyaa, scrap a
 previous day releases when a new day starts, only open those that match a criteria or the lists we
 setup and don't scrap the rest".
-**Related:** [subtitle-language-filter](2026-08-24-subtitle-language-filter-design.md) stays a
-separate spec (user's choice). Its second search in `c=1_3` and its description reading for
-`MultiSub` releases remain there; this spec's subtitle field reads what the name says.
+**Related:** the August subtitle-language spec was dropped on 2026-12-01 (git history has it): the
+`c=1_3` search became the Nyaa categories fallback (decisions/180), and its description reading for
+a name that doesn't say its subtitle languages became part of this spec's subtitle field.
 **Expected scope:** `internal/nyaa` (release parsing, the daily listing, row predicate),
 `internal/daemon` (the sweep, the search queue, lists, filter stage, tiers, waiting, following,
 upgrades, report codes, the add paths), `internal/files` (config, the releases store, held

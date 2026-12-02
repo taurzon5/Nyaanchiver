@@ -60,3 +60,7 @@ category too. The add-on reads Nyaa's title for it ("Anime - Raw"), which `nyaaC
 (`frontend/src/lib/domain/gathered.ts`) maps to `english`, `non-english` or `raw`; when the page gave
 none, the picker keeps its search twin's category (`withGathered`). Without it a gathered raw would
 be recorded as English-translated for good (decisions/150).
+
+**Amendment (see [#216](216-a-name-that-doesnt-say-its-subtitle-languages-is.md)):** inside a release description's subtitle segment, and only
+there, a language named alone and a short code in capitals (`FR`, `PT(BR)`, `ES(LA)`) are read in
+every category: the segment's label already says they are subtitles. A name is still read as above.

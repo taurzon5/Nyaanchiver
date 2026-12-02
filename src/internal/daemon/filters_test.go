@@ -1,6 +1,8 @@
 package daemon
 
 import (
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -247,5 +249,63 @@ func TestFilters_UnreadableStoreKeepsTheLastGoodRead(t *testing.T) {
 	SetFilterStore(files.NewFilterStore(path))
 	if af := filtersFor(&files.Config{}, 777, false); af == nil || af.filters[0].ID != "dual" {
 		t.Fatalf("a broken file must keep the last good read, got %+v", af)
+	}
+}
+
+// A name that doesn't say its subtitle languages ("Multi-Subs") is judged by its Nyaa description's
+// listing, up to maxDescriptionReads fetches per judging, the readings kept for the next one. A
+// named language isn't read, and a page that can't be read leaves the name's reading
+// (decisions/216).
+func TestFilters_ReadTheDescriptionWhenTheNameDoesntSayTheLanguages(t *testing.T) {
+	fetched := map[int]int{}
+	defer nyaa.SetDescriptionFetcher(func(id int) (string, error) {
+		fetched[id]++
+		if id == 9 {
+			return "", errors.New("timeout")
+		}
+		return "**Subtitles:** English, Portuguese (Brazil), Spanish", nil
+	})()
+	f := files.Filter{ID: "ptbr", Name: "PT-BR", Priority: 10, SubtitleLanguages: files.ValueSet{Match: []string{"pt-br"}}}
+	af := &animeFilters{filters: []files.Filter{f}, mode: files.NotStatedSmart, subtitles: true}
+	multi := func(id int) nyaa.TorrentResult {
+		tr := row(fmt.Sprintf("[ToonsHub] Show S01E0%d 1080p CR WEB-DL (Multi-Subs)", id), "50")
+		tr.DetailURL = fmt.Sprintf("https://nyaa.si/view/%d", id)
+		return tr
+	}
+	named := row("[Grp] Show - 01 [1080p][ENG-Sub]", "50")
+	named.DetailURL = "https://nyaa.si/view/77"
+	results := []nyaa.TorrentResult{multi(9), multi(1), multi(2), multi(3), multi(4), named}
+
+	kept, _ := af.apply(results)
+	var names []string
+	for _, tr := range kept {
+		names = append(names, tr.Name)
+	}
+	// 9 fails to read, 1-3 list PT-BR; 4 is past the budget (9 spent one), the named one isn't read.
+	if len(kept) != 3 || fetched[4] != 0 || fetched[77] != 0 || fetched[9] != 1 {
+		t.Fatalf("kept %v, fetched %v", names, fetched)
+	}
+	// The next judging reads the next one and reuses the kept readings.
+	if kept, _ = af.apply(results); len(kept) != 4 || fetched[1] != 1 || fetched[4] != 1 {
+		t.Fatalf("second pass kept %d, fetched %v", len(kept), fetched)
+	}
+	// No reads for the pagination floor: only kept readings count.
+	if !af.counts(multi(2)) {
+		t.Error("a kept reading counts toward the floor")
+	}
+	// A raw, and an English-translated hardsub naming no language, aren't read; a Non-English one
+	// naming none is.
+	at := func(id int, name, category string) nyaa.TorrentResult {
+		tr := row(name, "50")
+		tr.DetailURL, tr.Category = fmt.Sprintf("https://nyaa.si/view/%d", id), category
+		return tr
+	}
+	af.apply([]nyaa.TorrentResult{
+		at(50, "[Raws] Show - 01 (BS11 1920x1080)", nyaa.CategoryRaw),
+		at(51, "[Grp] Show - 01 [1080p][Hardsub]", nyaa.CategoryEnglish),
+		at(52, "[Grp] Show - 01 [1080p]", nyaa.CategoryNonEnglish),
+	})
+	if fetched[50] != 0 || fetched[51] != 0 || fetched[52] != 1 {
+		t.Errorf("fetched %v: want only the Non-English one", fetched)
 	}
 }
