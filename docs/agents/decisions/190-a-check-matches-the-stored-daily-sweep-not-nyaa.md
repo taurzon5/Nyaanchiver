@@ -85,3 +85,8 @@ day's uploads at once.
 - making the check search online "when the sweep found nothing": that is the search queue's job
   ([#191](191-the-search-queue-runs-the-online-searches-on-its.md)), and doing it in the check is the
   144 searches a day this replaced.
+
+**Amendment (see [#215](215-a-file-already-on-disk-is-tied-to-its-nyaa.md)):** one reader of the stored rows judges them with the anime's `TitleSet` and
+not through the scrapers' predicates: Found files' `sweepCandidates`, which only picks the uploads
+whose `.torrent` files are read; a match is decided by exact lengths and piece hashes, so a row the
+scrapers would judge differently costs one `.torrent` read at most and never a wrong download.

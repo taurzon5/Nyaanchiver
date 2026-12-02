@@ -50,9 +50,16 @@ The daemon ships as a single self-contained binary, but it is **not** a torrent 
    - Record downloaded episodes in `episodes.json` — skip re-downloads
    - qBittorrent writes the torrent straight into `completed_anime_path` (the Jellyfin library), under the planned paths, and keeps **seeding** it there; on completion an `organize` job finalizes the placement (`.part` names, a staged torrent's move) and records the library paths
 
-2. **Frontend embedding**: `bun run build` → `src/internal/frontend/dist/`, Go embeds via `//go:embed dist` in API server. Daemon serves SPA at `/`, proxies `/api/` to REST handlers.
+2. **Found files** (on demand, [decisions/215](decisions/215-a-file-already-on-disk-is-tied-to-its-nyaa.md)): the user scans any folder of anime
+   downloaded elsewhere (`daemon/found.go`, `found_files.json`); each video file's anime is guessed
+   from its names, the anime's torrents are found (stored sweeps, then one search of the search
+   queue's slot), and a torrent ties to a file only by exact length plus sampled piece hashes from
+   its `.torrent` file. A match is adopted in place: a placement over the files on disk, the torrent
+   added from its `.torrent` file (qBittorrent rechecks and seeds), records written up front.
 
-3. **Real-time updates**: WebSocket at `/api/v1/ws` broadcasts daemon state changes. Svelte frontend subscribes for live status.
+3. **Frontend embedding**: `bun run build` → `src/internal/frontend/dist/`, Go embeds via `//go:embed dist` in API server. Daemon serves SPA at `/`, proxies `/api/` to REST handlers.
+
+4. **Real-time updates**: WebSocket at `/api/v1/ws` broadcasts daemon state changes. Svelte frontend subscribes for live status.
 
 ## Configuration & State Files
 
@@ -72,7 +79,8 @@ The daemon ships as a single self-contained binary, but it is **not** a torrent 
 | `search_queue.json` | `~/.autoAnimeDownloader/` | The **search queue** (`files.SearchQueueStore`): the anime waiting for an online search, oldest first, each with its misses and wait, the anime a check has seen (`known`) and the budget used this period. **Not `queues.json`**: those are the download queues the user makes, which order and rank the searches ([decisions/191](decisions/191-the-search-queue-runs-the-online-searches-on-its.md)) |
 | `replacements.json` | `~/.autoAnimeDownloader/` | **Find again**'s pending replacements (`files.ReplacementStore`): a new torrent and the records it replaced. `organizeTorrent` removes the replaced torrents (with their files; not one another record still uses, not files handed to Shoko) once the new one is organized; `HandleTorrentFailure` writes the old records back ([decisions/208](decisions/208-find-again-keeps-the-old-release-until-the-new-one.md)). Until then the old torrent has no record, and `pruneOrphanPlacements` counts its hash as referenced |
 | `queues.json` | `~/.autoAnimeDownloader/` | The **download queues** the user made: their order, each one's ranking and the anime it lists (`files.QueueStore`, set in `main.go` with `daemon.SetQueueStore`). The default queue is always in it, lists no anime (it holds every other) and ranks with `config.json`'s `priorities`. Not in `config.json`, because `PUT /config` writes the whole config a Settings tab loaded ([decisions/164](decisions/164-download-queues-search-in-their-order-and-rank.md)). They order the **search**, not the downloads: the download order is qBittorrent's own queue |
-| `nyaa-files/` | `~/.autoAnimeDownloader/` | One `<nyaa id>.json` per torrent file list read from Nyaa, kept forever ([decisions/163](decisions/163-a-megapack-is-a-torrent-whose-files-map-onto-two.md)) |
+| `nyaa-files/` | `~/.autoAnimeDownloader/` | One `<nyaa id>.json` per torrent file list read from Nyaa, kept forever ([decisions/163](decisions/163-a-megapack-is-a-torrent-whose-files-map-onto-two.md)), and one `<nyaa id>.torrent` per `.torrent` file the found files read (`nyaa.FetchTorrentMetafile`, [decisions/215](decisions/215-a-file-already-on-disk-is-tied-to-its-nyaa.md)) |
+| `found_files.json` | `~/.autoAnimeDownloader/` | The video files the user scanned for matching (`files.FoundStore`, set in `main.go` with `daemon.SetFoundStore`): each one's anime, state (`no_anime`, `waiting`, `unmatched`, `failed`, `adopted`), reason and matched torrent. Forgetting an entry never touches the file ([decisions/215](decisions/215-a-file-already-on-disk-is-tied-to-its-nyaa.md)) |
 | `placements.json` | `~/.autoAnimeDownloader/` | Where every file of each torrent the app added lives (`torrents/placement.go`), by hash, paths relative to the library or the torrent's download root. Client state the app keeps, outside the library, so it survives a library path change |
 | `session.db.retired` | `~/.autoAnimeDownloader/` | The built-in client's (rain's) resume database, renamed from `session.db` by `daemon.RetireRain` at the first start without rain; its presence is what makes that pass run once. Nothing reads it: kept only in case an import is ever built. There is no `session.db` or `queue.json` any more |
 | `crash.log` | `~/.autoAnimeDownloader/` | Where the Go runtime writes a fatal panic (`debug.SetCrashOutput`, set in `main.go` before `logger.Init`). Empty on a clean run |
@@ -134,6 +142,12 @@ Key endpoints:
 | `POST` | `/api/v1/reviews/{id}/accept` | `handleReviewAccept` | `daemon.AcceptHeld`: one episode through `ManualDownloadEpisodeWithMagnet`, a pack or movie through its own range, recording **only** the episodes it was held for; the title becomes a learned alias ([decisions/173](decisions/173-an-anime-s-aliases-are-searched-last-and-matched.md)) and the other held releases of that title leave the list. Origin `review` in `releases.json`. 404 `REVIEW_NOT_FOUND`. CLI `reviews accept` |
 | `POST` | `/api/v1/reviews/{id}/reject` | `handleReviewReject` | `{remember_release, remember_title}`, both optional and independent; neither only takes it off the list. CLI `reviews reject --release --title` |
 | `DELETE` | `/api/v1/reviews/rejections?anime=&name=\|title=` | `handleReviewRejection` | undoes one rejection. CLI `reviews unreject` |
+| `GET` | `/api/v1/found-files` | `handleFoundFiles` | `endpoint_found.go` — the found files (`found_files.json`) and the running or last scan ([decisions/215](decisions/215-a-file-already-on-disk-is-tied-to-its-nyaa.md)). CLI `found list` |
+| `POST` | `/api/v1/found-files/scan` | `handleFoundScan` | `{folder}`, absolute, any folder; 202, the scan runs in the background (`daemon.StartFoundScan`); 409 `SCAN_RUNNING`. Scanning a folder again queues its unmatched and failed files again. CLI `found scan` |
+| `POST` | `/api/v1/found-files/{id}/anime` | `handleFoundAnime` | `{anime_id, same_folder}`: the anime by hand (every file of the folder not adopted with `same_folder`); 404 `ANIME_NOT_FOUND` when AniList has none. CLI `found anime [--folder]` |
+| `POST` | `/api/v1/found-files/{id}/torrent` | `handleFoundTorrent` | `{nyaa}`: a Nyaa id or `/view/<id>` address the file came from, tried alone with no search; needs the anime first. CLI `found torrent` |
+| `POST` | `/api/v1/found-files/{id}/retry` | `handleFoundRetry` | an unmatched or failed file waits again, with a new search. CLI `found retry` |
+| `DELETE` | `/api/v1/found-files/{id}` | `handleFoundForget` | takes the entry off the list; the file, and an adopted torrent and its records, stay. CLI `found forget` |
 | `GET/POST/DELETE` | `/api/v1/animes/{id}/aliases` | `handleAnimeAliases` | `endpoint_anime_aliases.go` — in `anime_settings`; POST adds a **typed** alias, 409 `TYPED_ALIASES_OFF` while `typed_aliases` is off, 409 `ALIAS_EXISTS`; DELETE `?name=` removes any. CLI `animes aliases` |
 | `GET/POST` | `/api/v1/blacklist` | `handleBlacklist` | `endpoint_blacklist.go` — the app's blacklist, newest first; POST `{"media_id":21}` blacklists and pauses the anime's unfinished torrents (`daemon.BlacklistAnime`). CLI: `blacklist`, `blacklist add` |
 | `DELETE` | `/api/v1/blacklist/{id}` | `handleBlacklistRemove` | `endpoint_blacklist.go` — lifts it and resumes what it paused (`daemon.LiftBlacklist`); 404 `NOT_BLACKLISTED`. CLI: `blacklist remove` |
@@ -237,6 +251,16 @@ if another is already running (decisions/067). The search queue's worker takes t
 meanwhile (a sweep's kick, an add's local look) is kicked again when the search lets go. A check
 refused by another check gets one kicked check when that check lets go (`releaseVerification`),
 however many were refused.
+
+**Found files** (`found.go`, [decisions/215](decisions/215-a-file-already-on-disk-is-tied-to-its-nyaa.md))
+run on the search queue's worker, not on the check: `searchQueueStep` calls `foundStep` first with
+no slot (a torrent the user named, the stored sweeps, candidates already searched — kept in memory
+for 12 h, so a restart searches again), and again with the slot when no queue entry is due, which
+then spends it (`spendSearchSlot`). Only `adoptFound` takes `verificationMu` (`holdCheckLock`, the
+same holder the queued search uses). The anime guess is a hint for the search, never the match.
+"Adopt" here is not `adoptCoveredEpisodes` (`coverage.go`), which records a pack downloaded under
+another cour. A found placement's root is the files' own folder's parent and has no series id, so
+`pinSeriesDir`, `rootOrder` and `followMovedRoots` never use it.
 
 **The check doesn't search Nyaa.** Each anime's searcher is `checkRows.offlineSearcher`
 (`sweep_match.go`): the same searches over the last day's stored sweep (`categoryFallback.offline`
@@ -869,7 +893,14 @@ facts that save a search: **there is no built-in client** (rain, `SessionManager
 `staging.go` are gone since 2026-11), **no app-side download queue** (no `queue.go`, no
 `queue.json`: `queued` and the download order are qBittorrent's own queue), **no hardlinks and no
 `.torrents` download copy**, and no `torrent_client` or `library_mode` config key. `torrents`
-doesn't import `files`: `daemon.QBitSettingsFrom` converts the config.
+doesn't import `files`: `daemon.QBitSettingsFrom` converts the config, and `keep_found_files`
+is pushed by `files.ApplyNyaaSettings` (`SetKeepFoundFiles`). Every add is a magnet except a found
+torrent's, uploaded from its `.torrent` file (`AddMetafile`, multipart `torrents/add`), which also
+refuses a hash qBittorrent already has in any category. `metainfo.go` reads `.torrent` files
+(exact lengths, piece hashes, `VerifySample`); `MakeMetafile` builds them for tests. A placement
+with `Existing` (found files) keeps those paths, skips the rest, is `Completed` once planned, and is
+`Protected` while `keep_found_files` is on: `RemovePlacedFiles` and `Remove` then delete nothing
+([decisions/215](decisions/215-a-file-already-on-disk-is-tied-to-its-nyaa.md)).
 
 **What the daemon sees comes from one poll loop on `sync/maindata`** (2 s): `List`/`Get` read its
 merged snapshot, filtered to the app's category; a change into complete or into

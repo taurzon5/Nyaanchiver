@@ -33,7 +33,7 @@ const saved = {
   max_search_pages: 5, nyaa_request_delay_seconds: 0, episode_retry_limit: 5, max_concurrent_downloads: 3,
   watched_episodes_to_keep: 2, min_free_disk_gb: 10, incomplete_min_free_disk_gb: 10,
   incomplete_files: 'part', incomplete_path: '', download_roots: [], rename_files_for_jellyfin: false,
-  episode_numbering: 'season', auto_delete_downloads: false, check_for_updates: false, recent_shelf_days: 3,
+  episode_numbering: 'season', auto_delete_downloads: false, check_for_updates: false, keep_found_files: true, recent_shelf_days: 3,
   keep_removed_release_cards: true, shoko_enabled: false, shoko_url: '',
   shoko_api_key: '', shoko_refresh_hours: 24, shoko_watch: true, shoko_full_resync_days: 30, shoko_full_packs: true,
   delete_watched_episodes: true, disable_seeding: false, notifications: { webhooks: [], batch_window_seconds: 60 },

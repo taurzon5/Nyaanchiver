@@ -93,6 +93,12 @@ type TorrentBackend interface {
 	// Add starts downloading/seeding a magnet and returns its info hash. Adding a magnet
 	// that is already present is not an error — it returns the existing info hash.
 	Add(magnet string) (string, error)
+	// AddMetafile is Add from the torrent's .torrent file: the client has the file list at once,
+	// even for a torrent nobody seeds any more (decisions/215).
+	AddMetafile(data []byte) (string, error)
+	// SeesFile reports whether the client lists a file already on disk at path, as it sees path's
+	// folder: false means adding a torrent over that file would not find it.
+	SeesFile(path string) (bool, error)
 	// List returns a snapshot of all torrents in the backend.
 	List() []TorrentInfo
 	// Get returns the torrent with the given info hash, if present.

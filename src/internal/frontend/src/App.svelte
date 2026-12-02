@@ -13,6 +13,7 @@
   import Report from "./routes/Report.svelte";
   import Blacklist from "./routes/Blacklist.svelte";
   import Review from "./routes/Review.svelte";
+  import Found from "./routes/Found.svelte";
   import Browser from "./routes/Browser.svelte";
   import Gathered from "./routes/Gathered.svelte";
   import { onDestroy } from "svelte";
@@ -40,6 +41,7 @@
     "/notifications": Notifications,
     "/blacklist": Blacklist,
     "/review": Review,
+    "/found": Found,
     "/browser": Browser,
     "/gathered": Gathered,
     "/report": Report,

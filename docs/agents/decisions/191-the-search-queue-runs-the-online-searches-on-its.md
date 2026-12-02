@@ -73,3 +73,9 @@ doubling to 24 h, reset when the search finds any of the episodes it was for).
 - running `handleSavedEpisodes` after a queued search;
 - giving a new anime's or an undated episode's entry the 1-day wait;
 - counting a search that never reached Nyaa against the budget, or leaving its entry due at once.
+
+**Amendment (see [#215](215-a-file-already-on-disk-is-tied-to-its-nyaa.md)):** the worker also
+matches the files found on disk to their torrents. What costs no search (a torrent the user named,
+the stored sweeps, candidates already searched) runs on any step; an anime's online search for its
+found files takes a slot only when no entry is due, and counts against the budget and the spacing
+like a queued search (`spendSearchSlot`). It holds `verificationMu` only while it adopts.

@@ -113,6 +113,7 @@ export const baseConfig = {
     // and the unsaved-changes guard blocks leaving it (decisions/129).
     keep_removed_release_cards: false,
     check_for_updates: false,
+    keep_found_files: true,
     recent_shelf_days: 3,
     notifications: { webhooks: [], batch_window_seconds: 0 },
   },

@@ -43,6 +43,10 @@ type FakeBackend struct {
 	MaxActiveDownloads int
 	// UploadDisabled records the last SetUploadDisabled(bool).
 	UploadDisabled bool
+	// Metafiles are the info hashes AddMetafile added, in order.
+	Metafiles []string
+	// Blind makes SeesFile answer false: a client that can't see the folder.
+	Blind bool
 	// placements is the in-memory placement store (never persisted).
 	placements *placementStore
 	// redownloadCalls records every RedownloadPlacement(hash).
@@ -121,6 +125,27 @@ func (f *FakeBackend) Add(magnet string) (string, error) {
 	return hash, nil
 }
 
+// AddMetafile adds the torrent of a .torrent file, recorded in Metafiles.
+func (f *FakeBackend) AddMetafile(data []byte) (string, error) {
+	m, err := ParseMetainfo(data)
+	if err != nil {
+		return "", err
+	}
+	f.mu.Lock()
+	f.Metafiles = append(f.Metafiles, m.InfoHash)
+	f.mu.Unlock()
+	return f.Add(m.MagnetLink())
+}
+
+// SeesFile is true for a file the fake can stat, unless Blind is set.
+func (f *FakeBackend) SeesFile(path string) (bool, error) {
+	if f.Blind {
+		return false, nil
+	}
+	_, err := os.Stat(path)
+	return err == nil, nil
+}
+
 func (f *FakeBackend) List() []TorrentInfo {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -167,7 +192,11 @@ func (f *FakeBackend) Remove(hash string, keepData bool) error {
 	f.mu.Unlock()
 	// A placed torrent removed without keepData loses its files with it, like the real provider.
 	if store != nil && !keepData {
-		if p, ok := store.get(hash); ok {
+		if p, ok := store.get(hash); ok && p.Protected() {
+			if !p.Kept {
+				_ = store.forget(hash)
+			}
+		} else if ok {
 			if err := RemovePlacedFiles(p.Resolve(f.libraryRoot())); err != nil {
 				f.mu.Lock()
 				return err
@@ -448,6 +477,7 @@ func (f *FakeBackend) PlaceFiles(hash string, torrentPaths []string) (Placement,
 		return Placement{}, err
 	}
 	p.Files = files
+	p.Completed = p.Completed || p.Found()
 	if err := store.update(p); err != nil {
 		return Placement{}, err
 	}

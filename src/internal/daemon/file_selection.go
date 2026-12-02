@@ -244,7 +244,8 @@ func ChooseTorrentFiles(fm FileManagerInterface, backend torrents.TorrentBackend
 				}
 				// Only a finished file is Shoko's: a ".part" or ".!qB" one is never imported, and
 				// left there it would stay half-written forever.
-				if shokos && disk == byPath[t].Path {
+				// A file adopted from disk is the user's while keep_found_files is on (decisions/215).
+				if (shokos || p.Protected()) && disk == byPath[t].Path {
 					result.Kept++
 					keptFiles[t] = true
 					continue

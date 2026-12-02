@@ -104,3 +104,7 @@ origin `review` (`PickedRelease.Origin`).
 **Amendment (see [#208](208-find-again-keeps-the-old-release-until-the-new-one.md)):** one more add path records here, `applyFindAgain` (Find again), with
 origin `find_again` (`files.ReleaseOriginFindAgain`), and Get now through the same function, with
 origin `get_now` (`files.ReleaseOriginGetNow`, [#209](209-get-now-takes-a-waiting-episode-the-way-the-check.md)).
+
+**Amendment (see [#215](215-a-file-already-on-disk-is-tied-to-its-nyaa.md)):** a torrent adopted from files on disk is recorded too, with origin `found`
+(`files.ReleaseOriginFound`, "Found on disk" on the card): its name and size from the `.torrent`
+file, its Nyaa page from the matched id, and the episodes it was adopted for.

@@ -240,6 +240,8 @@ export interface Config {
   nyaa_sections?: NyaaSections
   /** Typed aliases on the anime page; off, aliases come only from accepted reviews (decisions/173). */
   typed_aliases?: boolean
+  /** Never delete the files adopted from disk (decisions/215). On by default. */
+  keep_found_files?: boolean
   /** Local hour of the daily sweep of Nyaa's uploads (decisions/190). */
   sweep_hour?: number
   /** How far back a sweep reads at most after downtime, in days. */
@@ -1051,7 +1053,7 @@ export interface ReleaseTags {
 }
 
 export type ReleaseState = 'downloading' | 'queued' | 'seeding' | 'stopped' | 'released' | 'missing' | 'removed'
-export type ReleaseOrigin = 'search' | 'manual' | 'picker' | 'magnet' | 'review' | 'find_again' | 'get_now'
+export type ReleaseOrigin = 'search' | 'manual' | 'picker' | 'magnet' | 'review' | 'find_again' | 'get_now' | 'found'
 
 /** One torrent that brought an anime's episodes. recorded false: added before release details were kept. */
 export interface AnimeReleaseCard {
@@ -1509,6 +1511,83 @@ export async function forgetRejection(animeId: number, what: { name?: string; ti
   if (what.name) params.set('name', what.name)
   if (what.title) params.set('title', what.title)
   return apiRequest<void>('DELETE', `/reviews/rejections?${params.toString()}`)
+}
+
+/** A found file's state (decisions/215). */
+export type FoundState = 'no_anime' | 'waiting' | 'unmatched' | 'failed' | 'adopted'
+
+/**
+ * A video file already on disk, from a folder the user scanned (decisions/215): matched to the Nyaa
+ * torrent it came from by exact size and bytes, then adopted where it is (recorded and seeded).
+ */
+export interface FoundFile {
+  id: string
+  path: string
+  size: number
+  folder: string
+  anime_id?: number
+  anime_name?: string
+  anime_by_user?: boolean
+  state: FoundState
+  /** Why a file is unmatched or failed. */
+  reason?: string
+  /** A Nyaa upload the user named for it. */
+  nyaa_id?: number
+  torrent_name?: string
+  info_hash?: string
+  torrent_path?: string
+  torrent_nyaa_id?: number
+  episodes?: number[]
+  found_at: string
+  updated_at: string
+}
+
+export interface FoundScanStatus {
+  running: boolean
+  folder?: string
+  started_at?: string
+  finished_at?: string
+  added: number
+  error?: string
+}
+
+export interface FoundFilesResponse {
+  files: FoundFile[]
+  scan: FoundScanStatus
+}
+
+/** The found files and the running or last scan. */
+export async function getFoundFiles(opts?: { silent?: boolean }): Promise<FoundFilesResponse> {
+  const resp = await apiRequest<FoundFilesResponse | null>('GET', '/found-files', null, { silent: opts?.silent ?? false })
+  return { files: resp?.files ?? [], scan: resp?.scan ?? { running: false, added: 0 } }
+}
+
+/** Starts a scan of a folder (any folder qBittorrent can see); it runs in the background. */
+export async function scanFoundFiles(folder: string): Promise<FoundScanStatus> {
+  return apiRequest<FoundScanStatus>('POST', '/found-files/scan', { folder })
+}
+
+/** Gives a found file its anime (and, with sameFolder, every file of its folder not adopted yet). */
+export async function setFoundAnime(id: string, animeId: number, sameFolder: boolean): Promise<FoundFile> {
+  return apiRequest<FoundFile>('POST', `/found-files/${encodeURIComponent(id)}/anime`, {
+    anime_id: animeId,
+    same_folder: sameFolder,
+  })
+}
+
+/** Names the Nyaa upload (an id or a nyaa.si/view/<id> address) a found file came from. */
+export async function setFoundTorrent(id: string, nyaa: string): Promise<FoundFile> {
+  return apiRequest<FoundFile>('POST', `/found-files/${encodeURIComponent(id)}/torrent`, { nyaa })
+}
+
+/** Looks for an unmatched or failed file's torrent again. */
+export async function retryFoundFile(id: string): Promise<FoundFile> {
+  return apiRequest<FoundFile>('POST', `/found-files/${encodeURIComponent(id)}/retry`)
+}
+
+/** Takes a found file off the list; the file itself is never touched. */
+export async function forgetFoundFile(id: string): Promise<void> {
+  return apiRequest<void>('DELETE', `/found-files/${encodeURIComponent(id)}`)
 }
 
 /** One more name of an anime (decisions/173): learned from an Accept, or typed. */

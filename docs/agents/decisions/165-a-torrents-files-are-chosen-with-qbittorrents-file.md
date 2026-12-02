@@ -127,3 +127,10 @@ Trade-offs accepted:
   files itself (spec step 3, with "Download related seasons").
 
 **Amendment (see [#208](208-find-again-keeps-the-old-release-until-the-new-one.md)):** Find again checks `repicksUnticked` too before adding a release.
+
+**Amendment (see [#215](215-a-file-already-on-disk-is-tied-to-its-nyaa.md)):** a torrent adopted from files on disk has every file the user doesn't have
+`Skipped`, set by `planFiles` rather than by an untick. The rest of the app reads them like
+unticked files on purpose: `packSkips` never adopts an episode by coverage from such a file, and
+re-adding that torrent for one of them answers `EPISODE_FILE_UNTICKED`; the episode downloads from
+another release, or the user ticks the file on the torrent's files. While `keep_found_files` is on,
+`ChooseTorrentFiles` keeps a found file it skips, like a file handed to Shoko.

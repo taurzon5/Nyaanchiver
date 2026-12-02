@@ -105,6 +105,8 @@
         return m.detail_releases_origin_find_again();
       case "get_now":
         return m.detail_releases_origin_get_now();
+      case "found":
+        return m.detail_releases_origin_found();
       default:
         return m.detail_releases_origin_search();
     }

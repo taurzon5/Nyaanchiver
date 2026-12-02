@@ -123,3 +123,11 @@ and may be released (out of the client): `pruneOrphanPlacements` treats the old 
 `replacements.json` as referenced, so it doesn't sweep them. Once the new one is organized,
 `completeReplacement` removes a released old release's placed files and forgets its placement, the
 way every removal treats a released record (only forgetting it when it was handed to Shoko).
+
+**Amendment (see [#215](215-a-file-already-on-disk-is-tied-to-its-nyaa.md)):** a placement adopted
+from files already on disk (`PlacementRequest.Existing`) is `Protected` while `keep_found_files` is
+on: `RemovePlacedFiles` deletes nothing for it, `QBitBackend.Remove` without `keepData` keeps the
+data and forgets the placement (a Kept one stays: it is never forgotten; with `keepData` nothing
+changes from above), the orphan sweep skips it, and the record loop of
+`removeEpisodesAndLinks` skips a `Found` record. Everything above still holds for every other
+placement, and for a found one once the setting is off.

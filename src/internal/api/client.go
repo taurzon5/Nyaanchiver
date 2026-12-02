@@ -725,6 +725,56 @@ func (c *Client) ForgetRejection(animeID int, name, title string) error {
 	return c.send(http.MethodDelete, "/api/v1/reviews/rejections?"+q.Encode(), nil, nil)
 }
 
+// GetFoundFiles lists the files found on disk and their matching state, and the scan's (decisions/215).
+func (c *Client) GetFoundFiles() (*FoundFilesResponse, error) {
+	var out FoundFilesResponse
+	if err := c.get("/api/v1/found-files", &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// ScanFoundFiles starts a scan of a folder for video files to match to their Nyaa torrents.
+func (c *Client) ScanFoundFiles(folder string) (*daemon.FoundScanStatus, error) {
+	var out daemon.FoundScanStatus
+	if err := c.send(http.MethodPost, "/api/v1/found-files/scan", FoundScanRequest{Folder: folder}, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// SetFoundAnime gives a found file its anime (and, with sameFolder, every file of its folder).
+func (c *Client) SetFoundAnime(id string, animeID int, sameFolder bool) (*files.FoundFile, error) {
+	var out files.FoundFile
+	if err := c.send(http.MethodPost, "/api/v1/found-files/"+url.PathEscape(id)+"/anime", FoundAnimeRequest{AnimeID: animeID, SameFolder: sameFolder}, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// SetFoundTorrent names the Nyaa upload (id or address) a found file came from.
+func (c *Client) SetFoundTorrent(id, nyaaRef string) (*files.FoundFile, error) {
+	var out files.FoundFile
+	if err := c.send(http.MethodPost, "/api/v1/found-files/"+url.PathEscape(id)+"/torrent", FoundTorrentRequest{Nyaa: nyaaRef}, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// RetryFoundFile queues an unmatched or failed found file again.
+func (c *Client) RetryFoundFile(id string) (*files.FoundFile, error) {
+	var out files.FoundFile
+	if err := c.send(http.MethodPost, "/api/v1/found-files/"+url.PathEscape(id)+"/retry", nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// ForgetFoundFile drops a found file from the list; the file itself is never touched.
+func (c *Client) ForgetFoundFile(id string) error {
+	return c.send(http.MethodDelete, "/api/v1/found-files/"+url.PathEscape(id), nil, nil)
+}
+
 // GetAnimeAliases lists an anime's aliases, learned and typed, and whether typed ones are on.
 func (c *Client) GetAnimeAliases(id int) (*AnimeAliasesResponse, error) {
 	var out AnimeAliasesResponse

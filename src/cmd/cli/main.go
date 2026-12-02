@@ -108,6 +108,7 @@ func newApp() *cli.App {
 			animesCommand(),
 			blacklistCommand(),
 			reviewsCommand(),
+			foundCommand(),
 			torrentsCommand(),
 			shokoCommand(),
 			notificationsCommand(),

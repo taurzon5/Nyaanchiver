@@ -281,6 +281,7 @@
     disable_seeding: false,
     check_for_updates: true,
     typed_aliases: false,
+    keep_found_files: true,
     sweep_hour: 0,
     sweep_catch_up_days: 30,
     sweep_keep_days: 30,
@@ -1082,6 +1083,18 @@
                 inline={true}
               />
               <p id="auto_delete_downloads-hint" class="text-caption text-subtle">{T && T.hintAutoDeleteDownloads}</p>
+            </div>
+
+            <!-- Files adopted from disk (Found files, decisions/215): kept out of every delete while on. -->
+            <div class="space-y-1.5 p-4.5">
+              <Toggle
+                id="keep_found_files"
+                describedBy="keep_found_files-hint"
+                bind:checked={config.keep_found_files}
+                label={($locale && m.config_label_keep_found_files()) || ""}
+                inline={true}
+              />
+              <p id="keep_found_files-hint" class="text-caption text-subtle">{$locale && m.config_hint_keep_found_files()}</p>
             </div>
 
             <!-- Cleanup: deleting watched episodes and by list status, together under the switch that governs direct-mode

@@ -31,6 +31,8 @@ const (
 	// ReleaseOriginGetNow: the user's "Get now" on an episode waiting for the sweep or the search
 	// queue picked it from a search (decisions/209).
 	ReleaseOriginGetNow = "get_now"
+	// ReleaseOriginFound: adopted from files already on disk by Found files (decisions/215).
+	ReleaseOriginFound = "found"
 )
 
 // ReleaseRecord is what the app knew about a torrent when it added it: the release, how it came,

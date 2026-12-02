@@ -6,6 +6,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"strings"
 )
 
 type GraphQLRequest struct {
@@ -75,6 +76,19 @@ func handleGraphQL(w http.ResponseWriter, r *http.Request) {
 	var req GraphQLRequest
 	if err := json.Unmarshal(body, &req); err != nil {
 		http.Error(w, "Invalid JSON", http.StatusBadRequest)
+		return
+	}
+
+	// A lookup by id (GetMediaByID: an anime picked by hand, as Found files does, decisions/215)
+	// knows one anime, 21; any other id is not on AniList. The watch list below is unchanged.
+	if strings.Contains(req.Query, "Media(id:") && !strings.Contains(req.Query, "Page") {
+		var media any
+		if id, _ := req.Variables["id"].(float64); id == 21 {
+			media = map[string]any{"id": 21, "episodes": 12, "format": "TV", "status": "FINISHED",
+				"title": map[string]any{"english": "Sandbox Pack Anime", "romaji": "Sandbox Pack Anime"}}
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{"Media": media}})
 		return
 	}
 

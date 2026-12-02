@@ -124,6 +124,21 @@ Example: your disk is small and you want watched episodes gone.
 autoanimedownloader config set auto_delete_downloads true
 ```
 
+#### Keep Found Files
+
+`keep_found_files` · default on
+
+The files the app adopted from disk through **Found files** (anime you downloaded elsewhere,
+matched to their Nyaa torrent) are yours: while this is on, nothing the app does deletes them — not
+watched-episode cleanup, a removal, Find again or trimming a pack; removing their torrent only stops
+seeding. Off, they follow the same rules as the app's own downloads.
+
+Example: you want the app to clean up your old downloads like the rest.
+
+```bash
+autoanimedownloader config set keep_found_files false
+```
+
 #### Delete Watched Episodes Automatically
 
 `delete_watched_episodes` · default on

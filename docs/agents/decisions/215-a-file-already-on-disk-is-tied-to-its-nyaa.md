@@ -1,0 +1,126 @@
+# 215. A file already on disk is tied to its Nyaa torrent by exact length and piece hashes, never by name, and adopted where it is
+
+**Location:** `internal/daemon/found.go` — `StartFoundScan`, `scanFoundFolder`, `animeIdentifier`,
+`foundStep`, `candidateScore`, `sizeTolerance`, `pairFoundFiles`, `adoptFound`, `foundEpisodes`;
+`internal/daemon/searchqueue.go` — the two `foundStep` calls in `searchQueueStep`,
+`spendSearchSlot`, `holdCheckLock`; `internal/torrents/metainfo.go` — `ParseMetainfo`,
+`PiecesInside`, `VerifySample`; `internal/torrents/placement.go` — `PlacementRequest.Existing`,
+`Found`, `Protected`, `SetKeepFoundFiles`, `existingMatcher`, the `Found` branches of `planFiles`
+and `RemovePlacedFiles`; `internal/torrents/qbittorrent.go` — `AddMetafile`, `SeesFile`,
+`ErrAlreadyInClient`, `Completed` set in `applyPlacement`, the `Protected` branch of `Remove`;
+`internal/torrents/qbit_client.go` — `qbitUpload`, `callWith`; `internal/nyaa/torrentfile.go` —
+`FetchTorrentMetafile`; `internal/files/found.go` — `FoundStore`; `internal/files/filemanager.go` —
+`EpisodeStruct.Found`, `Config.KeepFoundFiles`, `ApplyNyaaSettings`; the `Found`/`Protected`
+guards in `daemon/episodes.go` (`removeEpisodesAndLinks`), `daemon/file_selection.go`,
+`daemon/shoko_packs.go` (`dropPackFiles`) and `daemon/placement.go` (`pruneOrphanPlacements`);
+`internal/api/endpoint_found.go`; `cmd/cli/found.go`. Tests: `TestScanFoundFolder_GuessesTheAnimeFromTheNames`,
+`TestFoundStep_AdoptsTheTorrentOverTheRenamedFile`, `TestFoundStep_SameSizeOtherBytesIsNoMatch`,
+`TestFoundStep_FailsWhenQBittorrentDoesNotSeeTheFolder`, `TestCandidateScore_SingleFilesFirstThenPacksByCloseness`,
+`TestQBit_FoundTorrentIsAddedOverTheFilesOnDisk`, `TestPlanFiles_FoundKeepsTheFilesOnDiskAndSkipsTheRest`,
+`TestRemovePlacedFiles_KeepsFoundFilesWhileTheSettingIsOn`, `TestFakeRemove_KeepsFoundFiles`,
+`TestParseMetainfo*`, `TestVerifySample`, `TestFoundFiles_ScanAnimeTorrentForget`, `TestFoundCommands`.
+
+**What it looks like:**
+- the app downloads the `.torrent` file of every candidate and hashes pieces of the user's files,
+  when the names and Nyaa's listed sizes are right there;
+- the anime guessed from a file's name only picks which anime's torrents to read, never the match;
+- a scan runs on any folder, not a download root, and the placement's root is the files' own
+  folder's parent, with no series id;
+- the torrent is added from its `.torrent` file, not its magnet like every other add;
+- a placement is complete before qBittorrent has checked a byte;
+- the records are written before the torrent finishes, library paths and all;
+- `files` pushes a setting into `torrents` (`ApplyNyaaSettings`), and `RemovePlacedFiles` and
+  `Remove` refuse to delete some files;
+- the online search of the found files waits for the search queue's slot.
+
+**Why it's right:** the user asked on 2026-12-01 for "auto matching option for already downloaded
+torrents, they could be renamed, the folders they are in could be renamed, should be able to find
+the torrent it was downloaded from", and then chose: any folder they pick, nothing moved; adopt and
+seed, with a setting to never delete the found files (off, the app manages them like its own);
+a file nothing matches is listed and fixed by hand (its anime, or a torrent named by id or address).
+
+- **Not by name, not by Nyaa's sizes.** The names were renamed by definition. Nyaa's listing and
+  view page show sizes rounded to one decimal (`parseSize`: "1.4 GiB" is ±51 MiB, 3.5%), so a
+  dozen episodes of one release all "match" each other's size. The `.torrent` file carries every
+  file's exact length and the SHA-1 of every piece: the exact length narrows to one file, and
+  three sampled pieces lying wholly inside it (first, middle, last) prove the bytes. A same-length
+  file with other bytes (another encode of the same size) is never adopted: qBittorrent would
+  "repair" it into the torrent's file. A file no whole piece lies inside proves nothing and is left
+  out. The rounded sizes still order the candidates (`candidateScore`: a size within rounding of
+  one file first, then the packs by how close they are to the files together), and a step reads at
+  most `foundFetchesPerStep` `.torrent` files.
+- **The anime only picks the search.** Nyaa can't be searched by size, so a file's anime is guessed
+  from its name, then each folder's up to the scanned one: the last check's anime first, then
+  AniList's answers for the name's title part (`nyaa.ReleaseTitle`), the most specific title
+  winning, a tie leaving it unknown. A wrong guess costs a search and finds nothing; the user can
+  set the anime by hand (for the whole folder at once).
+- **Adopted where it is.** The user said "no moving". A folder right inside the library keeps the
+  library implicit (`RootPath` empty), like every library placement
+  ([#154](154-several-download-roots-each-placement-records-its.md)). A placement's paths are relative to a root,
+  so the root is the parent of the deepest folder holding all the torrent's matched files, and that
+  folder is the `SeriesDir`: pruning stops at its parent, never at the scanned folder's. No
+  `SeriesID`: the user's folder name must not name the series' next downloads (`pinSeriesDir`) nor
+  pick their root (`rootOrder`). `PlacementRequest.Existing` maps each matched torrent path to the
+  file's current path; `planFiles` keeps those and skips every other file of the torrent (an extra,
+  an episode the user deleted): only what is on disk is adopted, nothing downloads.
+- **Added from its `.torrent` file.** The torrent may be years old with nobody seeding it: a magnet
+  would never get its file list. Uploaded, qBittorrent has it at once and seeds it back to life. A
+  torrent qBittorrent already has, in any category, is refused (`ErrAlreadyInClient`): taking it
+  over would point its own data elsewhere.
+- **qBittorrent must see the file first.** `SeesFile` lists the folder as qBittorrent sees it
+  through the path map, read only: a qBittorrent in Docker that doesn't see it would recheck 0% and
+  download the whole torrent again into its own view of the path. The file fails with the reason.
+- **Complete from the start, records up front.** The files are whole, so the placement is
+  `Completed` once planned: a file deleted later stops the torrent with the missing-file warning
+  ([#139](139-a-direct-mode-file-deleted-outside-the-app-is.md)) instead of fetching it. The records
+  carry `LibraryPaths` (the matched videos) and `DirectLibrary`, so organize finalizes and returns
+  before the NFO and the `download_completed` webhook: adopting 200 files notifies nothing. An
+  episode the app already has is not recorded again; a torrent with no new episode is not adopted.
+  Episode numbers come from the torrent's own file names, which no rename touched. The release is
+  recorded with origin `found` ([#150](150-what-a-torrent-was-is-recorded-once-per-info-hash.md)).
+- **The torrent's other files are skipped, and read as unticked.** `planFiles` sets `Skipped` on
+  every file the user doesn't have, so coverage adoption never claims those episodes and a re-add
+  of the torrent for one answers `EPISODE_FILE_UNTICKED`
+  ([#165](165-a-torrents-files-are-chosen-with-qbittorrents-file.md)): they download from another
+  release, or the user ticks the file on the torrent.
+- **The records are ordinary, only the files are kept.** A found record is `Found`, not
+  `ManuallyManaged` ([#121](121-the-blacklist-deletes-what-the-daemon-downloaded.md)): the user
+  asked to keep the found *files*, and otherwise let the app manage them. So with
+  `auto_delete_downloads` on, a watched or dropped anime's found records and torrent go like any
+  other's; `keep_found_files` keeps the files on disk, and the Found files list still shows what was
+  adopted then.
+- **keep_found_files.** Deleting is spread over many paths (watched cleanup, list status, a manual
+  delete, find again, a failed or stalled torrent, the orphan sweep, Shoko pack trimming, unticking
+  a file). Rather than a check in each caller, the two primitives refuse: `RemovePlacedFiles` and
+  `QBitBackend.Remove` (which forgets the placement and keeps the data) for a `Protected` placement,
+  plus the three paths that delete by other means: the record loop of `removeEpisodesAndLinks`
+  (its placement may be gone, hence `EpisodeStruct.Found`), `dropPackFiles` and
+  `ChooseTorrentFiles`. The setting is read live: off, the files are the app's like its own
+  downloads, as the user asked. `torrents` can't import `files`, so `ApplyNyaaSettings` pushes it on
+  every `LoadConfigs`, like the nyaa settings. On by default: the safer side.
+- **The search queue's budget** ([#191](191-the-search-queue-runs-the-online-searches-on-its.md)).
+  A big folder is dozens of anime. One anime's online search is one search of the budget, taken
+  only when no episode's search is due, with the same spacing and windows. The stored rows are
+  judged with the anime's `TitleSet`, not the scrapers' predicates
+  ([#190](190-a-check-matches-the-stored-daily-sweep-not-nyaa.md)): they only pick which `.torrent`
+  files to read, and the hashes decide. What costs no search
+  runs at once: a torrent the user named, the stored daily sweeps
+  ([#190](190-a-check-matches-the-stored-daily-sweep-not-nyaa.md)), the candidates of a search
+  made in the last 12 hours. The `.torrent` files are kept next to the file lists forever
+  ([#163](163-a-megapack-is-a-torrent-whose-files-map-onto-two.md)): a torrent never changes. The
+  worker takes `verificationMu` only for the adoption itself (records, placement, add).
+
+**Don't "fix" by:**
+- matching by name or by Nyaa's rounded size alone: renamed files and one-decimal sizes match the
+  wrong release, and qBittorrent then overwrites the user's file with it;
+- adding the found torrent by magnet: an unseeded torrent never gets its file list;
+- moving the files into the library, or setting the placement's root to a download root: the user
+  said no moving;
+- giving the placement the series id: the user's folder would name the series' later downloads;
+- leaving the placement incomplete until qBittorrent finishes: a file deleted later would be
+  fetched again, and a restart during the recheck loses the completion event;
+- letting organize fill the library paths: every adopted file would fire `download_completed`;
+- guarding deletes in each caller instead of the primitives: a new delete path would miss it;
+- running the found files' online searches outside the search queue's slot, or before the
+  episodes' searches: the budget is the user's, and their episodes come first;
+- adopting a torrent qBittorrent already has under another category.

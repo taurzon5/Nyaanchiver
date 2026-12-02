@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 )
 
@@ -24,6 +25,20 @@ func main() {
 func handleNyaa(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	// /download/<id>.torrent: a .torrent file from MOCK_NYAA_TORRENTS, for matching found files
+	// (decisions/215). The sandbox points it at .sandbox/nyaa-torrents; drop <id>.torrent there.
+	if id, ok := strings.CutPrefix(r.URL.Path, "/download/"); ok && strings.HasSuffix(id, ".torrent") {
+		dir := os.Getenv("MOCK_NYAA_TORRENTS")
+		name := filepath.Base(id)
+		data, err := os.ReadFile(filepath.Join(dir, name))
+		if dir == "" || err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/x-bittorrent")
+		w.Write(data)
 		return
 	}
 

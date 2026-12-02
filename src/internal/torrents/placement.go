@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"AutoAnimeDownloader/src/internal/logger"
@@ -108,7 +109,31 @@ type PlacementRequest struct {
 	// file choice): torrent paths as Nyaa's file list gives them. planFiles marks them Skipped
 	// (decisions/165).
 	Skip []string `json:"skip,omitempty"`
+	// Existing maps a torrent path to a file already on disk, relative to the root: a torrent
+	// adopted from files the user had (decisions/215). planFiles keeps those paths as they are, and
+	// skips every other file of the torrent: only what is on disk is adopted. Non-empty = Found.
+	Existing map[string]string `json:"existing,omitempty"`
 }
+
+// Found reports a placement adopted from files already on disk (decisions/215).
+func (r PlacementRequest) Found() bool { return len(r.Existing) > 0 }
+
+// keepFoundFiles is config keep_found_files, pushed by files.LoadConfigs (torrents doesn't import
+// files): while on, nothing deletes a Found placement's files.
+var keepFoundFiles atomic.Bool
+
+// SetKeepFoundFiles applies keep_found_files and returns a function restoring the previous value.
+func SetKeepFoundFiles(keep bool) (restore func()) {
+	prev := keepFoundFiles.Swap(keep)
+	return func() { keepFoundFiles.Store(prev) }
+}
+
+// KeepsFoundFiles is keep_found_files as last pushed.
+func KeepsFoundFiles() bool { return keepFoundFiles.Load() }
+
+// Protected reports a placement whose files nothing may delete: one adopted from disk while
+// keep_found_files is on (decisions/215).
+func (r PlacementRequest) Protected() bool { return r.Found() && keepFoundFiles.Load() }
 
 // PlacedFile is one torrent file and where it lives.
 type PlacedFile struct {
@@ -561,12 +586,27 @@ func planFiles(req PlacementRequest, torrentPaths []string, exists func(string) 
 	}
 
 	skip := SkipMatcher(req.Skip)
+	existing := existingMatcher(req.Existing)
 	used := map[string]bool{}
+	// The files on disk first: their paths are fixed, and a skipped file planned next to them must
+	// not take one.
+	for _, tp := range torrentPaths {
+		if rel, ok := existing(tp); ok {
+			used[rel] = true
+		}
+	}
 	out := make([]PlacedFile, 0, len(torrentPaths))
 	for _, tp := range torrentPaths {
 		clean := filepath.Clean(filepath.FromSlash(tp))
 		if !filepath.IsLocal(clean) {
 			return nil, fmt.Errorf("torrent file path %q leaves the torrent", tp)
+		}
+		if req.Found() {
+			if rel, ok := existing(tp); ok {
+				// The user's file, under whatever name it has now: it IS this torrent's data.
+				out = append(out, PlacedFile{Torrent: tp, Path: rel})
+				continue
+			}
 		}
 
 		var rel string
@@ -600,9 +640,37 @@ func planFiles(req PlacementRequest, torrentPaths []string, exists func(string) 
 			return nil, fmt.Errorf("two files of torrent %s map to %s", req.Hash, dest)
 		}
 		used[dest] = true
-		out = append(out, PlacedFile{Torrent: tp, Path: dest, Skipped: skip(tp)})
+		// A Found torrent's files that aren't on disk are not downloaded (decisions/215).
+		out = append(out, PlacedFile{Torrent: tp, Path: dest, Skipped: skip(tp) || req.Found()})
 	}
 	return out, nil
+}
+
+// existingMatcher looks a torrent path up in PlacementRequest.Existing, whose keys are the .torrent
+// file's paths ("<name>/<inside>"): exactly, else with the top folder stripped from both sides,
+// like SkipMatcher, for a client that lays the files out without it.
+func existingMatcher(existing map[string]string) func(string) (string, bool) {
+	inner := make(map[string]string, len(existing))
+	for k, v := range existing {
+		if _, rest, ok := strings.Cut(strings.Trim(filepath.ToSlash(k), "/"), "/"); ok {
+			inner[rest] = v
+		}
+	}
+	return func(tp string) (string, bool) {
+		tp = strings.Trim(filepath.ToSlash(tp), "/")
+		if rel, ok := existing[tp]; ok {
+			return filepath.FromSlash(rel), true
+		}
+		if rel, ok := inner[tp]; ok {
+			return filepath.FromSlash(rel), true
+		}
+		if _, rest, ok := strings.Cut(tp, "/"); ok {
+			if rel, ok := inner[rest]; ok {
+				return filepath.FromSlash(rel), true
+			}
+		}
+		return "", false
+	}
 }
 
 // SkipMatcher tells whether a torrent path is one of the paths the user unticked. Those come from
@@ -674,6 +742,11 @@ func isDir(path string) bool {
 // removes), and prunes the folders left empty, stopping at the library root (the series folder's
 // parent). Missing files are fine.
 func RemovePlacedFiles(p Placement) error {
+	// The user's files adopted from disk, while keep_found_files is on (decisions/215).
+	if p.Protected() {
+		logger.Logger.Info().Str("hash", p.Hash).Msg("Kept the files of a torrent adopted from disk (keep_found_files)")
+		return nil
+	}
 	// An unresolved placement (no session has opened yet) has relative paths, which would resolve
 	// against the process's working directory.
 	if !filepath.IsAbs(p.SeriesDir) {

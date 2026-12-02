@@ -1494,6 +1494,11 @@ func removeEpisodesAndLinks(fm FileManagerInterface, backend torrents.TorrentBac
 				}
 				continue
 			}
+			// A file adopted from disk whose placement is gone: the user's while keep_found_files
+			// is on (decisions/215).
+			if ep.Found && torrents.KeepsFoundFiles() {
+				continue
+			}
 			for _, p := range ep.LibraryPaths {
 				if err := librarian.RemoveFromLibrary(p); err != nil {
 					logger.Logger.Warn().Err(err).Str("path", p).Msg("Failed to remove a library file")
