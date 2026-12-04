@@ -109,6 +109,7 @@ func handleShokoLogin(server *Server) http.HandlerFunc {
 			JSONError(w, http.StatusBadRequest, "INVALID_JSON", "Invalid JSON format")
 			return
 		}
+		req.URL = files.WithScheme(req.URL) // decisions/223
 		if strings.TrimSpace(req.URL) == "" || req.Username == "" {
 			JSONError(w, http.StatusBadRequest, "VALIDATION_ERROR", "The Shoko address and username are required")
 			return
@@ -142,6 +143,7 @@ func handleShokoLogin(server *Server) http.HandlerFunc {
 			JSONInternalError(w, err)
 			return
 		}
+		server.State.Shoko().ConfigChanged()
 		logger.Logger.Info().Msg("Signed in to Shoko")
 		JSONSuccess(w, http.StatusOK, map[string]string{"message": "Signed in to Shoko"})
 	}

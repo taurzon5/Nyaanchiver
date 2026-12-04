@@ -6,14 +6,16 @@
 - `internal/shoko/store.go`: `Store.RefreshSeries`, and `syncMu`, which runs it and `Sync` one at a
   time; `Store.SeriesForChange` (Shoko 6).
 - `internal/daemon/shoko.go`: `ShokoService.Watch`, `settleAndRefresh`, `catchUp` and `rematch`,
-  started by `cmd/daemon/main.go`; for Shoko 6, `seriesOfChange`, `resolveAniDB` and the queue's
+  started by `cmd/daemon/main.go`; `ConfigChanged` and `waitConfig` (the wake on a save), called by
+  `handleUpdateConfig`, `savePart` and `handleShokoLogin`; for Shoko 6, `seriesOfChange`, `resolveAniDB` and the queue's
   `pendingAniDB`.
 - Config: `shoko_watch`.
 
 Pinned by:
 - `TestWatchReportsTheSeriesOfFileEvents`, `TestParseHubMessage` and `TestStoreRefreshSeries`.
 - `TestShokoWatchRefreshesOnAChange`, which includes a burst of three events read as one refresh.
-- `TestShokoWatchStaysOffWhenTurnedOff` and `TestShokoWatchClosesWhenTurnedOff`.
+- `TestShokoWatchStaysOffWhenTurnedOff`, `TestShokoWatchClosesWhenTurnedOff` and
+  `TestShokoWatchConnectsAtOnceWhenTheConfigIsSaved`.
 - `TestShokoWatchCatchUpSeesADeletionMadeWhileAway`, `TestWatchQueueKeepsEveryEvent` and
   `TestShokoOffClearsWhatRematchUses`.
 - `TestShokoLiveWatch`, against a real Shoko.
@@ -56,13 +58,18 @@ Pinned by:
   - *An unlink while connected sends nothing:* it is seen at the next reconnection, or by a full
     resync, now also automatic every `shoko_full_resync_days` (30 by default, `Store.FullDue`, the
     spec's proposed default). The gap is at most that long.
-  - The watcher backs off from 5 s to 5 min while Shoko is unreachable.
+  - The watcher backs off from 5 s to 5 min while Shoko is unreachable. Any config save (the
+    priorities' and notifications' too) cuts the wait short: one more attempt, not a reset of the
+    backoff.
 - **No event is dropped.** The events go into a set the refresher takes whole (`watchQueue`), not
   a bounded channel: a burst bigger than any buffer would otherwise lose a `FileDeleted`, and only
   a Full resync would bring it back.
-- **The config is read while connected too** (`configCheck`, 30 s). Turning `shoko_watch` or Shoko
-  off, or signing in to another server, closes the open connection, instead of leaving it until it
-  drops on its own. Shoko turned off also clears the last pass's inputs, so a late event's `rematch`
+- **The config is read while connected too** (`configCheck`, 30 s), and at once when it is saved
+  (`ConfigChanged`, from `PUT /config`, the partial saves and the Shoko sign-in). Turning
+  `shoko_watch` or Shoko off, or signing in to another server, closes the open connection, instead
+  of leaving it until it drops on its own. Signing in or turning it on connects within a second:
+  waiting for the next `configCheck` left the Config page saying "not connected" for up to 30 s,
+  with no error, and the page read the status only once (it now reads it every 3 s until connected). Shoko turned off also clears the last pass's inputs, so a late event's `rematch`
   can't bring the anime page's matches back.
 - **One missing series doesn't sink a batch.** `RefreshSeries` tries every series. One Shoko
   answers 404 for (measured: a missing series id gives 404 on both `Series/{id}` and its
@@ -93,6 +100,8 @@ still hold for 5.x. Pinned by `TestWatchReadsShoko6Events`, `TestStoreSeriesForC
 `TestSeriesOfAniDB`, `TestShokoWatchFollowsShoko6Events` and `TestShokoLiveWatch` (run on v6.0.0).
 
 **Don't "fix" by:**
+- Dropping `ConfigChanged` for the `configCheck` alone: a sign-in then waited up to 30 s, and the
+  Config page said "not connected" with no error the whole time.
 - Asking for the `shoko` feed alone again: Shoko 6 ignores it, and the app would hear nothing.
 - Dropping a change that names no Shoko series: on Shoko 6 none does.
 - Subscribing to the `file` feed **instead of** `shoko`: on 5.3.3 it carries no file events (it is

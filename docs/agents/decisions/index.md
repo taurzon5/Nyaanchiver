@@ -216,3 +216,5 @@ do not edit by hand.
 - [**#220** — The route reaches the screens as stores read afresh on every start, over svelte-spa-router 5's runes](220-the-route-reaches-the-screens-as-stores-read.md)
 - [**#221** — A tag with a hyphen is a GitHub pre-release that only an explicit install option reaches](221-a-tag-with-a-hyphen-is-a-github-pre-release-that.md)
 - [**#222** — The log level is a config field applied while the daemon runs, and trace ids tie one bug's lines together](222-the-log-level-is-a-config-field-applied-while-the.md)
+- [**#223** — An address typed without a scheme gets http:// when it is local and https:// when it is a public name](223-an-address-typed-without-a-scheme-gets-http-when.md)
+- [**#224** — The folder picker lists the daemon's whole file system without writing, and offers New folder only for the library](224-the-folder-picker-lists-the-daemons-whole-file.md)

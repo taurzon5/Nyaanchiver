@@ -58,8 +58,9 @@ func TestShokoLoginSavesOnlyTheKey(t *testing.T) {
 	if strings.Contains(string(saved), `"pw"`) {
 		t.Fatal("the password was saved")
 	}
-	if w := post(t, handleShokoLogin(server), shokoLoginRequest{URL: "localhost:8111", Username: "admin", Password: "pw"}); w.Code != http.StatusBadRequest {
-		t.Fatalf("a URL without a scheme = %d", w.Code)
+	// A URL without a scheme gets one (decisions/223); one that isn't http(s) is refused.
+	if w := post(t, handleShokoLogin(server), shokoLoginRequest{URL: "ftp://localhost:8111", Username: "admin", Password: "pw"}); w.Code != http.StatusBadRequest {
+		t.Fatalf("a URL that isn't http(s) = %d", w.Code)
 	}
 }
 

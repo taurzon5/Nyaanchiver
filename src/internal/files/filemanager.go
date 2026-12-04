@@ -1099,6 +1099,9 @@ func (m *FileManager) LoadConfigs() (*Config, error) {
 	if strings.TrimSpace(config.QBittorrentURL) == "" {
 		config.QBittorrentURL = DefaultQBittorrentURL
 	}
+	// An address written by hand without its scheme reads with one; the next save writes it
+	// (decisions/223).
+	config.NormalizeURLs()
 
 	applyPushed(config)
 	return config, nil

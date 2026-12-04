@@ -513,3 +513,27 @@ func TestOwnedFromLastSyncDoesNotAskShoko(t *testing.T) {
 		t.Fatal("the debug view asked Shoko or wrote the store")
 	}
 }
+
+// Signing in (or turning the watch on) connects at once: the save wakes the watcher, which would
+// otherwise read the config again only configCheck later, while the Config page said it wasn't
+// connected.
+func TestShokoWatchConnectsAtOnceWhenTheConfigIsSaved(t *testing.T) {
+	l := newLiveShoko(t)
+	svc := NewShokoService(t.TempDir())
+	svc.configCheck = time.Hour
+	var mu sync.Mutex
+	cfg := files.Config{ShokoEnabled: true, ShokoURL: l.srv.URL, ShokoWatch: true} // not signed in yet
+	load := func() (*files.Config, error) { mu.Lock(); defer mu.Unlock(); c := cfg; return &c, nil }
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go svc.Watch(ctx, load)
+	time.Sleep(50 * time.Millisecond)
+	if svc.WatchState().Connected {
+		t.Fatal("connected without an API key")
+	}
+	mu.Lock()
+	cfg.ShokoAPIKey = "key"
+	mu.Unlock()
+	svc.ConfigChanged()
+	waitFor(t, "the watcher to connect right after the save", func() bool { return svc.WatchState().Connected })
+}

@@ -1207,6 +1207,7 @@
   "config_label_shoko_watch": "Follow Shoko's Changes as They Happen",
   "config_hint_shoko_watch": "Listens to Shoko: a file added to an episode or deleted there shows up here within seconds, instead of at the next refresh. After a lost connection the app reads your anime's series again, which catches what changed meanwhile. Shoko 5 doesn't announce a file unlinked from an episode (use Full resync for it); Shoko 6 does. A deleted episode is downloaded at the next check.",
   "config_shoko_watching": "Following Shoko's changes.",
+  "config_shoko_connecting": "Connecting to Shoko's changes… (save first if you just turned this on)",
   "config_shoko_not_watching": "Not connected to Shoko's changes yet; retrying. {error}",
   "config_btn_shoko_full_sync": "Full resync",
   "config_hint_shoko_full_sync": "Reads all of Shoko again, so files deleted or moved there stop counting.",
@@ -1855,5 +1856,17 @@
   "filters_toast_created": "Filter {name} made: give it lists",
   "filters_toast_saved": "Filter {name} saved",
   "filters_toast_deleted": "Filter {name} deleted",
-  "filters_toast_error": "Couldn't save the filter"
+  "filters_toast_error": "Couldn't save the filter",
+  "folder_picker_title": "Choose a folder",
+  "folder_picker_hint": "Folders on the machine the app runs on (in Docker or an LXC, the container's).",
+  "folder_picker_up": "Up one folder",
+  "folder_picker_roots": "Drives",
+  "folder_picker_empty": "No folders here.",
+  "folder_picker_truncated": "More folders not shown.",
+  "folder_picker_new_placeholder": "New folder name",
+  "folder_picker_create": "Create",
+  "folder_picker_not_writable": "The app can't write to this folder: downloads into it would fail.",
+  "folder_picker_cancel": "Cancel",
+  "folder_picker_choose": "Use this folder",
+  "folder_picker_browse": "Browse…"
 }

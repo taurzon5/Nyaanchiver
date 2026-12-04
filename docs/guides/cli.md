@@ -533,6 +533,19 @@ paths (Docker), map it: `config set shoko_path_map '[{"app":"/mnt/shoko-drop","s
 Each download that finishes in a folder in Shoko keeps seeding, and Shoko is asked to import it;
 any other folder takes what you download outside Shoko.
 
+## Folders
+
+```bash
+autoanimedownloader folders
+autoanimedownloader folders /mnt
+autoanimedownloader folders create /mnt/anime/winter
+```
+
+Lists the folders inside a folder on the machine the daemon runs on (in Docker or an LXC, the
+container's), as the Config page's **Browse…** does, and says whether the daemon can write there.
+Hidden folders are left out; with no path it lists `/` (the drives on Windows). `create` makes a
+folder in an existing one.
+
 ## Logs
 
 ```bash

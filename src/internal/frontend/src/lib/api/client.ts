@@ -1237,6 +1237,33 @@ export function logsExportUrl(since: string): string {
   return `${API_BASE_URL}/logs/export${query ? `?${query}` : ''}`
 }
 
+/** One folder of a folder listing on the daemon's machine. */
+export interface FolderEntry {
+  name: string
+  path: string
+}
+
+/**
+ * A folder's folders on the daemon's machine (the folder picker): its parent ("" at a root),
+ * whether the daemon can write there, and whether the list was cut short. Path "" is the roots.
+ */
+export interface FolderListing {
+  path: string
+  parent: string
+  writable: boolean
+  folders: FolderEntry[]
+  truncated?: boolean
+}
+
+/** `silent`: the picker shows its own error in place. */
+export async function listFolders(path: string): Promise<FolderListing> {
+  return apiRequest<FolderListing>('GET', `/folders?path=${encodeURIComponent(path)}`, null, { silent: true })
+}
+
+export async function createFolder(path: string): Promise<FolderEntry> {
+  return apiRequest<FolderEntry>('POST', '/folders', { path }, { silent: true })
+}
+
 export interface DiagnosticsReport {
   /** The redacted bundle: what the preview shows and the downloaded file carries. */
   bundle: string

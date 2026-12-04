@@ -100,6 +100,7 @@ func newApp() *cli.Command {
 			configCommand(),
 			prioritiesCommand(),
 			logsCommand(),
+			foldersCommand(),
 			reportCommand(),
 			animesCommand(),
 			blacklistCommand(),

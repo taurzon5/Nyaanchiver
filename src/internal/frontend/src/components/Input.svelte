@@ -88,6 +88,7 @@
                 aria-describedby={describedBy}
                 aria-invalid={error ? "true" : undefined}
                 bind:value
+                on:blur
                 class={inputClass}
             />
         {/if}

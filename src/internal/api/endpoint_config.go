@@ -66,6 +66,9 @@ func handleUpdateConfig(server *Server) http.HandlerFunc {
 		if strings.TrimSpace(config.QBittorrentURL) == "" {
 			config.QBittorrentURL = files.DefaultQBittorrentURL
 		}
+		// "192.168.1.5:8080" means http://192.168.1.5:8080. Before KeepSecrets, which compares the
+		// addresses with the saved ones (decisions/223).
+		config.NormalizeURLs()
 		if err := config.KeepSecrets(previous); err != nil {
 			JSONError(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
 			return
@@ -248,6 +251,7 @@ func handleUpdateConfig(server *Server) http.HandlerFunc {
 			JSONInternalError(w, err)
 			return
 		}
+		server.State.Shoko().ConfigChanged()
 
 		// Apply the limit immediately: without this, lowering concurrent downloads would
 		// only take effect on the next check pass (10 min by default), which reads as
@@ -325,6 +329,9 @@ func handleUpdateNotifications(server *Server) http.HandlerFunc {
 			if merged.Webhooks == nil {
 				merged.Webhooks = []files.WebhookPreset{}
 			}
+			for i := range merged.Webhooks { // a scheme for one typed without (decisions/223)
+				merged.Webhooks[i].URL = files.WithScheme(merged.Webhooks[i].URL)
+			}
 			if merged.BatchWindowSeconds < 0 {
 				return "Notification batch window must be non-negative"
 			}
@@ -364,6 +371,7 @@ func savePart(server *Server, w http.ResponseWriter, done string, change func(*f
 		JSONInternalError(w, err)
 		return
 	}
+	server.State.Shoko().ConfigChanged()
 	JSONSuccess(w, http.StatusOK, map[string]string{"message": done})
 }
 

@@ -53,6 +53,8 @@ func handleTorrentClientTest(server *Server) http.HandlerFunc {
 			if strings.TrimSpace(req.QBittorrentURL) == "" {
 				req.QBittorrentURL = files.DefaultQBittorrentURL
 			}
+			// As on save, before KeepSecrets compares it with the saved address (decisions/223).
+			req.QBittorrentURL = files.WithScheme(req.QBittorrentURL)
 			config.CompletedAnimePath = req.CompletedAnimePath
 			config.IncompletePath = req.IncompletePath
 			config.QBittorrentURL = req.QBittorrentURL

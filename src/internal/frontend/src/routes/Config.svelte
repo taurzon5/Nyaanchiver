@@ -28,6 +28,8 @@
   } from "../lib/api/client.js";
   import Loading from "../components/Loading.svelte";
   import Input from "../components/Input.svelte";
+  import FolderPicker from "../components/FolderPicker.svelte";
+  import { withScheme } from "../lib/domain/url.js";
   import Button from "../components/ui/Button.svelte";
   import ChipsInput from "../components/ui/ChipsInput.svelte";
   import Toggle from "../components/ui/Toggle.svelte";
@@ -426,6 +428,31 @@
     config.shoko_path_map = (config.shoko_path_map ?? []).filter((_, k) => k !== index);
   }
 
+  // The folder picker, shared by every folder field: which field it fills, and where it starts.
+  let pickerOpen = false;
+  let pickerStart = "";
+  let pickerSet: (path: string) => void = () => {};
+  let pickerCreate = false;
+  /** create: only the library's field offers New folder (FolderPicker's allowCreate). */
+  function browse(current: string | undefined, set: (path: string) => void, create = false) {
+    pickerStart = current ?? "";
+    pickerSet = set;
+    pickerCreate = create;
+    pickerOpen = true;
+  }
+
+  // While the watcher is on and not connected, the status is read again every few seconds: it
+  // connects within a second of a save or a sign-in, and a status read once would keep saying it
+  // isn't.
+  let shokoWatchPoll: ReturnType<typeof setTimeout> | undefined;
+  $: {
+    clearTimeout(shokoWatchPoll);
+    if (activeGroup === "shoko" && config.shoko_enabled && config.shoko_watch && shokoStatus?.signed_in && !shokoStatus.watching) {
+      shokoWatchPoll = setTimeout(loadShokoStatus, 3000);
+    }
+  }
+  onDestroy(() => clearTimeout(shokoWatchPoll));
+
   async function loadShokoStatus() {
     try {
       shokoStatus = await getShokoStatus();
@@ -437,7 +464,8 @@
   async function signInToShoko() {
     shokoSigningIn = true;
     try {
-      const url = (config.shoko_url ?? "").trim();
+      const url = withScheme(config.shoko_url);
+      config.shoko_url = url;
       await shokoLogin(url, shokoUser, shokoPassword);
       // The key is saved on the server: this copy must say so, or the next Save would send the old
       // (empty) one back and wipe it.
@@ -1073,6 +1101,11 @@
                 placeholder="/path/to/completed"
                 required={true}
               />
+              <div class="mt-2">
+                <Button variant="ghost" on:click={() => browse(config.completed_anime_path, (p) => (config.completed_anime_path = p), true)}>
+                  {$locale && m.folder_picker_browse()}
+                </Button>
+              </div>
               {#if libraryShokoShown}
                 <p class="mt-2 text-caption {libraryInShoko?.in_shoko ? 'text-accent' : 'text-subtle'}" data-testid="library-shoko">
                   {$locale && (libraryInShoko ? (libraryInShoko.in_shoko ? m.config_root_in_shoko({ folder: libraryInShoko.folder_name ?? "" }) : m.config_root_not_in_shoko()) : m.config_root_shoko_after_save())}
@@ -1213,6 +1246,11 @@
                   bind:value={config.incomplete_path}
                   placeholder="/mnt/nvme/aad-incomplete"
                 />
+                <div class="mt-2">
+                  <Button variant="ghost" on:click={() => browse(config.incomplete_path, (p) => (config.incomplete_path = p))}>
+                    {$locale && m.folder_picker_browse()}
+                  </Button>
+                </div>
               </div>
               {#if config.incomplete_path}
                 <div class="p-4.5">
@@ -1244,6 +1282,11 @@
                     </div>
                     <div class="min-w-0 flex-1">
                       <Input id={`download_root_path_${i}`} label={$locale && m.config_label_root_path()} bind:value={config.download_roots[i].path} placeholder="/mnt/disk2/anime" />
+                      <div class="mt-2">
+                        <Button variant="ghost" on:click={() => browse(config.download_roots?.[i]?.path, (p) => { if (config.download_roots?.[i]) config.download_roots[i].path = p; })}>
+                          {$locale && m.folder_picker_browse()}
+                        </Button>
+                      </div>
                     </div>
                     <div class="sm:w-32">
                       <Input
@@ -1799,6 +1842,7 @@
                 label={$locale && m.config_label_shoko_url()}
                 subtitle={$locale && m.config_hint_shoko_url()}
                 bind:value={config.shoko_url}
+                on:blur={() => (config.shoko_url = withScheme(config.shoko_url))}
                 placeholder="http://127.0.0.1:8111"
               />
             </div>
@@ -1861,11 +1905,13 @@
                 />
                 <p id="shoko_watch-hint" class="text-caption text-subtle">{$locale && m.config_hint_shoko_watch()}</p>
                 {#if config.shoko_enabled && config.shoko_watch && shokoStatus?.signed_in}
-                  <p class="text-caption {shokoStatus.watching ? 'text-body' : 'text-danger'}" data-testid="shoko-watch-status">
+                  <p class="text-caption {shokoStatus.watching ? 'text-body' : shokoStatus.watch_error ? 'text-danger' : 'text-subtle'}" data-testid="shoko-watch-status">
                     {#if shokoStatus.watching}
                       {$locale && m.config_shoko_watching()}
+                    {:else if shokoStatus.watch_error}
+                      {$locale && m.config_shoko_not_watching({ error: shokoStatus.watch_error })}
                     {:else}
-                      {$locale && m.config_shoko_not_watching({ error: shokoStatus.watch_error ?? "" })}
+                      {$locale && m.config_shoko_connecting()}
                     {/if}
                   </p>
                 {/if}
@@ -1980,6 +2026,7 @@
                 label={(T && T.labelQBittorrentURL) || ""}
                 subtitle={(T && T.hintQBittorrentURL) || ""}
                 bind:value={config.qbittorrent_url}
+                on:blur={() => (config.qbittorrent_url = withScheme(config.qbittorrent_url))}
                 placeholder="http://127.0.0.1:8080"
               />
             </div>
@@ -2128,3 +2175,5 @@
     </form>
   {/if}
 </div>
+
+<FolderPicker bind:open={pickerOpen} start={pickerStart} allowCreate={pickerCreate} on:select={(e) => pickerSet(e.detail)} />

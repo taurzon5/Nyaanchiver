@@ -61,3 +61,7 @@ the saved secret is never sent to a server someone else picked, and this passwor
 anywhere — the app's own proxy hands it to its own child process on 127.0.0.1. Whoever can reach
 `PUT /config` can already open the browser through the app's page. Pinned by
 `TestBrowserPasswordKeptBehindThePlaceholder` and `TestBuildRedactsTheQBittorrentCredentials`.
+
+**Amendment (see [#223](223-an-address-typed-without-a-scheme-gets-http-when.md)):** `PUT /config` and the connection test also put a missing
+scheme on the qBittorrent address before `KeepSecrets`, so `192.168.1.5:8080` and the saved
+`http://192.168.1.5:8080` are the same address and the masked password is kept.

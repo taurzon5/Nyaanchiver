@@ -82,7 +82,7 @@ func TestUpdateConfig_ValidatesQBittorrent(t *testing.T) {
 		edit func(c *files.Config)
 		want string
 	}{
-		{"bad URL", func(c *files.Config) { c.QBittorrentURL = "localhost:8080" }, "http(s) address"},
+		{"bad URL", func(c *files.Config) { c.QBittorrentURL = "ftp://localhost:8080" }, "http(s) address"},
 		{"incomplete folder outside the map", func(c *files.Config) {
 			c.IncompletePath = t.TempDir()
 			c.QBittorrentPathMap = []files.PathMapping{{App: c.CompletedAnimePath, QBittorrent: "/data"}}

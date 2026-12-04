@@ -38,6 +38,9 @@ type ShokoService struct {
 	// config, while connected and while waiting to.
 	settle      time.Duration
 	configCheck time.Duration
+	// wake cuts the watcher's wait short when the config was saved (ConfigChanged): signing in or
+	// turning it on connects at once, not up to configCheck later.
+	wake chan struct{}
 	// The hand-off to Shoko (shoko_import.go, decisions/152): a request is wanted, one is on its
 	// way, whether the last one failed (the next pass sends it again), its time and error.
 	// importSettle is how long a request waits for more finished downloads to share it.
@@ -69,7 +72,33 @@ type ShokoAnimeStatus struct {
 
 // NewShokoService keeps its store (the shoko table) in dataDir's database.
 func NewShokoService(dataDir string) *ShokoService {
-	return &ShokoService{store: shoko.NewStore(dataDir), settle: 10 * time.Second, configCheck: 30 * time.Second, importSettle: 5 * time.Second}
+	return &ShokoService{store: shoko.NewStore(dataDir), settle: 10 * time.Second, configCheck: 30 * time.Second, importSettle: 5 * time.Second, wake: make(chan struct{}, 1)}
+}
+
+// ConfigChanged tells the watcher the config was just saved: it reads it again now instead of at its
+// next check, so a sign-in, a new URL or turning the watch on connects within a second.
+func (s *ShokoService) ConfigChanged() {
+	if s == nil || s.wake == nil {
+		return
+	}
+	select {
+	case s.wake <- struct{}{}:
+	default:
+	}
+}
+
+// waitConfig waits d, or less when the config is saved meanwhile (ConfigChanged); false when ctx
+// ended.
+func (s *ShokoService) waitConfig(ctx context.Context, d time.Duration) bool {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return false
+	case <-t.C:
+	case <-s.wake:
+	}
+	return true
 }
 
 // WatchState is the event watcher's state.
@@ -103,7 +132,7 @@ func (s *ShokoService) Watch(ctx context.Context, loadConfig func() (*files.Conf
 		cfg, err := loadConfig()
 		if !usable(cfg, err) {
 			s.setWatching(false, "")
-			if !sleepCtx(ctx, s.configCheck) {
+			if !s.waitConfig(ctx, s.configCheck) {
 				return
 			}
 			continue
@@ -111,7 +140,7 @@ func (s *ShokoService) Watch(ctx context.Context, loadConfig func() (*files.Conf
 		client, err := shoko.NewClient(cfg.ShokoURL, cfg.ShokoAPIKey)
 		if err != nil {
 			s.setWatching(false, err.Error())
-			if !sleepCtx(ctx, s.configCheck) {
+			if !s.waitConfig(ctx, s.configCheck) {
 				return
 			}
 			continue
@@ -122,7 +151,7 @@ func (s *ShokoService) Watch(ctx context.Context, loadConfig func() (*files.Conf
 		done := make(chan struct{})
 		go s.settleAndRefresh(connCtx, client, cfg.ShokoURL, q, done)
 		go func() {
-			for sleepCtx(connCtx, s.configCheck) {
+			for s.waitConfig(connCtx, s.configCheck) {
 				now, err := loadConfig()
 				if err == nil && (!usable(now, nil) || now.ShokoURL != cfg.ShokoURL || now.ShokoAPIKey != cfg.ShokoAPIKey) {
 					reconfigured.Store(true)
@@ -164,7 +193,7 @@ func (s *ShokoService) Watch(ctx context.Context, loadConfig func() (*files.Conf
 			backoff = 5 * time.Second
 		}
 		logger.Logger.Warn().Err(err).Dur("retry_in", backoff).Msg("Lost Shoko's event hub; reconnecting")
-		if !sleepCtx(ctx, backoff) {
+		if !s.waitConfig(ctx, backoff) {
 			return
 		}
 		backoff = min(backoff*2, 5*time.Minute)

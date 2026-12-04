@@ -88,3 +88,8 @@ because an older tab or a saved CLI dump still sends the old keys; decoding them
 drop the user's lists. That makes three migrations in 2026 (episode_retry_limit, library_mode,
 priorities): the "When to revisit" count is reached; versioning is still not needed while each
 migration reads a shape no new config can have.
+
+**Amendment (see [#223](223-an-address-typed-without-a-scheme-gets-http-when.md)):** a second load-time rule is repeated on `PUT`: an address
+without a scheme (qBittorrent, Shoko, a webhook) gets one, in `LoadConfigs` and in
+`handleUpdateConfig`, again **before** `KeepSecrets`, for the same reason as the empty address. The
+connection test applies it too. The other migrations still live only in `LoadConfigs`.

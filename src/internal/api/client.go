@@ -950,3 +950,21 @@ func (c *Client) ExportLogs(titles bool, since string) ([]byte, error) {
 	defer resp.Body.Close()
 	return io.ReadAll(resp.Body)
 }
+
+// ListFolders lists a folder's folders on the daemon's machine (GET /folders); "" lists the roots.
+func (c *Client) ListFolders(path string) (*FolderListing, error) {
+	var out FolderListing
+	if err := c.get("/api/v1/folders?path="+url.QueryEscape(path), &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// CreateFolder creates a folder on the daemon's machine in an existing parent (POST /folders).
+func (c *Client) CreateFolder(path string) (*FolderEntry, error) {
+	var out FolderEntry
+	if err := c.send(http.MethodPost, "/api/v1/folders", map[string]string{"path": path}, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}

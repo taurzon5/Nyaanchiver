@@ -19,6 +19,7 @@
   import { sourceOptions, toggleSource, type SourceOption } from "../lib/domain/webhookSources.js";
   import { accountLabel } from "../lib/utils/status.js";
   import { EVENT_GROUPS, MESSAGE_PRESET_EVENTS, eventLabel, groupLabel } from "../lib/domain/notificationEvents.js";
+  import { withScheme } from "../lib/domain/url.js";
 
   $: T = $locale && {
     title: m.notifications_title(),
@@ -398,6 +399,7 @@
                   id="webhook-url"
                   type="text"
                   bind:value={newWebhook.url}
+                  on:blur={() => (newWebhook.url = withScheme(newWebhook.url))}
                   placeholder="https://ntfy.sh/my-topic"
                   class="block w-full rounded-md border-default bg-control text-heading shadow-xs focus:border-accent text-sm px-3 py-2"
                 />
