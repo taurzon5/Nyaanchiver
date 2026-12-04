@@ -92,7 +92,8 @@ func apiURL() string {
 }
 
 // fetchLatest returns the latest release's version (no "v") and page. releases/latest already
-// leaves out drafts and prereleases.
+// leaves out drafts and prereleases, so a stable install is never offered a vX.Y.Z-rc.N
+// (decisions/221).
 func fetchLatest(ctx context.Context, base string) (version, url string, err error) {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
@@ -125,7 +126,8 @@ func fetchLatest(ctx context.Context, base string) (version, url string, err err
 
 // Newer reports whether a is a later version than b ("2.11.0" vs "2.10.3"; a leading "v" is fine).
 // A prerelease of the same numbers is older than the release: 2.10.0 is newer than 2.10.0-rc1.
-// An unparsable side is never newer. No semver dependency: the tags are always X.Y.Z.
+// An unparsable side is never newer. No semver dependency: the tags are always X.Y.Z, or
+// X.Y.Z-rc.N for a pre-release.
 func Newer(a, b string) bool {
 	an, apre, ok := parse(a)
 	if !ok {

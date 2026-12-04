@@ -214,3 +214,4 @@ do not edit by hand.
 - [**#218** — App state lives in one SQLite database, one row per record, imported once from the JSON files](218-app-state-lives-in-one-sqlite-database-one-row-per.md)
 - [**#219** — The Tailwind 4 build keeps Tailwind 3's look: space-y's rule, the preflight defaults and the tooltip's layer](219-the-tailwind-4-build-keeps-tailwind-3s-look-space.md)
 - [**#220** — The route reaches the screens as stores read afresh on every start, over svelte-spa-router 5's runes](220-the-route-reaches-the-screens-as-stores-read.md)
+- [**#221** — A tag with a hyphen is a GitHub pre-release that only an explicit install option reaches](221-a-tag-with-a-hyphen-is-a-github-pre-release-that.md)

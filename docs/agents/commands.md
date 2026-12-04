@@ -50,9 +50,13 @@ The Linux install targets are **not** in this Makefile — they ship inside the 
 install-system` (a headless server or LXC container: a system service from
 `infra/linux/autoanimedownloader-system.service`, running as `SERVICE_USER`, created when missing),
 and the matching `uninstall-*`. `install.sh` at the repo root is the `curl | bash` wrapper: it
-downloads the latest release zip, checks its `.sha256` and runs `install-user`, or
+downloads the latest stable release zip (`--version vX.Y.Z-rc.N` for one release,
+`--pre-release` for the newest counting pre-releases; each run picks afresh, nothing is
+remembered: [decisions/221](decisions/221-a-tag-with-a-hyphen-is-a-github-pre-release-that.md)),
+checks that release's `.sha256` and runs `install-user`, or
 `install-system` with `--system` (as root). `install-lxc.sh` runs inside a Debian LXC container:
-it calls `install.sh --system` (the copy next to it, else master's) and optionally installs
+it calls `install.sh --system` (the copy next to it, else master's, passing `--version` /
+`--pre-release` through) and optionally installs
 qBittorrent as the app's user with a generated WebUI password (`--qbittorrent`), the browser's parts
 (`--browser`) and checks and sets the library (`--library`), configuring the app through its CLI.
 The daemon opens a browser (first start, incomplete

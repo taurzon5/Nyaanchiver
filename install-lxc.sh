@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Installs (or updates) the app inside a Debian LXC container, as root, from the latest GitHub
-# release: the system service of `install.sh --system`, plus what a container usually needs next to
-# it. Run it inside the container (on Proxmox: `pct enter <id>`), not on the host:
+# Installs (or updates) the app inside a Debian LXC container, as root, from the latest stable
+# GitHub release (or the one --version / --pre-release picks): the system service of
+# `install.sh --system`, plus what a container usually needs next to it. Run it inside the container
+# (on Proxmox: `pct enter <id>`), not on the host:
 #
 #   curl -fsSL https://raw.githubusercontent.com/taurzon5/Nyaanchiver/master/install-lxc.sh | bash -s -- [options]
 #
@@ -12,6 +13,9 @@
 #   --browser           the in-app browser's parts (Firefox ESR, KasmVNC): install.sh --with-browser
 #   --library PATH      use PATH as the library: a folder in the container, usually one the Proxmox
 #                       host bind-mounts in (see "Library mount" below). Checked writable by the app's user
+#   --version TAG       install that exact release instead of the latest stable (e.g. v0.2.1-rc.1)
+#   --pre-release       install the newest release, pre-releases included
+#                       (both go to install.sh as they are; with neither it installs the latest stable)
 #
 # Library mount. A container can't mount a host folder itself: on the Proxmox HOST run
 #   pct set <id> -mp0 /host/anime,mp=/mnt/anime
@@ -21,7 +25,10 @@
 # qBittorrent runs as the same user, so both can write there.
 #
 # Running it again updates the app (and qBittorrent through apt) and keeps every setting: the
-# qBittorrent password is generated once and kept in /root/qbittorrent-webui-password.
+# qBittorrent password is generated once and kept in /root/qbittorrent-webui-password. The release is
+# picked afresh on every run, not remembered: run again without --version or --pre-release, it goes
+# to the latest stable release, even from a newer pre-release (a downgrade, e.g. v0.2.1-rc.1 back to
+# v0.2.0 until v0.2.1 ships). Pass the option again to stay on pre-releases.
 set -euo pipefail
 
 REPO="taurzon5/Nyaanchiver"
@@ -31,6 +38,7 @@ QBIT=0
 QBIT_PORT=8080
 BROWSER=0
 LIBRARY=""
+RELEASE_ARGS=()
 PASS_FILE=/root/qbittorrent-webui-password
 
 die() {
@@ -53,11 +61,19 @@ while [ $# -gt 0 ]; do
 		LIBRARY="$2"
 		shift
 		;;
+	--version)
+		[ $# -ge 2 ] || die "--version needs a release tag (e.g. v0.2.1-rc.1)"
+		RELEASE_ARGS+=(--version "$2")
+		shift
+		;;
+	--version=*) RELEASE_ARGS+=("$1") ;;
+	--pre-release) RELEASE_ARGS+=(--pre-release) ;;
 	-h | --help)
-		sed -n '2,26p' "$0" 2>/dev/null || echo "see the comment at the top of install-lxc.sh"
+		# The comment block at the top, without the shebang.
+		sed -n '2,/^set -euo pipefail$/{/^#/p;}' "$0" 2>/dev/null || echo "see the comment at the top of install-lxc.sh"
 		exit 0
 		;;
-	*) die "unknown option: $1 (the options are --qbittorrent, --qbittorrent-port N, --browser, --library PATH)" ;;
+	*) die "unknown option: $1 (the options are --qbittorrent, --qbittorrent-port N, --browser, --library PATH, --version TAG, --pre-release)" ;;
 	esac
 	shift
 done
@@ -77,12 +93,13 @@ note "Installing the tools the installer needs..."
 apt-get update -q
 DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends curl ca-certificates unzip make
 
-# The app itself: install.sh --system (next to this script when run from a checkout, else from GitHub).
+# The app itself: install.sh --system (next to this script when run from a checkout, else master's
+# from GitHub, which can install any release: --version and --pre-release are passed through to it).
 SELF_DIR=""
 if [ -f "${BASH_SOURCE[0]:-}" ]; then
 	SELF_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 fi
-INSTALL_ARGS=(--system)
+INSTALL_ARGS=(--system "${RELEASE_ARGS[@]}")
 [ "$BROWSER" = 1 ] && INSTALL_ARGS+=(--with-browser)
 if [ -n "$SELF_DIR" ] && [ -f "$SELF_DIR/install.sh" ]; then
 	SERVICE_USER="$SERVICE_USER" bash "$SELF_DIR/install.sh" "${INSTALL_ARGS[@]}"

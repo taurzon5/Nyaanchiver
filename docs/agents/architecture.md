@@ -1223,7 +1223,10 @@ list. Nothing here runs at boot: the Browser page's `POST /browser/start` starts
 before **every** check, so turning it off stops the requests and clears `Latest()` without a restart.
 Every failure (network, non-200 — the 60/h unauthenticated rate limit included —, an unparsable tag)
 is a `Debug` line and another try next tick: never a pass error, never a notification. `Newer` is a
-hand-rolled X.Y.Z compare (no semver dependency); a prerelease is older than its release. The
+hand-rolled X.Y.Z compare (no semver dependency); a prerelease is older than its release.
+`releases/latest` never returns a pre-release (a `vX.Y.Z-rc.N` tag), so a stable install is never
+offered one, and an install on `0.2.1-rc.1` is offered `0.2.1` once it ships but no later rc
+([decisions/221](decisions/221-a-tag-with-a-hyphen-is-a-github-pre-release-that.md)). The
 announcement is deduped by the daemon (`daemon.NotifyUpdate`, `update_announced` in
 `notification_state`), not here.
 

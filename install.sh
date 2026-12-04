@@ -17,11 +17,23 @@
 #
 #   curl -fsSL https://raw.githubusercontent.com/taurzon5/Nyaanchiver/master/install.sh | sudo bash -s -- --system --with-browser
 #
+# Which release: the latest stable one by default. --version TAG installs that exact release
+# (`--version v0.2.1-rc.1`; the leading v is optional), --pre-release the newest release with
+# pre-releases counted. They choose the app's release, so they go with an app install, not with
+# --with-browser alone:
+#
+#   curl -fsSL https://raw.githubusercontent.com/taurzon5/Nyaanchiver/master/install.sh | bash -s -- --pre-release
+#
 # Running it again updates: install-user stops the service, replaces the binaries and starts it.
+# Every run picks its release afresh and remembers none: without --version or --pre-release it
+# installs the latest stable release, even over a pre-release, which can be a downgrade (an
+# installed v0.2.1-rc.1 becomes v0.2.0 until v0.2.1 ships). Pass the same option again to stay on
+# pre-releases.
 # The app downloads through the user's own qBittorrent and installs none: the script only says so,
 # and warns when it finds no qBittorrent here (it may run on another machine).
 # The asset is picked by its suffix, not by its full name, so the project prefix in the zip name can
-# change without breaking this script. The checksum check is mandatory: this is curl into bash.
+# change without breaking this script. The checksum check is mandatory: this is curl into bash; the
+# .sha256 is read from the same release as the zip, whichever release that is.
 set -euo pipefail
 
 REPO="taurzon5/Nyaanchiver"
@@ -34,16 +46,36 @@ die() {
 TARGET=install-user
 WITH_BROWSER=0
 APP_INSTALL=1
-for arg in "$@"; do
-	case "$arg" in
+VERSION=""
+PRE_RELEASE=0
+while [ $# -gt 0 ]; do
+	case "$1" in
 	--system) TARGET=install-system ;;
 	--with-browser) WITH_BROWSER=1 ;;
-	*) die "unknown option: $arg (the options are --system and --with-browser)" ;;
+	--version)
+		[ $# -ge 2 ] || die "--version needs a release tag (e.g. v0.2.1-rc.1)"
+		VERSION="$2"
+		shift
+		;;
+	--version=*) VERSION="${1#--version=}" ;;
+	--pre-release) PRE_RELEASE=1 ;;
+	*) die "unknown option: $1 (the options are --system, --with-browser, --version TAG and --pre-release)" ;;
 	esac
+	shift
 done
 # --with-browser alone installs or updates the browser's parts and leaves the app as it is.
 if [ "$WITH_BROWSER" = 1 ] && [ "$TARGET" = install-user ]; then
 	APP_INSTALL=0
+fi
+if [ -n "$VERSION" ] || [ "$PRE_RELEASE" = 1 ]; then
+	[ "$APP_INSTALL" = 1 ] || die "--version and --pre-release choose the app's release, and --with-browser alone installs no app"
+	[ -z "$VERSION" ] || [ "$PRE_RELEASE" = 0 ] || die "--version and --pre-release can't be used together"
+fi
+if [ -n "$VERSION" ]; then
+	case "$VERSION" in v*) ;; *) VERSION="v$VERSION" ;; esac
+	case "$VERSION" in
+	v | *[!A-Za-z0-9._-]*) die "--version: '$VERSION' is not a release tag (e.g. v0.2.1-rc.1)" ;;
+	esac
 fi
 
 [ "$(uname -s)" = "Linux" ] || die "only Linux is supported by this script (Windows: download the .exe from the releases page)"
@@ -116,12 +148,32 @@ aarch64 | arm64) ARCH=Linux_Arm64 ;;
 *) die "unsupported architecture: $(uname -m)" ;;
 esac
 
-RELEASE_JSON=$(curl -fsSL "https://api.github.com/repos/$REPO/releases/latest") ||
-	die "failed to query the latest release from GitHub"
+# releases/latest is the latest stable release: GitHub leaves pre-releases and drafts out of it. The
+# release list is newest first and keeps pre-releases, so its first zip for this architecture is the
+# newest release that has one (decisions/221).
+if [ -n "$VERSION" ]; then
+	RELEASE_API="releases/tags/$VERSION"
+	WHICH="release $VERSION"
+elif [ "$PRE_RELEASE" = 1 ]; then
+	RELEASE_API="releases?per_page=20"
+	WHICH="newest release (pre-releases included)"
+else
+	RELEASE_API="releases/latest"
+	WHICH="latest stable release"
+fi
+RELEASE_JSON=$(curl -fsSL "https://api.github.com/repos/$REPO/$RELEASE_API") ||
+	die "failed to query the $WHICH from GitHub (the releases: https://github.com/$REPO/releases)"
 
-ZIP_URL=$(printf '%s\n' "$RELEASE_JSON" |
+# One field per line, whether GitHub's JSON comes indented or on one line, so the first match is the
+# first in the document.
+ZIP_URL=$(printf '%s\n' "$RELEASE_JSON" | tr ',' '\n' |
 	sed -n 's/.*"browser_download_url": *"\([^"]*_'"$ARCH"'_v[^"]*\.zip\)".*/\1/p' | head -n 1)
-[ -n "$ZIP_URL" ] || die "no $ARCH zip found in the latest release"
+[ -n "$ZIP_URL" ] || die "no $ARCH zip found in the $WHICH"
+TAG=$(printf '%s\n' "$ZIP_URL" | sed -n 's|.*/releases/download/\([^/]*\)/.*|\1|p')
+case "$TAG" in
+*-*) echo "Installing $TAG, a pre-release" ;;
+*) echo "Installing ${TAG:-the $WHICH}" ;;
+esac
 
 ZIP=$(basename "$ZIP_URL")
 TMP=$(mktemp -d)
@@ -138,7 +190,7 @@ PKG_DIR="$TMP/${ZIP%.zip}"
 [ -f "$PKG_DIR/Makefile" ] || die "unexpected zip layout: $PKG_DIR/Makefile not found"
 
 if [ "$TARGET" = install-system ] && [ ! -f "$PKG_DIR/autoanimedownloader-system.service" ]; then
-	die "the latest release has no system service yet; install without --system, or wait for the next release"
+	die "release ${TAG:-$ZIP} has no system service yet; install without --system, or pick a newer release"
 fi
 make --no-print-directory -C "$PKG_DIR" "$TARGET"
 

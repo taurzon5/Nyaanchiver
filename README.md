@@ -197,6 +197,10 @@ curl -fsSL https://raw.githubusercontent.com/taurzon5/Nyaanchiver/master/install
   it. A qBittorrent config this script didn't make is left alone.
 - `--browser` adds the in-app browser's parts, as `--with-browser` below.
 - `--library PATH` makes PATH the library, after checking the app's user can write to it.
+- `--version TAG` installs that release instead of the latest stable (a pre-release such as
+  `v0.2.1-rc.1`, or an older version); `--pre-release` installs the newest release, pre-releases
+  included. Both work with `install.sh` too. Each run picks its release again: run without them and
+  it goes back to the latest stable.
 
 **Library mount.** A container can't mount a host folder by itself: on the Proxmox **host**, bind
 it in first, then pass the path inside the container to `--library`:

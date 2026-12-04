@@ -1,6 +1,6 @@
 ---
 name: release
-description: Ship an AutoAnimeDownloader version end to end — check nothing done is left in TODO.md or docs/backlog, stamp TODO.md, tag and push, wait for the GitHub Release workflow and check its assets. Use ONLY when the user explicitly asks to release, publish, tag or stamp a version (e.g. "release 2.9.0", "release v2.9.0", "/release 2.9.0"). Never use it on your own initiative, to "prepare" or "check" a release, or because a TODO section looks finished.
+description: Ship an AutoAnimeDownloader version end to end — check nothing done is left in TODO.md or docs/backlog, stamp TODO.md, tag and push, wait for the GitHub Release workflow and check its assets. Use ONLY when the user explicitly asks to release, publish, tag or stamp a version (e.g. "release 2.9.0", "release v2.9.0", "/release 2.9.0"), or a pre-release ("pre-release 0.2.1-rc.1"). Never use it on your own initiative, to "prepare" or "check" a release, or because a TODO section looks finished.
 ---
 
 # Release a version
@@ -90,6 +90,31 @@ done
 ```
 
 Both must be `200`. Anything else → the Release is missing assets: stop and report.
+
+## Pre-release
+
+Asked for a pre-release, a release candidate or an `-rc` tag: the tag is `vX.Y.Z-rc.N`, where
+`X.Y.Z` is the version it will become and `N` starts at 1 (`git tag -l "vX.Y.Z-rc.*"` gives the next
+one). The flow above changes like this ([decisions/221](../../../docs/agents/decisions/221-a-tag-with-a-hyphen-is-a-github-pre-release-that.md)):
+
+- **Pre-flight** as in step 0, with `git tag -l "vX.Y.Z-rc.N"`. The number rule still says which
+  `X.Y.Z`; skip the "nothing done is still listed" check, nothing is stamped.
+- **No stamp.** Step 1 is skipped: `Current version:` stays, no TODO section is deleted, nothing in
+  `docs/TODO.md` changes, no commit. The tag goes on `master` as it is, which must already be on
+  `origin` (`git status -sb` not ahead); if it is ahead, show those commits and ask before pushing
+  them.
+- **Same confirmation** as step 2: show the commits since the last tag and the tag name, ask *"Push
+  tag vX.Y.Z-rc.N?"*, wait for an explicit yes, then `git tag vX.Y.Z-rc.N` and `git push origin
+  vX.Y.Z-rc.N`.
+- **The workflow** sees the `-` in the tag: it publishes a GitHub **pre-release** (not "Latest") and
+  skips the README download-link commit, so there is nothing to pull afterwards.
+- **Checksum check** as in step 3, with the rc tag in both places:
+  `.../releases/download/vX.Y.Z-rc.N/AutoAnimeDownloader_${a}_vX.Y.Z-rc.N.zip.sha256`.
+
+Installing it: `install.sh` and `install-lxc.sh` take `--version vX.Y.Z-rc.N` (or `--pre-release`,
+the newest release counting pre-releases); without either they keep installing the latest stable.
+Stable installs never see the candidate in the update check. Report as below, plus that it is
+marked pre-release (`gh release view vX.Y.Z-rc.N --json isPrerelease`).
 
 ## Out of this flow
 

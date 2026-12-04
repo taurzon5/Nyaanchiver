@@ -20,6 +20,11 @@ func TestNewer(t *testing.T) {
 		{"3.0.0", "2.99.99", true},
 		{"2.10.0", "2.10.0-rc1", true},
 		{"2.10.0-rc1", "2.10.0", false},
+		// Someone running a release candidate (tags vX.Y.Z-rc.N): the older stable that
+		// releases/latest still returns is not offered, the stable of the same numbers is.
+		{"0.2.0", "0.2.1-rc.1", false},
+		{"0.2.1", "0.2.1-rc.1", true},
+		{"0.2.1", "0.2.1-rc.2", true},
 		{"garbage", "2.10.0", false},
 		{"2.11.0", "dev", false},
 	}

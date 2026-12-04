@@ -60,7 +60,9 @@ curl -fsSL https://raw.githubusercontent.com/taurzon5/Nyaanchiver/master/install
 It shipped before the ghcr image: it depends on neither. It reads the latest release from the
 GitHub API, picks the zip by its `_Linux_x86_v` / `_Linux_Arm64_v` suffix (so the project prefix in
 the asset name can change in the rename without breaking it), checks the `.sha256` that `release.yml`
-already publishes, and runs the `Makefile` inside the zip.
+already publishes, and runs the `Makefile` inside the zip. `--version vX.Y.Z-rc.N` installs one
+exact release and `--pre-release` the newest counting pre-releases; without them it stays on the
+latest stable.
 
 Checking the `.sha256` is **not optional** — it's curl straight into bash. Still no automatic
 updates: whoever installed this way runs the script again (`install-user` stops the service,
