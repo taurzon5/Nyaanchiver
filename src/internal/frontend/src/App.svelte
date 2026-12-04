@@ -1,5 +1,5 @@
 <script lang="ts">
-  import Router from "svelte-spa-router";
+  import Router, { type RouteDefinition } from "svelte-spa-router";
   import AppShell from "./components/shell/AppShell.svelte";
   import Status from "./routes/Status.svelte";
   import AnimeDetail from "./routes/AnimeDetail.svelte";
@@ -22,13 +22,13 @@
   import { installUnsavedGuard } from "./lib/stores/unsavedChanges.js";
   import * as m from "./lib/i18n/messages.js";
 
-  // Installed here, before <Router> mounts, so its hashchange listener runs ahead of the router's
-  // (decisions/129).
+  // Its capture-phase hashchange listener runs ahead of the router's bubble-phase one, so it can
+  // stop a route change before the page unmounts (decisions/129).
   onDestroy(installUnsavedGuard(() => window.confirm(m.unsaved_changes_confirm())));
 
   // Longer paths first: svelte-spa-router walks insertion order, so `/status/:id` would
   // swallow `/status/:id/torrents` if it were registered first.
-  const routes: Record<string, unknown> = {
+  const routes: RouteDefinition = {
     "/": Status,
     "/status/:id/torrents": TorrentPicker,
     "/status/:id/episodes/:episode/torrents": TorrentPicker,

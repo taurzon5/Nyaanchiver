@@ -4,10 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
 	"net/http"
-	"os"
-	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -17,6 +14,7 @@ import (
 	"github.com/PuerkitoBio/goquery"
 
 	"AutoAnimeDownloader/src/internal/logger"
+	"AutoAnimeDownloader/src/internal/state"
 )
 
 // Megapack signals in a release name: a torrent that holds more than one AniList entry (megapack
@@ -51,44 +49,68 @@ func MegapackSignals(name string) []string {
 	return out
 }
 
-// FileListCacheFolder is the cache's folder name inside the data directory.
+// FileListCacheFolder is the folder inside the data directory that holds the kept <nyaa id>.torrent
+// files (decisions/215). The file lists were kept there too, one <nyaa id>.json each, until
+// decisions/218: now they are the nyaa_files table of the data directory's database, one row per
+// Nyaa id, which imports those files once.
 const FileListCacheFolder = "nyaa-files"
 
-// fileListDir is where file lists are kept, one <nyaa id>.json each (and the <nyaa id>.torrent files
-// FetchTorrentMetafile reads, decisions/215); empty means no cache (tests,
-// the debug run). Set once at start by the daemon.
+// fileListDir is the FileListCacheFolder; empty means no cache (tests, the debug run). Set once at
+// start by the daemon.
 var fileListDir atomic.Pointer[string]
 
-// fileListMu serializes writes to the cache folder; reads go straight to the file.
+// fileListTable is the nyaa_files table; nil means no cache.
+var fileListTable atomic.Pointer[state.Table]
+
+// fileListMu serializes writes of the .torrent files to the cache folder; reads go straight to the
+// file.
 var fileListMu sync.Mutex
 
-// SetFileListCacheDir turns on the file-list cache in dir (created on first write). A torrent's
-// file list never changes, so a list is read from Nyaa once and kept forever: a 1,509-file
-// megapack page costs one request in the app's lifetime for the pack range (megapack spec §1,
-// decisions/163). FetchTorrentDetail writes it; PackFileRange reads it.
+// SetFileListCacheDir turns on the file-list cache: the table in the database of dir's parent, and
+// the .torrent files in dir (created on first write). A torrent's file list never changes, so a
+// list is read from Nyaa once and kept forever: a 1,509-file megapack page costs one request in
+// the app's lifetime for the pack range (megapack spec §1, decisions/163). FetchTorrentDetail writes
+// it; PackFileRange reads it.
 func SetFileListCacheDir(dir string) {
 	fileListDir.Store(&dir)
+	if dir == "" {
+		fileListTable.Store(nil)
+		return
+	}
+	fileListTable.Store(state.ForFolder(dir, fileListFileKey, fileListFileBody))
 }
 
-func fileListPath(nyaaID int) string {
-	dir := fileListDir.Load()
-	if dir == nil || *dir == "" || nyaaID <= 0 {
-		return ""
+// fileListFileKey is the key of an old <nyaa id>.json file list.
+func fileListFileKey(name string) (string, bool) {
+	id, ok := strings.CutSuffix(name, ".json")
+	if !ok {
+		return "", false
 	}
-	return filepath.Join(*dir, strconv.Itoa(nyaaID)+".json")
+	if n, err := strconv.Atoi(id); err != nil || n <= 0 {
+		return "", false
+	}
+	return id, true
+}
+
+func fileListFileBody(data []byte) ([]byte, error) {
+	var files []TorrentFile
+	if err := json.Unmarshal(data, &files); err != nil {
+		return nil, err
+	}
+	return json.Marshal(files)
 }
 
 // cachedFileList is the kept list of nyaaID, or false when there is none.
 func cachedFileList(nyaaID int) ([]TorrentFile, bool) {
-	p := fileListPath(nyaaID)
-	if p == "" {
+	table := fileListTable.Load()
+	if table == nil || nyaaID <= 0 {
 		return nil, false
 	}
-	data, err := os.ReadFile(p)
+	data, ok, err := table.Get(strconv.Itoa(nyaaID))
 	if err != nil {
-		if !errors.Is(err, fs.ErrNotExist) {
-			logger.Logger.Debug().Err(err).Int("nyaa_id", nyaaID).Msg("Failed to read the cached file list")
-		}
+		logger.Logger.Debug().Err(err).Int("nyaa_id", nyaaID).Msg("Failed to read the cached file list")
+	}
+	if !ok {
 		return nil, false
 	}
 	var files []TorrentFile
@@ -118,26 +140,15 @@ func TorrentFileList(nyaaID int) ([]TorrentFile, error) {
 // storeFileList keeps a list read from Nyaa. An empty list is never kept: a page that lost its file
 // list for a moment would otherwise read as an empty torrent forever.
 func storeFileList(nyaaID int, files []TorrentFile) {
-	p := fileListPath(nyaaID)
-	if p == "" || len(files) == 0 {
+	table := fileListTable.Load()
+	if table == nil || nyaaID <= 0 || len(files) == 0 {
 		return
 	}
 	data, err := json.Marshal(files)
 	if err != nil {
 		return
 	}
-	fileListMu.Lock()
-	defer fileListMu.Unlock()
-	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
-		logger.Logger.Warn().Err(err).Msg("Failed to create the file-list cache folder")
-		return
-	}
-	tmp := p + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o644); err != nil {
-		logger.Logger.Warn().Err(err).Int("nyaa_id", nyaaID).Msg("Failed to cache a file list")
-		return
-	}
-	if err := os.Rename(tmp, p); err != nil {
+	if err := table.Put(strconv.Itoa(nyaaID), data); err != nil {
 		logger.Logger.Warn().Err(err).Int("nyaa_id", nyaaID).Msg("Failed to cache a file list")
 	}
 }

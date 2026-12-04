@@ -14,4 +14,11 @@
 
 **Amendment (2026-11-26, see [#162](162-a-download-custom-list-brings-its-anime-whatever.md)):** an account whose download custom lists can't be read is not `nil`: it keeps its main list on screen and comes back marked as from the cache, which keeps the orphan refresh off all the same.
 
-**Don't "fix" by:** calling the public method from inside a `...Locked` (deadlock — `sync.Mutex` is not reentrant); "simplifying" `writeAtomic` back to `WriteFile` because "the lock already solves it" (the lock only protects this process, it does not protect a power drop mid-write); making `fetchAniListEntries` return an empty slice on failure "because nil is an empty slice in Go" (erases the distinction between "none covered" and "coverage unknown" and resurrects the storm); treating the orphan-refresh skip as a loss of functionality and "just limiting concurrency" (that is what the extinct `maxConcurrentOrphanRefresh` did, and it did not help — limiting parallelism does not reduce the total requests per poll; what reduced it was the batch).
+**Amendment (2026-12-02, see [#218](218-app-state-lives-in-one-sqlite-database-one-row-per.md)):** (b) now holds for `config.json` only. The episodes,
+blocked episodes, anime settings, standalone animes and AniList cache are tables of `state.db`, and a
+save is one SQLite transaction, which is what makes it whole against a concurrent reader and a power
+drop; `writeAtomic` is left to the config. (a) still holds: the lock keeps the read-modify-write of
+the whole list from losing updates. (c) is now the one-time import of the old `downloaded_episodes`
+file.
+
+**Don't "fix" by:** calling the public method from inside a `...Locked` (deadlock — `sync.Mutex` is not reentrant); "simplifying" `writeAtomic` back to `WriteFile` for `config.json` because "the lock already solves it" (the lock only protects this process, it does not protect a power drop mid-write); making `fetchAniListEntries` return an empty slice on failure "because nil is an empty slice in Go" (erases the distinction between "none covered" and "coverage unknown" and resurrects the storm); treating the orphan-refresh skip as a loss of functionality and "just limiting concurrency" (that is what the extinct `maxConcurrentOrphanRefresh` did, and it did not help — limiting parallelism does not reduce the total requests per poll; what reduced it was the batch).

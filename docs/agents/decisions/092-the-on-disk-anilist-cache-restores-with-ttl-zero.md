@@ -4,7 +4,8 @@
 (`ttlCache.snapshot`/`restore`, the failure paths of `GetAllCurrentAnime`,
 `GetFrontendAnimeList`, `getMediaListEntry`, `GetCustomListsMap`), `anilist/standalone.go`
 (`GetMediaByID`/`GetMediaByIDs`), `anilist/health.go` (`ErrFromCache`, `Health.CacheSavedAt`),
-`files/filemanager.go` (`LoadAnilistCache`/`SaveAnilistCache`, `anilist_cache` file).
+`files/filemanager.go` (`LoadAnilistCache`/`SaveAnilistCache`, the one row of the `anilist_cache` table of `state.db`,
+[#218](218-app-state-lives-in-one-sqlite-database-one-row-per.md)).
 
 Negative fact: **there is no** cache mode, "I am offline" flag, repository layer or second read
 front. `ttlCache` remains the only one, and disk only makes it survive restart.

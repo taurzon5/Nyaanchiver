@@ -17,7 +17,7 @@ qBittorrent to connect to and no `qbittorrent_url` config.
 
   ```bash
   grep '"Organize:' ~/.autoAnimeDownloader/daemon.log
-  cat ~/.autoAnimeDownloader/pending_jobs.json   # a stuck organize job sits here, retrying
+  sqlite3 ~/.autoAnimeDownloader/state.db "SELECT body FROM pending_jobs"   # a stuck organize job sits here, retrying
   ```
 
   The download path is a hidden subfolder of `completed_anime_path`, so both are on the same volume

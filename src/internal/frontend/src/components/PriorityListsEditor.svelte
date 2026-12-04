@@ -267,7 +267,7 @@
               bind:value={newItem[key]}
               placeholder={T.addPlaceholder}
               aria-label={`${T.addPlaceholder} (${label})`}
-              class="flex-1 block rounded-md border-default bg-control text-heading shadow-sm focus:border-accent sm:text-sm px-3 py-2"
+              class="flex-1 block rounded-md border-default bg-control text-heading shadow-xs focus:border-accent sm:text-sm px-3 py-2"
               on:keydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add(key); } }}
             />
             <button

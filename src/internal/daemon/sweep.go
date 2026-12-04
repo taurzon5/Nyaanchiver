@@ -15,12 +15,12 @@ import (
 )
 
 // The daily sweep (decisions/190): once a day the app reads the uploads Nyaa listed since the last
-// sweep, in the first category of each Nyaa categories setting, and stores them in sweeps/. Every
+// sweep, in the first category of each Nyaa categories setting, and stores them in the sweeps table. Every
 // check then matches the anime against those rows without going online, through the searches' own
 // scrapers (categoryFallback.offline); only the search queue (searchqueue.go) and the hand actions
 // search Nyaa.
 
-// sweepStore is sweeps/, set once at start (SetSweepStore). Unset (tests, debug): no sweep runs and
+// sweepStore is the sweeps table, set once at start (SetSweepStore). Unset (tests, debug): no sweep runs and
 // a check matches nothing offline.
 var sweepStore atomic.Pointer[files.SweepStore]
 

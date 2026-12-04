@@ -9,10 +9,11 @@ import (
 	"AutoAnimeDownloader/src/internal/nyaa"
 )
 
-// ReleasesFileName is the release store's file in the data dir.
+// ReleasesFileName is the file the release store imports once into the releases table of the data
+// dir's database (decisions/218).
 const ReleasesFileName = "releases.json"
 
-// releaseStore is releases.json, set once at start (SetReleaseStore). It is package state, not a
+// releaseStore is the releases table, set once at start (SetReleaseStore). It is package state, not a
 // field of State, because the add paths sit deep in the pass (attemptDownloadWithRetries) and in
 // the API's manual downloads, and none of them carries State. Unset (tests, debug runs), recording
 // does nothing (decisions/150).

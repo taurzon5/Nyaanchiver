@@ -1,18 +1,16 @@
 package files
 
 import (
-	"encoding/json"
-	"errors"
 	"fmt"
-	"io/fs"
-	"os"
 	"regexp"
 	"slices"
 	"strings"
 	"sync"
+
+	"AutoAnimeDownloader/src/internal/state"
 )
 
-// FiltersFileName is the filters' store in the data folder, next to lists.json and for the same
+// FiltersFileName is the file the filters' table imports once, next to lists.json and for the same
 // reason (decisions/199, decisions/200).
 const FiltersFileName = "filters.json"
 
@@ -75,7 +73,7 @@ type Filter struct {
 	ID      string `json:"id"`
 	Name    string `json:"name"`
 	Enabled bool   `json:"enabled"`
-	// Lists are the ids of the lists (lists.json) whose anime the filter applies to.
+	// Lists are the ids of the lists (the lists table) whose anime the filter applies to.
 	Lists    []string `json:"lists,omitempty"`
 	Priority int      `json:"priority"`
 	// Kinds limits the filter to episodes, packs or movies; empty is all three.
@@ -191,14 +189,19 @@ func DefaultKnownGroups() []KnownGroup {
 	}}
 }
 
-// FilterStore is filters.json. Every change goes through it under one lock.
+// FilterStore is the filters table, one row per filter by id (filters.json until decisions/218). Every change goes
+// through it under one lock.
 type FilterStore struct {
-	path string
-	mu   sync.Mutex
+	table *state.Table
+	mu    sync.Mutex
 }
 
-// NewFilterStore opens the store at path (created on the first save).
-func NewFilterStore(path string) *FilterStore { return &FilterStore{path: path} }
+func filterKey(_ int, item Filter) string { return item.ID }
+
+// NewFilterStore opens the store in the database of path's folder; path is the filters.json it imports once.
+func NewFilterStore(path string) *FilterStore {
+	return &FilterStore{table: state.ForFile(path, state.List, state.ParseList(filterKey))}
+}
 
 // All is the filters, in the order they were made.
 func (s *FilterStore) All() ([]Filter, error) {
@@ -211,16 +214,16 @@ func (s *FilterStore) All() ([]Filter, error) {
 }
 
 func (s *FilterStore) loadLocked() ([]Filter, error) {
-	var list []Filter
-	data, err := os.ReadFile(s.path)
-	switch {
-	case errors.Is(err, fs.ErrNotExist):
-	case err != nil:
+	rows, err := s.table.Rows()
+	if err != nil {
 		return nil, fmt.Errorf("read filters: %w", err)
-	case len(data) > 0:
-		if err := json.Unmarshal(data, &list); err != nil {
-			return nil, fmt.Errorf("parse filters: %w", err)
-		}
+	}
+	if len(rows) == 0 {
+		return nil, nil
+	}
+	list, err := state.Decode[Filter](rows)
+	if err != nil {
+		return nil, fmt.Errorf("parse filters: %w", err)
 	}
 	return list, nil
 }
@@ -240,15 +243,11 @@ func (s *FilterStore) Update(change func([]Filter) ([]Filter, error)) ([]Filter,
 	if next == nil {
 		next = []Filter{}
 	}
-	data, err := json.MarshalIndent(next, "", "  ")
+	rows, err := state.Encode(next, filterKey)
 	if err != nil {
 		return nil, err
 	}
-	tmp := s.path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o644); err != nil {
-		return nil, fmt.Errorf("write filters: %w", err)
-	}
-	if err := os.Rename(tmp, s.path); err != nil {
+	if err := s.table.Save(rows); err != nil {
 		return nil, fmt.Errorf("write filters: %w", err)
 	}
 	return next, nil

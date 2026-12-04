@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Toggle — spec §6 (Fase 2), paired with Checkbox. Same accessibility approach: a real
+  // Toggle — spec §6 (Phase 2), paired with Checkbox. Same accessibility approach: a real
   // `<input type="checkbox" role="switch">` under a styled track/thumb, so Space/Tab and label
   // association come from the browser instead of hand-rolled key handling.
   export let checked = false
@@ -42,8 +42,8 @@
       class="absolute inset-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-not-allowed"
     />
     <span
-      class="pointer-events-none inline-block h-4 w-4 translate-x-0.5 transform rounded-full bg-white shadow-sm transition-transform {checked
-        ? 'translate-x-[18px]'
+      class="pointer-events-none inline-block h-4 w-4 translate-x-0.5 transform rounded-full bg-white shadow-xs transition-transform {checked
+        ? 'translate-x-4.5'
         : ''}"
       aria-hidden="true"
     ></span>

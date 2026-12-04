@@ -28,9 +28,30 @@ func withTempManager(t *testing.T, fn func(*files.FileManager)) {
 	episodesPath := filepath.Join(configsFolder, ".downloaded_episodes")
 
 	fs := files.NewOSFileSystem()
-	manager := files.NewManager(fs, configPath, episodesPath, "/blocked_episodes", "/anime_settings", "/standalone_animes")
+	manager := files.NewManager(fs, configPath, episodesPath, filepath.Join(configsFolder, "blocked_episodes"),
+		filepath.Join(configsFolder, "anime_settings"), filepath.Join(configsFolder, "standalone_animes"))
 
 	fn(manager)
+}
+
+// mockManager is a manager whose config.json lives in mockFS and whose state tables live in the
+// state.db of a temporary folder (decisions/218).
+func mockManager(t *testing.T, mockFS *MockFileSystem) *files.FileManager {
+	t.Helper()
+	dir := t.TempDir()
+	return files.NewManager(mockFS, "/config.json", filepath.Join(dir, "episodes.txt"),
+		filepath.Join(dir, "blocked_episodes"), filepath.Join(dir, "anime_settings"), filepath.Join(dir, "standalone_animes"))
+}
+
+// mockManagerWithEpisodes is mockManager with an old JSONL episodes file in mockFS, which the
+// episodes table imports on first use.
+func mockManagerWithEpisodes(t *testing.T, mockFS *MockFileSystem, content string) *files.FileManager {
+	t.Helper()
+	dir := t.TempDir()
+	episodes := filepath.Join(dir, "episodes.txt")
+	mockFS.SetFile(episodes, []byte(content))
+	return files.NewManager(mockFS, "/config.json", episodes,
+		filepath.Join(dir, "blocked_episodes"), filepath.Join(dir, "anime_settings"), filepath.Join(dir, "standalone_animes"))
 }
 
 func TestFilesModule_CanSaveLoadAndDeleteEpisodes(t *testing.T) {
@@ -184,7 +205,7 @@ func TestFilesModule_CanLoadAndSaveConfigs_WithDefaults(t *testing.T) {
 
 func TestManager_LoadConfigs_WithNonExistentFile(t *testing.T) {
 	mockFS := NewMockFileSystem()
-	manager := files.NewManager(mockFS, "/config.json", "/episodes.txt", "/blocked_episodes", "/anime_settings", "/standalone_animes")
+	manager := mockManager(t, mockFS)
 
 	config, err := manager.LoadConfigs()
 	if err != nil {
@@ -222,7 +243,7 @@ func TestManager_LoadConfigs_WithExistingFile(t *testing.T) {
 	}`
 	mockFS.SetFile("/config.json", []byte(configJSON))
 
-	manager := files.NewManager(mockFS, "/config.json", "/episodes.txt", "/blocked_episodes", "/anime_settings", "/standalone_animes")
+	manager := mockManager(t, mockFS)
 
 	config, err := manager.LoadConfigs()
 	if err != nil {
@@ -258,7 +279,7 @@ func TestManager_LoadConfigs_AppliesDefaultPrioritiesToNyaa(t *testing.T) {
 
 	mockFS := NewMockFileSystem()
 	mockFS.SetFile("/config.json", []byte("{}"))
-	manager := files.NewManager(mockFS, "/config.json", "/episodes.txt", "/blocked_episodes", "/anime_settings", "/standalone_animes")
+	manager := mockManager(t, mockFS)
 
 	config, err := manager.LoadConfigs()
 	if err != nil {
@@ -287,7 +308,7 @@ func TestManager_LoadConfigs_AppliesNyaaRequestDelay(t *testing.T) {
 
 	mockFS := NewMockFileSystem()
 	mockFS.SetFile("/config.json", []byte(`{"nyaa_request_delay_seconds": 2.5}`))
-	manager := files.NewManager(mockFS, "/config.json", "/episodes.txt", "/blocked_episodes", "/anime_settings", "/standalone_animes")
+	manager := mockManager(t, mockFS)
 
 	config, err := manager.LoadConfigs()
 	if err != nil {
@@ -303,7 +324,7 @@ func TestManager_LoadConfigs_AppliesNyaaRequestDelay(t *testing.T) {
 
 func TestManager_SaveConfigs_WithValidConfig(t *testing.T) {
 	mockFS := NewMockFileSystem()
-	manager := files.NewManager(mockFS, "/config.json", "/episodes.txt", "/blocked_episodes", "/anime_settings", "/standalone_animes")
+	manager := mockManager(t, mockFS)
 
 	config := &files.Config{
 		AnilistUsernames:      []string{"user123"},
@@ -339,7 +360,7 @@ func TestManager_SaveConfigs_WithValidConfig(t *testing.T) {
 
 func TestManager_SaveConfigs_WithNilConfig(t *testing.T) {
 	mockFS := NewMockFileSystem()
-	manager := files.NewManager(mockFS, "/config.json", "/episodes.txt", "/blocked_episodes", "/anime_settings", "/standalone_animes")
+	manager := mockManager(t, mockFS)
 
 	err := manager.SaveConfigs(nil)
 	if err == nil {
@@ -353,7 +374,7 @@ func TestManager_SaveConfigs_WithNilConfig(t *testing.T) {
 
 func TestManager_LoadSavedEpisodes_WithNonExistentFile(t *testing.T) {
 	mockFS := NewMockFileSystem()
-	manager := files.NewManager(mockFS, "/config.json", "/episodes.txt", "/blocked_episodes", "/anime_settings", "/standalone_animes")
+	manager := mockManager(t, mockFS)
 
 	episodes, err := manager.LoadSavedEpisodes()
 	if err != nil {
@@ -371,9 +392,7 @@ func TestManager_LoadSavedEpisodes_WithValidContent(t *testing.T) {
 {"anime_id":1,"episode_hash":"hash2","episode_name":"Episode 2","episode_number":2,"download_date":"2026-01-01T00:00:00Z"}
 {"anime_id":1,"episode_hash":"hash3","episode_name":"","episode_number":3,"download_date":"2026-01-01T00:00:00Z"}
 `
-	mockFS.SetFile("/episodes.txt", []byte(content))
-
-	manager := files.NewManager(mockFS, "/config.json", "/episodes.txt", "/blocked_episodes", "/anime_settings", "/standalone_animes")
+	manager := mockManagerWithEpisodes(t, mockFS, content)
 
 	episodes, err := manager.LoadSavedEpisodes()
 	if err != nil {
@@ -397,7 +416,7 @@ func TestManager_LoadSavedEpisodes_WithValidContent(t *testing.T) {
 
 func TestManager_SaveEpisodesToFile_WithNewEpisodes(t *testing.T) {
 	mockFS := NewMockFileSystem()
-	manager := files.NewManager(mockFS, "/config.json", "/episodes.txt", "/blocked_episodes", "/anime_settings", "/standalone_animes")
+	manager := mockManager(t, mockFS)
 
 	episodes := []files.EpisodeStruct{
 		{EpisodeNumber: 1, EpisodeHash: "abc", EpisodeName: "Test Episode"},
@@ -409,24 +428,24 @@ func TestManager_SaveEpisodesToFile_WithNewEpisodes(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	// Check that the file was created
-	if !mockFS.FileExists("/episodes.txt") {
-		t.Fatal("expected episodes file to exist")
+	saved, err := manager.LoadSavedEpisodes()
+	if err != nil || len(saved) != 2 {
+		t.Fatalf("expected the 2 episodes saved, got %+v, %v", saved, err)
 	}
 }
 
 func TestManager_SaveEpisodesToFile_WithEmptyList(t *testing.T) {
 	mockFS := NewMockFileSystem()
-	manager := files.NewManager(mockFS, "/config.json", "/episodes.txt", "/blocked_episodes", "/anime_settings", "/standalone_animes")
+	manager := mockManager(t, mockFS)
 
 	err := manager.SaveEpisodesToFile([]files.EpisodeStruct{})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	// Must not create a file for an empty list
-	if mockFS.FileExists("/episodes.txt") {
-		t.Error("did not expect episodes file to exist for empty list")
+	saved, err := manager.LoadSavedEpisodes()
+	if err != nil || len(saved) != 0 {
+		t.Errorf("expected nothing saved for an empty list, got %+v, %v", saved, err)
 	}
 }
 
@@ -436,9 +455,7 @@ func TestManager_DeleteEpisodesFromFile_WithValidIds(t *testing.T) {
 {"anime_id":1,"episode_hash":"hash2","episode_name":"Ep2","episode_number":2,"download_date":"2026-01-01T00:00:00Z"}
 {"anime_id":1,"episode_hash":"hash3","episode_name":"Ep3","episode_number":3,"download_date":"2026-01-01T00:00:00Z"}
 `
-	mockFS.SetFile("/episodes.txt", []byte(content))
-
-	manager := files.NewManager(mockFS, "/config.json", "/episodes.txt", "/blocked_episodes", "/anime_settings", "/standalone_animes")
+	manager := mockManagerWithEpisodes(t, mockFS, content)
 
 	err := manager.DeleteEpisodesFromFile([]files.EpisodeKey{{AnimeID: 1, Episode: 2}})
 	if err != nil {
@@ -467,9 +484,7 @@ func TestManager_DeleteEpisodesFromFile_WithNonExistentIds(t *testing.T) {
 	mockFS := NewMockFileSystem()
 	content := `{"anime_id":1,"episode_hash":"hash1","episode_name":"Ep1","episode_number":1,"download_date":"2026-01-01T00:00:00Z"}
 `
-	mockFS.SetFile("/episodes.txt", []byte(content))
-
-	manager := files.NewManager(mockFS, "/config.json", "/episodes.txt", "/blocked_episodes", "/anime_settings", "/standalone_animes")
+	manager := mockManagerWithEpisodes(t, mockFS, content)
 
 	err := manager.DeleteEpisodesFromFile([]files.EpisodeKey{{AnimeID: 1, Episode: 999}})
 	if err != nil {
@@ -491,19 +506,16 @@ func TestManager_DeleteEpisodesFromFile_WithEmptyList(t *testing.T) {
 	mockFS := NewMockFileSystem()
 	content := `{"anime_id":1,"episode_hash":"hash1","episode_name":"Ep1","episode_number":1,"download_date":"2026-01-01T00:00:00Z"}
 `
-	mockFS.SetFile("/episodes.txt", []byte(content))
-
-	manager := files.NewManager(mockFS, "/config.json", "/episodes.txt", "/blocked_episodes", "/anime_settings", "/standalone_animes")
+	manager := mockManagerWithEpisodes(t, mockFS, content)
 
 	err := manager.DeleteEpisodesFromFile([]files.EpisodeKey{})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	// Content must not have changed
-	newContent, _ := mockFS.GetFile("/episodes.txt")
-	if string(newContent) != content {
-		t.Error("expected content to remain unchanged")
+	episodes, err := manager.LoadSavedEpisodes()
+	if err != nil || len(episodes) != 1 || episodes[0].EpisodeHash != "hash1" {
+		t.Errorf("expected the episode to remain unchanged, got %+v, %v", episodes, err)
 	}
 }
 
@@ -514,7 +526,7 @@ func TestManager_DeleteEmptyFolders_WithEmptyFolder(t *testing.T) {
 	mockFS.SetDir("/save/nonempty")
 	mockFS.SetFile("/save/nonempty/file.txt", []byte("content"))
 
-	manager := files.NewManager(mockFS, "/config.json", "/episodes.txt", "/blocked_episodes", "/anime_settings", "/standalone_animes")
+	manager := mockManager(t, mockFS)
 
 	err := manager.DeleteEmptyFolders("/save")
 	if err != nil {
@@ -546,7 +558,7 @@ func TestManager_DeleteEmptyFolders_WithNfoOnlyFolder(t *testing.T) {
 	mockFS.SetFile("/save/with-poster/tvshow.nfo", []byte("show"))
 	mockFS.SetFile("/save/with-poster/poster.jpg", []byte("art"))
 
-	manager := files.NewManager(mockFS, "/config.json", "/episodes.txt", "/blocked_episodes", "/anime_settings", "/standalone_animes")
+	manager := mockManager(t, mockFS)
 
 	if err := manager.DeleteEmptyFolders("/save"); err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -565,7 +577,7 @@ func TestManager_DeleteEmptyFolders_WithNfoOnlyFolder(t *testing.T) {
 
 func TestManager_DeleteEmptyFolders_WithEmptyPath(t *testing.T) {
 	mockFS := NewMockFileSystem()
-	manager := files.NewManager(mockFS, "/config.json", "/episodes.txt", "/blocked_episodes", "/anime_settings", "/standalone_animes")
+	manager := mockManager(t, mockFS)
 
 	err := manager.DeleteEmptyFolders("")
 	if err == nil {
@@ -708,108 +720,6 @@ func TestParseEpisodes_WithInvalidFormat(t *testing.T) {
 	}
 }
 
-func TestSerializeEpisode_WithName(t *testing.T) {
-	now := time.Now()
-	episode := files.EpisodeStruct{
-		EpisodeNumber: 42,
-		EpisodeHash:   "testhash",
-		EpisodeName:   "Test Name",
-		DownloadDate:  now,
-	}
-
-	result, err := files.SerializeEpisode(episode)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-
-	// Parse back to verify it's valid JSON
-	var parsed files.EpisodeStruct
-	if err := json.Unmarshal([]byte(strings.TrimSpace(result)), &parsed); err != nil {
-		t.Fatalf("failed to parse serialized episode: %v", err)
-	}
-
-	if parsed.EpisodeNumber != 42 {
-		t.Errorf("expected episode ID 42, got %d", parsed.EpisodeNumber)
-	}
-	if parsed.EpisodeHash != "testhash" {
-		t.Errorf("expected hash 'testhash', got '%s'", parsed.EpisodeHash)
-	}
-	if parsed.EpisodeName != "Test Name" {
-		t.Errorf("expected name 'Test Name', got '%s'", parsed.EpisodeName)
-	}
-}
-
-func TestSerializeEpisode_WithoutName(t *testing.T) {
-	now := time.Now()
-	episode := files.EpisodeStruct{
-		EpisodeNumber: 42,
-		EpisodeHash:   "testhash",
-		EpisodeName:   "",
-		DownloadDate:  now,
-	}
-
-	result, err := files.SerializeEpisode(episode)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-
-	// Parse back to verify it's valid JSON
-	var parsed files.EpisodeStruct
-	if err := json.Unmarshal([]byte(strings.TrimSpace(result)), &parsed); err != nil {
-		t.Fatalf("failed to parse serialized episode: %v", err)
-	}
-
-	if parsed.EpisodeNumber != 42 {
-		t.Errorf("expected episode ID 42, got %d", parsed.EpisodeNumber)
-	}
-	if parsed.EpisodeName != "" {
-		t.Errorf("expected empty name, got '%s'", parsed.EpisodeName)
-	}
-}
-
-func TestSerializeEpisodes_WithMultipleEpisodes(t *testing.T) {
-	now := time.Now()
-	episodes := []files.EpisodeStruct{
-		{EpisodeNumber: 1, EpisodeHash: "h1", EpisodeName: "Name1", DownloadDate: now},
-		{EpisodeNumber: 2, EpisodeHash: "h2", EpisodeName: "", DownloadDate: now},
-		{EpisodeNumber: 3, EpisodeHash: "h3", EpisodeName: "Name3", DownloadDate: now},
-	}
-
-	result, err := files.SerializeEpisodes(episodes)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-
-	// Parse back to verify
-	parsed, err := files.ParseEpisodes(result)
-	if err != nil {
-		t.Fatalf("failed to parse serialized episodes: %v", err)
-	}
-
-	if len(parsed) != 3 {
-		t.Errorf("expected 3 episodes, got %d", len(parsed))
-	}
-	if parsed[0].EpisodeNumber != 1 || parsed[0].EpisodeName != "Name1" {
-		t.Errorf("first episode mismatch")
-	}
-	if parsed[1].EpisodeNumber != 2 || parsed[1].EpisodeName != "" {
-		t.Errorf("second episode mismatch")
-	}
-	if parsed[2].EpisodeNumber != 3 || parsed[2].EpisodeName != "Name3" {
-		t.Errorf("third episode mismatch")
-	}
-}
-
-func TestSerializeEpisodes_WithEmptyList(t *testing.T) {
-	result, err := files.SerializeEpisodes([]files.EpisodeStruct{})
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if result != "" {
-		t.Errorf("expected empty string, got '%s'", result)
-	}
-}
-
 func TestConfigRoundtripWithNotifications(t *testing.T) {
 	cfg := &files.Config{
 		Notifications: files.NotificationsConfig{
@@ -838,46 +748,5 @@ func TestConfigRoundtripWithNotifications(t *testing.T) {
 	}
 	if decoded.Notifications.Webhooks[0].Headers["Title"] != "{{title}}" {
 		t.Fatal("headers not preserved")
-	}
-}
-
-// Test round-trip: parse then serialize should give same result (JSON format)
-func TestParseSerialize_RoundTrip_JSON(t *testing.T) {
-	now := time.Now()
-	originalEpisodes := []files.EpisodeStruct{
-		{EpisodeNumber: 1, EpisodeHash: "hash1", EpisodeName: "Episode 1", DownloadDate: now},
-		{EpisodeNumber: 2, EpisodeHash: "hash2", EpisodeName: "", DownloadDate: now},
-		{EpisodeNumber: 3, EpisodeHash: "hash3", EpisodeName: "Episode 3", DownloadDate: now},
-	}
-
-	original, err := files.SerializeEpisodes(originalEpisodes)
-	if err != nil {
-		t.Fatalf("serialize error: %v", err)
-	}
-
-	episodes, err := files.ParseEpisodes(original)
-	if err != nil {
-		t.Fatalf("parse error: %v", err)
-	}
-
-	serialized, err := files.SerializeEpisodes(episodes)
-	if err != nil {
-		t.Fatalf("serialize error: %v", err)
-	}
-
-	// Parse both and compare
-	originalParsed, _ := files.ParseEpisodes(original)
-	serializedParsed, _ := files.ParseEpisodes(serialized)
-
-	if len(originalParsed) != len(serializedParsed) {
-		t.Fatalf("round-trip failed: different lengths")
-	}
-
-	for i := range originalParsed {
-		if originalParsed[i].EpisodeNumber != serializedParsed[i].EpisodeNumber ||
-			originalParsed[i].EpisodeHash != serializedParsed[i].EpisodeHash ||
-			originalParsed[i].EpisodeName != serializedParsed[i].EpisodeName {
-			t.Errorf("round-trip failed at index %d", i)
-		}
 	}
 }

@@ -1,16 +1,13 @@
 package files
 
 import (
-	"encoding/json"
-	"errors"
 	"fmt"
-	"io/fs"
-	"os"
 	"slices"
 	"sync"
 	"time"
 
 	"AutoAnimeDownloader/src/internal/nyaa"
+	"AutoAnimeDownloader/src/internal/state"
 )
 
 // The ways a torrent reaches the client, as a release record says it (ReleaseRecord.Origin).
@@ -38,7 +35,7 @@ const (
 )
 
 // ReleaseRecord is what the app knew about a torrent when it added it: the release, how it came,
-// and the tags its name gives (the release-filters spec §9). Keyed by info hash in releases.json:
+// and the tags its name gives (the release-filters spec §9). Keyed by info hash in the releases table:
 // a pack is one torrent behind many episode records, so episodes.json is the wrong place
 // (decisions/150).
 type ReleaseRecord struct {
@@ -63,14 +60,17 @@ type ReleaseRecord struct {
 	Episodes map[int][]int `json:"episodes,omitempty"`
 }
 
-// ReleaseStore is releases.json: one ReleaseRecord per info hash, written at every add.
+// ReleaseStore is the releases table (releases.json until decisions/218): one ReleaseRecord per info
+// hash, written at every add.
 type ReleaseStore struct {
-	path string
-	mu   sync.Mutex
+	table *state.Table
+	mu    sync.Mutex
 }
 
+// NewReleaseStore opens the store in the database of path's folder; path is the releases.json it
+// imports once.
 func NewReleaseStore(path string) *ReleaseStore {
-	return &ReleaseStore{path: path}
+	return &ReleaseStore{table: state.ForFile(path, state.Map, state.ParseMap[string, ReleaseRecord](state.StringKey))}
 }
 
 // Record saves what the app knows about a torrent it just added. A hash already recorded keeps
@@ -115,32 +115,23 @@ func (s *ReleaseStore) All() (map[string]ReleaseRecord, error) {
 }
 
 func (s *ReleaseStore) loadLocked() (map[string]ReleaseRecord, error) {
-	data, err := os.ReadFile(s.path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return map[string]ReleaseRecord{}, nil
-	}
+	rows, err := s.table.Rows()
 	if err != nil {
 		return nil, fmt.Errorf("read releases: %w", err)
 	}
-	all := map[string]ReleaseRecord{}
-	if len(data) > 0 {
-		if err := json.Unmarshal(data, &all); err != nil {
-			return nil, fmt.Errorf("parse releases: %w", err)
-		}
+	all, err := state.DecodeMap[string, ReleaseRecord](rows, state.ParseStringKey)
+	if err != nil {
+		return nil, fmt.Errorf("parse releases: %w", err)
 	}
 	return all, nil
 }
 
 func (s *ReleaseStore) saveLocked(all map[string]ReleaseRecord) error {
-	data, err := json.MarshalIndent(all, "", "  ")
+	rows, err := state.EncodeMap(all, state.StringKey)
 	if err != nil {
 		return err
 	}
-	tmp := s.path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o644); err != nil {
-		return fmt.Errorf("write releases: %w", err)
-	}
-	if err := os.Rename(tmp, s.path); err != nil {
+	if err := s.table.Save(rows); err != nil {
 		return fmt.Errorf("write releases: %w", err)
 	}
 	return nil

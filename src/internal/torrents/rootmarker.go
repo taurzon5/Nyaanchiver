@@ -14,7 +14,7 @@ import (
 const RootMarkerName = ".aad_root"
 
 // rootIDFileName holds the same id OUTSIDE the library (in the data dir, next to
-// placements.json). The pair is what makes a swap detectable: the expected
+// state.db). The pair is what makes a swap detectable: the expected
 // id survives where the user cannot move it, the actual id vanishes with the folder.
 const rootIDFileName = "download_root.id"
 

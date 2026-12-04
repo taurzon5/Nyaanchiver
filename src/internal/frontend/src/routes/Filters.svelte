@@ -331,7 +331,7 @@
             {#each [{ key: "size_gb_per_episode", label: m.filters_field_size, unit: "GiB" }, { key: "seeders", label: m.filters_field_seeders, unit: "" }] as r (r.key)}
                             {#if drafts[f.id][r.key as "seeders"]}
                 <div class="mt-2 flex flex-wrap items-center gap-2 text-sm text-body">
-                  <span class="min-w-[10rem]">{$locale && r.label()}</span>
+                  <span class="min-w-40">{$locale && r.label()}</span>
                   <input type="number" min="0" step="any" value={drafts[f.id][r.key as "seeders"].min ?? ""} on:input={(e) => edit(f.id, (d) => (d[r.key as "seeders"].min = rangeEnd(inputValue(e))))} aria-label={$locale && `${r.label()} ${m.filters_min()}`} placeholder={$locale && m.filters_min()}
                     class="w-28 rounded-field border border-default bg-control px-2 py-1 text-copy text-body" />
                   <input type="number" min="0" step="any" value={drafts[f.id][r.key as "seeders"].max ?? ""} on:input={(e) => edit(f.id, (d) => (d[r.key as "seeders"].max = rangeEnd(inputValue(e))))} aria-label={$locale && `${r.label()} ${m.filters_max()}`} placeholder={$locale && m.filters_max()}

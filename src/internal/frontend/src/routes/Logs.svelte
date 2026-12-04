@@ -255,7 +255,7 @@
           placeholder={(T && T.searchPlaceholder) || ""}
           aria-label={(T && T.searchPlaceholder) || ""}
           bind:value={searchQuery}
-          class="w-full min-w-0 bg-transparent text-copy text-heading outline-none placeholder:font-normal placeholder:text-subtle"
+          class="w-full min-w-0 bg-transparent text-copy text-heading outline-hidden placeholder:font-normal placeholder:text-subtle"
         />
         {#if searchQuery}
           <button
@@ -294,7 +294,7 @@
           type="number" min="100" max="10000" step="100"
           bind:value={linesToLoad}
           on:change={loadLogs}
-          class="w-20 rounded-control border border-default bg-control px-2 py-1 font-mono text-caption text-heading outline-none focus:border-accent"
+          class="w-20 rounded-control border border-default bg-control px-2 py-1 font-mono text-caption text-heading outline-hidden focus:border-accent"
         />
       </label>
 
@@ -309,7 +309,7 @@
             bind:value={liveReloadSeconds}
             on:change={startLiveReload}
             aria-label={(T && T.labelLive) || ""}
-            class="rounded-control border border-default bg-control px-1.5 py-1 font-mono text-caption text-heading outline-none focus:border-accent"
+            class="rounded-control border border-default bg-control px-1.5 py-1 font-mono text-caption text-heading outline-hidden focus:border-accent"
           >
             <option value={3}>3s</option>
             <option value={5}>5s</option>
@@ -385,7 +385,7 @@
                 </span>
 
                 <span class="flex w-full min-w-0 items-start gap-2 md:w-auto">
-                  <span class="min-w-0 flex-1 break-words font-mono text-[13.5px] {LEVEL_TEXT[parsed.level]}">
+                  <span class="min-w-0 flex-1 wrap-break-word font-mono text-[13.5px] {LEVEL_TEXT[parsed.level]}">
                     {@html highlightMatch(parsed.message, searchQuery)}
                     {#if parsed.extras}
                       <span class="text-subtle">{@html highlightMatch(parsed.extras, searchQuery)}</span>

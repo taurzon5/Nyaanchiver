@@ -90,3 +90,7 @@ day's uploads at once.
 not through the scrapers' predicates: Found files' `sweepCandidates`, which only picks the uploads
 whose `.torrent` files are read; a match is decided by exact lengths and piece hashes, so a row the
 scrapers would judge differently costs one `.torrent` read at most and never a wrong download.
+
+**Amendment (2026-12-02, see [#218](218-app-state-lives-in-one-sqlite-database-one-row-per.md)):** the sweeps are rows of the `sweeps` table of
+`state.db`, keyed by their unix seconds, no longer files in `sweeps/`; the first start imports the
+folder's files and renames each `<seconds>.json.migrated`. Still kept `sweep_keep_days`.

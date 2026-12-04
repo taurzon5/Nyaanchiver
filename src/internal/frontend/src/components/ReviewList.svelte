@@ -108,10 +108,10 @@
             href={h.detail_url}
             target="_blank"
             rel="noopener noreferrer"
-            class="block break-words text-copy text-body hover:underline"
+            class="block wrap-break-word text-copy text-body hover:underline"
           >{h.name}</a>
         {:else}
-          <p class="break-words text-copy text-body">{h.name}</p>
+          <p class="wrap-break-word text-copy text-body">{h.name}</p>
         {/if}
         <p class="mt-0.5 text-caption text-subtle">
           {#if h.kind === "large"}

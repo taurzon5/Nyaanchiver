@@ -21,10 +21,10 @@ import (
 // their own from whatever torrent carries them, with every other file of it skipped, into the
 // series' Extras folder. Kept apart from the pass's packs: a good pack rarely has them. The search
 // runs as a search queue entry of its own (SearchReasonOPED) or from the anime page's button;
-// op_ed.json records what was taken. The torrent follows the anime: it goes, through the torrent
+// the op_ed table records what was taken. The torrent follows the anime: it goes, through the torrent
 // (decisions/137), when the anime's last episode record goes.
 
-// opedStore is op_ed.json, set once at start (SetOPEDStore). Unset (tests, debug): nothing is
+// opedStore is the op_ed table, set once at start (SetOPEDStore). Unset (tests, debug): nothing is
 // recorded, queued or swept.
 var opedStore atomic.Pointer[files.OPEDStore]
 
@@ -52,7 +52,7 @@ var (
 	ErrOPEDTaken = errors.New("the anime's creditless openings and endings were already taken")
 	// ErrOPEDInPack: a downloaded pack of the anime already holds creditless openings or endings.
 	ErrOPEDInPack = errors.New("a downloaded pack of this anime already holds its creditless openings and endings")
-	// ErrOPEDUnavailable: the daemon keeps no op_ed.json (tests, debug).
+	// ErrOPEDUnavailable: the daemon keeps no op_ed table (tests, debug).
 	ErrOPEDUnavailable = errors.New("creditless openings and endings are not available")
 )
 
@@ -75,7 +75,7 @@ func wantsOPED(configs *files.Config, queue files.DownloadQueue, settings files.
 	return configs.DownloadOPED, OPEDFromGlobal
 }
 
-// loadOPED is op_ed.json; empty without a store.
+// loadOPED is the op_ed table's state; empty without a store.
 func loadOPED() (files.OPEDState, error) {
 	s := opedStore.Load()
 	if s == nil {
@@ -94,7 +94,7 @@ func opedRecordByHash(hash string) (files.OPEDRecord, bool) {
 }
 
 // opedReferencedHashes is every OP/ED torrent, lower case, for the orphan sweep: their files have no
-// episode record and are not abandoned. False when op_ed.json can't be read: sweep nothing.
+// episode record and are not abandoned. False when the op_ed table can't be read: sweep nothing.
 func opedReferencedHashes() (map[string]bool, bool) {
 	st, err := loadOPED()
 	if err != nil {

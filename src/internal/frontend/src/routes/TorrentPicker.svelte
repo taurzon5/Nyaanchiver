@@ -7,7 +7,8 @@
   // in the list, marked "From the browser", and is marked sent to this anime after the download.
   import { onDestroy, onMount } from "svelte";
   import { get } from "svelte/store";
-  import { location, pop, push, querystring } from "svelte-spa-router";
+  import { pop, push } from "svelte-spa-router";
+  import { location, querystring } from "../lib/stores/route.svelte.js";
   import { ExternalLink, Search } from "@lucide/svelte";
   import {
     ApiError,
@@ -504,7 +505,7 @@
           bind:value={query}
           placeholder={T && T.queryPlaceholder}
           aria-label={T && T.queryPlaceholder}
-          class="w-full bg-transparent text-copy text-heading outline-none placeholder:font-normal placeholder:text-subtle"
+          class="w-full bg-transparent text-copy text-heading outline-hidden placeholder:font-normal placeholder:text-subtle"
         />
       </label>
       <Button variant="ghost" type="submit">{T && T.search}</Button>
@@ -734,7 +735,7 @@
         aria-label={T && T.magnetPlaceholder}
         autocomplete="off"
         spellcheck="false"
-        class="w-full rounded-field border border-default bg-control px-3 py-2 text-copy text-heading outline-none placeholder:font-normal placeholder:text-subtle focus:border-accent"
+        class="w-full rounded-field border border-default bg-control px-3 py-2 text-copy text-heading outline-hidden placeholder:font-normal placeholder:text-subtle focus:border-accent"
       />
       <Button variant="ghost" disabled={!canDownloadMagnet} on:click={() => askReplace(confirmMagnet)}>
         {T && T.magnetConfirm}

@@ -19,14 +19,18 @@ order (Priorities' "reset" rebuilds objects from the defaults in another order) 
 `undefined`/absent/`[]` (opening a webhook in the form turns a missing `anime_sources` into `[]`;
 Go reads both as an empty list). Array order still counts — in Priorities it's the ranking.
 
-svelte-spa-router 4 has no "before leave" hook; it only listens to `hashchange` in the bubble
+svelte-spa-router has no "before leave" hook; it only listens to `hashchange` in the bubble
 phase. Links, `push`, `replace` (it dispatches a synthetic `hashchange`) and the Back button all
-reach it that way. A capture listener on `window` registered before `<Router>` mounts runs first,
-so on cancel it stops the event before the router unmounts the page (which would lose the data)
+reach it that way. A capture listener on `window` runs first: `window` is the event's target, and
+at the target capture listeners run before bubble ones whatever the order they were added in
+(version 5 adds its listener when its module loads, before the guard exists). So on cancel it
+stops the event before the router unmounts the page (which would lose the data)
 and puts the old URL back with `replaceState`, which fires no event. A query-only change on the
 same route (`#/config?group=x`) is not leaving. Reload/close uses `beforeunload`, whose text the
 browser ignores. The flag is a per-page set so one page unmounting can't clear another's.
-Verified in Chromium in the sandbox: sidebar click, `location.hash`, Back.
+Verified in Chromium in the sandbox: sidebar click, `location.hash`, Back; again with
+svelte-spa-router 5 in Firefox on 2026-12-02. `tests/unit/unsavedChanges.test.ts` adds its stand-in
+router before the guard, as version 5 does.
 
 Trade-off: a cancelled push leaves a duplicate history entry for the current page (Back once more
 returns to it). Accepted — the alternative, `history.back()` on cancel, can't tell a push from a
@@ -35,7 +39,10 @@ Back.
 **Don't "fix" by:**
 - Replacing the comparison with a dirty-on-input flag: undoing a change would still warn.
 - Plain `JSON.stringify` for the snapshot: a reset or a reopened webhook reads as a change.
-- Moving the listener to bubble phase or installing it inside a page: the router's listener runs
-  first and the page is already gone when the confirm shows.
+- Moving the listener to bubble phase: the router's listener, added earlier, runs first and the
+  page is already gone when the confirm shows.
+- Installing one guard per page instead of the one in `App.svelte`: capture would still run first,
+  but every page with a Save button would add and remove its own listener (and a second page's
+  could ask twice); the one install serves them all through the per-page dirty set.
 - Saving the open webhook form as part of "dirty" only when the list changed: unconfirmed form
   edits are lost on leaving too, so they count.

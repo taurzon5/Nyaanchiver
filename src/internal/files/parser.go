@@ -6,7 +6,8 @@ import (
 	"strings"
 )
 
-// ParseEpisodes reads the episodes file in JSONL (one JSON object per line).
+// ParseEpisodes reads the old downloaded_episodes file, JSONL (one JSON object per line), for its
+// one-time import into the downloaded_episodes table (decisions/218).
 //
 // The legacy text format (`id:hash:name`) was REMOVED along with EpisodeStruct.EpisodeID: it
 // did not load anime id or episode number, which are exactly the key of an episode today
@@ -34,26 +35,4 @@ func ParseEpisodes(content string) ([]EpisodeStruct, error) {
 	}
 
 	return episodes, nil
-}
-
-// SerializeEpisode serializes an episode to JSONL format (one JSON object per line)
-func SerializeEpisode(episode EpisodeStruct) (string, error) {
-	jsonBytes, err := json.Marshal(episode)
-	if err != nil {
-		return "", fmt.Errorf("failed to marshal episode: %w", err)
-	}
-	return string(jsonBytes) + "\n", nil
-}
-
-// SerializeEpisodes serializes episodes to JSONL format (one JSON object per line)
-func SerializeEpisodes(episodes []EpisodeStruct) (string, error) {
-	var builder strings.Builder
-	for _, episode := range episodes {
-		line, err := SerializeEpisode(episode)
-		if err != nil {
-			return "", err
-		}
-		builder.WriteString(line)
-	}
-	return builder.String(), nil
 }

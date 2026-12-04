@@ -100,3 +100,7 @@ filters (applied after the ranking), its queue's own size and seeders limits (`a
 releases the user skipped (left out) and the ask-first gate (over `ask_first_above_gb` the outcome is
 `ask` and nothing downloads). In the series search a chosen pack keeps every episode it covers
 (`packsKeepTheirEpisodes`), even one a higher-tier single took first.
+
+**Amendment (2026-12-02, see [#218](218-app-state-lives-in-one-sqlite-database-one-row-per.md)):** the "side file" is the `replacements` table of
+`state.db`, one row per new torrent, imported once from `replacements.json`. Still kept apart from
+the episode records.

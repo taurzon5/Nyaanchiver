@@ -21,7 +21,7 @@ import (
 // downloads at once: the queue holds back searches, never downloads. Not the download queues
 // (queues.go), which the user makes and which order and rank the searches.
 
-// searchQueueStore is search_queue.json, set once at start (SetSearchQueueStore). Unset (tests,
+// searchQueueStore is the search_queue table, set once at start (SetSearchQueueStore). Unset (tests,
 // debug): a check queues nothing and no worker searches.
 var searchQueueStore atomic.Pointer[files.SearchQueueStore]
 

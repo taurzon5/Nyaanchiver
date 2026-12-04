@@ -230,8 +230,8 @@
         <li class="flex flex-col gap-2 rounded-card border border-default bg-card p-3" data-testid="found-item">
           <div class="flex flex-col-reverse items-start gap-2 sm:flex-row sm:gap-3">
             <div class="min-w-0 flex-1 self-stretch">
-              <p class="break-words text-copy font-semibold text-heading">{fileName(f.path)}</p>
-              <p class="break-words text-caption text-subtle">{dirName(f.path)}</p>
+              <p class="wrap-break-word text-copy font-semibold text-heading">{fileName(f.path)}</p>
+              <p class="wrap-break-word text-caption text-subtle">{dirName(f.path)}</p>
               <p class="mt-0.5 text-caption text-subtle">
                 {#if f.anime_id}
                   <a href="#/status/{f.anime_id}" class="hover:underline">{f.anime_name || `#${f.anime_id}`}</a>
@@ -242,7 +242,7 @@
                 {#if f.episodes?.length}· {$locale && m.found_episodes({ episodes: f.episodes.join(", ") })}{/if}
               </p>
               {#if f.torrent_name}
-                <p class="mt-0.5 break-words text-caption text-body">
+                <p class="mt-0.5 wrap-break-word text-caption text-body">
                   {#if f.torrent_nyaa_id}
                     <a href="https://nyaa.si/view/{f.torrent_nyaa_id}" target="_blank" rel="noopener noreferrer" class="hover:underline"
                       >{$locale && m.found_torrent({ name: f.torrent_name })}</a
@@ -253,7 +253,7 @@
                 </p>
               {/if}
               {#if f.reason}
-                <p class="mt-0.5 break-words text-caption text-warn first-letter:uppercase" data-testid="found-reason">{f.reason}</p>
+                <p class="mt-0.5 wrap-break-word text-caption text-warn first-letter:uppercase" data-testid="found-reason">{f.reason}</p>
               {/if}
             </div>
             <Chip variant={VARIANTS[f.state]}>{$locale && stateLabel(f.state)}</Chip>

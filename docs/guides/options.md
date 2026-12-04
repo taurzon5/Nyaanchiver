@@ -896,8 +896,8 @@ autoanimedownloader config set nyaa_sections.trusted_only true
 
 #### Download queues
 
-Stored in `queues.json` next to `config.json`, not in `config.json`, so `config set` doesn't reach
-them; the CLI has its own `queues` commands.
+Stored in the app's database (`state.db`) next to `config.json`, not in `config.json`, so `config
+set` doesn't reach them; the CLI has its own `queues` commands.
 
 The app starts with one queue, **Default**, which holds every anime you haven't put in another
 queue (the ones from your AniList and MyAnimeList lists included). A queue you add starts with a
@@ -1152,7 +1152,7 @@ autoanimedownloader config set notifications.batch_window_seconds 120
 ### Per anime
 
 These live on the anime page and the Add anime page. None of them is in `config.json`: the app
-keeps them in its own files in the data folder (the queue in `queues.json`).
+keeps them in its database in the data folder, `state.db`.
 
 #### Adding an anime by hand
 
@@ -1412,7 +1412,8 @@ autoanimedownloader --endpoint http://localhost:9000 status
 ### Not in config.json
 
 - **Theme** (Light, Dark, System) and **First Steps** are kept in your browser.
-- **Download queues** are in `queues.json`; per-anime settings in the data folder.
+- **Download queues**, per-anime settings and the rest of the app's state are in `state.db` in the
+  data folder.
 - Old keys move on their own: `anilist_username` and `excluded_list` (singular) become
   `anilist_usernames` and `excluded_lists` when the config loads. `anime_ids_are_media_ids` is an
   internal marker: don't edit it. `save_path`, `min_free_disk_percent`, `torrent_client` and

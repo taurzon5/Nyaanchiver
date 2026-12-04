@@ -1,17 +1,16 @@
 package files
 
 import (
-	"encoding/json"
-	"errors"
 	"fmt"
-	"io/fs"
-	"os"
 	"sync"
 	"time"
+
+	"AutoAnimeDownloader/src/internal/state"
 )
 
-// SearchQueueFileName is the search queue's state in the data folder (decisions/191). Not to be
-// confused with queues.json, the download queues the user makes, which order and rank the
+// SearchQueueFileName is the file the search_queue table imports once (decisions/218): the search
+// queue's state (decisions/191). Not to be
+// confused with the queues table, the download queues the user makes, which order and rank the
 // searches: the search queue holds back the searches themselves.
 const SearchQueueFileName = "search_queue.json"
 
@@ -46,7 +45,7 @@ const (
 	SearchReasonOPED = "op_ed"
 )
 
-// SearchQueueState is search_queue.json.
+// SearchQueueState is the search_queue table's one row.
 type SearchQueueState struct {
 	Entries []SearchQueueEntry `json:"entries"`
 	// Known are the anime a check has seen, so an anime appearing in a list later gets its local
@@ -58,26 +57,23 @@ type SearchQueueState struct {
 	LastSearchAt time.Time `json:"last_search_at,omitzero"`
 }
 
-// SearchQueueStore is search_queue.json. Every change goes through it under one lock.
+// SearchQueueStore is the search_queue table: the whole SearchQueueState in one row
+// (search_queue.json until decisions/218). Every change goes through it under one lock.
 type SearchQueueStore struct {
-	path string
-	mu   sync.Mutex
+	table *state.Table
+	mu    sync.Mutex
 }
 
-// NewSearchQueueStore opens the store at path (created on the first save).
-func NewSearchQueueStore(path string) *SearchQueueStore { return &SearchQueueStore{path: path} }
+// NewSearchQueueStore opens the store in the database of path's folder; path is the
+// search_queue.json it imports once.
+func NewSearchQueueStore(path string) *SearchQueueStore {
+	return &SearchQueueStore{table: state.ForFile(path, state.Doc, state.ParseDoc[SearchQueueState]())}
+}
 
 func (s *SearchQueueStore) loadLocked() (SearchQueueState, error) {
-	var st SearchQueueState
-	data, err := os.ReadFile(s.path)
-	switch {
-	case errors.Is(err, fs.ErrNotExist):
-	case err != nil:
-		return st, fmt.Errorf("read search queue: %w", err)
-	case len(data) > 0:
-		if err := json.Unmarshal(data, &st); err != nil {
-			return st, fmt.Errorf("parse search queue: %w", err)
-		}
+	st, err := state.LoadDoc[SearchQueueState](s.table)
+	if err != nil {
+		return SearchQueueState{}, fmt.Errorf("read search queue: %w", err)
 	}
 	return st, nil
 }
@@ -98,15 +94,7 @@ func (s *SearchQueueStore) Update(change func(*SearchQueueState)) (SearchQueueSt
 		return st, err
 	}
 	change(&st)
-	data, err := json.MarshalIndent(st, "", "  ")
-	if err != nil {
-		return st, err
-	}
-	tmp := s.path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o644); err != nil {
-		return st, fmt.Errorf("write search queue: %w", err)
-	}
-	if err := os.Rename(tmp, s.path); err != nil {
+	if err := state.SaveDocValue(s.table, st); err != nil {
 		return st, fmt.Errorf("write search queue: %w", err)
 	}
 	return st, nil

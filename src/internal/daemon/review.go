@@ -16,10 +16,11 @@ import (
 	"time"
 )
 
-// ReviewsFileName is the review store's file in the data dir.
+// ReviewsFileName is the file the review store imports once into the reviews table of the data
+// dir's database (decisions/218).
 const ReviewsFileName = "reviews.json"
 
-// reviewStore is reviews.json, set once at start (SetReviewStore). Unset (tests, debug): a pass
+// reviewStore is the reviews table, set once at start (SetReviewStore). Unset (tests, debug): a pass
 // holds nothing.
 var reviewStore atomic.Pointer[files.ReviewStore]
 
@@ -29,7 +30,7 @@ func SetReviewStore(s *files.ReviewStore) { reviewStore.Store(s) }
 // ReviewStore is the store the API lists and decides held releases through; nil when unset.
 func ReviewStore() *files.ReviewStore { return reviewStore.Load() }
 
-// NewReviewStore builds reviews.json's store with the matcher's way of comparing two titles.
+// NewReviewStore builds the reviews table's store with the matcher's way of comparing two titles.
 func NewReviewStore(path string) *files.ReviewStore {
 	return files.NewReviewStore(path, nyaa.TitleKey)
 }

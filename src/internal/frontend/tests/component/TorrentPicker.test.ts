@@ -6,6 +6,7 @@ import { ApiError, type TorrentCandidate, type TorrentCandidateMedia } from '../
 import { pickerCache } from '../../src/lib/stores/pickerCache.js'
 import { locale } from '../../src/lib/stores/locale.js'
 import * as router from 'svelte-spa-router'
+import { setHash } from '../route'
 
 vi.mock('../../src/lib/api/client.js', async () => {
   const actual = await vi.importActual<typeof client>('../../src/lib/api/client.js')
@@ -75,7 +76,7 @@ function detail(over: Partial<{ description_html: string; files: { name: string;
 }
 
 async function mountPicker(hash = '#/add/21/torrents') {
-  window.location.hash = hash
+  setHash(hash)
   render(TorrentPicker)
   await waitFor(() => expect(getTorrentCandidates).toHaveBeenCalled())
   await screen.findAllByRole('option')
@@ -85,7 +86,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   locale.set('en')
   pickerCache.clear()
-  window.location.hash = '#/add/21/torrents'
+  setHash('#/add/21/torrents')
   getTorrentCandidates.mockResolvedValue({
     query: 'Frieren',
     media: media(),
@@ -406,7 +407,7 @@ describe('TorrentPicker — cache', () => {
       items: [candidate({ name: 'Cached pack', nyaa_id: 777 })],
       error: null,
     })
-    window.location.hash = '#/add/21/torrents'
+    setHash('#/add/21/torrents')
     render(TorrentPicker)
 
     expect(await screen.findByText('Cached pack')).toBeInTheDocument()
@@ -421,7 +422,7 @@ describe('TorrentPicker — cache', () => {
 describe('TorrentPicker — no packs', () => {
   it('shows the empty state once and no "Download this" when Nyaa returns no packs', async () => {
     getTorrentCandidates.mockResolvedValue({ query: 'Frieren', media: media(), items: [] })
-    window.location.hash = '#/add/21/torrents'
+    setHash('#/add/21/torrents')
     render(TorrentPicker)
     await screen.findByText(/^0 packs/)
     expect(screen.getAllByText('No packs, try another query')).toHaveLength(1)
@@ -535,7 +536,7 @@ describe('TorrentPicker — one episode', () => {
       items: [candidate({ name: '[SubsPlease] Frieren - 03 [1080p]', is_batch: false, range_start: 0, range_end: 0, magnet: 'magnet:?xt=urn:btih:ep3' })],
     })
     replaceEpisodeWithMagnet.mockResolvedValue(undefined as never)
-    window.location.hash = '#/status/21/episodes/3/torrents'
+    setHash('#/status/21/episodes/3/torrents')
     render(TorrentPicker)
     await waitFor(() => expect(getEpisodeTorrentCandidates).toHaveBeenCalledWith(21, 3, undefined, expect.anything()))
     expect(getTorrentCandidates).not.toHaveBeenCalled()

@@ -9,7 +9,7 @@ set in `init`, `v2FlagString` (the `FlagStringer`), `usageError` / `v2FlagError`
 rewrite v3's flag errors into v2's words, and a walk that marks every flag local and panics on a
 flag type it doesn't know.
 
-**Why it's right:** the user asked on 2026-12-02 to move to urfave/cli v3 (`docs/dependency-upgrades.md`,
+**Why it's right:** the user asked on 2026-12-02 to move to urfave/cli v3 (the dependency upgrades checklist,
 O1), and the CLI's output is an interface: agents and scripts read `--help`, `--json` and exit codes,
 and `docs/guides/cli.md` quotes them. v3 changed four of them by default: parent flags became
 persistent (`animes add 5 --type x` was accepted, and every subcommand listed its parents' flags

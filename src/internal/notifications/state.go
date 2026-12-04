@@ -2,22 +2,22 @@ package notifications
 
 import (
 	"AutoAnimeDownloader/src/internal/logger"
+	"AutoAnimeDownloader/src/internal/state"
 	"encoding/json"
-	"errors"
 	"fmt"
-	"os"
 	"sync"
 	"time"
 )
 
-// StateFileName is the data-dir file that remembers what the alert events already said, so a state
-// that holds on every pass ("checks are failing") is announced once — and a restart neither
-// repeats the push nor forgets to send the recovery. Disposable: deleting it costs at most one
-// round of repeated notifications.
+// StateFileName names the notification_state table of the data dir's database (the data-dir file
+// of that name until decisions/218, which the table imports once). It remembers what the alert
+// events already said, so a state that holds on every pass ("checks are failing") is announced
+// once — and a restart neither repeats the push nor forgets to send the recovery. Disposable:
+// emptying it costs at most one round of repeated notifications.
 const StateFileName = "notification_state"
 
-// AlertState is the content of notification_state. Each alert event owns its fields; the daemon
-// reads and changes them through UpdateState.
+// AlertState is the content of notification_state, its one row. Each alert event owns its fields;
+// the daemon reads and changes them through UpdateState.
 type AlertState struct {
 	// Seeded is set by the first finished pass that sees the store. That pass records the current
 	// state of the alerts that would otherwise announce months of history at once (an anime at the
@@ -75,56 +75,50 @@ type CheckFailingState struct {
 }
 
 var (
-	stateMu   sync.Mutex
-	statePath string // "" = memory only (tests, or before OpenState)
-	state     AlertState
+	stateMu    sync.Mutex
+	stateTable *state.Table // nil = memory only (tests, or before OpenState)
+	alerts     AlertState
 )
 
-// OpenState points the store at its file and loads it. A missing file is a fresh start; a corrupted
-// one is a fresh start with a warning — never fatal, same rule as queue.json.
+// OpenState points the store at the notification_state table of path's folder and loads it; path
+// is the old file it imports once. Nothing saved is a fresh start; an unreadable state is a fresh
+// start with a warning — never fatal.
 func OpenState(path string) {
 	stateMu.Lock()
 	defer stateMu.Unlock()
-	statePath = path
-	state = AlertState{}
-
-	data, err := os.ReadFile(path)
-	if errors.Is(err, os.ErrNotExist) {
-		return
-	}
-	if err == nil {
-		err = json.Unmarshal(data, &state)
-	}
+	stateTable = state.ForFile(path, state.Doc, state.ParseDoc[AlertState]())
+	loaded, err := state.LoadDoc[AlertState](stateTable)
+	alerts = loaded
 	if err != nil {
-		state = AlertState{}
+		alerts = AlertState{}
 		logger.Logger.Warn().Err(err).Str("path", path).Msg("Failed to read the notification state; starting empty (some alerts may repeat once)")
 	}
 }
 
-// ResetState empties the store and detaches it from any file. For tests.
+// ResetState empties the store and detaches it from the database. For tests.
 func ResetState() {
 	stateMu.Lock()
 	defer stateMu.Unlock()
-	statePath = ""
-	state = AlertState{}
+	stateTable = nil
+	alerts = AlertState{}
 }
 
-// UpdateState runs fn on the state under the store's mutex and writes the file when fn reports a
+// UpdateState runs fn on the state under the store's mutex and saves it when fn reports a
 // change. Notify never touches the store, so calling it from fn is safe; the daemon still sends
 // after UpdateState returns, to keep the lock short.
 func UpdateState(fn func(s *AlertState) (changed bool)) {
 	stateMu.Lock()
 	defer stateMu.Unlock()
-	if !fn(&state) || statePath == "" {
+	if !fn(&alerts) || stateTable == nil {
 		return
 	}
-	if err := writeState(statePath, state); err != nil {
+	if err := state.SaveDocValue(stateTable, alerts); err != nil {
 		logger.Logger.Warn().Err(err).Msg("Failed to save the notification state")
 	}
 }
 
-// UpdateStateIfChanged is UpdateState for an fn that touches many fields: the file is written only
-// when the state's JSON actually changed, so a pass where nothing moved costs no write.
+// UpdateStateIfChanged is UpdateState for an fn that touches many fields: the state is saved only
+// when its JSON actually changed, so a pass where nothing moved costs no write.
 func UpdateStateIfChanged(fn func(s *AlertState)) {
 	UpdateState(func(s *AlertState) bool {
 		before, _ := json.Marshal(s)
@@ -132,20 +126,4 @@ func UpdateStateIfChanged(fn func(s *AlertState)) {
 		after, _ := json.Marshal(s)
 		return string(before) != string(after)
 	})
-}
-
-func writeState(path string, s AlertState) error {
-	data, err := json.MarshalIndent(s, "", "  ")
-	if err != nil {
-		return err
-	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0644); err != nil {
-		return fmt.Errorf("failed to write %s: %w", tmp, err)
-	}
-	if err := os.Rename(tmp, path); err != nil {
-		_ = os.Remove(tmp)
-		return fmt.Errorf("failed to rename %s: %w", tmp, err)
-	}
-	return nil
 }

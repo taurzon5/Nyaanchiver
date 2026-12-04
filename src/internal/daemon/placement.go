@@ -362,7 +362,7 @@ func pruneOrphanPlacements(backend torrents.TorrentBackend, saved []files.Episod
 	if pending["*"] {
 		return
 	}
-	// An OP/ED torrent has no episode record: op_ed.json references it (decisions/211).
+	// An OP/ED torrent has no episode record: the op_ed table references it (decisions/211).
 	oped, ok := opedReferencedHashes()
 	if !ok {
 		return

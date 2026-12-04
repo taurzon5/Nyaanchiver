@@ -97,10 +97,11 @@ func internalImports(f *ast.File) []string {
 }
 
 // importRule: pkg, and every package nested under it, must not import any of forbidden; nil
-// forbidden means "no internal package".
+// forbidden means "no internal package" but those in allowed.
 type importRule struct {
 	pkg       string
 	forbidden []string
+	allowed   []string
 	why       string
 }
 
@@ -125,8 +126,14 @@ var importRules = []importRule{
 		why:       "torrents does not know files.Config: the daemon applies config-driven guards before Add (decisions/048)",
 	},
 	{
-		pkg: "internal/shoko",
-		why: "the Shoko client is a leaf: the daemon matches anime and applies the config (architecture.md, src/internal/shoko/)",
+		pkg:     "internal/shoko",
+		allowed: []string{"internal/state"},
+		why:     "the Shoko client is a leaf: the daemon matches anime and applies the config; it only persists its store in state.db (architecture.md, src/internal/shoko/)",
+	},
+	{
+		pkg:     "internal/state",
+		allowed: []string{"internal/logger"},
+		why:     "every store imports state, so state imports nothing of the app but the logger (decisions/218)",
 	},
 }
 
@@ -146,7 +153,7 @@ func TestImportRules(t *testing.T) {
 			}
 			seen = true
 			for _, imp := range internalImports(s.file) {
-				if r.forbidden == nil || slices.Contains(r.forbidden, imp) {
+				if (r.forbidden == nil && !slices.Contains(r.allowed, imp)) || slices.Contains(r.forbidden, imp) {
 					t.Errorf("%s imports %s; %s", s.path, imp, r.why)
 				}
 			}

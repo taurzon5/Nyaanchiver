@@ -201,13 +201,19 @@ Library file removal is likewise tested through the `files.Librarian` interface 
 
 ### 3. In-Memory FileSystem
 
-`files.FileSystem` interface abstracts disk I/O. Tests use `MockFileSystem` with in-memory maps:
+`files.FileSystem` interface abstracts disk I/O. Tests use `MockFileSystem` with in-memory maps for
+`config.json` (and for the old state files the tables import). The state itself is a real
+`state.db` in a temp folder, the folder of the state paths (`mockManager` in `files_test.go`):
 
 ```go
 mockFS := NewMockFileSystem()
 mockFS.SetFile("/config.json", []byte(`{"anilist_username":"test"}`))
-manager := files.NewManager(mockFS, "/config.json", "/episodes", "/blocked", "/settings", "/standalone")
+dir := t.TempDir()
+manager := files.NewManager(mockFS, "/config.json", filepath.Join(dir, "episodes"),
+    filepath.Join(dir, "blocked"), filepath.Join(dir, "settings"), filepath.Join(dir, "standalone"))
 ```
+
+A state path like `"/episodes"` would put `state.db` in `/`, which fails.
 
 For tests needing real disk: `withTempManager` creates a temp dir with real `OSFileSystem`:
 
@@ -219,6 +225,30 @@ func withTempManager(t *testing.T, fn func(*files.FileManager)) {
     manager := files.NewManager(files.NewOSFileSystem(), configPath, episodesPath, blockedPath, settingsPath, standalonePath)
     fn(manager)
 }
+```
+
+### 3b. The State Database
+
+Every store keeps its records in `state.db` ([decisions/218](decisions/218-app-state-lives-in-one-sqlite-database-one-row-per.md)),
+in the folder of the path its constructor takes. A test gets a database by giving that path a
+`t.TempDir()`: `NewReleaseStore(filepath.Join(t.TempDir(), "releases.json"))` opens
+`<tmp>/state.db`, shared by every store over the same folder and by no other test. Nothing to
+close: `state.Open` keeps the process's databases, and under `go test` it keeps no idle connection,
+so Windows can still remove the temp folder.
+
+- **Seeding through the old file works only before the first use.** The table imports the JSON
+  file the first time it is read; a file written after that is never read again (the import is
+  marked). Write the fixture before building or reading the store, or go through the store's API.
+- **Asserting what was saved:** read it back through the store, or the table itself:
+  `state.ForFile(path, state.Map, nil).Rows()` (`retire_rain_test.go`), never `os.ReadFile(path)`.
+- **The import end to end:** `TestStateImport_EndToEndFromJSONFiles` (`src/tests/unit/
+  state_import_test.go`) starts from a data folder of every old JSON file and reads the same
+  values through every store. `TestStateImport_RealDataFolder` is a measuring instrument, gated on
+  `AAD_IMPORT_DIR`: point it at a **copy** of a real data folder (the import renames the files)
+  and it prints the records per old file against the rows per table:
+
+```bash
+AAD_IMPORT_DIR=/tmp/copy go test ./src/tests/unit/ -run TestStateImport_RealDataFolder -v -count=1
 ```
 
 ### 4. API Handler Tests
@@ -317,7 +347,8 @@ Fenced code blocks and inline code are skipped — an example is not a link.
 are the edges the compiler accepts, because they make no cycle, but that break a documented design:
 
 - `TestImportRules`: `datadir` imports no internal package, `files` and `nyaa` never import
-  `anilist`, `torrents` never imports `files`. Each rule carries the doc or decision that states
+  `anilist`, `torrents` never imports `files`, `shoko` imports only `state`, and `state` only
+  `logger`. Each rule carries the doc or decision that states
   it, and a rule whose package no longer exists fails too;
 - `TestDataDirPathIsComputedOnce`: the string literals `.autoAnimeDownloader` and `APPDATA` appear
   only in `datadir`, so nothing builds the data dir path beside `datadir.Path()`.

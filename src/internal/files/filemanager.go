@@ -4,6 +4,7 @@ import (
 	"AutoAnimeDownloader/src/internal/datadir"
 	"AutoAnimeDownloader/src/internal/logger"
 	"AutoAnimeDownloader/src/internal/nyaa"
+	"AutoAnimeDownloader/src/internal/state"
 	"AutoAnimeDownloader/src/internal/torrents"
 	"encoding/json"
 	"errors"
@@ -11,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -178,7 +180,7 @@ type Config struct {
 	// SweepCatchUpDays is how far back a sweep reads at most: after downtime it reads back to the
 	// last upload it read, never past this. Older episodes are left to the search queue.
 	SweepCatchUpDays int `json:"sweep_catch_up_days"`
-	// SweepKeepDays is how long the sweeps stay on disk (the sweeps/ folder), for the local look of
+	// SweepKeepDays is how long the sweeps stay stored (the sweeps table), for the local look of
 	// an anime just added (decisions/194).
 	SweepKeepDays int `json:"sweep_keep_days"`
 	// SearchQueueBudget is how many anime searches the search queue runs per SearchQueuePeriod,
@@ -350,7 +352,7 @@ type Config struct {
 	// from Shoko and never manages them (decisions/152). Empty = identical paths.
 	ShokoPathMap []ShokoPathMapping `json:"shoko_path_map"`
 	// KeepRemovedReleaseCards keeps the anime page's card of a torrent that is gone (watched and
-	// pruned, deleted), marked removed, from what releases.json recorded. Off, a card goes with its
+	// pruned, deleted), marked removed, from what the releases table recorded. Off, a card goes with its
 	// torrent (the release-filters spec §9, decisions/150).
 	KeepRemovedReleaseCards bool `json:"keep_removed_release_cards"`
 	// The in-app browser (internal/browser; the in-app browser spec). BrowserIdleStopMinutes stops
@@ -740,15 +742,18 @@ type ShokoMatch struct {
 	None     bool `json:"none,omitempty"`
 }
 
+// FileManager keeps config.json, a file the user can read and edit, and the state tables of the data
+// folder's database: downloaded_episodes, blocked_episodes, anime_settings, standalone_animes and
+// anilist_cache, each imported once from the file of the same name (decisions/218).
 type FileManager struct {
-	fs                   FileSystem
-	configPath           string
-	episodesPath         string
-	blockedEpisodesPath  string
-	animeSettingsPath    string
-	standaloneAnimesPath string
-	anilistCachePath     string
-	mu                   sync.Mutex
+	fs               FileSystem
+	configPath       string
+	episodes         *state.Table
+	blockedEpisodes  *state.Table
+	animeSettings    *state.Table
+	standaloneAnimes *state.Table
+	anilistCache     *state.Table
+	mu               sync.Mutex
 }
 
 // ApplyNyaaSettings pushes to the nyaa package the config fields it consumes, and to torrents
@@ -854,18 +859,62 @@ func DefaultConfig() *Config {
 	}
 }
 
+// NewManager builds the manager of config.json at configPath. Each state path names the table (in
+// the database of its folder) and the old file that table imports once, read and renamed through fs.
 func NewManager(fs FileSystem, configPath, episodesPath, blockedEpisodesPath, animeSettingsPath, standaloneAnimesPath string) *FileManager {
+	table := func(path string, kind state.Kind, parse state.ParseFunc) *state.Table {
+		return state.ForFile(path, kind, parse).ReadingWith(fs.ReadFile, fs.Rename)
+	}
 	return &FileManager{
-		fs:                   fs,
-		configPath:           configPath,
-		episodesPath:         episodesPath,
-		blockedEpisodesPath:  blockedEpisodesPath,
-		animeSettingsPath:    animeSettingsPath,
-		standaloneAnimesPath: standaloneAnimesPath,
+		fs:               fs,
+		configPath:       configPath,
+		episodes:         table(episodesPath, state.List, parseEpisodeRows),
+		blockedEpisodes:  table(blockedEpisodesPath, state.List, parseBlockedRows),
+		animeSettings:    table(animeSettingsPath, state.Map, state.ParseMap[int, AnimeSettings](state.IntKey)),
+		standaloneAnimes: table(standaloneAnimesPath, state.List, state.ParseList(standaloneKey)),
 		// Derived, not one more parameter: no caller needs to choose where the AniList cache lives, and
 		// the constructor already has six positional ones.
-		anilistCachePath: filepath.Join(filepath.Dir(configPath), anilistCacheFileName),
+		anilistCache: table(filepath.Join(filepath.Dir(configPath), anilistCacheFileName), state.Doc, parseAnilistCacheRow),
 	}
+}
+
+func episodeKeyString(k EpisodeKey) string { return fmt.Sprintf("%d:%d", k.AnimeID, k.Episode) }
+
+func episodeRowKey(_ int, ep EpisodeStruct) string { return episodeKeyString(ep.Key()) }
+
+func blockedRowKey(_ int, k EpisodeKey) string { return episodeKeyString(k) }
+
+func standaloneKey(_ int, id int) string { return strconv.Itoa(id) }
+
+// parseEpisodeRows imports downloaded_episodes, JSONL.
+func parseEpisodeRows(data []byte) ([]state.Row, error) {
+	episodes, err := ParseEpisodes(string(data))
+	if err != nil {
+		return nil, err
+	}
+	return state.Encode(episodes, episodeRowKey)
+}
+
+// parseBlockedRows imports blocked_episodes. The old format, an array of AniList node ids, imports
+// as no rows, with the warning loading it always gave (decisions/052).
+func parseBlockedRows(data []byte) ([]state.Row, error) {
+	var keys []EpisodeKey
+	if err := json.Unmarshal(data, &keys); err != nil {
+		var legacyIDs []int
+		if json.Unmarshal(data, &legacyIDs) == nil {
+			logger.Logger.Warn().
+				Int("count", len(legacyIDs)).
+				Msg("Discarding legacy blocked_episodes file: AniList airing-node ids can no longer be resolved to episodes")
+			return nil, nil
+		}
+		return nil, err
+	}
+	return state.Encode(keys, blockedRowKey)
+}
+
+// parseAnilistCacheRow imports anilist_cache as it is: its bytes are opaque to files.
+func parseAnilistCacheRow(data []byte) ([]state.Row, error) {
+	return []state.Row{{Key: "", Body: data}}, nil
 }
 
 func NewDefaultFileManager() (*FileManager, error) {
@@ -1031,9 +1080,8 @@ func (m *FileManager) SaveConfigs(config *Config) error {
 }
 
 // writeAtomic writes through a temp file + rename, so a reader (or a power loss mid-write) never
-// sees the file truncated. Every state persisted here is rewritten whole on every change, so a
-// direct WriteFile leaves a window where the file is half-written — that's how the episodes file
-// got corrupted.
+// sees the file truncated. config.json is rewritten whole on every save, so a direct WriteFile
+// leaves a window where the file is half-written — that's how the old episodes file got corrupted.
 func (m *FileManager) writeAtomic(path string, data []byte) error {
 	tmpPath := path + ".tmp"
 	if err := m.fs.WriteFile(tmpPath, data, 0644); err != nil {
@@ -1062,7 +1110,7 @@ func (m *FileManager) saveConfigsLocked(config *Config) error {
 	return m.writeAtomic(m.configPath, data)
 }
 
-// The episode routines below do read-modify-write on the same file. The UI fires several of them in
+// The episode routines below do read-modify-write on the same table. The UI fires several of them in
 // parallel (releasing/deleting several episodes at once) while the daemon organizes torrents, so
 // all of them must hold m.mu — otherwise updates get lost and concurrent writes corrupt the file.
 func (m *FileManager) LoadSavedEpisodes() ([]EpisodeStruct, error) {
@@ -1073,19 +1121,12 @@ func (m *FileManager) LoadSavedEpisodes() ([]EpisodeStruct, error) {
 
 // loadSavedEpisodesLocked must be called with m.mu held.
 func (m *FileManager) loadSavedEpisodesLocked() ([]EpisodeStruct, error) {
-	_, err := m.fs.Stat(m.episodesPath)
-	if os.IsNotExist(err) {
-		return []EpisodeStruct{}, nil
-	} else if err != nil {
-		return nil, fmt.Errorf("failed to stat episodes file: %w", err)
-	}
-
-	b, err := m.fs.ReadFile(m.episodesPath)
+	rows, err := m.episodes.Rows()
 	if err != nil {
-		return nil, fmt.Errorf("failed to read episodes file: %w", err)
+		return nil, fmt.Errorf("failed to read episodes: %w", err)
 	}
 
-	episodes, err := ParseEpisodes(string(b))
+	episodes, err := state.Decode[EpisodeStruct](rows)
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse episodes: %w", err)
 	}
@@ -1104,8 +1145,11 @@ func (m *FileManager) loadSavedEpisodesLocked() ([]EpisodeStruct, error) {
 					episodes[i].DownloadDate = time.Now()
 				}
 			}
-			if err := m.saveEpisodesLocked(episodes); err != nil {
-				return nil, fmt.Errorf("failed to migrate episodes to JSON format: %w", err)
+			// The debug run reads without writing (decisions/218): the dates stay stamped in memory.
+			if !state.ReadOnly() {
+				if err := m.saveEpisodesLocked(episodes); err != nil {
+					return nil, fmt.Errorf("failed to stamp the download date of old episodes: %w", err)
+				}
 			}
 		}
 	}
@@ -1188,15 +1232,15 @@ func (m *FileManager) UpsertEpisodes(episodes []EpisodeStruct) error {
 	return m.saveEpisodesLocked(result)
 }
 
-// saveEpisodesLocked saves episodes in JSONL format. Must be called with m.mu held.
+// saveEpisodesLocked saves episodes, one row each. Must be called with m.mu held.
 func (m *FileManager) saveEpisodesLocked(episodes []EpisodeStruct) error {
-	content, err := SerializeEpisodes(episodes)
+	rows, err := state.Encode(episodes, episodeRowKey)
 	if err != nil {
 		return fmt.Errorf("failed to serialize episodes: %w", err)
 	}
 
-	if err := m.writeAtomic(m.episodesPath, []byte(content)); err != nil {
-		return fmt.Errorf("failed to write episodes to file: %w", err)
+	if err := m.episodes.Save(rows); err != nil {
+		return fmt.Errorf("failed to write episodes: %w", err)
 	}
 
 	return nil
@@ -1261,77 +1305,49 @@ func (m *FileManager) LoadBlockedEpisodes() ([]EpisodeKey, error) {
 	return m.loadBlockedEpisodesLocked()
 }
 
-// loadIntListLocked reads a state file that is just a JSON array of ids (standalone_animes). A
-// missing file is an empty list, not an error: it's the normal initial state. Must be called with
-// m.mu held.
-func (m *FileManager) loadIntListLocked(path, what string) ([]int, error) {
-	_, err := m.fs.Stat(path)
-	if os.IsNotExist(err) {
-		return []int{}, nil
-	} else if err != nil {
-		return nil, fmt.Errorf("failed to stat %s file: %w", what, err)
-	}
-
-	b, err := m.fs.ReadFile(path)
+// loadIntListLocked reads a table that is just a list of ids (standalone_animes). Must be called
+// with m.mu held.
+func (m *FileManager) loadIntListLocked(table *state.Table, what string) ([]int, error) {
+	rows, err := table.Rows()
 	if err != nil {
-		return nil, fmt.Errorf("failed to read %s file: %w", what, err)
+		return nil, fmt.Errorf("failed to read %s: %w", what, err)
 	}
-
-	var ids []int
-	if err := json.Unmarshal(b, &ids); err != nil {
-		return nil, fmt.Errorf("failed to parse %s file: %w", what, err)
+	ids, err := state.Decode[int](rows)
+	if err != nil {
+		return nil, fmt.Errorf("failed to parse %s: %w", what, err)
 	}
-
 	return ids, nil
 }
 
 // saveIntListLocked must be called with m.mu held.
-func (m *FileManager) saveIntListLocked(path string, ids []int, what string) error {
-	if ids == nil {
-		ids = []int{}
-	}
-	b, err := json.Marshal(ids)
+func (m *FileManager) saveIntListLocked(table *state.Table, ids []int, what string) error {
+	rows, err := state.Encode(ids, standaloneKey)
 	if err != nil {
 		return fmt.Errorf("failed to marshal %s: %w", what, err)
 	}
-	if err := m.writeAtomic(path, b); err != nil {
-		return fmt.Errorf("failed to write %s file: %w", what, err)
+	if err := table.Save(rows); err != nil {
+		return fmt.Errorf("failed to write %s: %w", what, err)
 	}
 	return nil
 }
 
-// loadBlockedEpisodesLocked reads blocked_episodes, a JSON array of EpisodeKey. Must be called with
-// m.mu held.
+// loadBlockedEpisodesLocked reads the blocked_episodes table, one EpisodeKey per row. Must be called
+// with m.mu held.
 //
 // The file in the old format was an array of AniList node ids (`[416348, ...]`). Those ids no
-// longer exist anywhere in the code, so there's no way to convert them: the legacy file is
-// DISCARDED with a warning, and the user loses the manual blocks they had. Blocking is one click
-// per episode on the detail screen; migrating by guesswork would be worse than redoing it.
+// longer exist anywhere in the code, so there's no way to convert them: the import DISCARDS that
+// file with a warning (parseBlockedRows), and the user loses the manual blocks they had. Blocking
+// is one click per episode on the detail screen; migrating by guesswork would be worse than redoing
+// it.
 func (m *FileManager) loadBlockedEpisodesLocked() ([]EpisodeKey, error) {
-	_, err := m.fs.Stat(m.blockedEpisodesPath)
-	if os.IsNotExist(err) {
-		return []EpisodeKey{}, nil
-	} else if err != nil {
-		return nil, fmt.Errorf("failed to stat blocked episodes file: %w", err)
-	}
-
-	b, err := m.fs.ReadFile(m.blockedEpisodesPath)
+	rows, err := m.blockedEpisodes.Rows()
 	if err != nil {
-		return nil, fmt.Errorf("failed to read blocked episodes file: %w", err)
+		return nil, fmt.Errorf("failed to read blocked episodes: %w", err)
 	}
-
-	var keys []EpisodeKey
-	if err := json.Unmarshal(b, &keys); err != nil {
-		var legacyIDs []int
-		if json.Unmarshal(b, &legacyIDs) == nil {
-			logger.Logger.Warn().
-				Int("count", len(legacyIDs)).
-				Msg("Discarding legacy blocked_episodes file: AniList airing-node ids can no longer be resolved to episodes")
-			return []EpisodeKey{}, nil
-		}
-		return nil, fmt.Errorf("failed to parse blocked episodes file: %w", err)
+	keys, err := state.Decode[EpisodeKey](rows)
+	if err != nil {
+		return nil, fmt.Errorf("failed to parse blocked episodes: %w", err)
 	}
-
 	return keys, nil
 }
 
@@ -1403,47 +1419,35 @@ func (m *FileManager) UnblockEpisode(key EpisodeKey) error {
 
 // saveBlockedEpisodesLocked must be called with m.mu held.
 func (m *FileManager) saveBlockedEpisodesLocked(keys []EpisodeKey) error {
-	if keys == nil {
-		keys = []EpisodeKey{}
-	}
-	b, err := json.Marshal(keys)
+	rows, err := state.Encode(keys, blockedRowKey)
 	if err != nil {
 		return fmt.Errorf("failed to marshal blocked episodes: %w", err)
 	}
-	if err := m.writeAtomic(m.blockedEpisodesPath, b); err != nil {
-		return fmt.Errorf("failed to write blocked episodes file: %w", err)
+	if err := m.blockedEpisodes.Save(rows); err != nil {
+		return fmt.Errorf("failed to write blocked episodes: %w", err)
 	}
 	return nil
 }
 
 func (m *FileManager) loadAllAnimeSettings() (map[int]AnimeSettings, error) {
-	_, err := m.fs.Stat(m.animeSettingsPath)
-	if os.IsNotExist(err) {
-		return map[int]AnimeSettings{}, nil
-	} else if err != nil {
-		return nil, fmt.Errorf("failed to stat anime settings file: %w", err)
-	}
-
-	b, err := m.fs.ReadFile(m.animeSettingsPath)
+	rows, err := m.animeSettings.Rows()
 	if err != nil {
-		return nil, fmt.Errorf("failed to read anime settings file: %w", err)
+		return nil, fmt.Errorf("failed to read anime settings: %w", err)
 	}
-
-	var settings map[int]AnimeSettings
-	if err := json.Unmarshal(b, &settings); err != nil {
-		return nil, fmt.Errorf("failed to parse anime settings file: %w", err)
+	settings, err := state.DecodeMap[int, AnimeSettings](rows, state.ParseIntKey)
+	if err != nil {
+		return nil, fmt.Errorf("failed to parse anime settings: %w", err)
 	}
-
 	return settings, nil
 }
 
 func (m *FileManager) saveAllAnimeSettings(settings map[int]AnimeSettings) error {
-	b, err := json.MarshalIndent(settings, "", "  ")
+	rows, err := state.EncodeMap(settings, state.IntKey)
 	if err != nil {
 		return fmt.Errorf("failed to marshal anime settings: %w", err)
 	}
-	if err := m.writeAtomic(m.animeSettingsPath, b); err != nil {
-		return fmt.Errorf("failed to write anime settings file: %w", err)
+	if err := m.animeSettings.Save(rows); err != nil {
+		return fmt.Errorf("failed to write anime settings: %w", err)
 	}
 	return nil
 }
@@ -1571,25 +1575,20 @@ func (m *FileManager) removeLeftover(path string, isDir bool) error {
 	return m.fs.Remove(path)
 }
 
-// LoadAnilistCache reads the snapshot of the AniList caches. A missing file returns (nil, nil): a
-// first run isn't a failure, and anilist treats nil as "start without a cache".
+// LoadAnilistCache reads the snapshot of the AniList caches, the anilist_cache table's one row. None
+// saved returns (nil, nil): a first run isn't a failure, and anilist treats nil as "start without
+// a cache".
 //
 // It doesn't validate the content. A corrupt snapshot is the problem of whoever knows the schema —
-// anilist discards it and goes on without a cache, which is an acceptable degradation for a file
-// that exists only to survive the restart.
+// anilist discards it and goes on without a cache, which is an acceptable degradation for a
+// snapshot that exists only to survive the restart.
 func (m *FileManager) LoadAnilistCache() ([]byte, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	if _, err := m.fs.Stat(m.anilistCachePath); os.IsNotExist(err) {
-		return nil, nil
-	} else if err != nil {
-		return nil, fmt.Errorf("failed to stat anilist cache file: %w", err)
-	}
-
-	b, err := m.fs.ReadFile(m.anilistCachePath)
+	b, err := m.anilistCache.Doc()
 	if err != nil {
-		return nil, fmt.Errorf("failed to read anilist cache file: %w", err)
+		return nil, fmt.Errorf("failed to read anilist cache: %w", err)
 	}
 	return b, nil
 }
@@ -1598,8 +1597,8 @@ func (m *FileManager) SaveAnilistCache(data []byte) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	if err := m.writeAtomic(m.anilistCachePath, data); err != nil {
-		return fmt.Errorf("failed to write anilist cache file: %w", err)
+	if err := m.anilistCache.SaveDoc(data); err != nil {
+		return fmt.Errorf("failed to write anilist cache: %w", err)
 	}
 	return nil
 }

@@ -1,7 +1,7 @@
 <script lang="ts">
-  // ProgressRing — spec §6 (Fase 2). 46px ring via conic-gradient(<color> <pct>%, track 0),
+  // ProgressRing — spec §6 (Phase 2). 46px ring via conic-gradient(<color> <pct>%, track 0),
   // with a 34px inner disc showing the percentage in mono. `var(--x)` refs below are the same
-  // semantic tokens tokens.css/tailwind.config.js expose as Tailwind classes elsewhere — a
+  // semantic tokens tokens.css/app.css's `@theme` expose as Tailwind classes elsewhere — a
   // conic-gradient can't be expressed with a Tailwind utility class, so this is the one
   // primitive that reaches for the CSS custom property directly instead of a `bg-*` class.
   // That's still "the semantic name", never a literal hex — spec §4.1's constraint is about

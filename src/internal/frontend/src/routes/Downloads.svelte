@@ -6,7 +6,8 @@
   // what's visible, `busy` per hash — and, above all, the VIEW STATE IN THE URL, which now also
   // carries which groups are collapsed (see the `ViewState` comment in torrentFilters.ts).
   import { onMount, onDestroy } from "svelte";
-  import { querystring, replace } from "svelte-spa-router";
+  import { replace } from "svelte-spa-router";
+  import { querystring } from "../lib/stores/route.svelte.js";
   import { ChevronDown, ChevronRight, ChevronsUp, Pause, Play, RefreshCw, Trash2 } from "@lucide/svelte";
   import {
     getAnimes,
@@ -816,7 +817,7 @@
                 <div
                   data-torrent-row
                   class="{ROW_GRID} border-t border-divider py-2.5 {ROW_INDENT} {selected.has(t.hash)
-                    ? 'bg-accent-tint/[.06]'
+                    ? 'bg-accent-tint/6'
                     : ''}"
                 >
                   <Checkbox

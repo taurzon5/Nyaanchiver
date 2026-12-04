@@ -56,9 +56,12 @@ func TestStandaloneAnimes(t *testing.T) {
 		}
 	})
 
-	t.Run("writes a JSON array, same convention as blocked_episodes", func(t *testing.T) {
+	t.Run("imports the old JSON array once, in its order, and keeps the file as a backup", func(t *testing.T) {
 		dir := t.TempDir()
 		path := dir + "/standalone"
+		if err := os.WriteFile(path, []byte("[154587,21]"), 0o644); err != nil {
+			t.Fatal(err)
+		}
 		m := NewManager(
 			NewOSFileSystem(),
 			dir+"/config.json",
@@ -67,19 +70,21 @@ func TestStandaloneAnimes(t *testing.T) {
 			dir+"/settings",
 			path,
 		)
-		if err := m.AddStandaloneAnime(21); err != nil {
+		if err := m.AddStandaloneAnime(7); err != nil {
 			t.Fatalf("AddStandaloneAnime: %v", err)
 		}
-		if err := m.AddStandaloneAnime(154587); err != nil {
-			t.Fatalf("AddStandaloneAnime: %v", err)
-		}
-
-		b, err := os.ReadFile(path)
+		ids, err := m.LoadStandaloneAnimes()
 		if err != nil {
-			t.Fatalf("ReadFile: %v", err)
+			t.Fatalf("LoadStandaloneAnimes: %v", err)
 		}
-		if string(b) != "[21,154587]" {
-			t.Fatalf("want [21,154587], got %q", string(b))
+		if len(ids) != 3 || ids[0] != 154587 || ids[1] != 21 || ids[2] != 7 {
+			t.Fatalf("want [154587 21 7], got %v", ids)
+		}
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Fatalf("the imported file is still there: %v", err)
+		}
+		if b, err := os.ReadFile(path + ".migrated"); err != nil || string(b) != "[154587,21]" {
+			t.Fatalf("backup = %q, %v", b, err)
 		}
 	})
 }

@@ -52,13 +52,14 @@ const routePath = (hash: string) => hash.replace(/^#/, '').split('?')[0] || '/'
 /**
  * Asks before leaving a page with unsaved changes, both ways out:
  * - reload / close tab: `beforeunload` (the browser shows its own text; a custom one is ignored);
- * - in-app route change: svelte-spa-router only listens to `hashchange` in the bubble phase, so a
- *   CAPTURE listener registered before the Router mounts runs first and can stop it with
- *   `stopImmediatePropagation`. The URL has already changed by then, so a cancel puts the old one
+ * - in-app route change: svelte-spa-router only listens to `hashchange` in the bubble phase (version
+ *   5 from the moment its module loads, so before this guard), and a CAPTURE listener runs first
+ *   anyway: at the target, `window`, capture listeners run before bubble ones whatever the order
+ *   they were added in. It can stop the router with `stopImmediatePropagation`. The URL has already changed by then, so a cancel puts the old one
  *   back with `replaceState` (which fires no event). `push`, `replace`, links and Back all reach
  *   the router as `hashchange`.
  *
- * Must be installed before `<Router>` mounts (App.svelte's script). Returns the uninstaller.
+ * Installed in App.svelte's script, before any page can hold changes. Returns the uninstaller.
  * (decisions/129)
  */
 export function installUnsavedGuard(confirmLeave: () => boolean): () => void {

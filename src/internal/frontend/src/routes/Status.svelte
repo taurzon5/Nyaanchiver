@@ -6,7 +6,8 @@
   // The artboard 1b "Queue and problems" section was DROPPED on purpose (spec §9.1): it's redundant
   // with the Downloads screen, which exists precisely for that.
   import { onMount, onDestroy } from "svelte";
-  import { querystring, replace } from "svelte-spa-router";
+  import { replace } from "svelte-spa-router";
+  import { querystring } from "../lib/stores/route.svelte.js";
   import { ChevronDown, ChevronRight, Eye, Search, User, X } from "@lucide/svelte";
   import {
     getStatus,
@@ -879,7 +880,7 @@
             <summary class="cursor-pointer text-caption opacity-70 hover:opacity-100">
               {$locale && m.passerror_details()}
             </summary>
-            <p class="mt-1 break-words font-mono text-caption opacity-70">{passErrorRaw}</p>
+            <p class="mt-1 wrap-break-word font-mono text-caption opacity-70">{passErrorRaw}</p>
           </details>
         {/if}
       </div>
@@ -898,7 +899,7 @@
     {#if showOnboarding}
       <section
         data-testid="onboarding-card"
-        class="rounded-card border border-accent-tint/40 bg-accent-tint/[.10] p-4.5"
+        class="rounded-card border border-accent-tint/40 bg-accent-tint/10 p-4.5"
       >
         <div class="flex flex-wrap items-center justify-between gap-2">
           <p class="font-mono text-mono-label uppercase text-accent">{T && T.onboardingTitle}</p>
@@ -1189,7 +1190,7 @@
                 data-testid="recent-card"
                 class="group block rounded-card border border-default bg-card p-2 transition-colors hover:bg-control focus-visible:bg-control"
               >
-                <div class="relative aspect-[2/3] w-full overflow-hidden rounded-field">
+                <div class="relative aspect-2/3 w-full overflow-hidden rounded-field">
                   <Cover src={anime.cover_image} alt={anime.name} />
                   <span class="absolute left-1.5 top-1.5 rounded-pill bg-danger px-1.5 py-0.5 font-mono text-[10px] font-extrabold uppercase text-on-danger">
                     {$locale && m.recent_new()}
@@ -1250,7 +1251,7 @@
               placeholder={(T && T.searchPlaceholder) || ""}
               aria-label={(T && T.searchPlaceholder) || ""}
               bind:value={search}
-              class="w-full min-w-0 bg-transparent text-copy text-heading outline-none placeholder:font-normal placeholder:text-tertiary"
+              class="w-full min-w-0 bg-transparent text-copy text-heading outline-hidden placeholder:font-normal placeholder:text-tertiary"
             />
             {#if search}
               <button

@@ -88,7 +88,7 @@
 <Modal open={release !== null} labelledBy={titleId} on:close={() => dispatch("close")}>
   <h2 id={titleId} class="text-card-title text-heading">{$locale && m.send_title()}</h2>
   {#if release}
-    <p class="mt-1 break-words font-mono text-caption text-subtle">{release.name}</p>
+    <p class="mt-1 wrap-break-word font-mono text-caption text-subtle">{release.name}</p>
   {/if}
   <p class="mt-2 text-copy text-body">{$locale && m.send_intro()}</p>
   <form class="mt-3 flex gap-2" on:submit|preventDefault={() => search()}>
@@ -97,7 +97,7 @@
       bind:value={query}
       aria-label={$locale && m.send_search()}
       placeholder={$locale && m.send_search()}
-      class="min-w-0 flex-1 rounded-field border border-default bg-control px-3 py-2 text-copy text-heading outline-none focus:border-accent"
+      class="min-w-0 flex-1 rounded-field border border-default bg-control px-3 py-2 text-copy text-heading outline-hidden focus:border-accent"
     />
     <Button variant="ghost" type="submit">{$locale && m.picker_search()}</Button>
   </form>

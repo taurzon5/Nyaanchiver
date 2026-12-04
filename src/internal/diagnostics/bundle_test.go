@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"AutoAnimeDownloader/src/internal/state"
 )
 
 const testConfig = `{
@@ -82,6 +84,21 @@ func TestBuildWithTitlesOffHidesAnimeSettingsAndContextIDs(t *testing.T) {
 	}
 	if !strings.Contains(bundle, "Request: GET /animes/<title-1>/episodes 500") {
 		t.Fatalf("context missing:\n%s", bundle)
+	}
+}
+
+// After the import the anime settings are rows of state.db, and the bundle reads them there.
+func TestBuildReadsTheAnimeSettingsFromTheDatabase(t *testing.T) {
+	t.Setenv("HOME", "/home/alice")
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, configFileName), testConfig)
+	settings := state.ForFile(filepath.Join(dir, animeSettingsFileName), state.Map, nil)
+	if err := settings.Save([]state.Row{{Key: "21", Body: []byte(`{"progress":1100}`)}}); err != nil {
+		t.Fatal(err)
+	}
+	bundle := Build(dir, Options{Titles: true}).Bundle
+	if !strings.Contains(bundle, `"21": {`) || !strings.Contains(bundle, `"progress": 1100`) {
+		t.Fatalf("anime settings from state.db missing:\n%s", bundle)
 	}
 }
 

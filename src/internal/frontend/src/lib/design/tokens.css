@@ -4,20 +4,18 @@
  * Two color scales (aad-dark / aad-light), selected via
  * [data-theme="aad-dark" | "aad-light"] on <html> (see src/lib/stores/theme.ts).
  * These tokens feed:
- *   1. daisyUI custom themes (tailwind.config.js `daisyui.themes`), which repaint
- *      every existing daisyUI component (btn, badge, card, alert, progress, ...)
- *      without rewriting them.
- *   2. Tailwind semantic colors (tailwind.config.js `theme.extend.colors`), which
- *      the new screens (phase 1+) consume via classes like `bg-card`, `border-default`,
- *      `text-subtle`, `text-accent`, `bg-ok/12`.
+ *   Tailwind semantic colors (the `@theme` block in src/app.css), which the screens
+ *   consume via classes like `bg-card`, `border-default`, `text-subtle`, `text-accent`,
+ *   `bg-ok/12`. (They also fed daisyUI's custom themes until daisyUI left, decisions/091.)
  *
  * Variable naming convention: `--<group>-<role>`. The values themselves are verbatim
  * from the design handoff (spec §4.1), except where marked "FIXED" below — any deviation
  * from a spec value is documented in the Phase 0 report.
  *
- * Tokens with the `-rgb` suffix store the same value as an "R G B" triple (no `rgb()`),
- * to enable Tailwind's opacity modifier (`bg-ok/12`), which requires
- * `rgb(var(--x-rgb) / <alpha-value>)` instead of a fixed hex.
+ * Tokens with the `-rgb` suffix store the same value as an "R G B" triple (no `rgb()`).
+ * app.css wraps them as `rgb(var(--x-rgb))`; Tailwind 3's opacity modifier (`bg-ok/12`)
+ * needed the bare triple for its `<alpha-value>`, and the triples stayed: Tailwind 4 mixes
+ * the wrapped color with `transparent` instead, so it would work on a hex too.
  */
 
 [data-theme='aad-dark'] {

@@ -87,7 +87,7 @@ func handleFilters(server *Server) http.HandlerFunc {
 }
 
 // handleFilter is PUT /filters/{id} (the whole filter; the id stays) and DELETE /filters/{id}. A
-// list the filter names must exist (lists.json).
+// list the filter names must exist (the lists table).
 func handleFilter(server *Server) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		store := filterStoreOr503(w)

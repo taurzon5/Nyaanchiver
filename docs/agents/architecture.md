@@ -14,13 +14,16 @@ src/cmd/cli/         → CLI binary (same package `main`, split by resource) tal
 src/internal/
   api/               → HTTP server, REST handlers, WebSocket, middleware
   daemon/            → Verification loop: Anilist → Nyaa → the user's qBittorrent → track episodes
-  files/             → Config, episode tracking (JSON files), library file removal and .nfo (Librarian)
+  files/             → Config (config.json), episode tracking and the other stores (tables of state.db), library file removal and .nfo (Librarian)
+  state/             → The app state: one SQLite database per data folder (state.db), one row per record, each table
+                       imported once from its old JSON file (decisions/218)
   anilist/           → GraphQL client for Anilist API
   nyaa/              → HTML scraper for Nyaa torrent site
   torrents/          → qBittorrent Web API backend (QBitBackend) and the placements, behind a TorrentBackend interface
-  frontend/          → Svelte 5 + Vite + Tailwind 3 web UI (compiled to Go embed). No
+  frontend/          → Svelte 5 + Vite + Tailwind 4 web UI (compiled to Go embed). No
                        component library: the primitives live in components/ui/ and the
-                       colors in lib/design/tokens.css (decisions/091)
+                       colors in lib/design/tokens.css (decisions/091). There is no
+                       tailwind.config.js: the theme is the `@theme` block in src/app.css
   notifications/     → Webhook template interpolation and HTTP firing. Called by daemon on the episode events and the alerts (`daemon/health.go`); by job queue on DownloadCompleted.
   logger/            → zerolog-based structured logger (console + rotating file)
   datadir/           → The data dir path (~/.autoAnimeDownloader, %APPDATA%\.autoAnimeDownloader) — leaf package
@@ -47,11 +50,11 @@ The daemon ships as a single self-contained binary, but it is **not** a torrent 
      ([decisions/190](decisions/190-a-check-matches-the-stored-daily-sweep-not-nyaa.md),
      [decisions/191](decisions/191-the-search-queue-runs-the-online-searches-on-its.md))
    - Place each new torrent (decide every file's library path, `registerPlacement`), then add it to qBittorrent (`TorrentBackend.Add`)
-   - Record downloaded episodes in `episodes.json` — skip re-downloads
+   - Record downloaded episodes in the `downloaded_episodes` table — skip re-downloads
    - qBittorrent writes the torrent straight into `completed_anime_path` (the Jellyfin library), under the planned paths, and keeps **seeding** it there; on completion an `organize` job finalizes the placement (`.part` names, a staged torrent's move) and records the library paths
 
 2. **Found files** (on demand, [decisions/215](decisions/215-a-file-already-on-disk-is-tied-to-its-nyaa.md)): the user scans any folder of anime
-   downloaded elsewhere (`daemon/found.go`, `found_files.json`); each video file's anime is guessed
+   downloaded elsewhere (`daemon/found.go`, the `found_files` table); each video file's anime is guessed
    from its names, the anime's torrents are found (stored sweeps, then one search of the search
    queue's slot), and a torrent ties to a file only by exact length plus sampled piece hashes from
    its `.torrent` file. A match is adopted in place: a placement over the files on disk, the torrent
@@ -63,35 +66,58 @@ The daemon ships as a single self-contained binary, but it is **not** a torrent 
 
 ## Configuration & State Files
 
+The user's settings are a file; the app's state is **one SQLite database**, `state.db`, in the same
+folder ([decisions/218](decisions/218-app-state-lives-in-one-sqlite-database-one-row-per.md)).
+
 | File | Location (Linux) | Purpose |
 |------|-----------------|---------|
-| `config.json` | `~/.autoAnimeDownloader/` | User settings (Anilist usernames, paths, intervals) |
-| `downloaded_episodes` | `~/.autoAnimeDownloader/` | Tracks downloaded episodes (JSONL, no extension) |
-| `blocked_episodes` | `~/.autoAnimeDownloader/` | Episodes to skip (JSON array of `{anime_id, episode}`, no extension). The old format (an array of AniList node ids) is discarded with a warning when read — see decisions/052 |
-| `anime_settings` | `~/.autoAnimeDownloader/` | Per-anime settings keyed by AniList **media** ID (JSON map, no extension). Also holds the app's **blacklist** (`blacklisted`: when, the name/cover/format the Blacklist page shows, the hashes it paused): there is no `blacklist` file ([decisions/155](decisions/155-the-apps-blacklist-stops-checking-and-downloading.md)) |
-| `standalone_animes` | `~/.autoAnimeDownloader/` | Media IDs tracked **without** being in any AniList list (JSON array of IDs, no extension) |
-| `anilist_cache` | `~/.autoAnimeDownloader/` | Snapshot of the `anilist` caches (MAL lists and the MAL→AniList id mapping included), so the app survives AniList being down (JSON, no extension). **Opaque** bytes to `files` on purpose: the schema belongs to `anilist` (`persist.go`), and that's what keeps `files` from importing `anilist` just to persist its cache. Disposable — deleting it only costs an outage with no safety net until the next fetch |
+| `config.json` | `~/.autoAnimeDownloader/` | User settings (Anilist usernames, paths, intervals). Stays a file on purpose: the user reads and edits it, `config set` writes it |
+| `state.db` (+ `state.db-wal`, `state.db-shm` while open) | `~/.autoAnimeDownloader/` | Every store's records, one table per store (below), opened once per data folder by `internal/state` |
+| `<name>.migrated` | `~/.autoAnimeDownloader/` (and `sweeps/`, `nyaa-files/`, `browser/`) | The JSON state files of a version before `state.db`, each renamed after its one-time import: the import's backup and the way back for a downgrade. Nothing reads them |
 | `daemon.log` | `~/.autoAnimeDownloader/` | Rotating log file |
-| `pending_jobs.json` | `~/.autoAnimeDownloader/` | Persisted job queue (`organize` jobs) |
-| `releases.json` | `~/.autoAnimeDownloader/` | What each added torrent was, by info hash: release name, Nyaa page, seeders when chosen, how it came, the tags parsed from its name, the episodes added from it (`files.ReleaseStore`, written by `daemon.recordRelease` at every add, [decisions/150](decisions/150-what-a-torrent-was-is-recorded-once-per-info-hash.md)) |
-| `reviews.json` | `~/.autoAnimeDownloader/` | The releases held for review and the remembered rejections (`files.ReviewStore`, set in `main.go` with `daemon.SetReviewStore`). Written at the end of each anime's pass (`syncHeld`): new holds join, a hold whose episodes are no longer missing leaves ([decisions/172](decisions/172-a-close-but-unsure-name-is-held-for-review.md)) |
-| `sweeps/` | `~/.autoAnimeDownloader/` | The daily sweeps: one `<unix seconds>.json` per sweep (`files.SweepStore`), the uploads it read by category and, per category, the newest upload id read, where the next sweep stops. Kept `sweep_keep_days`. A check matches the last day's; an anime the app hadn't seen, all of them; an airing anime with `airing_pick: "wait"`, the last two days plus the wait (decisions/192) ([decisions/190](decisions/190-a-check-matches-the-stored-daily-sweep-not-nyaa.md), [decisions/194](decisions/194-an-anime-the-app-hasnt-seen-gets-a-local-look.md)). Disposable: deleting it costs one catch-up read |
-| `search_queue.json` | `~/.autoAnimeDownloader/` | The **search queue** (`files.SearchQueueStore`): the anime waiting for an online search, oldest first, each with its misses and wait, the anime a check has seen (`known`) and the budget used this period. **Not `queues.json`**: those are the download queues the user makes, which order and rank the searches ([decisions/191](decisions/191-the-search-queue-runs-the-online-searches-on-its.md)) |
-| `op_ed.json` | `~/.autoAnimeDownloader/` | The creditless openings and endings taken (`files.OPEDStore`, set in `main.go` with `daemon.SetOPEDStore`): one record per anime with the torrent's hash, release and the files of it downloaded. Written **before** the add. It keeps an anime from being searched twice, makes the torrent referenced for `pruneOrphanPlacements` (it has no episode record), sends it to organize, and says which torrent `pruneOPED` removes when the anime's last episode goes ([decisions/211](decisions/211-a-finished-animes-creditless-openings-and-endings.md)) |
-| `replacements.json` | `~/.autoAnimeDownloader/` | **Find again**'s pending replacements (`files.ReplacementStore`): a new torrent and the records it replaced. `organizeTorrent` removes the replaced torrents (with their files, handed to Shoko too: then `forgetInShoko` deletes them where Shoko moved them and drops only those locations from Shoko; not one another record still uses) once the new one is organized; `HandleTorrentFailure` writes the old records back ([decisions/208](decisions/208-find-again-keeps-the-old-release-until-the-new-one.md)). Until then the old torrent has no record, and `pruneOrphanPlacements` counts its hash as referenced |
-| `queues.json` | `~/.autoAnimeDownloader/` | The **download queues** the user made: their order, each one's ranking and the anime it lists (`files.QueueStore`, set in `main.go` with `daemon.SetQueueStore`). The default queue is always in it, lists no anime (it holds every other) and ranks with `config.json`'s `priorities`. Not in `config.json`, because `PUT /config` writes the whole config a Settings tab loaded ([decisions/164](decisions/164-download-queues-search-in-their-order-and-rank.md)). They order the **search**, not the downloads: the download order is qBittorrent's own queue |
-| `lists.json` | `~/.autoAnimeDownloader/` | The **lists made in the app** (`files.ListStore`, set in `main.go` with `daemon.SetListStore`): each list's sources, anime picked one by one and exceptions, in the order made. What a source holds is not stored: it comes from the last check's fetch, in memory (`daemon.passMembership`, [decisions/199](decisions/199-a-list-made-in-the-app-is-its-sources-plus-the.md)) |
-| `filters.json` | `~/.autoAnimeDownloader/` | The **filters** (`files.FilterStore`, set in `main.go` with `daemon.SetFilterStore`): each filter's lists, priority, kinds, "when the name doesn't say" mode and fields ([decisions/200](decisions/200-a-release-is-taken-by-the-highest-priority-filter.md)) |
-| `nyaa-files/` | `~/.autoAnimeDownloader/` | One `<nyaa id>.json` per torrent file list read from Nyaa, kept forever ([decisions/163](decisions/163-a-megapack-is-a-torrent-whose-files-map-onto-two.md)), and one `<nyaa id>.torrent` per `.torrent` file the found files read (`nyaa.FetchTorrentMetafile`, [decisions/215](decisions/215-a-file-already-on-disk-is-tied-to-its-nyaa.md)) |
-| `found_files.json` | `~/.autoAnimeDownloader/` | The video files the user scanned for matching (`files.FoundStore`, set in `main.go` with `daemon.SetFoundStore`): each one's anime, state (`no_anime`, `waiting`, `unmatched`, `failed`, `adopted`), reason and matched torrent. Forgetting an entry never touches the file ([decisions/215](decisions/215-a-file-already-on-disk-is-tied-to-its-nyaa.md)) |
-| `placements.json` | `~/.autoAnimeDownloader/` | Where every file of each torrent the app added lives (`torrents/placement.go`), by hash, paths relative to the library or the torrent's download root. Client state the app keeps, outside the library, so it survives a library path change |
-| `session.db.retired` | `~/.autoAnimeDownloader/` | The built-in client's (rain's) resume database, renamed from `session.db` by `daemon.RetireRain` at the first start without rain; its presence is what makes that pass run once. Nothing reads it: kept only in case an import is ever built. There is no `session.db` or `queue.json` any more |
+| `nyaa-files/` | `~/.autoAnimeDownloader/` | One `<nyaa id>.torrent` per `.torrent` file the found files read (`nyaa.FetchTorrentMetafile`, [decisions/215](decisions/215-a-file-already-on-disk-is-tied-to-its-nyaa.md)). The file lists that were `<nyaa id>.json` here are the `nyaa_files` table |
+| `session.db.retired` | `~/.autoAnimeDownloader/` | The built-in client's (rain's) resume database, renamed from `session.db` by `daemon.RetireRain` at the first start without rain; its presence is what makes that pass run once. Nothing reads it: kept only in case an import is ever built. There is no `session.db` or `queue.json` any more. Not the app's `state.db` |
 | `crash.log` | `~/.autoAnimeDownloader/` | Where the Go runtime writes a fatal panic (`debug.SetCrashOutput`, set in `main.go` before `logger.Init`). Empty on a clean run |
 | `crash-pending.log` | `~/.autoAnimeDownloader/` | The previous run's crash, promoted from `crash.log` at boot. Its existence is `pending_crash_at` in `/status` |
 | `crashes/` | `~/.autoAnimeDownloader/` | Handled crashes (`crash-<yyyymmdd-hhmmss>.log`, named from the crash's mtime), newest 5 kept |
-| `notification_state` | `~/.autoAnimeDownloader/` | What the alert notifications already said (JSON, no extension), owned by `notifications/state.go`: a state alert fires on the edge and a restart neither repeats it nor forgets a recovery. Missing/corrupted = starts empty with a warning; disposable — deleting it costs at most one round of repeated alerts ([decisions/127](decisions/127-a-state-alert-fires-on-the-edge-and-remembers-it.md)) |
-| `browser/` | `~/.autoAnimeDownloader/` | The in-app browser's: `profile/` (Firefox's profile — cookies, tabs, uBlock Origin and the gathering add-on in `extensions/`), `home/` (Firefox's `HOME`), `run/` (rewritten at each start: the display's Xauthority, KasmVNC's password file, the LAN certificate, `kasmvnc.log`, `firefox.log`) and `gathered.json` (the gathered list, `browser.Store`). Deleting `profile/` signs out of every site and reinstalls uBlock Origin at the next start |
+| `browser/` | `~/.autoAnimeDownloader/` | The in-app browser's: `profile/` (Firefox's profile — cookies, tabs, uBlock Origin and the gathering add-on in `extensions/`), `home/` (Firefox's `HOME`), `run/` (rewritten at each start: the display's Xauthority, KasmVNC's password file, the LAN certificate, `kasmvnc.log`, `firefox.log`). Deleting `profile/` signs out of every site and reinstalls uBlock Origin at the next start. The gathered list that was `gathered.json` here is the `gathered` table |
 | `download_root.id` | `~/.autoAnimeDownloader/` | Id of the library the backend is bound to. Its twin is `<library>/.aad_root` (it was `<library>/.torrents/.aad_root` in hardlink mode; the first connect after the upgrade reads that one when the new one is missing, so it is no swap, and writes the new one); the pair is how a moved/trashed/replaced library is detected — see decisions/034 |
+
+**The tables of `state.db`.** Each is named after the file it imports once (the name without
+`.json`, `-` made `_`), and every one has the same shape: `key TEXT PRIMARY KEY, pos INTEGER, body
+TEXT`, the record's JSON in `body`. Map stores key by their map key, list stores by the record's id
+and keep their order in `pos`, and a store that was one object is one row under the key `""`.
+
+| Table | Store (constructor) | Key | Purpose |
+|-------|---------------------|-----|---------|
+| `downloaded_episodes` | `files.FileManager` | `<anime id>:<episode>` (list) | The downloaded episodes — skip re-downloads |
+| `blocked_episodes` | `files.FileManager` | `<anime id>:<episode>` (list) | Episodes to skip. The old file's format (an array of AniList node ids) is discarded with a warning at the import — see decisions/052 |
+| `anime_settings` | `files.FileManager` | AniList **media** id | Per-anime settings. Also holds the app's **blacklist** (`blacklisted`: when, the name/cover/format the Blacklist page shows, the hashes it paused): there is no `blacklist` table ([decisions/155](decisions/155-the-apps-blacklist-stops-checking-and-downloading.md)) |
+| `standalone_animes` | `files.FileManager` | media id (list) | Media IDs tracked **without** being in any AniList list |
+| `anilist_cache` | `files.FileManager` | `""` (one row) | Snapshot of the `anilist` caches (MAL lists and the MAL→AniList id mapping included), so the app survives AniList being down. **Opaque** bytes to `files` on purpose: the schema belongs to `anilist` (`persist.go`), and that's what keeps `files` from importing `anilist` just to persist its cache. Disposable — emptying it only costs an outage with no safety net until the next fetch |
+| `pending_jobs` | `daemon.NewJobQueue` | job id (list) | Persisted job queue (`organize` jobs) |
+| `releases` | `files.NewReleaseStore` | info hash | What each added torrent was: release name, Nyaa page, seeders when chosen, how it came, the tags parsed from its name, the episodes added from it (written by `daemon.recordRelease` at every add, [decisions/150](decisions/150-what-a-torrent-was-is-recorded-once-per-info-hash.md)) |
+| `reviews` | `files.NewReviewStore` | `""` (one row) | The releases held for review and the remembered rejections (set in `main.go` with `daemon.SetReviewStore`). Written at the end of each anime's pass (`syncHeld`): new holds join, a hold whose episodes are no longer missing leaves ([decisions/172](decisions/172-a-close-but-unsure-name-is-held-for-review.md)) |
+| `sweeps` | `files.NewSweepStore` | the sweep's unix seconds | The daily sweeps, one row each: the uploads it read by category and, per category, the newest upload id read, where the next sweep stops. Kept `sweep_keep_days`. A check matches the last day's; an anime the app hadn't seen, all of them; an airing anime with `airing_pick: "wait"`, the last two days plus the wait (decisions/192) ([decisions/190](decisions/190-a-check-matches-the-stored-daily-sweep-not-nyaa.md), [decisions/194](decisions/194-an-anime-the-app-hasnt-seen-gets-a-local-look.md)). Disposable: emptying it costs one catch-up read |
+| `search_queue` | `files.NewSearchQueueStore` | `""` (one row) | The **search queue**: the anime waiting for an online search, oldest first, each with its misses and wait, the anime a check has seen (`known`) and the budget used this period. **Not `queues`**: those are the download queues the user makes, which order and rank the searches ([decisions/191](decisions/191-the-search-queue-runs-the-online-searches-on-its.md)) |
+| `op_ed` | `files.NewOPEDStore` | `""` (one row) | The creditless openings and endings taken (set in `main.go` with `daemon.SetOPEDStore`): one record per anime with the torrent's hash, release and the files of it downloaded. Written **before** the add. It keeps an anime from being searched twice, makes the torrent referenced for `pruneOrphanPlacements` (it has no episode record), sends it to organize, and says which torrent `pruneOPED` removes when the anime's last episode goes ([decisions/211](decisions/211-a-finished-animes-creditless-openings-and-endings.md)) |
+| `replacements` | `files.NewReplacementStore` | the new torrent's hash (list) | **Find again**'s pending replacements: a new torrent and the records it replaced. `organizeTorrent` removes the replaced torrents (with their files, handed to Shoko too: then `forgetInShoko` deletes them where Shoko moved them and drops only those locations from Shoko; not one another record still uses) once the new one is organized; `HandleTorrentFailure` writes the old records back ([decisions/208](decisions/208-find-again-keeps-the-old-release-until-the-new-one.md)). Until then the old torrent has no record, and `pruneOrphanPlacements` counts its hash as referenced |
+| `queues` | `files.NewQueueStore` | queue id (list) | The **download queues** the user made: their order, each one's ranking and the anime it lists (set in `main.go` with `daemon.SetQueueStore`). The default queue is always in it, lists no anime (it holds every other) and ranks with `config.json`'s `priorities`. Not in `config.json`, because `PUT /config` writes the whole config a Settings tab loaded ([decisions/164](decisions/164-download-queues-search-in-their-order-and-rank.md)). They order the **search**, not the downloads: the download order is qBittorrent's own queue |
+| `lists` | `files.NewListStore` | list id (list) | The **lists made in the app** (set in `main.go` with `daemon.SetListStore`): each list's sources, anime picked one by one and exceptions, in the order made. What a source holds is not stored: it comes from the last check's fetch, in memory (`daemon.passMembership`, [decisions/199](decisions/199-a-list-made-in-the-app-is-its-sources-plus-the.md)) |
+| `filters` | `files.NewFilterStore` | filter id (list) | The **filters** (set in `main.go` with `daemon.SetFilterStore`): each filter's lists, priority, kinds, "when the name doesn't say" mode and fields ([decisions/200](decisions/200-a-release-is-taken-by-the-highest-priority-filter.md)) |
+| `nyaa_files` | `nyaa.SetFileListCacheDir` | Nyaa id | Each torrent file list read from Nyaa, kept forever ([decisions/163](decisions/163-a-megapack-is-a-torrent-whose-files-map-onto-two.md)) |
+| `found_files` | `files.NewFoundStore` | the entry's id (list) | The video files the user scanned for matching (set in `main.go` with `daemon.SetFoundStore`): each one's anime, state (`no_anime`, `waiting`, `unmatched`, `failed`, `adopted`), reason and matched torrent. Forgetting an entry never touches the file ([decisions/215](decisions/215-a-file-already-on-disk-is-tied-to-its-nyaa.md)) |
+| `placements` | `torrents.newPlacementStore` | info hash | Where every file of each torrent the app added lives, paths relative to the library or the torrent's download root. Client state the app keeps, outside the library, so it survives a library path change |
+| `shoko` | `shoko.NewStore` | `""` (one row) | The synced state of the Shoko library |
+| `notification_state` | `notifications.OpenState` | `""` (one row) | What the alert notifications already said: a state alert fires on the edge and a restart neither repeats it nor forgets a recovery. Unreadable = starts empty with a warning; disposable — emptying it costs at most one round of repeated alerts ([decisions/127](decisions/127-a-state-alert-fires-on-the-edge-and-remembers-it.md)) |
+| `gathered` | `browser.NewStore` | `release:<id>` / `page:<url>` | The in-app browser's gathered list (`browser.Store`), imported from `browser/gathered.json` |
+
+Besides those, `state.db` has `schema_version` (the layout of its own tables) and `imports` (one row
+per table whose old file was imported: what stops a second import, also of a table emptied since).
+**There is no `releases.json`, `placements.json`, `downloaded_episodes`… any more**: after the first
+start of this version each is `<name>.migrated`, and a JSON file that appears again (an older version
+ran) is never read. An older version started on a migrated folder finds no JSON and starts empty
+([decisions/218](decisions/218-app-state-lives-in-one-sqlite-database-one-row-per.md)).
 
 Windows uses `%APPDATA%\.autoAnimeDownloader\` for **all** the config/state files above (note the leading dot — same folder name as on Linux). The path is computed in **one** place, `datadir.Path()` — every file above (and the logger, the CLI's PID file and the crash files) goes through it. It's a leaf package on purpose: `files` imports `logger`, so the function can't live in `files`. There is no dotless `%APPDATA%\AutoAnimeDownloader\` variant. Both halves, "one place" and "leaf", are enforced by a test, together with the other import rules the docs state ([testing.md](testing.md#architecture-rules-are-tested)).
 
@@ -141,11 +167,11 @@ Key endpoints:
 | `POST` | `/api/v1/standalone-animes` | `handleStandaloneAnimeAdd` | `endpoint_standalone_animes.go` — body `{"media_id":21,"magnet":"…"}` with `magnet` optional; optional `name`/`nyaa_id`/`size_bytes` for coverage and the disk guard, and `category`, the row's Nyaa category, for the release's parse ([decisions/181](decisions/181-a-releases-subtitle-defaults-follow-its-nyaa.md)) (no `name` → the magnet's `dn`; a one-episode entry with no readable range still records episode 1, [decisions/123](decisions/123-a-one-episode-entry-covers-episode-1-even-when-the.md)). No magnet: the anime is tracked and **follows the search queue**: the answer is `{"added": 0, "queued": true}` and a check starts at once for its local look in the stored sweeps; `"now": true` ("Download now") auto-picks at once instead (CLI `animes add --now`, [decisions/194](decisions/194-an-anime-the-app-hasnt-seen-gets-a-local-look.md)). Magnet: 409s first, then `DownloadStandaloneAnimeWithMagnet` adds the torrent then writes the id (not the handler); records only covered aired episodes. 400 `INVALID_MAGNET` if the value lacks the `magnet:` prefix. Answers `{"added": N}`; 409 `LIBRARY_NOT_CONFIGURED` / `ALREADY_STANDALONE` / `ALREADY_TRACKED` / `ALREADY_DOWNLOADED` A blacklisted anime is refused with 409 `BLACKLISTED` unless the body has `"unblacklist": true`, which lifts it first (CLI: `animes add --unblacklist`). `queue` puts the anime in that download queue before its first search (400 `QUEUE_NOT_FOUND`; CLI `animes add --queue`). `skip_files` (magnet only, else 400 `INVALID_SKIP_FILES`): the torrent files unticked in the picker, by Nyaa's paths; qBittorrent never downloads them, the disk guard counts the rest, and an episode left with no file gets no record; file choice always works, there is no `FILE_SELECTION_UNSUPPORTED` ([decisions/165](decisions/165-a-torrents-files-are-chosen-with-qbittorrents-file.md)). CLI `animes add --skip-file` |
 | `DELETE` | `/api/v1/standalone-animes/{id}?delete_episodes=<bool>` | `handleStandaloneAnimeRemove` | `endpoint_standalone_animes.go` — without `delete_episodes` the episodes stay and are marked `ManuallyManaged`. Either way the anime's `blocked_episodes` entries are cleared (`clearAnimeBlocks`) — not in `RemoveStandaloneAnime`, which the pass also calls when the anime enters a list and the blocks must stay |
 | `DELETE` | `/api/v1/animes/{id}?delete_files=<bool>&blacklist=<bool>` | `handleAnimeDelete` | `endpoint_blacklist.go` — a standalone is removed (`removeStandaloneAnime`, shared with the route above). A list anime can't be: `delete_files` deletes and **blocks** its episodes, `blacklist` blacklists it, neither = 409 `ON_A_LIST`. CLI: `animes remove` ([decisions/155](decisions/155-the-apps-blacklist-stops-checking-and-downloading.md)) |
-| `GET` | `/api/v1/reviews?anime=` | `handleReviews` | `endpoint_reviews.go` — the releases held for review (`reviews.json`, newest first; [decisions/172](decisions/172-a-close-but-unsure-name-is-held-for-review.md)); with `anime`, also its remembered `rejected`. CLI `reviews list`. A held release with `kind: "large"` is a sure match over `ask_first_above_gb` waiting for the user's OK ([decisions/196](decisions/196-a-download-over-the-ask-first-size-waits-for-the.md)) |
-| `POST` | `/api/v1/reviews/{id}/accept` | `handleReviewAccept` | `daemon.AcceptHeld`: one episode through `ManualDownloadEpisodeWithMagnet`, a pack or movie through its own range, recording **only** the episodes it was held for; the title becomes a learned alias ([decisions/173](decisions/173-an-anime-s-aliases-are-searched-last-and-matched.md)) and the other held releases of that title leave the list. Origin `review` in `releases.json`. 404 `REVIEW_NOT_FOUND`. CLI `reviews accept`. A `large` one keeps no alias and records origin `approved` |
+| `GET` | `/api/v1/reviews?anime=` | `handleReviews` | `endpoint_reviews.go` — the releases held for review (the `reviews` table, newest first; [decisions/172](decisions/172-a-close-but-unsure-name-is-held-for-review.md)); with `anime`, also its remembered `rejected`. CLI `reviews list`. A held release with `kind: "large"` is a sure match over `ask_first_above_gb` waiting for the user's OK ([decisions/196](decisions/196-a-download-over-the-ask-first-size-waits-for-the.md)) |
+| `POST` | `/api/v1/reviews/{id}/accept` | `handleReviewAccept` | `daemon.AcceptHeld`: one episode through `ManualDownloadEpisodeWithMagnet`, a pack or movie through its own range, recording **only** the episodes it was held for; the title becomes a learned alias ([decisions/173](decisions/173-an-anime-s-aliases-are-searched-last-and-matched.md)) and the other held releases of that title leave the list. Origin `review` in the `releases` table. 404 `REVIEW_NOT_FOUND`. CLI `reviews accept`. A `large` one keeps no alias and records origin `approved` |
 | `POST` | `/api/v1/reviews/{id}/reject` | `handleReviewReject` | `{remember_release, remember_title}`, both optional and independent; neither only takes it off the list. CLI `reviews reject --release --title`. On a `large` one, `remember_release` is Skip: the pass then leaves that release out (`daemon.withoutUserSkipped`). CLI `reviews skip` |
 | `DELETE` | `/api/v1/reviews/rejections?anime=&name=\|title=` | `handleReviewRejection` | undoes one rejection. CLI `reviews unreject` |
-| `GET` | `/api/v1/found-files` | `handleFoundFiles` | `endpoint_found.go` — the found files (`found_files.json`) and the running or last scan ([decisions/215](decisions/215-a-file-already-on-disk-is-tied-to-its-nyaa.md)). CLI `found list` |
+| `GET` | `/api/v1/found-files` | `handleFoundFiles` | `endpoint_found.go` — the found files (the `found_files` table) and the running or last scan ([decisions/215](decisions/215-a-file-already-on-disk-is-tied-to-its-nyaa.md)). CLI `found list` |
 | `POST` | `/api/v1/found-files/scan` | `handleFoundScan` | `{folder}`, absolute, any folder; 202, the scan runs in the background (`daemon.StartFoundScan`); 409 `SCAN_RUNNING`. Scanning a folder again queues its unmatched and failed files again. CLI `found scan` |
 | `POST` | `/api/v1/found-files/{id}/anime` | `handleFoundAnime` | `{anime_id, same_folder}`: the anime by hand (every file of the folder not adopted with `same_folder`); 404 `ANIME_NOT_FOUND` when AniList has none. CLI `found anime [--folder]` |
 | `POST` | `/api/v1/found-files/{id}/torrent` | `handleFoundTorrent` | `{nyaa}`: a Nyaa id or `/view/<id>` address the file came from, tried alone with no search; needs the anime first. CLI `found torrent` |
@@ -172,7 +198,7 @@ Key endpoints:
 | `PUT` | `/api/v1/queues/{id}/priorities` | `handleQueuePriorities` | The queue's ranking, decoded over its saved one; for `default` it writes `config.json`'s `priorities` through `savePart`, like `PUT /config/priorities`. CLI `queues priorities set` (one queue or several) |
 | `PUT` | `/api/v1/animes/{id}/queue` | `handleAnimeQueue` | `{"queue": "<id>"}` (`default` or `""` for the default queue); the anime need not be tracked. 400 `QUEUE_NOT_FOUND`. CLI `animes queue` |
 | `GET/PUT` | `/api/v1/animes/{id}/settings` | `handleAnimeSettings` | `endpoint_anime_settings.go` — partial PUT: `progress`, `shoko` (a Shoko match by hand: `series_id`+`offset`, `none`, or `auto` to clear), `shoko_pack_episodes` (`download`, `remove`, or `default` to clear), `root` (a download folder's name, `""` to drop it, [decisions/154](decisions/154-several-download-roots-each-placement-records-its.md)), and `op_ed` (`on`, `off`, or `default` to follow the queue, [decisions/211](decisions/211-a-finished-animes-creditless-openings-and-endings.md)). CLI: `animes settings` |
-| `GET` | `/api/v1/animes/{id}/releases` | `handleAnimeReleases` | `endpoint_anime_releases.go` — one card per torrent the anime's episode records point at, joined by hash with `releases.json` and the client's list (state: downloading, queued, seeding, stopped, released, missing), then, with `keep_removed_release_cards`, the recorded torrents of the anime nothing points at any more (`removed`). `recorded: false` = added before the store existed: name and size from the client, tags parsed from that name. CLI: `animes releases` |
+| `GET` | `/api/v1/animes/{id}/releases` | `handleAnimeReleases` | `endpoint_anime_releases.go` — one card per torrent the anime's episode records point at, joined by hash with the `releases` table and the client's list (state: downloading, queued, seeding, stopped, released, missing), then, with `keep_removed_release_cards`, the recorded torrents of the anime nothing points at any more (`removed`). `recorded: false` = added before the store existed: name and size from the client, tags parsed from that name. CLI: `animes releases` |
 | `POST` | `/api/v1/animes/{id}/debug` | `handleAnimeDebug` | `endpoint_anime_debug.go` — the `--debug-anime` pass run by the live daemon; trace goes to the daemon log, summary in the response. Minutes long: `Client.RunAnimeDebug` uses its own timeout, not the client's 30s |
 | `GET` | `/api/v1/animes/{id}/episodes` | `handleAnimeEpisodes` | `endpoint_anime_episodes.go` — `in_shoko`/`shoko_file` per episode and a `shoko` block (status, series, offset, by hand), both from the last pass's `ShokoService.AnimeStatus`, `handed_to_shoko` from the record (downloaded into Shoko's drop folder, "Waiting for Shoko" until `in_shoko`, [decisions/152](decisions/152-a-library-that-is-a-shoko-drop-folder-releases.md)), and in the `shoko` block the pack choice (`pack_episodes`, `keep_pack_episodes`, `keep_pack_episodes_default`, [decisions/153](decisions/153-a-packs-episodes-already-in-shoko-are-removed-for.md)); `accounts` is every configured account that has the anime, in **any** list status, each with its own status/progress/score (the "On lists" panel). The top-level `status` is one arbitrary account's: read `accounts` instead. `score` is 0–10 whatever the account's own format; `score_raw` + `score_format` are the same score in the account's own format (MAL: always `POINT_10`), absent when the format is unknown (old cache snapshots), and the screen then falls back to `score`. Only `getMediaListEntry` asks for them (`score(format: POINT_10_DECIMAL)`, `rawScore: score`, `user { avatar mediaListOptions { scoreFormat } }`); every other query leaves them empty. `waiting` (`sweep`\|`queue`) marks an aired, unwatched, missing episode not in Shoko or blocked, with `next_sweep_at`, only on a daemon with the sweep and for an anime the last check followed ([decisions/209](decisions/209-get-now-takes-a-waiting-episode-the-way-the-check.md)) |
 | `GET` | `/api/v1/animes/{id}/torrent-candidates?q=` | `handleTorrentCandidates` | `endpoint_torrent_candidates.go` — ranked whole-title list, cap 8. Empty `items` is 200 (`[]`, not null). `{id}` need not be tracked. `q` skips title variants and season/part. `queue` searches and ranks as that download queue would (its Nyaa categories too), for Add anime before the anime is in it ([decisions/164](decisions/164-download-queues-search-in-their-order-and-rank.md)); every item carries its Nyaa `category`, which the add sends back; without it, the anime's own queue ranks, as the pass does. Does not fetch `/view/<id>`. `media` is the AniList identity already fetched for the search (title, `cover_image` medium, format, episodes). 502 `NYAA_UNAVAILABLE`. 404 `ANIME_NOT_FOUND` |
@@ -280,11 +306,11 @@ sweeps of the last two days plus the wait for an airing anime with `airing_pick:
 (decisions/192), and the RSS feed on top for an airing anime with right-away on. Only **without a sweep store** (the tests, which
 never call `SetSweepStore`) does the check search online as before, so the golden set and the
 orchestration tests still exercise the online searches. After the anime loop `observeQueue`
-writes what stays missing into `search_queue.json`. Three goroutines run beside the loop and stop
+writes what stays missing into the `search_queue` table. Three goroutines run beside the loop and stop
 with it: `runSweepScheduler` (`sweep.go`, the sweep at `sweep_hour` and the catch-up at start, then
 `KickCheck`), `runSearchQueueWorker` (`searchqueue.go`) and the loop itself, which a `checkKick`
-wakes early. **Two unrelated "queues":** the download queues (`queues.go`, `queues.json`, the
-user's, order and rank) and the search queue (`searchqueue.go`, `search_queue.json`, the budget).
+wakes early. **Two unrelated "queues":** the download queues (`queues.go`, the `queues` table, the
+user's, order and rank) and the search queue (`searchqueue.go`, the `search_queue` table, the budget).
 A queued search (`searchOneAnime`) writes new records and held releases only, never deletes:
 deleting is the check's ([decisions/191](decisions/191-the-search-queue-runs-the-online-searches-on-its.md)).
 The hand actions (picker, manual episode download, `debug-anime`, an add with "Download now") still
@@ -292,17 +318,17 @@ search Nyaa directly and skip the queue.
 
 **Creditless openings and endings** (`oped.go`, [decisions/211](decisions/211-a-finished-animes-creditless-openings-and-endings.md))
 are a search of their own, never the pass's packs. After the check, on the reloaded
-`episodes.json`, `observeOPED` gives a finished anime with everything in the library one search
+the `downloaded_episodes` table, `observeOPED` gives a finished anime with everything in the library one search
 queue entry with the reason `op_ed`; `runQueuedSearch` hands it to `runQueuedOPEDSearch`, and the
 button to `GetOPEDNow`. Both end in `searchOPED` → `addOPED`, the third add path
 (`registerPlacement` before `backend.Add`, every other file in `Skip`). What bites: an anime can
-have an episode entry **and** an OP/ED entry in `search_queue.json`, so every reader of the entries
+have an episode entry **and** an OP/ED entry in the `search_queue` table, so every reader of the entries
 that means "the anime's episode search" filters on the reason (`observeQueue`,
 `applySearchResult`, `QueuedEpisodes`, `splitWaiting`); an OP/ED torrent has **no episode
 record**, so organize (`organizeTorrent` → `organizeOPED`), reconcile (`reconcileOPED`), the
 orphan sweep (`opedReferencedHashes`), the blacklist's pause (`unfinishedOPEDOf`), the failure
 handler (`HandleTorrentFailure` → `forgetFailedOPED`) and the cleanup (`pruneOPED`, end of pass)
-each read `op_ed.json` instead.
+each read the `op_ed` table instead.
 
 **Queues inside the pass** (`queues.go`): the pass's anime run in `queueGroups`, one download queue
 after the other, waiting for a group before the next; each anime's searcher carries its queue's
@@ -356,7 +382,7 @@ All three go through the `min_seeders` floor (`filterSearchResults`).
 unsure rows again against every name of the anime (other titles, native, aliases outright; synonyms
 only hold). Every
 consumer splits them off (`splitUnsure`) before ranking: the pass holds the ones for still-missing
-episodes (`heldRows` → `animeProcessResult.held` → `syncHeld` into `reviews.json`), the pickers, the
+episodes (`heldRows` → `animeProcessResult.held` → `syncHeld` into the `reviews` table), the pickers, the
 manual episode download and `RunAnimeDebug` drop them. A new consumer of the search functions must
 split too, or an unsure row becomes a candidate. Aliases reach the search through
 `defaultNyaaSearcherFor` ([decisions/173](decisions/173-an-anime-s-aliases-are-searched-last-and-matched.md)).
@@ -450,7 +476,7 @@ the entry's last episode — tie-break by count, see `sources.md`.
 becomes the range the torrent covers on the **series' absolute axis** (decisions/077). That is
 what stops cour 2 from re-downloading from Nyaa the season pack that is already on disk under
 cour 1. The daemon seeds the index (`resolveSeriesIndex`): the ids of the pass **plus** the
-`anime_id`s from `episodes.json` — the previous cour, already `COMPLETED`, left the pass universe,
+`anime_id`s from the `downloaded_episodes` table — the previous cour, already `COMPLETED`, left the pass universe,
 and it is its offset that converts the range (decisions/078). A resolve error is logged, it
 does not abort.
 
@@ -480,7 +506,7 @@ race and gets `ERR_CONNECTION_REFUSED`.
 **`jobs.go`** — a persisted job queue, to decouple organizing into the library from the verification
 loop. A single idempotent job, `organize` (replaced the old poll-based `rename_file` /
 `move_to_completed` / `notify_on_complete`). 5s tick, backoff `30s * 2^(n-1)` up to 10min, max 20
-attempts, persisted in `pending_jobs.json`. Idempotence: an episode with `LibraryPaths` already
+attempts, persisted in the `pending_jobs` table. Idempotence: an episode with `LibraryPaths` already
 filled counts as done — no second finalize and no re-firing the webhook — so the completion event and
 the reconciliation pass can both enqueue without fear. `organizeTorrent` only knows placed torrents:
 one with no placement (added by hand in qBittorrent's category) logs once and does nothing; there
@@ -499,7 +525,7 @@ its library files, and every reader of "is the torrent in the
 client" has to read `TorrentReleased` first: `selectEpisodes` (or the pass downloads it again),
 `removeEpisodesAndLinks` (nothing to remove), `clearLibraryPathsAfterRootSwap` (the library is
 gone, the flag goes too). `findCoveringPack` deliberately does NOT: a released pack is not on
-disk to be adopted. The pass takes the client snapshot BEFORE loading `episodes.json`: release writes the
+disk to be adopted. The pass takes the client snapshot BEFORE loading the `downloaded_episodes` table: release writes the
 flag and then removes, so that order is what keeps a just-released episode from reading as lost.
 
 **`retire_rain.go`** — `RetireRain`, at boot when `<data dir>/session.db` exists (an install that ran
@@ -535,10 +561,19 @@ which has its own phrase: it degrades, it does not break.
 **`debug.go`** — mirrors `processAnimeEpisodes` (enumeration, pack resolution, single fallback) so
 the debug pass reports the pipeline production actually runs
 ([decisions/058](decisions/058-runanimedebug-mirrors-processanimeepisodes.md)).
-No torrent backend and no `episodes.json`; output goes to `.debug_<animeId>_<N>/` in the caller's
+No torrent backend and no episode records; the state it reads (anime settings, Shoko) is read-only
+(`state.SetReadOnly`: it never creates `state.db` nor imports a JSON file, since it may run beside an
+installed daemon of another version, [decisions/218](decisions/218-app-state-lives-in-one-sqlite-database-one-row-per.md)); output goes to `.debug_<animeId>_<N>/` in the caller's
 cwd, **not** in `~/.autoAnimeDownloader`.
 
 ### `src/internal/files/` — persistence
+
+**Every store here keeps its records in a table of `state.db`** (`internal/state`, below), except
+`config.json`. The constructors still take the old JSON file's path (`NewReleaseStore(path)`,
+`NewManager(fs, configPath, episodesPath, …)`): its folder picks the database, its name the table,
+and the file itself is what the table imports once. `FileManager`'s imports read and rename through
+its `FileSystem`, so a test's `MockFileSystem` can hold the old file; the database itself is always
+on a real disk, in the folder of the state paths.
 
 **There is no `save_path`, no `Config.DownloadPath()` and no `library_mode`.** Backends are
 `Ensure`d with `completed_anime_path` itself; `LegacyDownloadDirName` (`.torrents`) exists only so
@@ -574,7 +609,8 @@ place; organize is `daemon.organizeTorrent`. `BackfillShowNFOs` is **not** on th
 interface — `main.go` holds the concrete `*organizer` — and only runs when
 `MigrateAnimeIDsToMedia` succeeded.
 
-**`parser.go`** — JSONL, one object per line. The legacy text format (`id:hash:name`) was removed
+**`parser.go`** — reads the old `downloaded_episodes` file for its one-time import: JSONL, one object
+per line. Nothing writes JSONL any more. The legacy text format (`id:hash:name`) was removed
 along with `EpisodeID`: with no anime id and no episode number, that record has no key
 (decisions/052).
 
@@ -651,7 +687,7 @@ real `airingSchedule` node when one exists, because AniList only keeps a window 
 
 **Identity: `Media.Id`, never `MediaList.Id`.** The same anime on several accounts appears once per
 account, each with its own `MediaList.Id`/`Progress`/`Status`, but the same `Media`. `Media.Id` is
-what `episodes.json`, `anime_settings`, the `/animes/{id}/*` routes and the AniList link use
+what the `downloaded_episodes` table, `anime_settings`, the `/animes/{id}/*` routes and the AniList link use
 ([decisions/043](decisions/043-an-animes-identity-is-mediaid-status-is-a-per.md)).
 Older installs are converted by `MigrateAnimeIDsToMedia`, with the pass aborting until it succeeds.
 
@@ -854,7 +890,7 @@ daemon callers that only have an id use `ViewURL`.
 
 **`megapack.go` — names that propose, file lists kept forever.** `MegapackSignals` reads a name
 (season range, "Complete Series", "+ Movies"); it only drives the picker's chip. A torrent's file
-list is kept in `nyaa-files/<nyaa id>.json` in the data folder once read (`SetFileListCacheDir`,
+list is kept in the `nyaa_files` table of `state.db` once read (`SetFileListCacheDir`,
 set in `cmd/daemon/main.go`; unset in tests and the debug run, which then read Nyaa every time).
 `FetchTorrentDetail`, `PackFileRange` and the description read write it, `PackFileRange` reads it; an
 empty list is never kept.
@@ -910,9 +946,9 @@ per-torrent loop. `videoExtEpisodeRegexp` is the one builder (from `videoExtensi
 Reads a Shoko library (v3 API, measured against v5.3.3: the facts are in the Shoko spec's "Measured
 against v5.3.3"; Shoko 6.0.0 works too: its renamed folder endpoint and hub events are read in
 `client.go` and `watch.go`, [decisions/148](decisions/148-shokos-change-events-refresh-only-the-series-they.md)); it never writes to Shoko beyond signing in and `ImportNewFiles`, the drop
-folder's "import new files" request. It imports no internal package.
+folder's "import new files" request. It imports no internal package but `state`, where `store.go` keeps its synced state.
 `client.go` is the API; `match.go` is `MatchEntry`/`OwnedOf`, the AniList-to-Shoko match through
-the MAL id ([decisions/146](decisions/146-an-anilist-entry-matches-a-shoko-series-through.md)); `store.go` is the synced state in `shoko.json`, one full sync then
+the MAL id ([decisions/146](decisions/146-an-anilist-entry-matches-a-shoko-series-through.md)); `store.go` is the synced state in the `shoko` table, one full sync then
 only files imported since the newest seen (`NewestImport`, `NewestImportIDs`); `watch.go` is the
 SignalR client for Shoko's change events (`/signalr/aggregate`; the `shoko` feed on Shoko 5, the
 `release` and `file` feeds on Shoko 6, whose events name AniDB anime and files that the daemon turns
@@ -929,7 +965,7 @@ passes: an event refreshes its series and works the matches out again (`rematch`
 the torrent.
 
 **A download folder in one of Shoko's import folders** (the folders read from Shoko and kept in
-`shoko.json`, `Store.ImportFolders`; `ShokoService.ShokoFolder` matches a root through
+the `shoko` table, `Store.ImportFolders`; `ShokoService.ShokoFolder` matches a root through
 `shoko_path_map`; `jobs.go`'s `shokoTakesTorrent` asks it for the torrent's root,
 `Placement.RootOr`, before the organize) is spread over three files, and none of them calls Shoko synchronously
 ([decisions/152](decisions/152-a-library-that-is-a-shoko-drop-folder-releases.md)):
@@ -1000,8 +1036,8 @@ the user does not move. The pair is how a moved/deleted/swapped library is detec
 (decisions/034). With no id recorded (first run or upgrade) it is **never** a swap, and a marker
 still in `<library>/.torrents/` (hardlink era) is read when the new one is missing, then written
 anew. The swap is latched by `Ensure` and read by `ConsumeRootSwap`, because the manual-download
-endpoints also call `Ensure`. `placements.json` lives **outside** the library, so it survives a
-library-path swap.
+endpoints also call `Ensure`. The `placements` table lives **outside** the library (in `state.db`), so
+it survives a library-path swap.
 
 **Placement** (`placement.go`): every torrent the app adds is placed — its files' library paths
 decided before the add — and qBittorrent applies it: a placed torrent is added at its root and
@@ -1108,7 +1144,7 @@ thing that ends a run). A clock fires only while its last problem is under `stuc
 an episode found late that then downloads slowly is not "stuck". Clocks of an anime outside the
 pass's `watching` set are dropped.
 
-The library alerts (`season_complete` onward) read `episodes.json` **again** after
+The library alerts (`season_complete` onward) read the `downloaded_episodes` table **again** after
 `handleSavedEpisodes`, not the start-of-pass snapshot: what the pass's own cleanup deleted is never
 reported. The `seeded` flag ([decisions/127](decisions/127-a-state-alert-fires-on-the-edge-and-remembers-it.md)) keeps the first pass after the
 upgrade from announcing the whole library (`episode_limit_reached`, `season_complete`).
@@ -1175,8 +1211,8 @@ list. Nothing here runs at boot: the Browser page's `POST /browser/start` starts
   with the app's address in `config.js`) posts each page; `Store.Add` keeps the page's links and
   lifts the releases — a Nyaa row (named, sized, with seeders and its magnet) or any magnet or
   `.torrent` link — keyed `nyaa-<id>`, else `btih-<info hash>`, else `url-<hash of the .torrent
-  URL>`. A release seen again keeps its star and sent marks. `gathered.json` is written 3 s after a
-  change and at shutdown (`Flush`). **Sending** a release to an anime is not here: the web UI hands
+  URL>`. A release seen again keeps its star and sent marks. The `gathered` table is saved (the
+  rows that changed) 3 s after a change and at shutdown (`Flush`). **Sending** a release to an anime is not here: the web UI hands
   its magnet to the torrent picker, which adds or replaces through the usual endpoints, then marks it
   sent.
 
@@ -1193,7 +1229,9 @@ announcement is deduped by the daemon (`daemon.NotifyUpdate`, `update_announced`
 
 ### `src/internal/diagnostics/` — bug report
 
-Builds the report bundle from **files in the data dir only** — config, `anime_settings`,
+Builds the report bundle from **the data dir only** — config, `anime_settings` (the table of `state.db`
+through `state.Existing`, which never creates the database; the file on an install this version never
+started),
 `daemon.log` (or the newest `daemon-*.log.gz` after a rotation), `crash-pending.log` — and never
 asks the running daemon. That's what lets the CLI `report` command build the same bundle
 with the daemon dead. The config is read as a raw map, **not** through `LoadConfigs`: a config that
@@ -1215,6 +1253,33 @@ the file by hand ([decisions/102](decisions/102-the-bug-report-has-no-backend-co
   `daemon_crashed` (`daemon.NotifyPreviousCrash`) — capture runs before the logger and the config
 - `environment.go` reads the OS through a `host` struct (goos/getenv/readFile) so the docker,
   systemd and desktop detection is testable without the real machine
+
+### `src/internal/state/` — the app state
+
+One SQLite database per data folder, `state.db`, through `modernc.org/sqlite` (pure Go: the builds
+stay `CGO_ENABLED=0`). Every store of the process shares one `*DB` per folder (`Open` keeps the
+map; one connection, so in-process transactions never fail busy) and has one `Table`
+([decisions/218](decisions/218-app-state-lives-in-one-sqlite-database-one-row-per.md)).
+
+- **A store keeps its whole-map logic.** `Rows` reads every row, `Save(rows)` makes the table hold
+  exactly those rows in one transaction, writing only what changed (a `List` table keeps its order
+  in `pos`, with gaps). `Put`/`Get`/`Delete` are for the folder stores (sweeps, file lists), whose
+  records are big and read one at a time. `Encode`/`Decode`/`EncodeMap`/`DecodeMap`/`LoadDoc` turn
+  records into rows and back.
+- **The import is lazy and runs once.** A `Table` does no I/O until first used; then it creates its
+  table and, unless `imports` names it, reads the old file with the store's own parser, writes the
+  rows and the mark in one transaction, and only then renames the file `<name>.migrated`. A missing
+  file marks it too. A file that fails to read or parse is left, unmarked, and `Rows`/`Get` return
+  that error for the process (writes still go through). **Trap for tests:** a JSON file written
+  after the store's first use is never read — write it before, or go through the store.
+- **`SetReadOnly`** is the debug run's: reads only, from an existing `state.db` or else the old
+  file in memory; never creates the database, never imports, a write fails.
+- **There is no migration of a table's shape**: every table has the same three columns, and a
+  store's record format changes the way it always did, in its JSON. `schema_version` is for the
+  database's own tables.
+- `browser/gathered.json` is imported into the **data folder's** database (`InDatabaseOf`), not a
+  second one in `browser/`; `sweeps/` and `nyaa-files/` are folder imports (`ForFolder`), one row per
+  file, into the database of their parent.
 
 ### Small packages
 
@@ -1241,7 +1306,11 @@ There is no component library: daisyUI was removed (decisions/091). Button, moda
 chip and the like live in `components/ui/`; color comes from `lib/design/tokens.css`, which is the
 single source of truth and switches themes through its own `[data-theme]`.
 
-**Routes** (hash router): `Status.svelte` (`#/`), `AddAnime.svelte` (`#/add`), `TorrentPicker.svelte`
+**Routes** (hash router, svelte-spa-router 5): screens read the route through the `location` and
+`querystring` stores of `lib/stores/route.svelte.ts`, not the router's rune state, and import
+`push`/`pop`/`replace` from `svelte-spa-router` itself
+([decisions/220](decisions/220-the-route-reaches-the-screens-as-stores-read.md)).
+`Status.svelte` (`#/`), `AddAnime.svelte` (`#/add`), `TorrentPicker.svelte`
 (`#/add/:id/torrents` and `#/status/:id/torrents` — longer paths are registered first in
 `App.svelte` or svelte-spa-router would let `/status/:id` swallow the picker), `Downloads.svelte`
 (`#/downloads`), `AnimeDetail.svelte` (`#/status/:id`), `Config.svelte` (`#/config`),
@@ -1302,7 +1371,10 @@ lives only there).
 **UI layer rules:**
 
 - **No `ui/` component contains a hex literal** — they all consume the semantic Tailwind names
-  backed by `lib/design/tokens.css`
+  backed by `lib/design/tokens.css`, which `src/app.css` maps to Tailwind in its `@theme` block
+- **`space-y-*` follows Tailwind 3's rule, not Tailwind 4's** (a margin-top on all but the first
+  child), restored by the `@utility space-y-*` block in `src/app.css`: about 20 containers have an
+  inline child, which Tailwind 4's margin-bottom would move ([decisions/219](decisions/219-the-tailwind-4-build-keeps-tailwind-3s-look-space.md))
 - `lib/navItems.ts` is the **single source** of the navigation list, read by `NavRail`/`NavTabBar`/`MoreMenu`
 - `AppShell` picks `NavRail` vs `NavTabBar` by `matchMedia` in JS, **not** by `hidden md:flex` — the
   CSS version would keep both mounted, duplicating ids

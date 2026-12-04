@@ -1,6 +1,6 @@
-// Package diagnostics builds the bug report bundle. It reads everything from files in the data dir
-// and never asks the running daemon: that's what lets a CLI command build the same bundle with the
-// daemon dead (decisions/102).
+// Package diagnostics builds the bug report bundle. It reads everything from the data dir (its files
+// and state.db) and never asks the running daemon: that's what lets a CLI command build the same
+// bundle with the daemon dead (decisions/102).
 package diagnostics
 
 import (
@@ -13,6 +13,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"AutoAnimeDownloader/src/internal/state"
 )
 
 const (
@@ -197,9 +199,8 @@ func redactConfig(r *redactor, data []byte) string {
 
 // redactAnimeSettings: keyed by media id, which is a title by lookup.
 func redactAnimeSettings(r *redactor, dir string) string {
-	var settings map[string]any
-	data, err := os.ReadFile(filepath.Join(dir, animeSettingsFileName))
-	if err != nil || json.Unmarshal(data, &settings) != nil {
+	settings := readAnimeSettings(dir)
+	if settings == nil {
 		return "(none)"
 	}
 	out := make(map[string]any, len(settings))
@@ -207,6 +208,35 @@ func redactAnimeSettings(r *redactor, dir string) string {
 		out[r.value(title, id).(string)] = v
 	}
 	return indentJSON(out)
+}
+
+// readAnimeSettings is the anime_settings table of the data dir's database once imported, or — on
+// an install where it wasn't yet — the anime_settings file it would import (decisions/218). The
+// imports mark decides, not an empty table: a file an older version wrote after the import is not
+// what the daemon uses. nil when there is neither.
+func readAnimeSettings(dir string) map[string]any {
+	if db, ok, err := state.Existing(dir); err == nil && ok {
+		if done, err := db.Imported(animeSettingsFileName); err == nil && done {
+			rows, _, err := db.Rows(animeSettingsFileName)
+			if err != nil || len(rows) == 0 {
+				return nil
+			}
+			settings := make(map[string]any, len(rows))
+			for _, row := range rows {
+				var v any
+				if json.Unmarshal(row.Body, &v) == nil {
+					settings[row.Key] = v
+				}
+			}
+			return settings
+		}
+	}
+	var settings map[string]any
+	data, err := os.ReadFile(filepath.Join(dir, animeSettingsFileName))
+	if err != nil || json.Unmarshal(data, &settings) != nil {
+		return nil
+	}
+	return settings
 }
 
 func indentJSON(v any) string {

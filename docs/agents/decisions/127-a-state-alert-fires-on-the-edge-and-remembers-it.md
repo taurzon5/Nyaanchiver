@@ -29,3 +29,7 @@ whose age is itself the news (a backlog of 60 days) are not seeded.
   and an outage that spans a restart never sends "back to normal".
 - Moving the thresholds to `config.json` preemptively: they are `ponytail:` constants until
   someone asks for a different number.
+
+**Amendment (2026-12-02, see [#218](218-app-state-lives-in-one-sqlite-database-one-row-per.md)):** what was already said is the one row of the
+`notification_state` table of `state.db`, imported once from the data-dir file of that name. Still
+disposable: an unreadable state starts empty with a warning.

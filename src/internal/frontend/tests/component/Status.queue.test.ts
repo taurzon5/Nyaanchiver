@@ -4,6 +4,7 @@ import { tick } from 'svelte'
 import Status from '../../src/routes/Status.svelte'
 import * as client from '../../src/lib/api/client.js'
 import type { AnimeInfo, Queue, StatusResponse } from '../../src/lib/api/client.js'
+import { setHash } from '../route'
 
 vi.mock('../../src/lib/api/client.js', () => ({
   getStatus: vi.fn(),
@@ -66,7 +67,7 @@ async function renderWith(queues: Queue[]) {
 // more than the default queue; an anime in no queue of its own is in the default one.
 describe('Status — queue chip', () => {
   beforeEach(() => {
-    window.location.hash = '#/status'
+    setHash('#/status')
   })
 
   it('names each anime its queue when there are several', async () => {
