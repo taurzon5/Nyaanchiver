@@ -24,6 +24,8 @@
 #
 #   curl -fsSL https://raw.githubusercontent.com/taurzon5/Nyaanchiver/master/install.sh | bash -s -- --pre-release
 #
+# On a Proxmox VE host it refuses to run; --allow-proxmox-host installs there anyway.
+#
 # Running it again updates: install-user stops the service, replaces the binaries and starts it.
 # Every run picks its release afresh and remembers none: without --version or --pre-release it
 # installs the latest stable release, even over a pre-release, which can be a downgrade (an
@@ -48,6 +50,7 @@ WITH_BROWSER=0
 APP_INSTALL=1
 VERSION=""
 PRE_RELEASE=0
+ALLOW_PVE=0
 while [ $# -gt 0 ]; do
 	case "$1" in
 	--system) TARGET=install-system ;;
@@ -59,7 +62,8 @@ while [ $# -gt 0 ]; do
 		;;
 	--version=*) VERSION="${1#--version=}" ;;
 	--pre-release) PRE_RELEASE=1 ;;
-	*) die "unknown option: $1 (the options are --system, --with-browser, --version TAG and --pre-release)" ;;
+	--allow-proxmox-host) ALLOW_PVE=1 ;;
+	*) die "unknown option: $1 (the options are --system, --with-browser, --version TAG, --pre-release and --allow-proxmox-host)" ;;
 	esac
 	shift
 done
@@ -81,8 +85,10 @@ fi
 [ "$(uname -s)" = "Linux" ] || die "only Linux is supported by this script (Windows: download the .exe from the releases page)"
 # Never on a Proxmox VE host (/etc/pve, pveversion): the hypervisor's apt, users and services stay
 # its own. Install in a container or a VM; install-lxc.sh does it for an LXC.
+# --allow-proxmox-host is the user's explicit way past it.
 if [ -d /etc/pve ] || command -v pveversion >/dev/null 2>&1; then
-	die "this is a Proxmox VE host: install in a container or VM instead (for an LXC: pct enter <id>, then install-lxc.sh)"
+	[ "$ALLOW_PVE" = 1 ] || die "this is a Proxmox VE host: install in a container or VM instead (for an LXC: pct enter <id>, then install-lxc.sh), or pass --allow-proxmox-host to install on the host anyway"
+	echo "warning: installing on the Proxmox VE host itself (--allow-proxmox-host)" >&2
 fi
 if { [ "$TARGET" = install-system ] || [ "$WITH_BROWSER" = 1 ]; } && [ "$(id -u)" != "0" ]; then
 	die "--system and --with-browser need root: run it with sudo"

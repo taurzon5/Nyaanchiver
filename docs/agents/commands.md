@@ -63,7 +63,8 @@ qBittorrent as the app's user with a generated WebUI password (`--qbittorrent`),
 through its CLI. `uninstall-lxc.sh` undoes it: the app's service and binaries by default, keeping the
 data; `--qbittorrent`, `--browser` and `--purge` (the service user and its home, which implies
 `--qbittorrent` and refuses while a non-empty download folder is inside that home) add the rest.
-All three scripts refuse to run on a Proxmox VE host (`/etc/pve` or `pveversion` present).
+All three scripts refuse to run on a Proxmox VE host (`/etc/pve` or `pveversion` present) unless
+given `--allow-proxmox-host`, which `install-lxc.sh` passes on to `install.sh`; they then warn and go on.
 The daemon opens a browser (first start, incomplete
 config) and shows the tray only where `daemon.HasDisplay` finds a desktop (`DISPLAY` on Linux);
 without one it logs the address instead.

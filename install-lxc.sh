@@ -18,6 +18,8 @@
 #                       host bind-mounts in (see "Library mount" below). Checked writable by the app's user
 #   --version TAG       install that exact release instead of the latest stable (e.g. v0.2.1-rc.1)
 #   --pre-release       install the newest release, pre-releases included
+#   --allow-proxmox-host  run on a Proxmox VE host anyway (refused otherwise): the app, its packages
+#                       and its user then go on the hypervisor itself. Passed on to install.sh
 #                       (both go to install.sh as they are; with neither it installs the latest stable)
 #
 # Library mount. A container can't mount a host folder itself: on the Proxmox HOST run
@@ -41,6 +43,7 @@ QBIT=0
 QBIT_PORT=8080
 BROWSER=0
 LIBRARY=""
+ALLOW_PVE=0
 RELEASE_ARGS=()
 PASS_FILE=/root/qbittorrent-webui-password
 
@@ -71,12 +74,13 @@ while [ $# -gt 0 ]; do
 		;;
 	--version=*) RELEASE_ARGS+=("$1") ;;
 	--pre-release) RELEASE_ARGS+=(--pre-release) ;;
+	--allow-proxmox-host) ALLOW_PVE=1 ;;
 	-h | --help)
 		# The comment block at the top, without the shebang.
 		sed -n '2,/^set -euo pipefail$/{/^#/p;}' "$0" 2>/dev/null || echo "see the comment at the top of install-lxc.sh"
 		exit 0
 		;;
-	*) die "unknown option: $1 (the options are --qbittorrent, --qbittorrent-port N, --browser, --library PATH, --version TAG, --pre-release)" ;;
+	*) die "unknown option: $1 (the options are --qbittorrent, --qbittorrent-port N, --browser, --library PATH, --version TAG, --pre-release, --allow-proxmox-host)" ;;
 	esac
 	shift
 done
@@ -85,7 +89,8 @@ done
 # and the host's own apt, users and services must stay the hypervisor's. /etc/pve is the cluster
 # file system every Proxmox VE host mounts; pveversion is its tool. Neither exists in a container.
 if [ -d /etc/pve ] || command -v pveversion >/dev/null 2>&1; then
-	die "this is a Proxmox VE host, not a container: run the script inside the LXC container (pct enter <id>)"
+	[ "$ALLOW_PVE" = 1 ] || die "this is a Proxmox VE host, not a container: run the script inside the LXC container (pct enter <id>), or pass --allow-proxmox-host to install on the host anyway"
+	echo "warning: installing on the Proxmox VE host itself (--allow-proxmox-host)" >&2
 fi
 
 [ "$(id -u)" = 0 ] || die "run it as root inside the container"
@@ -111,6 +116,7 @@ if [ -f "${BASH_SOURCE[0]:-}" ]; then
 fi
 INSTALL_ARGS=(--system "${RELEASE_ARGS[@]}")
 [ "$BROWSER" = 1 ] && INSTALL_ARGS+=(--with-browser)
+[ "$ALLOW_PVE" = 1 ] && INSTALL_ARGS+=(--allow-proxmox-host)
 if [ -n "$SELF_DIR" ] && [ -f "$SELF_DIR/install.sh" ]; then
 	SERVICE_USER="$SERVICE_USER" bash "$SELF_DIR/install.sh" "${INSTALL_ARGS[@]}"
 else

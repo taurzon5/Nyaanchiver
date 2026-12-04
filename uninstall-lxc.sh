@@ -20,6 +20,8 @@
 #                  folder of the app holding files is inside that home: move the anime out first
 #   --all          all three
 #   --yes          don't ask before removing (asked on the terminal otherwise, even when piped)
+#   --allow-proxmox-host  run on a Proxmox VE host anyway (refused otherwise): for an install made
+#                  there with install-lxc.sh --allow-proxmox-host
 #
 # Never touched: the library and every other download folder outside the service user's home, and
 # the host. Packages apt pulled in for the removed ones stay; `apt-get autoremove` lists them.
@@ -34,6 +36,7 @@ QBIT=0
 BROWSER=0
 PURGE=0
 YES=0
+ALLOW_PVE=0
 
 die() {
 	echo "error: $*" >&2
@@ -48,11 +51,12 @@ while [ $# -gt 0 ]; do
 	--purge) PURGE=1 ;;
 	--all) QBIT=1 BROWSER=1 PURGE=1 ;;
 	--yes | -y) YES=1 ;;
+	--allow-proxmox-host) ALLOW_PVE=1 ;;
 	-h | --help)
 		sed -n '2,/^set -euo pipefail$/{/^#/p;}' "$0" 2>/dev/null || echo "see the comment at the top of uninstall-lxc.sh"
 		exit 0
 		;;
-	*) die "unknown option: $1 (the options are --qbittorrent, --browser, --purge, --all, --yes)" ;;
+	*) die "unknown option: $1 (the options are --qbittorrent, --browser, --purge, --all, --yes, --allow-proxmox-host)" ;;
 	esac
 	shift
 done
@@ -61,7 +65,8 @@ done
 
 # Never on the Proxmox host itself (see install-lxc.sh): /etc/pve and pveversion exist only there.
 if [ -d /etc/pve ] || command -v pveversion >/dev/null 2>&1; then
-	die "this is a Proxmox VE host, not a container: run the script inside the LXC container (pct enter <id>)"
+	[ "$ALLOW_PVE" = 1 ] || die "this is a Proxmox VE host, not a container: run the script inside the LXC container (pct enter <id>), or pass --allow-proxmox-host to uninstall from the host"
+	echo "warning: uninstalling from the Proxmox VE host itself (--allow-proxmox-host)" >&2
 fi
 [ "$(id -u)" = 0 ] || die "run it as root inside the container"
 

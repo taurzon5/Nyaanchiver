@@ -185,8 +185,9 @@ sudo make uninstall-system   # keeps the user and its data folder
 
 In a Debian LXC container, `install-lxc.sh` does that install and can set up the rest the container
 needs. Run it as root **inside** the container (on Proxmox: `pct enter <id>`); on the Proxmox host
-itself it refuses to run, and so does `install.sh`. Every option is optional, and running it again
-updates the app and keeps the settings:
+itself it refuses to run, and so do `install.sh` and `uninstall-lxc.sh`, unless you pass
+`--allow-proxmox-host` (which puts the app, its packages and its user on the hypervisor). Every
+option is optional, and running it again updates the app and keeps the settings:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/taurzon5/Nyaanchiver/master/install-lxc.sh | bash -s -- --qbittorrent --browser --library /mnt/anime
