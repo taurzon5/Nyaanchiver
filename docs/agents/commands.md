@@ -58,7 +58,12 @@ checks that release's `.sha256` and runs `install-user`, or
 it calls `install.sh --system` (the copy next to it, else master's, passing `--version` /
 `--pre-release` through) and optionally installs
 qBittorrent as the app's user with a generated WebUI password (`--qbittorrent`), the browser's parts
-(`--browser`) and checks and sets the library (`--library`), configuring the app through its CLI.
+(`--browser`, which also checks that Firefox can run inside bubblewrap there and prints the Proxmox
+`nesting=1` command when not) and checks and sets the library (`--library`), configuring the app
+through its CLI. `uninstall-lxc.sh` undoes it: the app's service and binaries by default, keeping the
+data; `--qbittorrent`, `--browser` and `--purge` (the service user and its home, which implies
+`--qbittorrent` and refuses while a non-empty download folder is inside that home) add the rest.
+All three scripts refuse to run on a Proxmox VE host (`/etc/pve` or `pveversion` present).
 The daemon opens a browser (first start, incomplete
 config) and shows the tray only where `daemon.HasDisplay` finds a desktop (`DISPLAY` on Linux);
 without one it logs the address instead.

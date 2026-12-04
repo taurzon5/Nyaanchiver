@@ -79,6 +79,11 @@ if [ -n "$VERSION" ]; then
 fi
 
 [ "$(uname -s)" = "Linux" ] || die "only Linux is supported by this script (Windows: download the .exe from the releases page)"
+# Never on a Proxmox VE host (/etc/pve, pveversion): the hypervisor's apt, users and services stay
+# its own. Install in a container or a VM; install-lxc.sh does it for an LXC.
+if [ -d /etc/pve ] || command -v pveversion >/dev/null 2>&1; then
+	die "this is a Proxmox VE host: install in a container or VM instead (for an LXC: pct enter <id>, then install-lxc.sh)"
+fi
 if { [ "$TARGET" = install-system ] || [ "$WITH_BROWSER" = 1 ]; } && [ "$(id -u)" != "0" ]; then
 	die "--system and --with-browser need root: run it with sudo"
 fi

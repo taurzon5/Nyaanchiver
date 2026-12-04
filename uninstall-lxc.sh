@@ -1,0 +1,176 @@
+#!/usr/bin/env bash
+# Removes what install-lxc.sh installed inside a Debian LXC container, as root. Run it inside the
+# container (on Proxmox: `pct enter <id>`), never on the host:
+#
+#   curl -fsSL https://raw.githubusercontent.com/taurzon5/Nyaanchiver/master/uninstall-lxc.sh | bash -s -- [options]
+#
+# With no option it removes the app: its service and its two binaries (the CLI and the daemon). It
+# keeps the app's data (config, state.db, logs) in the service user's home, so installing again
+# picks up where it left off.
+#
+# Options:
+#   --qbittorrent  also remove the qBittorrent install-lxc.sh set up: its service, the
+#                  qbittorrent-nox package and /root/qbittorrent-webui-password. Its settings and
+#                  torrent list stay in the service user's home unless --purge
+#   --browser      also remove the in-app browser's parts: kasmvncserver, firefox-esr,
+#                  matchbox-window-manager, bubblewrap and fonts-noto-cjk
+#   --purge        also delete the service user and its home: the app's config, state.db and logs,
+#                  qBittorrent's settings and torrent list, the browser's profile. Implies
+#                  --qbittorrent (its qBittorrent runs as that user). Refused while a download
+#                  folder of the app holding files is inside that home: move the anime out first
+#   --all          all three
+#   --yes          don't ask before removing (asked on the terminal otherwise, even when piped)
+#
+# Never touched: the library and every other download folder outside the service user's home, and
+# the host. Packages apt pulled in for the removed ones stay; `apt-get autoremove` lists them.
+set -euo pipefail
+
+SERVICE_USER="${SERVICE_USER:-autoanimedownloader}"
+SERVICE_NAME=autoanimedownloader.service
+BIN_DIR=/usr/local/bin
+PASS_FILE=/root/qbittorrent-webui-password
+BROWSER_PACKAGES=(kasmvncserver firefox-esr matchbox-window-manager bubblewrap fonts-noto-cjk)
+QBIT=0
+BROWSER=0
+PURGE=0
+YES=0
+
+die() {
+	echo "error: $*" >&2
+	exit 1
+}
+note() { echo "==> $*"; }
+
+while [ $# -gt 0 ]; do
+	case "$1" in
+	--qbittorrent) QBIT=1 ;;
+	--browser) BROWSER=1 ;;
+	--purge) PURGE=1 ;;
+	--all) QBIT=1 BROWSER=1 PURGE=1 ;;
+	--yes | -y) YES=1 ;;
+	-h | --help)
+		sed -n '2,/^set -euo pipefail$/{/^#/p;}' "$0" 2>/dev/null || echo "see the comment at the top of uninstall-lxc.sh"
+		exit 0
+		;;
+	*) die "unknown option: $1 (the options are --qbittorrent, --browser, --purge, --all, --yes)" ;;
+	esac
+	shift
+done
+# qBittorrent runs as the service user, with its settings in that user's home: it can't outlive it.
+[ "$PURGE" = 1 ] && QBIT=1
+
+# Never on the Proxmox host itself (see install-lxc.sh): /etc/pve and pveversion exist only there.
+if [ -d /etc/pve ] || command -v pveversion >/dev/null 2>&1; then
+	die "this is a Proxmox VE host, not a container: run the script inside the LXC container (pct enter <id>)"
+fi
+[ "$(id -u)" = 0 ] || die "run it as root inside the container"
+
+SERVICE_HOME=""
+if id -u "$SERVICE_USER" >/dev/null 2>&1; then
+	SERVICE_HOME=$(getent passwd "$SERVICE_USER" | cut -d: -f6)
+fi
+DATA_DIR="${SERVICE_HOME:+$SERVICE_HOME/.autoAnimeDownloader}"
+QBIT_UNIT="qbittorrent-nox@$SERVICE_USER.service"
+
+# The app's download folders, read from its config.json: --purge must not delete the anime.
+download_folders() {
+	[ -n "$DATA_DIR" ] && [ -f "$DATA_DIR/config.json" ] || return 0
+	command -v python3 >/dev/null 2>&1 || {
+		sed -n 's/.*"\(completed_anime_path\|incomplete_path\|path\)": *"\([^"]*\)".*/\2/p' "$DATA_DIR/config.json"
+		return 0
+	}
+	python3 - "$DATA_DIR/config.json" <<'PY'
+import json, sys
+try:
+    cfg = json.load(open(sys.argv[1]))
+except Exception:
+    sys.exit(0)
+for p in [cfg.get("completed_anime_path"), cfg.get("incomplete_path")] + [r.get("path") for r in cfg.get("download_roots") or [] if isinstance(r, dict)]:
+    if p:
+        print(p)
+PY
+}
+
+if [ "$PURGE" = 1 ] && [ -n "$SERVICE_HOME" ]; then
+	home_real=$(realpath -m "$SERVICE_HOME")
+	while IFS= read -r folder; do
+		[ -n "$folder" ] || continue
+		case "$(realpath -m "$folder")/" in
+		"$home_real"/*)
+			[ -d "$folder" ] && [ -n "$(ls -A "$folder" 2>/dev/null)" ] &&
+				die "the download folder $folder is inside $SERVICE_HOME, which --purge deletes: move the anime out first (or empty it), then run this again"
+			;;
+		esac
+	done < <(download_folders)
+fi
+
+# What will go, said before anything goes.
+echo "This removes, in this container:"
+echo "  - the app's service ($SERVICE_NAME) and $BIN_DIR/autoanimedownloader{,-daemon}"
+[ "$QBIT" = 1 ] && echo "  - qBittorrent: $QBIT_UNIT, the qbittorrent-nox package, $PASS_FILE"
+[ "$BROWSER" = 1 ] && echo "  - the browser's packages: ${BROWSER_PACKAGES[*]}"
+if [ "$PURGE" = 1 ] && [ -n "$SERVICE_HOME" ]; then
+	echo "  - the user $SERVICE_USER and its home $SERVICE_HOME (the app's config, state.db and logs$([ "$QBIT" = 1 ] && echo ", qBittorrent's settings and torrent list"))"
+	echo "    To keep the logs, first run: autoanimedownloader logs export"
+else
+	echo "It keeps the app's data${DATA_DIR:+ in $DATA_DIR}: installing again picks it up."
+fi
+echo "The library and download folders outside ${SERVICE_HOME:-the service user home} are not touched."
+if [ "$YES" = 0 ]; then
+	# Read from the terminal: with `curl ... | bash` the script itself is on stdin.
+	{ : >/dev/tty; } 2>/dev/null || die "no terminal to ask on: run again with --yes"
+	printf 'Type yes to continue: ' >/dev/tty
+	read -r answer </dev/tty || answer=""
+	[ "$answer" = yes ] || die "nothing removed"
+fi
+
+note "Removing the app's service and binaries..."
+systemctl disable --now "$SERVICE_NAME" >/dev/null 2>&1 || true
+rm -f "/etc/systemd/system/$SERVICE_NAME"
+rm -f "$BIN_DIR/autoanimedownloader" "$BIN_DIR/autoanimedownloader-daemon"
+
+if [ "$QBIT" = 1 ]; then
+	note "Removing qBittorrent..."
+	systemctl disable --now "$QBIT_UNIT" >/dev/null 2>&1 || true
+	# The unit file install-lxc.sh wrote when Debian's package had none; the package's own goes with it.
+	if grep -q '^Description=qBittorrent-nox for %i$' /etc/systemd/system/qbittorrent-nox@.service 2>/dev/null; then
+		rm -f /etc/systemd/system/qbittorrent-nox@.service
+	fi
+	if dpkg -s qbittorrent-nox >/dev/null 2>&1; then
+		DEBIAN_FRONTEND=noninteractive apt-get purge -y -q qbittorrent-nox
+	fi
+	rm -f "$PASS_FILE"
+fi
+
+if [ "$BROWSER" = 1 ]; then
+	installed=()
+	for pkg in "${BROWSER_PACKAGES[@]}"; do
+		dpkg -s "$pkg" >/dev/null 2>&1 && installed+=("$pkg")
+	done
+	if [ "${#installed[@]}" -gt 0 ]; then
+		note "Removing the browser's packages: ${installed[*]}..."
+		DEBIAN_FRONTEND=noninteractive apt-get purge -y -q "${installed[@]}"
+	fi
+fi
+
+systemctl daemon-reload 2>/dev/null || true
+
+if [ "$PURGE" = 1 ] && [ -n "$SERVICE_HOME" ]; then
+	note "Deleting the user $SERVICE_USER and $SERVICE_HOME..."
+	pkill -u "$SERVICE_USER" 2>/dev/null || true
+	sleep 1
+	userdel "$SERVICE_USER" 2>/dev/null || true
+	case "$SERVICE_HOME" in
+	/ | /root | /home | /var | /var/lib | /usr | /etc) die "refusing to delete $SERVICE_HOME" ;;
+	esac
+	rm -rf -- "$SERVICE_HOME"
+fi
+
+echo
+echo "Done."
+if [ "$PURGE" = 0 ] && [ -n "$DATA_DIR" ]; then
+	echo "  Kept: $DATA_DIR (and the user $SERVICE_USER). --purge deletes them."
+fi
+if [ "$QBIT" = 0 ] && systemctl list-unit-files "$QBIT_UNIT" >/dev/null 2>&1 && systemctl is-enabled "$QBIT_UNIT" >/dev/null 2>&1; then
+	echo "  qBittorrent still runs ($QBIT_UNIT): --qbittorrent removes it."
+fi

@@ -10,7 +10,10 @@
 #   --qbittorrent       install qbittorrent-nox (5.0 or later, Debian 13+) as a service running as the
 #                       app's user, with a generated WebUI password, and point the app at it
 #   --qbittorrent-port N  its WebUI port (default 8080)
-#   --browser           the in-app browser's parts (Firefox ESR, KasmVNC): install.sh --with-browser
+#   --browser           the in-app browser's parts (Firefox ESR, KasmVNC): install.sh --with-browser.
+#                       About 0.8 GB more RAM while the Browser page is open. Firefox runs inside
+#                       bubblewrap only where the container allows user namespaces: on Proxmox,
+#                       `pct set <id> -features nesting=1` on the HOST. The script checks and tells you
 #   --library PATH      use PATH as the library: a folder in the container, usually one the Proxmox
 #                       host bind-mounts in (see "Library mount" below). Checked writable by the app's user
 #   --version TAG       install that exact release instead of the latest stable (e.g. v0.2.1-rc.1)
@@ -77,6 +80,13 @@ while [ $# -gt 0 ]; do
 	esac
 	shift
 done
+
+# Never on the Proxmox host itself: the app, qBittorrent and the browser belong inside a container,
+# and the host's own apt, users and services must stay the hypervisor's. /etc/pve is the cluster
+# file system every Proxmox VE host mounts; pveversion is its tool. Neither exists in a container.
+if [ -d /etc/pve ] || command -v pveversion >/dev/null 2>&1; then
+	die "this is a Proxmox VE host, not a container: run the script inside the LXC container (pct enter <id>)"
+fi
 
 [ "$(id -u)" = 0 ] || die "run it as root inside the container"
 command -v apt-get >/dev/null 2>&1 || die "this script supports Debian containers only (no apt-get here)"
@@ -226,11 +236,29 @@ if [ "$QBIT" = 1 ] || [ -n "$LIBRARY" ]; then
 	fi
 fi
 
+# The browser's sandbox: the same check the app makes before starting Firefox (sandboxProblem in
+# src/internal/browser/process_linux.go), run as the app's user.
+BROWSER_SANDBOX=""
+if [ "$BROWSER" = 1 ]; then
+	if runuser -u "$SERVICE_USER" -- bwrap --ro-bind / / --unshare-user --unshare-pid true >/dev/null 2>&1; then
+		BROWSER_SANDBOX=1
+	else
+		BROWSER_SANDBOX=0
+	fi
+fi
+
 ADDR=$(hostname -I 2>/dev/null | awk '{print $1}')
 ADDR=${ADDR:-"<the container's address>"}
 echo
 echo "Done."
 echo "  Web UI:       http://$ADDR:8091"
+if [ "$BROWSER_SANDBOX" = 1 ]; then
+	echo "  Browser:      http://$ADDR:8091/#/browser  (Firefox inside bubblewrap; ~0.8 GB RAM while open)"
+elif [ "$BROWSER_SANDBOX" = 0 ]; then
+	echo "  Browser:      http://$ADDR:8091/#/browser  (~0.8 GB RAM while open)"
+	echo "                This container refuses user namespaces, so Firefox runs WITHOUT its sandbox."
+	echo "                On the Proxmox host: pct set <id> -features nesting=1, then restart the container."
+fi
 if [ "$QBIT" = 1 ] && [ -n "$QBIT_PASS" ]; then
 	echo "  qBittorrent:  http://$ADDR:$QBIT_PORT  (user admin, password in $PASS_FILE)"
 elif [ "$QBIT" = 1 ]; then

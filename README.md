@@ -184,8 +184,9 @@ sudo make uninstall-system   # keeps the user and its data folder
 ```
 
 In a Debian LXC container, `install-lxc.sh` does that install and can set up the rest the container
-needs. Run it as root **inside** the container (on Proxmox: `pct enter <id>`); every option is
-optional, and running it again updates the app and keeps the settings:
+needs. Run it as root **inside** the container (on Proxmox: `pct enter <id>`); on the Proxmox host
+itself it refuses to run, and so does `install.sh`. Every option is optional, and running it again
+updates the app and keeps the settings:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/taurzon5/Nyaanchiver/master/install-lxc.sh | bash -s -- --qbittorrent --browser --library /mnt/anime
@@ -195,7 +196,9 @@ curl -fsSL https://raw.githubusercontent.com/taurzon5/Nyaanchiver/master/install
   running as the app's user, on port 8080 (`--qbittorrent-port N` for another), with WebUI user
   `admin` and a generated password kept in `/root/qbittorrent-webui-password`, and points the app at
   it. A qBittorrent config this script didn't make is left alone.
-- `--browser` adds the in-app browser's parts, as `--with-browser` below.
+- `--browser` adds the in-app browser's parts, as `--with-browser` below, and checks whether Firefox can
+  run inside its sandbox there: if not, the summary says to run `pct set <id> -features nesting=1`
+  on the Proxmox host.
 - `--library PATH` makes PATH the library, after checking the app's user can write to it.
 - `--version TAG` installs that release instead of the latest stable (a pre-release such as
   `v0.2.1-rc.1`, or an older version); `--pre-release` installs the newest release, pre-releases
@@ -213,6 +216,22 @@ In an unprivileged container (Proxmox's default) the container's user and group 
 shifted by 100000, so the host folder must belong to the shifted ids of the app's user. When it
 can't write there, the script prints the exact `chown` to run on the host (for example
 `chown -R 100999:100999 /tank/anime`). qBittorrent runs as the same user, so both write there.
+
+**Uninstall.** `uninstall-lxc.sh`, inside the container like the install, removes the app's service
+and binaries and keeps its data, so installing again picks up where it left off. It lists what it
+will remove and asks first (`--yes` skips the question):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/taurzon5/Nyaanchiver/master/uninstall-lxc.sh | bash -s -- --all
+```
+
+- `--qbittorrent` also removes the qBittorrent it set up (service, package, password file).
+- `--browser` also removes the browser's packages.
+- `--purge` also deletes the service user and its home: the app's config, `state.db` and logs, and
+  qBittorrent's settings and torrent list (so it implies `--qbittorrent`). It refuses while a
+  download folder holding files is inside that home. Export the logs first if you want them
+  (`autoanimedownloader logs export`).
+- `--all` is all three. The library and every download folder outside that home are never touched.
 
 The data folder is `.autoAnimeDownloader` in that user's home. A library on a folder bind-mounted
 from the host must be writable by the service user's uid inside the container; with an
