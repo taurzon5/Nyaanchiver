@@ -330,9 +330,14 @@ func searchNyaaWithVariants(titles anilist.Title, names matchNames, searchFn nya
 	set := names.titleSet(titles)
 	answered := false
 	var all []nyaa.TorrentResult
+	// One id on every line of this search, so its variants read as one search among the others of
+	// the check (decisions/222).
+	log := logger.Logger.With().Str("search_id", logger.NewID()).Logger()
+	started := time.Now()
+	log.Debug().Int("variants", len(variants)).Msgf("Search for %s started", logLabel)
 
 	for i, variant := range variants {
-		logger.Logger.Debug().
+		log.Debug().
 			Str("title", variant).
 			Int("attempt", i+1).
 			Int("total_attempts", len(variants)).
@@ -340,7 +345,7 @@ func searchNyaaWithVariants(titles anilist.Title, names matchNames, searchFn nya
 
 		result, err := searchFn(variant)
 		if err != nil {
-			logger.Logger.Debug().
+			log.Debug().
 				Err(err).
 				Str("title", variant).
 				Int("attempt", i+1).
@@ -349,7 +354,7 @@ func searchNyaaWithVariants(titles anilist.Title, names matchNames, searchFn nya
 		}
 		answered = true
 		if len(result) > 0 {
-			logger.Logger.Debug().
+			log.Debug().
 				Str("title", variant).
 				Int("torrents_found", len(result)).
 				Int("attempt", i+1).
@@ -360,14 +365,16 @@ func searchNyaaWithVariants(titles anilist.Title, names matchNames, searchFn nya
 
 	all = withoutSeenMagnets(all)
 	if len(all) == 0 {
+		log.Debug().Bool("answered", answered).Dur("duration", time.Since(started)).Msgf("Search for %s found nothing", logLabel)
 		return nil, answered
 	}
 	if rank != nil {
 		all = rank(all)
 	}
-	logger.Logger.Info().
+	log.Info().
 		Int("torrents_found", len(all)).
 		Int("variants", len(variants)).
+		Dur("duration", time.Since(started)).
 		Msgf("Found %s torrents on Nyaa across every title variant", logLabel)
 	return all, answered
 }

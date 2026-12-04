@@ -18,8 +18,18 @@ strings — then goes through the text scrubber: webhook URLs and header values 
   `.Interface(…)`…) and fails listing each key `keyClasses` doesn't have. A new log field can't
   reach a report without someone deciding what it is.
 
+**Amendment (see [#222](222-the-log-level-is-a-config-field-applied-while-the.md)):** the report
+still drops `"HTTP request"` lines whole. The **log export** keeps them (`anyLogLine`), because their
+`request_id` is how a failing request is found: the address goes by key there too (`remote_addr` is
+`drop`) and the path is a `title`. The logs of what runs beside the daemon (qBittorrent, Firefox,
+KasmVNC, the journal) have no keys, so they go through `scrubFreeText`: the text scrubber plus IP
+addresses → `<ip>` and the hostname → `<host>`. They are left out of both the report and the export
+when titles are hidden. The daemon's own `message` and `error` strings get no IP masking: only
+`scrub`, as before.
+
 **Cost accepted:** a key built at runtime (not a string literal) escapes the test and falls back to
 `title`. None exists today.
 
 **Don't "fix" by:** defaulting unknown keys to `keep`, replacing the table with a regex over the
 whole line, or silencing the test by adding a key as `keep` without checking what it carries.
+Nor by making the export drop request lines again, or by scrubbing a side log with `scrub` alone.

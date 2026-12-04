@@ -166,6 +166,7 @@ func (s *Server) SetupRoutes() *http.ServeMux {
 	apiMux.HandleFunc("/api/v1/daemon/start", handleDaemonStart(s))
 	apiMux.HandleFunc("/api/v1/daemon/stop", handleDaemonStop(s))
 	apiMux.HandleFunc("/api/v1/logs", handleLogs(s))
+	apiMux.HandleFunc("/api/v1/logs/export", handleLogsExport(s))
 	apiMux.HandleFunc("/api/v1/diagnostics", handleDiagnostics(s))
 	apiMux.HandleFunc("/api/v1/diagnostics/crash", handleDiagnosticsCrash(s))
 	apiMux.HandleFunc("/api/v1/torrents", handleTorrents(s))

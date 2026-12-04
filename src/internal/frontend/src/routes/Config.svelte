@@ -298,6 +298,10 @@
     check_for_updates: true,
     typed_aliases: false,
     keep_found_files: true,
+    log_level: "",
+    log_max_size_mb: 20,
+    log_max_files: 10,
+    log_max_age_days: 90,
     sweep_hour: 0,
     sweep_catch_up_days: 30,
     sweep_keep_days: 30,
@@ -735,6 +739,11 @@
       group: "search" as GroupId,
       ok: isNum(config.nyaa_request_delay_seconds) && config.nyaa_request_delay_seconds >= 0,
       message: m.config_val_nyaa_request_delay,
+    },
+    {
+      group: "general" as GroupId,
+      ok: [config.log_max_size_mb, config.log_max_files, config.log_max_age_days].every((v) => v === undefined || (isNum(v) && v >= 0)),
+      message: m.config_val_log_rotation,
     },
     {
       group: "library" as GroupId,
@@ -1537,6 +1546,32 @@
                 inline={true}
                 suffix={$locale && m.config_suffix_recent_shelf_days()}
               />
+            </div>
+
+            <!-- The daemon's log (decisions/222): the level applies at once, the rotation too. -->
+            <div class="space-y-1.5 p-4.5" data-testid="log-level">
+              <label for="log_level" class="text-[14.5px] font-bold text-heading">{$locale && m.config_label_log_level()}</label>
+              <p class="text-caption text-subtle">{$locale && m.config_hint_log_level()}</p>
+              <select id="log_level" class="w-full rounded-field border border-default bg-control px-3 py-2 text-copy text-body" bind:value={config.log_level}>
+                <option value="">{$locale && m.config_log_level_default()}</option>
+                <option value="debug">{$locale && m.logs_level_debug()}</option>
+                <option value="info">{$locale && m.logs_level_info()}</option>
+                <option value="warn">{$locale && m.logs_level_warn()}</option>
+                <option value="error">{$locale && m.logs_level_error()}</option>
+              </select>
+            </div>
+            <div class="space-y-1 p-4.5">
+              <p class="text-[14.5px] font-bold text-heading">{$locale && m.config_label_log_keep()}</p>
+              <p class="text-caption text-subtle">{$locale && m.config_hint_log_keep()}</p>
+            </div>
+            <div class="p-4.5">
+              <Input id="log_max_size_mb" label={$locale && m.config_label_log_max_size_mb()} type="number" bind:value={config.log_max_size_mb} min="0" inline={true} suffix="MB" />
+            </div>
+            <div class="p-4.5">
+              <Input id="log_max_files" label={$locale && m.config_label_log_max_files()} type="number" bind:value={config.log_max_files} min="0" inline={true} />
+            </div>
+            <div class="p-4.5">
+              <Input id="log_max_age_days" label={$locale && m.config_label_log_max_age_days()} type="number" bind:value={config.log_max_age_days} min="0" inline={true} suffix={$locale && m.unit_days()} />
             </div>
           {/if}
 

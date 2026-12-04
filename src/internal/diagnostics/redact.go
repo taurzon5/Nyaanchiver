@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"os"
 	"regexp"
 	"strings"
 	"unicode"
@@ -28,6 +29,9 @@ var keyClasses = map[string]keyClass{
 	"level": keep, "time": keep, "caller": keep, "message": keep, "error": keep, "stack": keep,
 
 	"remote_addr": drop,
+
+	// Trace ids and what the log level switch writes (decisions/222).
+	"check_id": keep, "search_id": keep, "request_id": keep, "log_level": keep, "answered": keep,
 
 	"username": pseudonymize, "usernames": pseudonymize, "mal_user": pseudonymize, "mal_usernames": pseudonymize,
 
@@ -82,6 +86,8 @@ var urlPattern = regexp.MustCompile(`https?://[^\s"'<>\\]+`)
 type redactor struct {
 	titles bool
 	home   string
+	// hostPattern finds the machine's hostname as a whole word, for the free-text logs.
+	hostPattern *regexp.Regexp
 
 	webhookSecrets []string // literal → <webhook-N>, longest first
 	users          map[string]string
@@ -96,6 +102,10 @@ type userPattern struct {
 
 func newRedactor(titles bool, home string, usernames []string, webhookSecrets []string) *redactor {
 	r := &redactor{titles: titles, users: map[string]string{}, titleTokens: map[string]string{}}
+	// A one- or two-letter hostname would mangle every word that is those letters.
+	if h, err := os.Hostname(); err == nil && len(h) >= 3 {
+		r.hostPattern = wordPattern(h)
+	}
 	// A home of "/" would turn every path into "~...".
 	if len(home) > 1 {
 		r.home = strings.TrimRight(home, `/\`)
@@ -150,6 +160,36 @@ func (r *redactor) titleToken(value string) string {
 	t := fmt.Sprintf("<title-%d>", len(r.titleTokens)+1)
 	r.titleTokens[value] = t
 	return t
+}
+
+var (
+	// ipv4Pattern and ipv6Pattern find addresses in free text. IPv6 needs three colons or a "::", so
+	// a clock time (21:03:05) is not one.
+	ipv4Pattern = regexp.MustCompile(`\b(?:\d{1,3}\.){3}\d{1,3}\b`)
+	ipv6Pattern = regexp.MustCompile(`(?i)(?:\b(?:[0-9a-f]{1,4}:){3,7}[0-9a-f]{1,4}\b|(?:\b[0-9a-f]{1,4})?::(?:[0-9a-f]{1,4}\b(?::[0-9a-f]{1,4}\b)*)?)`)
+)
+
+// scrubFreeText is scrub plus what the logs of what runs beside the daemon (qBittorrent, Firefox,
+// KasmVNC, the journal) write in words where the daemon's own log has keys (decisions/222): IP
+// addresses (qBittorrent's "Detected external IP", WebAPI login failures) and the machine's
+// hostname (every journal line). Loopback and the unspecified address stay: they say nothing.
+func (r *redactor) scrubFreeText(s string) string {
+	s = r.scrub(s)
+	if r.hostPattern != nil {
+		s = r.hostPattern.ReplaceAllLiteralString(s, "<host>")
+	}
+	s = ipv4Pattern.ReplaceAllStringFunc(s, func(ip string) string {
+		if strings.HasPrefix(ip, "127.") || ip == "0.0.0.0" {
+			return ip
+		}
+		return "<ip>"
+	})
+	return ipv6Pattern.ReplaceAllStringFunc(s, func(ip string) string {
+		if ip == "::" || ip == "::1" {
+			return ip
+		}
+		return "<ip>"
+	})
 }
 
 // scrub applies the text-level rules to any string: webhook secrets, home, unknown URLs, usernames.
@@ -243,6 +283,18 @@ func (r *redactor) logLine(line string) (out string, ok bool) {
 	if isHTTPRequestLine(line) {
 		return "", false
 	}
+	return r.anyLogLine(line), true
+}
+
+// anyLogLine redacts one log line and keeps it, an HTTP request line included: the log export keeps
+// those, since their request_id is how a failing request is found (decisions/222).
+func (r *redactor) anyLogLine(line string) string {
+	out, _ := r.fields(line)
+	return out
+}
+
+// fields is logLine's walk over a JSON line; a line that isn't JSON is scrubbed as text.
+func (r *redactor) fields(line string) (out string, ok bool) {
 	dec := json.NewDecoder(strings.NewReader(line))
 	dec.UseNumber()
 	if tok, err := dec.Token(); err != nil || tok != json.Delim('{') {

@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	"AutoAnimeDownloader/src/internal/state"
 )
@@ -22,6 +23,8 @@ const (
 	animeSettingsFileName = "anime_settings"
 	logFileName           = "daemon.log"
 	logLinesInBundle      = 1000
+	// sideLogLines is how many of the newest lines of each side log the report carries.
+	sideLogLines = 200
 )
 
 // Options is what the report screen passes through: the titles checkbox and the context of the
@@ -31,6 +34,8 @@ type Options struct {
 	Error   string
 	Context string
 	AnimeID string
+	// Journal adds the service's journal lines: the CLI run as root can read them (decisions/222).
+	Journal bool
 }
 
 type Report struct {
@@ -67,9 +72,7 @@ func Build(dir string, opts Options) Report {
 	configData, _ := os.ReadFile(filepath.Join(dir, configFileName))
 	var cfg rawConfig
 	_ = json.Unmarshal(configData, &cfg)
-
-	home, _ := os.UserHomeDir()
-	r := newRedactor(opts.Titles, home, configUsernames(cfg), webhookSecrets(cfg))
+	r := redactorFor(dir, opts.Titles)
 
 	env := environmentLines(realHost)
 	var b strings.Builder
@@ -109,6 +112,27 @@ func Build(dir string, opts Options) Report {
 	for _, line := range lastLogLines(dir, logLinesInBundle) {
 		if redacted, ok := r.logLine(line); ok {
 			b.WriteString(redacted + "\n")
+		}
+	}
+
+	// What runs beside the daemon, its newest lines (decisions/222). Free text that names anime in
+	// words no redaction can find, so only with titles on.
+	if opts.Titles {
+		for _, t := range sideLogs(dir) {
+			if lines := tailLines(t.path, sideLogLines); len(lines) > 0 {
+				section(&b, t.title)
+				for _, line := range lines {
+					b.WriteString(r.scrubFreeText(line) + "\n")
+				}
+			}
+		}
+		if opts.Journal {
+			if out, why := readJournal(24 * time.Hour); why == "" {
+				section(&b, "Service journal")
+				for _, line := range lastN(strings.Split(strings.TrimRight(out, "\n"), "\n"), sideLogLines) {
+					b.WriteString(r.scrubFreeText(line) + "\n")
+				}
+			}
 		}
 	}
 

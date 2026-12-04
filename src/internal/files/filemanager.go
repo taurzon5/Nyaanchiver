@@ -174,6 +174,16 @@ type Config struct {
 	// seeds them and records their episodes, but no watched-episode cleanup, removal, find again or
 	// pack trimming deletes them. Off, they are the app's like its own downloads. On by default.
 	KeepFoundFiles bool `json:"keep_found_files"`
+	// LogLevel is the lowest level daemon.log and the console keep: debug, info, warn, error, or
+	// empty for the default (info; debug in a dev run). Applied at once on every config read, so a
+	// save takes effect without a restart (decisions/222).
+	LogLevel string `json:"log_level"`
+	// LogMaxSizeMB, LogMaxFiles and LogMaxAgeDays bound what is kept of daemon.log: it rotates at
+	// LogMaxSizeMB, and the gzipped rotated files are kept up to LogMaxFiles of them and LogMaxAgeDays
+	// old. 0 is the default (20 MB, 10 files, 90 days).
+	LogMaxSizeMB  int `json:"log_max_size_mb"`
+	LogMaxFiles   int `json:"log_max_files"`
+	LogMaxAgeDays int `json:"log_max_age_days"`
 	// SweepHour is the local hour of the daily sweep, which reads the uploads Nyaa listed since the
 	// last one (decisions/190). 0 = midnight.
 	SweepHour int `json:"sweep_hour"`
@@ -776,6 +786,24 @@ func ApplyNyaaSettings(config *Config) (restore func()) {
 	}
 }
 
+// applyPushed pushes what LoadConfigs read to the packages that can't read the config: the nyaa and
+// torrents settings, and the log level and rotation (decisions/222).
+func applyPushed(config *Config) {
+	ApplyNyaaSettings(config)
+	ApplyLogSettings(config)
+}
+
+// ApplyLogSettings applies log_level and the log_* rotation fields to the running logger. An
+// unknown level is logged and leaves the level as it was; PUT /config refuses one.
+func ApplyLogSettings(config *Config) {
+	err := logger.Configure(config.LogLevel, logger.Rotation{
+		MaxSizeMB: config.LogMaxSizeMB, MaxFiles: config.LogMaxFiles, MaxAgeDays: config.LogMaxAgeDays,
+	})
+	if err != nil {
+		logger.Logger.Warn().Err(err).Msg("Ignoring log_level in config.json")
+	}
+}
+
 // DefaultConfig is what a fresh install starts with, and what LoadConfigs deserializes on top of.
 // The golden set (daemon/golden_test.go) also runs on it, so its outcomes never depend on whoever
 // recorded them.
@@ -824,6 +852,9 @@ func DefaultConfig() *Config {
 		DeleteWatchedEpisodes:  true,
 		CheckForUpdates:        true,
 		KeepFoundFiles:         true,
+		LogMaxSizeMB:           logger.DefaultRotation.MaxSizeMB,
+		LogMaxFiles:            logger.DefaultRotation.MaxFiles,
+		LogMaxAgeDays:          logger.DefaultRotation.MaxAgeDays,
 		// DeleteWatchedEpisodes comes on by default: with no slack the episode disappears as soon as it's
 		// marked watched. Two forgive "I marked it by mistake" and "I wanted to rewatch".
 		WatchedEpisodesToKeep:   2,
@@ -975,7 +1006,7 @@ func (m *FileManager) LoadConfigs() (*Config, error) {
 		if err := m.saveConfigsLocked(config); err != nil {
 			return nil, fmt.Errorf("failed to save default config: %w", err)
 		}
-		ApplyNyaaSettings(config)
+		applyPushed(config)
 		return config, nil
 	} else if err != nil {
 		return nil, fmt.Errorf("failed to stat config file: %w", err)
@@ -992,7 +1023,7 @@ func (m *FileManager) LoadConfigs() (*Config, error) {
 		if err := m.saveConfigsLocked(config); err != nil {
 			return nil, fmt.Errorf("failed to save default config: %w", err)
 		}
-		ApplyNyaaSettings(config)
+		applyPushed(config)
 		return config, nil
 	}
 
@@ -1002,7 +1033,7 @@ func (m *FileManager) LoadConfigs() (*Config, error) {
 		if err := m.saveConfigsLocked(config); err != nil {
 			return nil, fmt.Errorf("failed to save default config after parse error: %w", err)
 		}
-		ApplyNyaaSettings(config)
+		applyPushed(config)
 		return config, nil
 	}
 
@@ -1069,7 +1100,7 @@ func (m *FileManager) LoadConfigs() (*Config, error) {
 		config.QBittorrentURL = DefaultQBittorrentURL
 	}
 
-	ApplyNyaaSettings(config)
+	applyPushed(config)
 	return config, nil
 }
 

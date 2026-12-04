@@ -33,13 +33,14 @@ func TestInit_DevelopmentMode(t *testing.T) {
 	// Test development mode
 	Init(true)
 
-	// Verify logger is initialized
-	if Logger.GetLevel() != zerolog.DebugLevel {
-		t.Errorf("Expected DebugLevel in development mode, got %v", Logger.GetLevel())
+	// The level lives in the global level, which log_level moves while the daemon runs.
+	if zerolog.GlobalLevel() != zerolog.DebugLevel {
+		t.Errorf("Expected DebugLevel in development mode, got %v", zerolog.GlobalLevel())
 	}
 
 	// Restore original logger
 	Logger = originalLogger
+	zerolog.SetGlobalLevel(zerolog.TraceLevel)
 }
 
 func TestInit_ProductionMode(t *testing.T) {
@@ -49,13 +50,13 @@ func TestInit_ProductionMode(t *testing.T) {
 	// Test production mode
 	Init(false)
 
-	// Verify logger is initialized
-	if Logger.GetLevel() != zerolog.InfoLevel {
-		t.Errorf("Expected InfoLevel in production mode, got %v", Logger.GetLevel())
+	if zerolog.GlobalLevel() != zerolog.InfoLevel {
+		t.Errorf("Expected InfoLevel in production mode, got %v", zerolog.GlobalLevel())
 	}
 
 	// Restore original logger
 	Logger = originalLogger
+	zerolog.SetGlobalLevel(zerolog.TraceLevel)
 }
 
 func TestSetLevel(t *testing.T) {
@@ -76,9 +77,6 @@ func TestSetLevel(t *testing.T) {
 
 	for _, level := range levels {
 		SetLevel(level)
-		if Logger.GetLevel() != level {
-			t.Errorf("Expected level %v, got %v", level, Logger.GetLevel())
-		}
 		if zerolog.GlobalLevel() != level {
 			t.Errorf("Expected global level %v, got %v", level, zerolog.GlobalLevel())
 		}
@@ -369,7 +367,7 @@ func TestLogger_DefaultOutput(t *testing.T) {
 
 	// Test that Init doesn't panic with default stderr output
 	Init(true)
-	if Logger.GetLevel() != zerolog.DebugLevel {
+	if zerolog.GlobalLevel() != zerolog.DebugLevel {
 		t.Error("Expected logger to be initialized")
 	}
 
@@ -378,6 +376,7 @@ func TestLogger_DefaultOutput(t *testing.T) {
 
 	// Restore original logger
 	Logger = originalLogger
+	zerolog.SetGlobalLevel(zerolog.TraceLevel)
 }
 
 func TestLogger_LevelFiltering(t *testing.T) {

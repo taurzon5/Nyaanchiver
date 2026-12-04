@@ -77,6 +77,10 @@ func AnimeVerification(ctx context.Context, fileManager FileManagerInterface, st
 	checkRefusedDuringCheck.Store(false)
 	defer releaseVerification()
 	passStarted := time.Now()
+	// Every line logged until the check ends carries its check_id (decisions/222).
+	_, endCheck := logger.BeginCheck()
+	defer endCheck()
+	logger.Logger.Info().Msg("Verification started")
 
 	// Every pass that ran feeds check_failing — registered before the first abort so all of them
 	// count. Not a cancelled one: it clears the error and would read as a recovery.

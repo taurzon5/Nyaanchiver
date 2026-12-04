@@ -74,7 +74,7 @@ folder ([decisions/218](decisions/218-app-state-lives-in-one-sqlite-database-one
 | `config.json` | `~/.autoAnimeDownloader/` | User settings (Anilist usernames, paths, intervals). Stays a file on purpose: the user reads and edits it, `config set` writes it |
 | `state.db` (+ `state.db-wal`, `state.db-shm` while open) | `~/.autoAnimeDownloader/` | Every store's records, one table per store (below), opened once per data folder by `internal/state` |
 | `<name>.migrated` | `~/.autoAnimeDownloader/` (and `sweeps/`, `nyaa-files/`, `browser/`) | The JSON state files of a version before `state.db`, each renamed after its one-time import: the import's backup and the way back for a downgrade. Nothing reads them |
-| `daemon.log` | `~/.autoAnimeDownloader/` | Rotating log file |
+| `daemon.log` | `~/.autoAnimeDownloader/` | Rotating log file; the rotated ones are `daemon-<time>.log.gz` beside it, as many and as old as `log_max_files` and `log_max_age_days` keep ([decisions/222](decisions/222-the-log-level-is-a-config-field-applied-while-the.md)) |
 | `nyaa-files/` | `~/.autoAnimeDownloader/` | One `<nyaa id>.torrent` per `.torrent` file the found files read (`nyaa.FetchTorrentMetafile`, [decisions/215](decisions/215-a-file-already-on-disk-is-tied-to-its-nyaa.md)). The file lists that were `<nyaa id>.json` here are the `nyaa_files` table |
 | `session.db.retired` | `~/.autoAnimeDownloader/` | The built-in client's (rain's) resume database, renamed from `session.db` by `daemon.RetireRain` at the first start without rain; its presence is what makes that pass run once. Nothing reads it: kept only in case an import is ever built. There is no `session.db` or `queue.json` any more. Not the app's `state.db` |
 | `crash.log` | `~/.autoAnimeDownloader/` | Where the Go runtime writes a fatal panic (`debug.SetCrashOutput`, set in `main.go` before `logger.Init`). Empty on a clean run |
@@ -219,6 +219,7 @@ Key endpoints:
 | `POST` | `/api/v1/daemon/start` | `handleDaemonStart` | `endpoint_daemon_start.go` |
 | `POST` | `/api/v1/daemon/stop` | `handleDaemonStop` | `endpoint_daemon_stop.go` |
 | `GET` | `/api/v1/logs` | `handleLogs` | `endpoint_logs.go` |
+| `GET` | `/api/v1/logs/export?titles=&since=` | `handleLogsExport` | `endpoint_diagnostics.go` — a zip download, not the JSON envelope: `diagnostics.ExportLogs` (README.txt, report.md, `logs/daemon.log` with every rotated file and the request lines, the crash files, and with titles the qBittorrent, Firefox and KasmVNC logs). Reads files only, like the report; the journal is listed as missing because the service's user can't read it. `since` is `24h`, `90m` or `7d`; 400 `INVALID_PARAMETER` otherwise. CLI `logs export` ([decisions/222](decisions/222-the-log-level-is-a-config-field-applied-while-the.md)) |
 | `GET` | `/api/v1/diagnostics?titles=<bool>&error=&context=&anime=` | `handleDiagnostics` | `endpoint_diagnostics.go` — `{bundle, environment}`. `titles` defaults to on; `error`/`context`/`anime` are the error toast's, echoed into the bundle's Context section after redaction |
 | `DELETE` | `/api/v1/diagnostics/crash` | `handleDiagnosticsCrash` | `endpoint_diagnostics.go` — moves `crash-pending.log` to `crashes/`. Idempotent; answers the usual 200 envelope, not 204, because `apiRequest` always parses the body |
 | `POST` | `/api/v1/notifications/webhooks/preview` | `handleNotificationWebhookPreview` | `endpoint_notifications.go` — renders the preset in the BODY (the unsaved form) with the test fire's sample values; sends nothing and reads no config |
@@ -1289,7 +1290,13 @@ map; one connection, so in-process transactions never fail busy) and has one `Ta
 - **`datadir/`** — `Path()`: the data dir, created if missing. Not cached: it's a stat and a
   `MkdirAll`, and callers run once at boot
 - **`logger/`** — zerolog, console + rotating `daemon.log`. `InitDebug` sends the trace to another
-  file, so that `--debug-anime` never touches `~/.autoAnimeDownloader`
+  file, so that `--debug-anime` never touches `~/.autoAnimeDownloader`. The level that counts is
+  zerolog's **global** level (`Configure`, from `log_level` on every config read); the logger itself
+  is at trace, so `Logger.GetLevel()` says nothing. daemon.log is written through a `swapWriter`
+  that a new rotation replaces. Trace ids: `check_id` on every line while a check runs (a
+  process-wide atomic, so lines of the sweep, the search queue and API requests logged during a
+  check carry it too), `search_id` on a variant search's lines, `request_id` on each API request's
+  line and in `X-Request-Id` ([decisions/222](decisions/222-the-log-level-is-a-config-field-applied-while-the.md))
 - **`version/`** — `Version`, `"dev"` by default, overridden by ldflags
 - **`cli/`** — daemon lifecycle control for the CLI binary (`cmd/cli` is the only importer). Two
   paths, in this order: a systemd **user** unit and, if it isn't installed, a PID file. **There is no

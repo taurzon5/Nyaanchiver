@@ -12,7 +12,7 @@
   // the querystring.
   import { onMount, onDestroy, tick } from "svelte";
   import { ArrowUp, Copy, Search, X } from "@lucide/svelte";
-  import { getLogs, type LogsResponse } from "../lib/api/client.js";
+  import { getLogs, logsExportUrl, type LogsResponse } from "../lib/api/client.js";
   import Loading from "../components/Loading.svelte";
   import Checkbox from "../components/ui/Checkbox.svelte";
   import PulseDot from "../components/ui/PulseDot.svelte";
@@ -32,6 +32,12 @@
     labelAutoscroll: m.logs_label_autoscroll(),
     labelLive: m.logs_label_live(),
     btnReload: m.logs_btn_reload(),
+    btnExport: m.logs_btn_export(),
+    exportHint: m.logs_export_hint(),
+    exportSince: m.logs_export_since(),
+    exportAll: m.logs_export_all(),
+    export24h: m.logs_export_24h(),
+    export7d: m.logs_export_7d(),
     colTime: m.logs_col_time(),
     colLevel: m.logs_col_level(),
     colSource: m.logs_col_source(),
@@ -64,6 +70,8 @@
   let newLogsCount = 0;
   let liveReload = true;
   let liveReloadSeconds = 5;
+  // How far back the log export goes: "" is everything still on disk.
+  let exportSince = "";
   let liveInterval: ReturnType<typeof setInterval> | null = null;
 
   function escapeHtml(text: string): string {
@@ -326,6 +334,28 @@
       >
         {T && T.btnReload}
       </button>
+
+      <!-- The log export (decisions/222): every log, redacted, as a zip. A plain link: the
+           browser downloads it, nothing passes through the page. -->
+      <div class="flex items-center gap-2" data-testid="logs-export">
+        <select
+          bind:value={exportSince}
+          aria-label={(T && T.exportSince) || ""}
+          class="rounded-control border border-default bg-control px-1.5 py-1 text-caption text-heading outline-hidden focus:border-accent"
+        >
+          <option value="">{T && T.exportAll}</option>
+          <option value="24h">{T && T.export24h}</option>
+          <option value="7d">{T && T.export7d}</option>
+        </select>
+        <a
+          href={logsExportUrl(exportSince)}
+          download
+          title={(T && T.exportHint) || ""}
+          class="rounded-control border border-default px-3 py-1.5 text-caption font-semibold text-body transition-colors hover:bg-control"
+        >
+          {T && T.btnExport}
+        </a>
+      </div>
     </div>
   </div>
 

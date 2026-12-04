@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 
-	"AutoAnimeDownloader/src/internal/datadir"
 	"AutoAnimeDownloader/src/internal/diagnostics"
 
 	"github.com/urfave/cli/v3"
@@ -36,7 +35,7 @@ func reportCommand() *cli.Command {
 }
 
 func handleReport(_ context.Context, c *cli.Command) error {
-	dir, err := datadir.Path()
+	dir, err := localDataDir()
 	if err != nil {
 		return err
 	}
@@ -45,6 +44,7 @@ func handleReport(_ context.Context, c *cli.Command) error {
 		Error:   c.String("error"),
 		Context: c.String("context"),
 		AnimeID: c.String("anime"),
+		Journal: true,
 	})
 	if outputJSON {
 		outputJSONResponse(report)
@@ -72,7 +72,7 @@ func maybeWriteBundle(output, bundle string) error {
 }
 
 func handleReportCrashAck() error {
-	dir, err := datadir.Path()
+	dir, err := localDataDir()
 	if err != nil {
 		return err
 	}

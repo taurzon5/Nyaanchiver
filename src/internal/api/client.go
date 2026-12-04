@@ -920,3 +920,33 @@ func (c *Client) RemoveAnimeAlias(id int, name string) (*AnimeAliasesResponse, e
 	}
 	return &out, nil
 }
+
+// ExportLogs downloads the log export zip (GET /logs/export, decisions/222). since is passed as
+// given ("" for everything).
+func (c *Client) ExportLogs(titles bool, since string) ([]byte, error) {
+	q := url.Values{}
+	if !titles {
+		q.Set("titles", "false")
+	}
+	if since != "" {
+		q.Set("since", since)
+	}
+	path := "/api/v1/logs/export"
+	if len(q) > 0 {
+		path += "?" + q.Encode()
+	}
+	slow := *c.httpClient
+	slow.Timeout = slowTimeout
+	resp, err := c.doRequestWith(&slow, http.MethodGet, path, nil)
+	if err != nil {
+		return nil, err
+	}
+	if resp.Header.Get("Content-Type") != "application/zip" {
+		if err := c.parseResponse(resp, nil); err != nil {
+			return nil, err
+		}
+		return nil, fmt.Errorf("the daemon answered something other than a zip")
+	}
+	defer resp.Body.Close()
+	return io.ReadAll(resp.Body)
+}

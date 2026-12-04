@@ -252,6 +252,9 @@ Real-time daemon logs over WebSocket:
 - Line count and level filter (all/debug/info/warn/error), text search
 - Autoscroll and live-tail toggles, copy-to-clipboard
 - Manual reload button
+- **Export**: downloads every log, redacted, as a zip (everything on disk, the last 24 hours or the
+  last 7 days) to hand over when looking for a bug. Debug lines come from Config → General → Log
+  Level, which applies without a restart
 
 ### Report (`/report`)
 

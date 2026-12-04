@@ -201,6 +201,15 @@ func handleUpdateConfig(server *Server) http.HandlerFunc {
 			return
 		}
 
+		if _, err := logger.ParseLevel(config.LogLevel); err != nil {
+			JSONError(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
+			return
+		}
+		if config.LogMaxSizeMB < 0 || config.LogMaxFiles < 0 || config.LogMaxAgeDays < 0 {
+			JSONError(w, http.StatusBadRequest, "VALIDATION_ERROR", "Log size, file count and age must be non-negative")
+			return
+		}
+
 		// Saved in the fallback order; a body without them (a tab older than the setting) saves
 		// English-translated, the default (decisions/180).
 		if err := config.NyaaSections.Validate(); err != nil {

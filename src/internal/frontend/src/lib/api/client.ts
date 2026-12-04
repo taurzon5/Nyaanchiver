@@ -87,9 +87,13 @@ async function apiRequest<T>(
   }
 
   let responseStatus = 0
+  // The daemon's id for this request, on its log line (decisions/222): the report carries it, so
+  // the failing request is found in the log by its id.
+  let requestId = ''
   try {
     const response = await fetch(url, options)
     responseStatus = response.status
+    requestId = response.headers?.get('X-Request-Id') ?? ''
     const data: ApiResponse<T> = await response.json()
 
     if (!response.ok) {
@@ -122,7 +126,7 @@ async function apiRequest<T>(
         toast.error(message, REPORT_TOAST_MS, {
           href: reportHref({
             error: raw,
-            context: `${method} ${endpoint} ${responseStatus}`,
+            context: `${method} ${endpoint} ${responseStatus}${requestId ? ` request_id=${requestId}` : ''}`,
             anime: animeIdFromEndpoint(endpoint),
           }),
           label: m.report_toast_link(),
@@ -254,6 +258,12 @@ export interface Config {
   typed_aliases?: boolean
   /** Never delete the files adopted from disk (decisions/215). On by default. */
   keep_found_files?: boolean
+  /** Lowest level the daemon logs: debug, info, warn, error; "" is info. Applied at once (decisions/222). */
+  log_level?: string
+  /** How much of daemon.log is kept: rotation size, rotated files and their age. 0 is the default. */
+  log_max_size_mb?: number
+  log_max_files?: number
+  log_max_age_days?: number
   /** Local hour of the daily sweep of Nyaa's uploads (decisions/190). */
   sweep_hour?: number
   /** How far back a sweep reads at most after downtime, in days. */
@@ -1214,6 +1224,17 @@ export async function stopDaemon(): Promise<void> {
 export async function getLogs(lines?: number): Promise<LogsResponse> {
   const endpoint = lines ? `/logs?lines=${lines}` : '/logs'
   return apiRequest<LogsResponse>('GET', endpoint)
+}
+
+/**
+ * Where the log export downloads from (decisions/222): a zip of every log, redacted, to hand over
+ * when looking for a bug. `since` is "" for everything on disk, else a duration like "24h" or "7d".
+ */
+export function logsExportUrl(since: string): string {
+  const params = new URLSearchParams()
+  if (since) params.set('since', since)
+  const query = params.toString()
+  return `${API_BASE_URL}/logs/export${query ? `?${query}` : ''}`
 }
 
 export interface DiagnosticsReport {

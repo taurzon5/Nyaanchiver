@@ -2,14 +2,17 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
-	"AutoAnimeDownloader/src/internal/logger"
+	"AutoAnimeDownloader/src/internal/diagnostics"
 
 	"github.com/urfave/cli/v3"
 )
@@ -40,7 +43,61 @@ func logsCommand() *cli.Command {
 		Action: func(_ context.Context, c *cli.Command) error {
 			return handleLogs(c.Int("lines"), c.String("level"), c.String("search"))
 		},
+		Commands: []*cli.Command{
+			{
+				Name:  "export",
+				Usage: "Write every log, redacted, into a zip to hand over when looking for a bug",
+				Description: "Reads the data folder on this machine, the system service's when run as root\n" +
+					"(install.sh --system, the LXC), with the daemon running or not; with no data folder here it\n" +
+					"downloads the export from the daemon at AAD_API_ENDPOINT instead. The zip holds the bug\n" +
+					"report, daemon.log with its rotated files, the crash files and, with titles kept, the\n" +
+					"qBittorrent, browser and (as root) service journal logs. README.txt in it lists what is\n" +
+					"in it and what is missing. Search daemon.log for a check_id, search_id or request_id to\n" +
+					"follow one bug.",
+				Flags: []cli.Flag{
+					&cli.StringFlag{Name: "output", Aliases: []string{"o"}, Usage: "Write the zip to PATH (default: autoanimedownloader-logs-<date>.zip here)"},
+					&cli.BoolFlag{Name: "no-titles", Usage: "Hide anime titles (and leave the free-text logs out)"},
+					&cli.StringFlag{Name: "since", Usage: "Only what was logged in the last DURATION: 24h, 90m, 7d (default: everything on disk)"},
+				},
+				Action: func(_ context.Context, c *cli.Command) error {
+					return handleLogsExport(c.String("output"), !c.Bool("no-titles"), c.String("since"))
+				},
+			},
+		},
 	}
+}
+
+// handleLogsExport writes the log export (decisions/222): built from the local data folder when there
+// is one, else downloaded from the daemon.
+func handleLogsExport(output string, titles bool, since string) error {
+	d, err := diagnostics.ParseSince(since)
+	if err != nil {
+		return err
+	}
+	if output == "" {
+		output = diagnostics.ExportFileName(time.Now())
+	}
+	dir, dirErr := localDataDir()
+	var data []byte
+	if dirErr == nil && hasDaemonData(dir) {
+		var buf bytes.Buffer
+		opts := diagnostics.ExportOptions{Titles: titles, Since: d, Journal: true}
+		if err := diagnostics.ExportLogs(dir, opts, &buf); err != nil {
+			return fmt.Errorf("failed to export the logs: %w", err)
+		}
+		data = buf.Bytes()
+	} else if data, err = getClient().ExportLogs(titles, since); err != nil {
+		return err
+	}
+	if err := os.WriteFile(output, data, 0600); err != nil {
+		return fmt.Errorf("failed to write %s: %w", output, err)
+	}
+	if outputJSON {
+		outputJSONResponse(map[string]any{"path": output, "bytes": len(data)})
+		return nil
+	}
+	fmt.Printf("Wrote the logs to %s (%d KiB)\n", output, (len(data)+1023)/1024)
+	return nil
 }
 
 const (
@@ -161,14 +218,11 @@ func useColor() bool {
 }
 
 func handleLogs(lines int, filterLevel, searchQuery string) error {
-	logPath := logger.GetLogFilePath()
-	if logPath == "" {
-		var err error
-		logPath, err = logger.GetExpectedLogFilePath()
-		if err != nil {
-			return fmt.Errorf("failed to determine log file path: %w", err)
-		}
+	dir, err := localDataDir()
+	if err != nil {
+		return fmt.Errorf("failed to determine log file path: %w", err)
 	}
+	logPath := filepath.Join(dir, "daemon.log")
 
 	if _, err := os.Stat(logPath); os.IsNotExist(err) {
 		return fmt.Errorf("log file not found: %s", logPath)

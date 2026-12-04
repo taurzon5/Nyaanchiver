@@ -541,9 +541,23 @@ autoanimedownloader logs --lines 100
 autoanimedownloader logs --level error
 autoanimedownloader logs --search "nyaa"
 NO_COLOR=1 autoanimedownloader logs
+autoanimedownloader logs export
+autoanimedownloader logs export --since 24h --output /tmp/aad-logs.zip
+autoanimedownloader logs export --no-titles
 ```
 
-Reads the daemon log file (last 1000 lines by default).
+`logs` reads the daemon log file (last 1000 lines by default). `logs export` writes every log,
+redacted (passwords, keys, webhook URLs, account names), into one zip to hand over when looking
+for a bug: the bug report, `daemon.log` with its rotated files, the crash files and, with titles
+kept, the qBittorrent, browser and service journal logs. `README.txt` inside lists what is in it and
+what is missing. Search `daemon.log` for one `check_id`, `search_id` or `request_id` to follow one
+bug. Turn on debug lines first with `config set log_level debug` (no restart needed); back with
+`config set log_level ""`.
+
+Both read the data folder on this machine, with the daemon running or not. On a system install
+(`install.sh --system`, the LXC) the daemon runs as its own user: run as root, they read that
+user's folder. `AAD_DATA_DIR` points them at any other. With no data folder here, `logs export`
+downloads the export from the daemon at `AAD_API_ENDPOINT` instead.
 
 ## Report
 
@@ -554,7 +568,9 @@ autoanimedownloader --json report --no-titles --error "…" --context "…" --an
 autoanimedownloader report crash-ack
 ```
 
-Reads the data dir on disk. The daemon may be dead. `--json` prints `{bundle, environment}`.
+Reads the data dir on disk (the system service's when run as root, as `logs` does). The daemon may
+be dead. With titles kept, the bundle ends with the newest lines of the qBittorrent and browser logs
+and, where it can read it (root), the service journal. `--json` prints `{bundle, environment}`.
 `crash-ack` archives `crash-pending.log`; `/status` then clears `pending_crash_at` on the next poll.
 
 ## Notifications

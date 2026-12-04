@@ -29,3 +29,9 @@ func Path() (string, error) {
 	}
 	return dir, nil
 }
+
+// In is the data folder of the user whose home is home, without creating it: the CLI reads the
+// system service's from there when run as root (install.sh --system, the LXC).
+func In(home string) string {
+	return filepath.Join(home, folderName)
+}

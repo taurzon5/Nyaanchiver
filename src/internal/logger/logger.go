@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"sync/atomic"
 	"time"
 
 	"github.com/rs/zerolog"
@@ -18,6 +19,13 @@ var (
 	Logger      zerolog.Logger
 	logFile     *lumberjack.Logger
 	logFilePath string
+	// fileOut is what the logger writes daemon.log through, so a new rotation can replace the
+	// lumberjack logger while others log (Configure).
+	fileOut swapWriter
+	// devDefault is Init's development flag: an empty log_level means debug in dev, info otherwise.
+	devDefault bool
+	// pinned is set by InitDebug: a debug run stays at debug whatever the config says.
+	pinned atomic.Bool
 )
 
 func Init(development bool) {
@@ -26,20 +34,15 @@ func Init(development bool) {
 	}
 
 	zerolog.TimeFieldFormat = time.RFC3339
+	devDefault = development
 
 	logDir, err := datadir.Path()
 	if err != nil {
 		logFilePath = ""
 	} else {
 		logFilePath = filepath.Join(logDir, "daemon.log")
-
-		logFile = &lumberjack.Logger{
-			Filename:   logFilePath,
-			MaxSize:    10,
-			MaxBackups: 5,
-			MaxAge:     30,
-			Compress:   true,
-		}
+		logFile = newRotator(logFilePath, DefaultRotation)
+		fileOut.set(logFile)
 	}
 
 	// Setup console writer (for development) or stderr (for production)
@@ -55,25 +58,21 @@ func Init(development bool) {
 	}
 
 	// Setup multi-writer: write to both console and file
-	var writers []io.Writer
-	writers = append(writers, consoleWriter)
+	writers := []io.Writer{consoleWriter}
 	if logFile != nil {
-		writers = append(writers, logFile)
+		writers = append(writers, &fileOut)
 	}
 
-	multiWriter := io.MultiWriter(writers...)
-
-	level := zerolog.DebugLevel
-	if !development {
-		level = zerolog.InfoLevel
-	}
-
-	Logger = zerolog.New(multiWriter).
+	// The logger itself lets every level through; the global level, an atomic, is what the
+	// log_level setting moves while the daemon runs (decisions/222).
+	Logger = zerolog.New(io.MultiWriter(writers...)).
 		With().
 		Timestamp().
 		Caller().
 		Logger().
-		Level(level)
+		Level(zerolog.TraceLevel).
+		Hook(traceHook{})
+	zerolog.SetGlobalLevel(defaultLevel(development))
 
 	log.Logger = Logger
 }
@@ -108,16 +107,18 @@ func InitDebug(filePath string) (close func() error, err error) {
 		Caller().
 		Logger().
 		Level(zerolog.DebugLevel)
+	zerolog.SetGlobalLevel(zerolog.DebugLevel)
+	pinned.Store(true)
 
 	log.Logger = Logger
 
 	return f.Close, nil
 }
 
+// SetLevel sets the level every line is checked against. It moves only the global level, an
+// atomic, so it is safe while other goroutines log.
 func SetLevel(level zerolog.Level) {
 	zerolog.SetGlobalLevel(level)
-	Logger = Logger.Level(level)
-	log.Logger = Logger
 }
 
 func WithError(err error) *zerolog.Event {

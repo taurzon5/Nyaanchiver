@@ -81,8 +81,8 @@ func TestUsageErrorIsWordedAsV2(t *testing.T) {
 		}
 	}
 
-	// A leaf's usage error lists the help command, as v2's did.
-	stdout, _, _ := runCLI(t, "logs", "-n", "abc")
+	// A leaf's usage error lists the help command, as v2's did. (logs is no leaf since logs export.)
+	stdout, _, _ := runCLI(t, "--endpoint", "http://127.0.0.1:1", "animes", "remove", "1", "--yes=maybe")
 	if !strings.Contains(stdout, "COMMANDS:\n   help, h") {
 		t.Errorf("leaf usage error lost its COMMANDS section:\n%s", stdout)
 	}
