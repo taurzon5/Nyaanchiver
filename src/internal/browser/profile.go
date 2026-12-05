@@ -25,7 +25,9 @@ import (
 // on a desktop that file would reach the user's own Firefox too (the in-app browser spec, step 3).
 // A .xpi in <profile>/extensions/ named after the add-on id is installed at start; the prefs below
 // keep it enabled, make Firefox notice a new or replaced file, and let ESR load the unsigned
-// gathering add-on (decisions/186).
+// gathering add-on (decisions/186). The last three keep Firefox's disk writes down while it runs:
+// its cache in memory only, and its session saved every 5 minutes instead of every 15 seconds
+// (decisions/225).
 const userJSBase = `// Written by AutoAnimeDownloader at every start of its browser; edits here are lost.
 user_pref("extensions.autoDisableScopes", 0);
 user_pref("extensions.enabledScopes", 15);
@@ -45,6 +47,9 @@ user_pref("browser.newtabpage.activity-stream.showSponsored", false);
 user_pref("browser.newtabpage.activity-stream.showSponsoredTopSites", false);
 user_pref("browser.urlbar.suggest.quicksuggest.sponsored", false);
 user_pref("extensions.pocket.enabled", false);
+user_pref("browser.cache.disk.enable", false);
+user_pref("browser.cache.memory.enable", true);
+user_pref("browser.sessionstore.interval", 300000);
 `
 
 // userJS is the prefs file for a viewer screen of the given pixel ratio. Above 1, Firefox draws at

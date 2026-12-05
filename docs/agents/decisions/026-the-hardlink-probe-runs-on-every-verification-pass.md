@@ -1,8 +1,9 @@
 # 26. Every verification pass probes that the library is writable, not just the config save, and a full disk passes
 
-**Location:** `internal/daemon/verification.go` — the `files.ProbeWritable` gate right after
+**Location:** `internal/daemon/verification.go` — the `files.CheckWritable` gate right after
 the incomplete-config check, which also creates a missing library folder (cause `errCauseLibraryUnwritable`, pass error `library_unwritable`), and the
-`files.ProbeIncompleteFolder` gate after it; `internal/files/probe.go` — `ProbeWritable`,
+`files.CheckIncompleteFolder` gate after it (`ProbeWritable` and `ProbeIncompleteFolder` until
+[#225](225-the-app-writes-to-disk-only-what-it-needs-to-run.md)); `internal/files/probe.go` — `ProbeWritable`,
 `ProbeIncompleteFolder`, the `isDiskFull` case in both; `internal/api/endpoint_config.go` —
 `PUT /config` probes the library and each download root with `ProbeWritable`. Pinned by
 `TestProbeIncompleteFolder`, `TestIsDiskFull`, `TestPassErrorCode`.
@@ -33,11 +34,26 @@ that frees space ([#48](048-max-episodes-per-anime-never-limited-batches-the.md)
 failure aborts. The incomplete folder's probe follows the same rule
 ([#141](141-staged-downloads-are-copied-into-the-library-while.md)).
 
+**Amendment (see [#225](225-the-app-writes-to-disk-only-what-it-needs-to-run.md)):** the gate still runs on every pass and still aborts it,
+but it writes its probe file only the first time it checks a folder after the daemon starts and
+then once a day (`files.CheckWritable`, `files.CheckIncompleteFolder`, `reprobeEvery`). In between
+it asks the system with `access(2)` (`files.CanWriteDir`), which catches a read-only remount or a
+permission change without writing. When the system says no, it probes for real, for the precise
+error. A pass no longer writes to the library's disk, or wakes it up, every `check_interval`.
+The limit, accepted: `access(2)` reads permissions as the client sees them, so a share its server
+made read-only (an SMB mount, say) passes the checks in between, and passes add torrents qBittorrent
+can't write, for up to `reprobeEvery` (24 h), until the next real probe. On Windows, where the
+system's answer is only "it exists", every check still probes for real.
+`PUT /config` still probes for real (`ProbeWritable`, `ProbeIncompleteFolder`). Pinned by
+`TestCheckWritable_ProbesNowAndThen`.
+
 **Don't "fix" by:**
 - Removing the gate because "the endpoint already validates it" (it does not, for configs written
   by the entrypoint or a library that changed since).
 - Downgrading it to a warning that lets the pass continue.
 - Treating a full disk as unwritable: the pass that frees space would never run.
 - Bringing back a hardlink probe: nothing links any more.
-- Caching the result: legitimate only if the I/O ever shows up in a profile, and then it must be
-  invalidated on a config change.
+- Skipping the check between real probes: the `access(2)` answer in between is what still catches a
+  read-only remount or a permission change on a local disk. The cache is only of the last real
+  probe's time, by path, so a new folder in the config is probed for real at its first check.
+- Probing for real on every check again: see [#225](225-the-app-writes-to-disk-only-what-it-needs-to-run.md).

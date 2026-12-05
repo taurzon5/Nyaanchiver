@@ -7,6 +7,7 @@
 | `ENVIRONMENT` | `"dev"` | `cmd/daemon/main.go` | Set to `dev` for formatted console logs. Any other value = production JSON logs |
 | `PORT` | `":8091"` | `cmd/daemon/main.go`, `daemon/helpers.go` | HTTP listen address. Prefix `:` auto-added if missing |
 | `DISPLAY` | — | `cmd/daemon/main.go` | Linux only. System tray icon shown only when non-empty (graphical session) |
+| `LOG_CONSOLE_LEVEL` | `warn` (production), everything (`ENVIRONMENT=dev`) | `logger/settings.go` | The lowest level written to stderr, which systemd keeps in the journal and Docker in its log file: a second copy of `daemon.log` on disk. `debug`, `info`, `warn`, `error`. `daemon.log` follows `log_level` ([decisions/225](decisions/225-the-app-writes-to-disk-only-what-it-needs-to-run.md)) |
 | `AAD_DATA_DIR` | — | `cmd/cli/datadir.go` | CLI only: the data folder `logs`, `logs export` and `report` read. Unset, root on Linux with no daemon data of its own reads the system service's user's folder (`systemctl show -p User autoanimedownloader.service`), else the current user's ([decisions/222](decisions/222-the-log-level-is-a-config-field-applied-while-the.md)) |
 
 ## Service Overrides

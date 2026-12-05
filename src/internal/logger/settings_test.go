@@ -2,6 +2,7 @@ package logger
 
 import (
 	"bytes"
+	"io"
 	"os"
 	"strings"
 	"testing"
@@ -91,5 +92,59 @@ func TestParseLevel(t *testing.T) {
 	}
 	if _, err := ParseLevel("trace"); err == nil {
 		t.Error("trace is not offered")
+	}
+}
+
+// In production the console, a second copy of daemon.log on disk (the journal, Docker's log file),
+// gets warnings and errors only; LOG_CONSOLE_LEVEL brings the rest back (decisions/225).
+func TestConsoleGetsWarningsOnlyInProduction(t *testing.T) {
+	var console bytes.Buffer
+	l := zerolog.New(zerolog.MultiLevelWriter(minLevelWriter{w: &console, min: consoleLevel(false)}))
+	l.Info().Msg("routine")
+	l.Warn().Msg("worth seeing")
+	if strings.Contains(console.String(), "routine") || !strings.Contains(console.String(), "worth seeing") {
+		t.Fatalf("console got:\n%s", console.String())
+	}
+	if consoleLevel(true) != zerolog.TraceLevel {
+		t.Error("a dev run's console gets everything")
+	}
+	t.Setenv("LOG_CONSOLE_LEVEL", "info")
+	if consoleLevel(false) != zerolog.InfoLevel {
+		t.Errorf("LOG_CONSOLE_LEVEL=info: got %v", consoleLevel(false))
+	}
+	t.Setenv("LOG_CONSOLE_LEVEL", "loud")
+	if consoleLevel(false) != zerolog.WarnLevel {
+		t.Error("an unknown LOG_CONSOLE_LEVEL falls back to the default")
+	}
+}
+
+// Through Init itself, as the daemon starts: info stays out of stderr and goes to daemon.log, a
+// warning goes to both. Catches the console writer losing its level filter (an io.MultiWriter
+// instead of zerolog.MultiLevelWriter).
+func TestInit_ConsoleGetsWarningsDaemonLogGetsAll(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("LOG_CONSOLE_LEVEL", "")
+	original, originalErr := Logger, os.Stderr
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.Stderr = w
+	pinned.Store(false)
+	t.Cleanup(func() { Logger, os.Stderr = original, originalErr; zerolog.SetGlobalLevel(zerolog.TraceLevel) })
+
+	Init(false)
+	Logger.Info().Msg("routine line")
+	Logger.Warn().Msg("warning line")
+	os.Stderr = originalErr
+	_ = w.Close()
+	console, _ := io.ReadAll(r)
+	file, _ := os.ReadFile(logFilePath)
+
+	if strings.Contains(string(console), "routine line") || !strings.Contains(string(console), "warning line") {
+		t.Errorf("stderr got:\n%s", console)
+	}
+	if !strings.Contains(string(file), "routine line") || !strings.Contains(string(file), "warning line") {
+		t.Errorf("daemon.log got:\n%s", file)
 	}
 }

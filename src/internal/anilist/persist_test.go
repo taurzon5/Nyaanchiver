@@ -272,3 +272,63 @@ func TestListStatusesPrunesIdsThatLeftTheDisk(t *testing.T) {
 		t.Error("another account's entry must not be pruned")
 	}
 }
+
+// A flush with the same content as the snapshot on disk writes nothing: a pass that found nothing
+// new on AniList used to rewrite the whole snapshot every check (decisions/225). New content is
+// written, and so is the same content once the one on disk is persistRefresh old.
+func TestUnchangedSnapshotIsNotWrittenAgain(t *testing.T) {
+	body := frontendListBody(7, 3, 600)
+	restore := MockAniListDo(func(*http.Request) (*http.Response, error) {
+		return respond(200, body, nil), nil
+	})
+	t.Cleanup(restore)
+
+	load, inner, _ := memoryStore(nil)
+	writes := 0
+	save := func(data []byte) error { writes++; return inner(data) }
+	EnablePersistence(load, save)
+	t.Cleanup(disablePersistence)
+
+	key := "user\x00CURRENT"
+	if _, err := GetFrontendAnimeList("user", []string{"CURRENT"}); err != nil {
+		t.Fatal(err)
+	}
+	flushCache()
+	expire(key)
+	if _, err := GetFrontendAnimeList("user", []string{"CURRENT"}); err != nil {
+		t.Fatal(err)
+	}
+	flushCache()
+	if writes != 1 {
+		t.Fatalf("the same content was written %d times, want once", writes)
+	}
+
+	// The countdown moved, as it does on every fetch of an airing anime: the same data.
+	body = frontendListBody(7, 3, 540)
+	expire(key)
+	if _, err := GetFrontendAnimeList("user", []string{"CURRENT"}); err != nil {
+		t.Fatal(err)
+	}
+	flushCache()
+	if writes != 1 {
+		t.Fatalf("a moved countdown was written as new content: %d writes, want 1", writes)
+	}
+
+	body = frontendListBody(8, 3, 600)
+	expire(key)
+	if _, err := GetFrontendAnimeList("user", []string{"CURRENT"}); err != nil {
+		t.Fatal(err)
+	}
+	flushCache()
+	if writes != 2 {
+		t.Fatalf("new content: %d writes, want 2", writes)
+	}
+
+	persistMu.Lock()
+	savedWritten = savedWritten.Add(-persistRefresh)
+	persistMu.Unlock()
+	flushCache()
+	if writes != 3 {
+		t.Fatalf("a day-old snapshot with the same content: %d writes, want 3", writes)
+	}
+}

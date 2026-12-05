@@ -3,6 +3,7 @@ package logger
 import (
 	"fmt"
 	"io"
+	"os"
 	"strings"
 	"sync"
 
@@ -133,4 +134,34 @@ func (s *swapWriter) Write(p []byte) (int, error) {
 		return len(p), nil
 	}
 	return s.w.Write(p)
+}
+
+// minLevelWriter passes on only the lines at min or above: the console's copy of the log.
+type minLevelWriter struct {
+	w   io.Writer
+	min zerolog.Level
+}
+
+func (m minLevelWriter) Write(p []byte) (int, error) { return m.w.Write(p) }
+
+func (m minLevelWriter) WriteLevel(l zerolog.Level, p []byte) (int, error) {
+	if l < m.min {
+		return len(p), nil
+	}
+	return m.w.Write(p)
+}
+
+// consoleLevel is the lowest level the console gets: LOG_CONSOLE_LEVEL when set (debug, info, warn,
+// error), else everything in a dev run and warnings and errors in production, where the console is
+// a second copy of daemon.log on disk (decisions/225).
+func consoleLevel(development bool) zerolog.Level {
+	if v := strings.TrimSpace(os.Getenv("LOG_CONSOLE_LEVEL")); v != "" {
+		if l, err := ParseLevel(v); err == nil {
+			return l
+		}
+	}
+	if development {
+		return zerolog.TraceLevel
+	}
+	return zerolog.WarnLevel
 }

@@ -57,7 +57,12 @@ func Init(development bool) {
 		consoleWriter = os.Stderr
 	}
 
-	// Setup multi-writer: write to both console and file
+	// The console is a second copy of daemon.log: under systemd it goes to the journal and in Docker
+	// to Docker's log file, both on disk. In production it gets warnings and errors only, unless
+	// LOG_CONSOLE_LEVEL says otherwise; with no daemon.log it gets everything (decisions/225).
+	if logFile != nil {
+		consoleWriter = minLevelWriter{w: consoleWriter, min: consoleLevel(development)}
+	}
 	writers := []io.Writer{consoleWriter}
 	if logFile != nil {
 		writers = append(writers, &fileOut)
@@ -65,7 +70,9 @@ func Init(development bool) {
 
 	// The logger itself lets every level through; the global level, an atomic, is what the
 	// log_level setting moves while the daemon runs (decisions/222).
-	Logger = zerolog.New(io.MultiWriter(writers...)).
+	// zerolog.MultiLevelWriter, not io.MultiWriter: the console's filter works in WriteLevel, which
+	// io.MultiWriter never calls, so every line would reach the journal again (decisions/225).
+	Logger = zerolog.New(zerolog.MultiLevelWriter(writers...)).
 		With().
 		Timestamp().
 		Caller().

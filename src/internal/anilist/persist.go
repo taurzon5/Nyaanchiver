@@ -1,6 +1,7 @@
 package anilist
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"strconv"
 	"sync"
@@ -49,6 +50,11 @@ type snapshot struct {
 	MALIDMap map[string]int           `json:"mal_id_map,omitempty"`
 }
 
+// persistRefresh is how old the snapshot on disk may get while its content stays the same: an
+// unchanged snapshot is not written again (decisions/225), except this often, so the date read back
+// after a restart is never older than that.
+const persistRefresh = 24 * time.Hour
+
 // persistDebounce coalesces the writes. Without it every opening of the detail screen would rewrite
 // the whole snapshot, and a pass would rewrite it once per account plus once per series walk.
 const persistDebounce = 5 * time.Second
@@ -60,7 +66,50 @@ var (
 	// snapshotAt is the SavedAt of what's on disk, in unix. Zero = never written on this install. The
 	// frontend uses it to say how old the cache it's seeing is.
 	snapshotAt atomic.Int64
+	// savedSum is the hash of the snapshot on disk without its SavedAt, and savedWritten when it was
+	// written: a flush that would write the same content again skips the write (decisions/225).
+	savedSum     [32]byte
+	savedWritten time.Time
 )
+
+// contentSum hashes a snapshot without what changes on every fetch while the data doesn't: its
+// SavedAt, each airing countdown (timeUntilAiring, relative to the fetch, decisions/092) and each
+// airingAt, which the app works out from the countdown and which drifts by a second from one fetch
+// to the next. A rescheduled episode alone doesn't count as a change: the daily rewrite
+// (persistRefresh) brings it to disk, and the snapshot only serves while AniList is down
+// (decisions/225). encoding/json sorts map keys, so the same data hashes the same.
+func contentSum(snap snapshot) ([32]byte, error) {
+	snap.SavedAt = time.Time{}
+	data, err := json.Marshal(snap)
+	if err != nil {
+		return [32]byte{}, err
+	}
+	var v any
+	if err := json.Unmarshal(data, &v); err != nil {
+		return [32]byte{}, err
+	}
+	data, err = json.Marshal(withoutAiringTimes(v))
+	if err != nil {
+		return [32]byte{}, err
+	}
+	return sha256.Sum256(data), nil
+}
+
+func withoutAiringTimes(v any) any {
+	switch t := v.(type) {
+	case map[string]any:
+		delete(t, "timeUntilAiring")
+		delete(t, "airingAt")
+		for k, item := range t {
+			t[k] = withoutAiringTimes(item)
+		}
+	case []any:
+		for i, item := range t {
+			t[i] = withoutAiringTimes(item)
+		}
+	}
+	return v
+}
 
 // EnablePersistence turns the snapshot on and loads whatever is on disk. Called once at daemon
 // boot; without it the package behaves exactly as before (every cache dies on restart), which is
@@ -86,6 +135,12 @@ func EnablePersistence(load func() ([]byte, error), save func([]byte) error) {
 	if err := json.Unmarshal(data, &snap); err != nil {
 		logger.Logger.Warn().Err(err).Msg("Discarding a corrupt AniList cache snapshot; starting with an empty cache")
 		return
+	}
+
+	if sum, err := contentSum(snap); err == nil {
+		persistMu.Lock()
+		savedSum, savedWritten = sum, snap.SavedAt
+		persistMu.Unlock()
 	}
 
 	frontendListCache.restore(snap.FrontendList, 0)
@@ -139,7 +194,7 @@ func flushCache() {
 	}
 
 	now := time.Now()
-	data, err := json.Marshal(snapshot{
+	snap := snapshot{
 		SavedAt:           now,
 		FrontendList:      frontendListCache.snapshot(),
 		PassList:          passListCache.snapshot(),
@@ -151,7 +206,20 @@ func flushCache() {
 		Series:            seriesCache.snapshot(),
 		MALLists:          malListCache.snapshot(),
 		MALIDMap:          malIDMapCache.snapshot(),
-	})
+	}
+	// The same content as on disk, written less than persistRefresh ago: nothing to write. A pass
+	// that fetched AniList and found nothing new used to rewrite the whole snapshot (decisions/225).
+	sum, sumErr := contentSum(snap)
+	persistMu.Lock()
+	unchanged := sumErr == nil && sum == savedSum && now.Sub(savedWritten) < persistRefresh
+	persistMu.Unlock()
+	if unchanged {
+		// What is on disk is the data as of now: the date the web UI shows for served-from-cache
+		// data moves on, and only a restart reads back the older SavedAt (at most persistRefresh).
+		snapshotAt.Store(now.Unix())
+		return
+	}
+	data, err := json.Marshal(snap)
 	if err != nil {
 		logger.Logger.Warn().Err(err).Msg("Failed to marshal the AniList cache snapshot")
 		return
@@ -164,6 +232,11 @@ func flushCache() {
 		return
 	}
 	snapshotAt.Store(now.Unix())
+	if sumErr == nil {
+		persistMu.Lock()
+		savedSum, savedWritten = sum, now
+		persistMu.Unlock()
+	}
 }
 
 // disablePersistence turns it off and cancels the pending write. It exists for test isolation: a
@@ -173,6 +246,7 @@ func disablePersistence() {
 	persistMu.Lock()
 	defer persistMu.Unlock()
 	persistSave = nil
+	savedSum, savedWritten = [32]byte{}, time.Time{}
 	if persistTimer != nil {
 		persistTimer.Stop()
 		persistTimer = nil

@@ -130,7 +130,8 @@ Windows uses `%APPDATA%\.autoAnimeDownloader\` for **all** the config/state file
   layout sits under the torrent's root. See [config.md](config.md#library-layout) and
   `internal/torrents/` below. **There is no download copy, no hardlink and no `.torrents` folder**:
   no `Config.DownloadPath()`, no hardlink probe, no `library_mode`. The library only has to be
-  writable (`files.ProbeWritable`, on config save and on every pass).
+  writable (`files.ProbeWritable` on config save; on every pass `files.CheckWritable`, which writes
+  its probe file once a day and asks `access(2)` in between, [decisions/225](decisions/225-the-app-writes-to-disk-only-what-it-needs-to-run.md)).
 - **Hardlink-era leftovers.** An install from the built-in client's hardlink mode may still have
   `<completed_anime_path>/.torrents` (`files.LegacyDownloadDirName`). The app never creates or
   writes it; `daemon.RetireRain` removes, once, the copies there that are a second name of a
@@ -219,7 +220,7 @@ Key endpoints:
 | `POST` | `/api/v1/daemon/start` | `handleDaemonStart` | `endpoint_daemon_start.go` |
 | `POST` | `/api/v1/daemon/stop` | `handleDaemonStop` | `endpoint_daemon_stop.go` |
 | `GET` | `/api/v1/logs` | `handleLogs` | `endpoint_logs.go` |
-| `GET/POST` | `/api/v1/folders?path=` | `handleFolders` | `endpoint_folders.go` — the folder picker: GET lists a folder's folders on the daemon's machine (the container's, in Docker or an LXC), hidden ones left out, sorted, with `parent` (`""` at a root) and `writable` (`dirWritable`: `access(2)`, nothing written; [decisions/224](decisions/224-the-folder-picker-lists-the-daemons-whole-file.md)); no path is `/`, the drives on Windows. 400 `INVALID_PATH` (relative, or a file), 404 `PATH_NOT_FOUND`, 403 `PERMISSION_DENIED`. POST `{"path"}` creates one in an existing parent (409 `FOLDER_EXISTS`). CLI `folders [PATH]`, `folders create PATH` |
+| `GET/POST` | `/api/v1/folders?path=` | `handleFolders` | `endpoint_folders.go` — the folder picker: GET lists a folder's folders on the daemon's machine (the container's, in Docker or an LXC), hidden ones left out, sorted, with `parent` (`""` at a root) and `writable` (`files.CanWriteDir`: `access(2)`, nothing written; [decisions/224](decisions/224-the-folder-picker-lists-the-daemons-whole-file.md)); no path is `/`, the drives on Windows. 400 `INVALID_PATH` (relative, or a file), 404 `PATH_NOT_FOUND`, 403 `PERMISSION_DENIED`. POST `{"path"}` creates one in an existing parent (409 `FOLDER_EXISTS`). CLI `folders [PATH]`, `folders create PATH` |
 | `GET` | `/api/v1/logs/export?titles=&since=` | `handleLogsExport` | `endpoint_diagnostics.go` — a zip download, not the JSON envelope: `diagnostics.ExportLogs` (README.txt, report.md, `logs/daemon.log` with every rotated file and the request lines, the crash files, and with titles the qBittorrent, Firefox and KasmVNC logs). Reads files only, like the report; the journal is listed as missing because the service's user can't read it. `since` is `24h`, `90m` or `7d`; 400 `INVALID_PARAMETER` otherwise. CLI `logs export` ([decisions/222](decisions/222-the-log-level-is-a-config-field-applied-while-the.md)) |
 | `GET` | `/api/v1/diagnostics?titles=<bool>&error=&context=&anime=` | `handleDiagnostics` | `endpoint_diagnostics.go` — `{bundle, environment}`. `titles` defaults to on; `error`/`context`/`anime` are the error toast's, echoed into the bundle's Context section after redaction |
 | `DELETE` | `/api/v1/diagnostics/crash` | `handleDiagnosticsCrash` | `endpoint_diagnostics.go` — moves `crash-pending.log` to `crashes/`. Idempotent; answers the usual 200 envelope, not 204, because `apiRequest` always parses the body |

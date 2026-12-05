@@ -1,7 +1,7 @@
 # 224. The folder picker lists the daemon's whole file system without writing, and offers New folder only for the library
 
 **Location:** `internal/api/endpoint_folders.go` — `handleFolders`, `listFolders`;
-`folders_writable_unix.go` / `folders_writable_windows.go` — `dirWritable`; `cmd/cli/folders.go`;
+`internal/files/canwrite_unix.go` / `canwrite_windows.go` — `CanWriteDir`; `cmd/cli/folders.go`;
 `frontend/src/components/FolderPicker.svelte` (`allowCreate`) and the **Browse…** buttons in
 `routes/Config.svelte`. Tests: `TestFolders_ListAndCreate` and `tests/component/FolderPicker.test.ts`.
 

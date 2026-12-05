@@ -10,6 +10,8 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+
+	"AutoAnimeDownloader/src/internal/files"
 )
 
 // The folder picker's view of the daemon's machine (Config's library and download folders): the
@@ -121,7 +123,7 @@ func listFolders(path string) (FolderListing, int, error) {
 	if err != nil {
 		return FolderListing{}, 0, err
 	}
-	out := FolderListing{Path: path, Writable: dirWritable(path), Folders: []FolderEntry{}}
+	out := FolderListing{Path: path, Writable: files.CanWriteDir(path), Folders: []FolderEntry{}}
 	if parent := filepath.Dir(path); parent != path {
 		out.Parent = parent
 	} else if runtime.GOOS == "windows" {

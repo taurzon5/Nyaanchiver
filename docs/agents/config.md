@@ -151,7 +151,7 @@ the user leaves ticked
 download whose episode was then fetched from another release leaves no garbage: the end-of-pass
 sweep deletes files no torrent and no episode record points at any more.
 
-Validation and the per-pass probe check that the library is **writable** (`files.ProbeWritable`);
+Validation (`files.ProbeWritable`) and the per-pass check (`files.CheckWritable`, a probe file once a day, `access(2)` in between) check that the library is **writable**;
 nothing probes hardlinks any more.
 
 **Hardlink-era leftovers.** An install that ran the built-in client in hardlink mode may still have

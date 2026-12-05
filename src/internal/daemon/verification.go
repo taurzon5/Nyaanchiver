@@ -120,8 +120,9 @@ func AnimeVerification(ctx context.Context, fileManager FileManagerInterface, st
 
 	// qBittorrent writes into the library, so it must be writable. The config save endpoint probes
 	// this, but configs written straight into config.json (docker/entrypoint.sh) never went through
-	// it; probing here aborts the pass with the same message instead of downloading what can't land.
-	if err := files.ProbeWritable(configs.CompletedAnimePath); err != nil {
+	// it; checking here aborts the pass with the same message instead of downloading what can't land.
+	// The probe file is written only now and then; in between the system is asked (decisions/225).
+	if err := files.CheckWritable(configs.CompletedAnimePath); err != nil {
 		logger.Logger.Error().Err(err).
 			Str("completed_anime_path", configs.CompletedAnimePath).
 			Msg("Completed anime path is not writable; skipping verification")
@@ -132,7 +133,7 @@ func AnimeVerification(ctx context.Context, fileManager FileManagerInterface, st
 	// creating the folder would fill the system disk under the mount point. The pass stops here, and
 	// once the folder is back the torrents waiting for it start again (decisions/141).
 	if staging := configs.StagingPath(); staging != "" {
-		if err := files.ProbeIncompleteFolder(staging, configs.CompletedAnimePath); err != nil {
+		if err := files.CheckIncompleteFolder(staging, configs.CompletedAnimePath); err != nil {
 			logger.Logger.Error().Err(err).
 				Str("incomplete_path", staging).
 				Msg("Incomplete downloads folder is unavailable; skipping verification")
