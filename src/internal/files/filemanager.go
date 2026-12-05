@@ -460,23 +460,74 @@ type DownloadRoot struct {
 	// torrent would leave less, then the next folder in the list does. nil = min_free_disk_gb
 	// (decisions/154).
 	MinFreeGB *int `json:"min_free_gb,omitempty"`
+	// Kind is what the folder takes: RootKindAnime ("" for every folder from before the field) or
+	// RootKindBooks, manga and light novels in the Komga layout. A torrent never goes to a folder of
+	// the other kind (decisions/228).
+	Kind string `json:"kind,omitempty"`
 }
+
+// The kinds of download folder (the books spec, section 8).
+const (
+	RootKindAnime = "anime"
+	RootKindBooks = "books"
+)
+
+// IsBooks says whether the folder takes books.
+func (r DownloadRoot) IsBooks() bool { return r.Kind == RootKindBooks }
 
 // LibraryRootName is the name of the one root a config without download_roots has.
 const LibraryRootName = "library"
 
-// Roots returns the folders new torrents can go to, in fill order: download_roots, else the library (completed_anime_path) alone, named LibraryRootName (decisions/154).
+// Roots returns the folders new ANIME torrents can go to, in fill order: download_roots of kind
+// anime, else the library (completed_anime_path) alone, named LibraryRootName (decisions/154). A
+// list holding only books folders leaves the library to anime, as an empty list does
+// (decisions/228).
 func (c *Config) Roots() []DownloadRoot {
-	if len(c.DownloadRoots) > 0 {
-		return c.DownloadRoots
+	var out []DownloadRoot
+	for _, r := range c.DownloadRoots {
+		if !r.IsBooks() {
+			out = append(out, r)
+		}
+	}
+	if len(out) > 0 {
+		return out
 	}
 	return []DownloadRoot{{Name: LibraryRootName, Path: c.CompletedAnimePath}}
+}
+
+// HasAnimeRoots says whether download_roots lists anime folders, so the library is no root by
+// itself.
+func (c *Config) HasAnimeRoots() bool {
+	for _, r := range c.DownloadRoots {
+		if !r.IsBooks() {
+			return true
+		}
+	}
+	return false
+}
+
+// BookRoots returns the folders new book torrents can go to, in fill order: download_roots of kind
+// books. None means books have nowhere to go (decisions/228).
+func (c *Config) BookRoots() []DownloadRoot {
+	var out []DownloadRoot
+	for _, r := range c.DownloadRoots {
+		if r.IsBooks() {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// AllRoots is Roots then BookRoots: every folder the app downloads into, for what must see them all
+// (the disk status, qBittorrent's folder test and path map, the incomplete folder's probe).
+func (c *Config) AllRoots() []DownloadRoot {
+	return append(c.Roots(), c.BookRoots()...)
 }
 
 // RootMinFreeGB is how many GiB the root at path keeps free: its own min_free_gb, else
 // min_free_disk_gb (the library's, and any path that is no root).
 func (c *Config) RootMinFreeGB(path string) int {
-	for _, r := range c.Roots() {
+	for _, r := range c.AllRoots() {
 		if r.Path == path && r.MinFreeGB != nil {
 			return *r.MinFreeGB
 		}
@@ -484,9 +535,9 @@ func (c *Config) RootMinFreeGB(path string) int {
 	return c.MinFreeDiskGB
 }
 
-// RootNamed is the root called name, if there is one.
+// RootNamed is the root called name, of either kind, if there is one.
 func (c *Config) RootNamed(name string) (DownloadRoot, bool) {
-	for _, r := range c.Roots() {
+	for _, r := range c.AllRoots() {
 		if r.Name == name {
 			return r, true
 		}

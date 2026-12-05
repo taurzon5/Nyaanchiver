@@ -23,7 +23,7 @@ stat'ed too (`checkRootBudgetSpace`, `GET /status` `incomplete_disk_*`, the `dis
 `diskAlertVolume`) ([#145](145-with-qbittorrent-a-staged-torrent-downloads-into.md)). With
 several download roots, each root's volume is stat'ed for its own disk guard and its line in
 `GET /status`; the `disk_low` alert watches the root with the most room above its own floor
-(`roomiestRoot`), and the library's volume only when no download roots are listed
+(`roomiestRoot`), and the library's volume only when no anime download folders are listed (a list of books folders alone counts as none, [#228](228-a-download-folder-has-a-kind-anime-torrents-go-to.md))
 ([#154](154-several-download-roots-each-placement-records-its.md)).
 
 This entry first compared OS stat with qBittorrent's API back when qBittorrent was the client,

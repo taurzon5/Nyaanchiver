@@ -44,4 +44,11 @@ describe('AnimeRootPicker (decisions/154)', () => {
       unmount()
     }
   })
+  it('leaves books folders out: they are no anime\'s folder (decisions/228)', async () => {
+    vi.mocked(client.getConfig).mockResolvedValue({ download_roots: [...roots, { name: 'manga', path: '/mnt/manga', kind: 'books' }] } as never)
+    render(AnimeRootPicker, { props: { animeId: 42 } })
+    await flush()
+    const options = Array.from((document.getElementById('anime_root') as HTMLSelectElement).options).map((o) => o.value)
+    expect(options).toEqual(['', 'ssd', 'hdd'])
+  })
 })

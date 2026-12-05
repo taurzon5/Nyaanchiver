@@ -105,8 +105,8 @@ func handleAnimeSettings(server *Server) http.HandlerFunc {
 					JSONInternalError(w, err)
 					return
 				}
-				if _, ok := configs.RootNamed(*req.Root); !ok {
-					JSONError(w, http.StatusBadRequest, "VALIDATION_ERROR", "No download folder is named "+strconv.Quote(*req.Root))
+				if r, ok := configs.RootNamed(*req.Root); !ok || r.IsBooks() {
+					JSONError(w, http.StatusBadRequest, "VALIDATION_ERROR", "No anime download folder is named "+strconv.Quote(*req.Root))
 					return
 				}
 			}

@@ -117,12 +117,12 @@ func handleUpdateConfig(server *Server) http.HandlerFunc {
 			JSONError(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
 			return
 		}
-		if msg := validateDownloadRoots(config.DownloadRoots); msg != "" {
+		if msg := validateDownloadRoots(config.DownloadRoots, config.CompletedAnimePath); msg != "" {
 			JSONError(w, http.StatusBadRequest, "VALIDATION_ERROR", msg)
 			return
 		}
 		if config.IncompletePath != "" {
-			for _, root := range config.Roots() {
+			for _, root := range config.AllRoots() {
 				if err := files.ProbeIncompleteFolder(config.IncompletePath, root.Path); err != nil {
 					JSONError(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
 					return
@@ -433,13 +433,27 @@ func validateShokoPathMap(maps []files.ShokoPathMapping) string {
 
 // validateDownloadRoots checks download_roots, direct mode's several download folders
 // (decisions/154): names unique and not empty, paths absolute, distinct, not inside one another,
-// existing and writable. Empty is one root, the library. "" when valid.
-func validateDownloadRoots(roots []files.DownloadRoot) string {
+// existing and writable. A kind is anime or books, and a books folder is neither the library nor
+// inside it nor around it: a media server scanning the library would read Manga/ as a show
+// (decisions/228). Empty is one root, the library. "" when valid.
+func validateDownloadRoots(roots []files.DownloadRoot, library string) string {
 	names := map[string]bool{}
 	for i, r := range roots {
 		name := strings.TrimSpace(r.Name)
 		if name == "" {
 			return "Every download folder needs a name"
+		}
+		if r.Kind != "" && r.Kind != files.RootKindAnime && r.Kind != files.RootKindBooks {
+			return fmt.Sprintf("Download folder %q: the kind must be anime or books", name)
+		}
+		if r.IsBooks() && strings.TrimSpace(library) != "" && filepath.IsAbs(r.Path) {
+			lib, clean := filepath.Clean(library), filepath.Clean(r.Path)
+			if rel, err := filepath.Rel(lib, clean); err == nil && !strings.HasPrefix(rel, "..") {
+				return fmt.Sprintf("Books folder %q is the library or inside it: give books a folder of their own", name)
+			}
+			if rel, err := filepath.Rel(clean, lib); err == nil && !strings.HasPrefix(rel, "..") {
+				return fmt.Sprintf("Books folder %q holds the library: give books a folder of their own", name)
+			}
 		}
 		if names[name] {
 			return fmt.Sprintf("Two download folders are named %q", name)
@@ -496,7 +510,7 @@ func validateQBittorrent(c *files.Config) string {
 	}
 	// Each download folder is a torrent's save path in qBittorrent (decisions/154).
 	if len(c.QBittorrentPathMap) > 0 {
-		for _, r := range c.Roots() {
+		for _, r := range c.AllRoots() {
 			if !underAnyMapping(r.Path, c.QBittorrentPathMap) {
 				return fmt.Sprintf("Download folder %q is not under any app folder of the qBittorrent path map", r.Name)
 			}

@@ -221,3 +221,4 @@ do not edit by hand.
 - [**#225** — The app writes to disk only what it needs to run: the console gets warnings only, and nothing is written that didn't change](225-the-app-writes-to-disk-only-what-it-needs-to-run.md)
 - [**#226** — A book release's bare number is left unmarked: the parser never guesses whether it is a volume or a chapter](226-a-book-releases-bare-number-is-left-unmarked-the.md)
 - [**#227** — The rename to Nyaanchiver moves the old data folder once, keeps the AAD_ env names as aliases and keeps names stored outside the app](227-the-rename-to-nyaanchiver-moves-the-old-data.md)
+- [**#228** — A download folder has a kind: anime torrents go to anime folders only, and a list of books folders alone leaves the library to anime](228-a-download-folder-has-a-kind-anime-torrents-go-to.md)

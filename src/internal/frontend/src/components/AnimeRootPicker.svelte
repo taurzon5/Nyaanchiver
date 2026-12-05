@@ -16,7 +16,8 @@
   async function load(id: number) {
     try {
       const [config, settings] = await Promise.all([getConfig(), getAnimeSettings(id)]);
-      roots = config.download_roots ?? [];
+      // A books folder is no anime's folder (decisions/228).
+      roots = (config.download_roots ?? []).filter((r) => r.kind !== "books");
       chosen = settings?.root ?? "";
     } catch {
       roots = [];

@@ -133,6 +133,11 @@ another root has room; the `blocked` alert then names the roomiest root, which h
 library that is not one of the listed roots is no longer watched by it. Naming the refused root
 needs the pass to say which root refused, which it doesn't today.
 
+**Amendment (see #228):** a download folder now has a `kind`. "The library is a root only while
+the list is empty" reads "while no anime folder is listed": `Config.Roots()` skips books folders, and
+a list of books folders alone leaves the library to anime. The fill order, the per-folder floor and
+the placement's root path hold as written, per kind.
+
 **Don't "fix" by:**
 - Following a moved root by name alone, without looking for the files at the new path: a renamed
   row would download every torrent placed on it again.

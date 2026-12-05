@@ -455,3 +455,36 @@ func TestDiskBudgetCountsOtherRootsStagingOnTheIncompleteDrive(t *testing.T) {
 		t.Fatalf("b took %+v; a's staging download lands on b's drive first, so it must not fit", root)
 	}
 }
+
+// A books folder never takes an anime torrent, and a list of books folders alone leaves the library
+// to anime, as an empty list does (decisions/228).
+func TestRoots_BooksFoldersNeverTakeAnime(t *testing.T) {
+	lib := t.TempDir()
+	books := t.TempDir()
+	configs := files.DefaultConfig()
+	configs.CompletedAnimePath = lib
+
+	configs.DownloadRoots = []files.DownloadRoot{{Name: "manga", Path: books, Kind: files.RootKindBooks}}
+	if got := availableRoots(configs); len(got) != 1 || got[0].Path != lib {
+		t.Fatalf("books folder alone: anime roots = %+v, want the library", got)
+	}
+	if got := configs.BookRoots(); len(got) != 1 || got[0].Path != books {
+		t.Fatalf("BookRoots = %+v", got)
+	}
+	if configs.HasAnimeRoots() {
+		t.Error("a books folder alone counted as an anime folder")
+	}
+
+	ssd := t.TempDir()
+	configs.DownloadRoots = []files.DownloadRoot{{Name: "manga", Path: books, Kind: files.RootKindBooks}, {Name: "ssd", Path: ssd}}
+	if got := availableRoots(configs); len(got) != 1 || got[0].Path != ssd {
+		t.Fatalf("with an anime folder: anime roots = %+v, want ssd only", got)
+	}
+	if got := configs.AllRoots(); len(got) != 2 {
+		t.Fatalf("AllRoots = %+v, want both", got)
+	}
+	root, _, err := newDiskBudget(nil, nil).withRoots(configs, nil, nil).reserve(configs, nyaa.TorrentResult{MagnetLink: fakeMagnet(1), Size: 1}, nil)
+	if err != nil || root.Path != ssd {
+		t.Fatalf("an anime torrent went to %+v (%v), want ssd", root, err)
+	}
+}

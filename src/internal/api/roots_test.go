@@ -25,6 +25,7 @@ func TestUpdateConfig_ValidatesDownloadRoots(t *testing.T) {
 		"nested reverse": {{Name: "y", Path: filepath.Join(b, "inner")}, {Name: "x", Path: b}},
 		"not there":      {{Name: "x", Path: filepath.Join(a, "missing", "deeper")}},
 		"negative limit": {{Name: "x", Path: a, MinFreeGB: func() *int { n := -1; return &n }()}},
+		"unknown kind":   {{Name: "x", Path: a, Kind: "music"}},
 	} {
 		c := files.DefaultConfig()
 		c.CompletedAnimePath = t.TempDir()
@@ -43,6 +44,37 @@ func TestUpdateConfig_ValidatesDownloadRoots(t *testing.T) {
 	}
 }
 
+// A books folder is neither the library, nor inside it, nor around it: a media server scanning the
+// library would read Manga/ as a show (decisions/228). Beside it, it is fine.
+func TestUpdateConfig_BooksFolderStaysOutOfTheLibrary(t *testing.T) {
+	parent := t.TempDir()
+	library := filepath.Join(parent, "anime")
+	inside := filepath.Join(library, "books")
+	beside := filepath.Join(parent, "books")
+	for _, d := range []string{library, inside, beside} {
+		if err := os.MkdirAll(d, 0755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, tc := range map[string]struct {
+		path string
+		want int
+	}{
+		"the library": {library, http.StatusBadRequest},
+		"inside it":   {inside, http.StatusBadRequest},
+		"around it":   {parent, http.StatusBadRequest},
+		"next to it":  {beside, http.StatusOK},
+	} {
+		c := files.DefaultConfig()
+		c.CompletedAnimePath = library
+		c.DownloadRoots = []files.DownloadRoot{{Name: "books", Path: tc.path, Kind: files.RootKindBooks}}
+		server := &Server{State: daemon.NewState(), FileManager: &mockFileManager{configs: files.DefaultConfig()}}
+		if w := putConfig(t, server, c); w.Code != tc.want {
+			t.Errorf("books folder %s: PUT = %d %s, want %d", name, w.Code, w.Body.String(), tc.want)
+		}
+	}
+}
+
 // An anime's root override names an existing download root; "" drops it, absent keeps it.
 func TestPutAnimeSettings_Root(t *testing.T) {
 	server, fm := newSettingsTestServer(t)
@@ -58,6 +90,11 @@ func TestPutAnimeSettings_Root(t *testing.T) {
 	}
 	if rec := putSettings(t, server, 7, `{"root":"nas"}`); rec.Code != http.StatusBadRequest || *fm.animeSettings[7].Root != "hdd" {
 		t.Fatalf("an unknown root = %d, want 400 and the override kept", rec.Code)
+	}
+	// A books folder is no anime's folder (decisions/228).
+	fm.configs.DownloadRoots = append(fm.configs.DownloadRoots, files.DownloadRoot{Name: "manga", Path: "/mnt/manga", Kind: files.RootKindBooks})
+	if rec := putSettings(t, server, 7, `{"root":"manga"}`); rec.Code != http.StatusBadRequest || *fm.animeSettings[7].Root != "hdd" {
+		t.Fatalf("a books folder as an anime's root = %d, want 400 and the override kept", rec.Code)
 	}
 	if rec := putSettings(t, server, 7, `{"root":""}`); rec.Code != http.StatusOK || fm.animeSettings[7].Root != nil {
 		t.Fatalf("clear = %d %+v", rec.Code, fm.animeSettings[7])

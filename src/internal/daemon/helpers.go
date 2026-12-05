@@ -58,7 +58,9 @@ func DiskLow(configs *files.Config, backend torrents.TorrentBackend, session []t
 // RootDisk is one download root's volume for GET /status: Low when it can't take a new torrent of
 // size 0 now, counting what the session still writes there (decisions/154).
 type RootDisk struct {
-	Name, Path  string
+	Name, Path string
+	// Kind is the folder's kind, RootKindAnime or RootKindBooks (decisions/228).
+	Kind        string
 	Total, Free uint64
 	Low         bool
 	// Drive is the index of the first root on the same filesystem: roots on one drive share one
@@ -66,16 +68,21 @@ type RootDisk struct {
 	Drive int
 }
 
-// RootDisks reports every download root's volume. A root whose volume doesn't answer reports zeros.
+// RootDisks reports every download root's volume, of both kinds. A root whose volume doesn't
+// answer reports zeros.
 func RootDisks(configs *files.Config, backend torrents.TorrentBackend, session []torrents.TorrentInfo, saved []files.EpisodeStruct) []RootDisk {
 	if configs == nil {
 		return nil
 	}
 	budget := newDiskBudget(session, saved).withRoots(configs, backend, nil)
 	var out []RootDisk
-	roots := configs.Roots()
+	roots := configs.AllRoots()
 	for i, r := range roots {
-		d := RootDisk{Name: r.Name, Path: r.Path, Drive: i}
+		kind := files.RootKindAnime
+		if r.IsBooks() {
+			kind = files.RootKindBooks
+		}
+		d := RootDisk{Name: r.Name, Path: r.Path, Kind: kind, Drive: i}
 		d.Total, d.Free, _ = files.DiskSpace(r.Path)
 		d.Low = budget.checkOn(configs, r.Path, 0) != nil
 		for j := range i {
