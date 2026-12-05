@@ -8,8 +8,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"AutoAnimeDownloader/src/internal/daemon"
-	"AutoAnimeDownloader/src/internal/files"
+	"github.com/taurzon5/Nyaanchiver/src/internal/daemon"
+	"github.com/taurzon5/Nyaanchiver/src/internal/files"
 )
 
 // download_roots in direct mode: names unique and set, paths absolute, distinct, not nested and

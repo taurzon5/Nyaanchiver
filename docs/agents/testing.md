@@ -22,7 +22,7 @@ docker compose -f docker/docker-compose.test.yml up --build \
 Same gate, same reason, for the smoke test against the real AniList:
 
 ```bash
-AAD_LIVE_ANILIST=1 go test ./src/internal/anilist/ -run Live -v
+NYAANCHIVER_LIVE_ANILIST=1 go test ./src/internal/anilist/ -run Live -v
 ```
 
 `live_smoke_test.go` measures what no mock proves: the size of the `airingSchedule` WINDOW AniList returns (One Piece starts at episode 1123; an old anime comes back with an empty schedule) — the premise of `EpisodeList`, see [Decisions #52](decisions/052-the-episode-list-is-synthesized-and-an-episodes.md). Run it when you touch `anilist/episodes.go`.
@@ -30,7 +30,7 @@ AAD_LIVE_ANILIST=1 go test ./src/internal/anilist/ -run Live -v
 Same gate, against the real Nyaa:
 
 ```bash
-AAD_LIVE_NYAA=1 go test ./src/internal/nyaa/ -run Live -v -timeout 25m
+NYAANCHIVER_LIVE_NYAA=1 go test ./src/internal/nyaa/ -run Live -v -timeout 25m
 ```
 
 `live_pack_measure_test.go` **is not a regression test — it's a measuring instrument**: it never
@@ -39,7 +39,7 @@ the one `PackFileRange` reads from the file list, the folder tree with each fold
 range, and the size per episode. It's what produced the numbers in [Decisions #84](decisions/084-a-pack-without-a-range-in-its-name-gets-its.md)
 and in the "Detail page" section of [sources.md](sources.md). Run it before reopening any decision
 about pack coverage or the pack ceiling — it takes ~2min and makes ~70 requests to nyaa.si, 1.5s
-apart. `AAD_LIVE_QUERIES="a batch|b batch"` replaces the neutral sample.
+apart. `NYAANCHIVER_LIVE_QUERIES="a batch|b batch"` replaces the neutral sample.
 
 `live_extras_measure_test.go` is a third sample (extras vs next-cour files). Same gate,
 same politeness delay. Run `-run TestLive_ExtrasVsNextCour`. Offline pins:
@@ -244,11 +244,11 @@ so Windows can still remove the temp folder.
 - **The import end to end:** `TestStateImport_EndToEndFromJSONFiles` (`src/tests/unit/
   state_import_test.go`) starts from a data folder of every old JSON file and reads the same
   values through every store. `TestStateImport_RealDataFolder` is a measuring instrument, gated on
-  `AAD_IMPORT_DIR`: point it at a **copy** of a real data folder (the import renames the files)
+  `NYAANCHIVER_IMPORT_DIR`: point it at a **copy** of a real data folder (the import renames the files)
   and it prints the records per old file against the rows per table:
 
 ```bash
-AAD_IMPORT_DIR=/tmp/copy go test ./src/tests/unit/ -run TestStateImport_RealDataFolder -v -count=1
+NYAANCHIVER_IMPORT_DIR=/tmp/copy go test ./src/tests/unit/ -run TestStateImport_RealDataFolder -v -count=1
 ```
 
 ### 4. API Handler Tests
@@ -350,7 +350,7 @@ are the edges the compiler accepts, because they make no cycle, but that break a
   `anilist`, `torrents` never imports `files`, `shoko` imports only `state`, and `state` only
   `logger`. Each rule carries the doc or decision that states
   it, and a rule whose package no longer exists fails too;
-- `TestDataDirPathIsComputedOnce`: the string literals `.autoAnimeDownloader` and `APPDATA` appear
+- `TestDataDirPathIsComputedOnce`: the string literals `.nyaanchiver` and `APPDATA` appear
   only in `datadir`, so nothing builds the data dir path beside `datadir.Path()`.
 
 Imports are read with `go/parser` from every non-test file, nested packages included (a rule on

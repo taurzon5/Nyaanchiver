@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"AutoAnimeDownloader/src/internal/anilist"
-	"AutoAnimeDownloader/src/internal/files"
-	"AutoAnimeDownloader/src/internal/nyaa"
+	"github.com/taurzon5/Nyaanchiver/src/internal/anilist"
+	"github.com/taurzon5/Nyaanchiver/src/internal/files"
+	"github.com/taurzon5/Nyaanchiver/src/internal/nyaa"
 )
 
 // A later category is searched only when the earlier ones found nothing (decisions/180).

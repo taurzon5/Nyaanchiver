@@ -1,11 +1,11 @@
 package notifications
 
 import (
-	"AutoAnimeDownloader/src/internal/files"
-	"AutoAnimeDownloader/src/internal/logger"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/taurzon5/Nyaanchiver/src/internal/files"
+	"github.com/taurzon5/Nyaanchiver/src/internal/logger"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -301,7 +301,7 @@ func alertTitle(event Event, items []Episode) string {
 	case LibraryMissing:
 		return "Library folder is gone"
 	case DaemonCrashed:
-		return "AutoAnimeDownloader crashed"
+		return "Nyaanchiver crashed"
 	case CheckFailing:
 		// The latest item wins: a window holding both the failure and the recovery ends recovered.
 		if items[len(items)-1].Reason == ReasonRecovered {

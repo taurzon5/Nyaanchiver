@@ -4,8 +4,8 @@ import (
 	"math"
 	"testing"
 
-	"AutoAnimeDownloader/src/internal/anilist"
-	"AutoAnimeDownloader/src/internal/files"
+	"github.com/taurzon5/Nyaanchiver/src/internal/anilist"
+	"github.com/taurzon5/Nyaanchiver/src/internal/files"
 )
 
 // savedNonBatch builds the saved-episodes map (1..n) with no pack marker.

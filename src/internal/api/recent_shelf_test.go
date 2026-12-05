@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"AutoAnimeDownloader/src/internal/daemon"
-	"AutoAnimeDownloader/src/internal/files"
+	"github.com/taurzon5/Nyaanchiver/src/internal/daemon"
+	"github.com/taurzon5/Nyaanchiver/src/internal/files"
 )
 
 func TestRecentShelf(t *testing.T) {

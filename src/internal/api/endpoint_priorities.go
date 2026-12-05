@@ -1,7 +1,7 @@
 package api
 
 import (
-	"AutoAnimeDownloader/src/internal/nyaa"
+	"github.com/taurzon5/Nyaanchiver/src/internal/nyaa"
 	"net/http"
 )
 

@@ -1,7 +1,7 @@
 package api
 
 import (
-	"AutoAnimeDownloader/src/internal/logger"
+	"github.com/taurzon5/Nyaanchiver/src/internal/logger"
 	"net/http"
 	"strings"
 	"time"

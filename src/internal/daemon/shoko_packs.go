@@ -6,11 +6,11 @@ import (
 	"os"
 	"slices"
 
-	"AutoAnimeDownloader/src/internal/files"
-	"AutoAnimeDownloader/src/internal/logger"
-	"AutoAnimeDownloader/src/internal/nyaa"
-	"AutoAnimeDownloader/src/internal/shoko"
-	"AutoAnimeDownloader/src/internal/torrents"
+	"github.com/taurzon5/Nyaanchiver/src/internal/files"
+	"github.com/taurzon5/Nyaanchiver/src/internal/logger"
+	"github.com/taurzon5/Nyaanchiver/src/internal/nyaa"
+	"github.com/taurzon5/Nyaanchiver/src/internal/shoko"
+	"github.com/taurzon5/Nyaanchiver/src/internal/torrents"
 )
 
 // dropShokoPackFiles is "remove the unneeded episodes" (decisions/153). A pack chosen for the

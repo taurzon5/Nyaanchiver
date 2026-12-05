@@ -8,7 +8,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"AutoAnimeDownloader/src/internal/logger"
+	"github.com/taurzon5/Nyaanchiver/src/internal/logger"
 )
 
 // The disk snapshot exists for ONE thing: keeping the screens and the pass working when AniList

@@ -1,6 +1,6 @@
 ---
 name: sandbox
-description: Run AutoAnimeDownloader's real web UI on top of the real daemon, isolated from the user's installation, and check it in headless Firefox. Use when asked to see, open, click through, screenshot or "confirm it works" in the running app, to dogfood/QA the UI, or after a frontend or API change that tests alone don't show. Never start the daemon any other way for this.
+description: Run Nyaanchiver's real web UI on top of the real daemon, isolated from the user's installation, and check it in headless Firefox. Use when asked to see, open, click through, screenshot or "confirm it works" in the running app, to dogfood/QA the UI, or after a frontend or API change that tests alone don't show. Never start the daemon any other way for this.
 ---
 
 # Sandbox: the real app, without the user's data
@@ -9,8 +9,8 @@ description: Run AutoAnimeDownloader's real web UI on top of the real daemon, is
 scratch data dir (`.sandbox/home`, wiped on every start), mock AniList/Nyaa/qBittorrent and no tray
 or desktop browser. What it isolates and why: [commands.md](../../../docs/agents/commands.md#running-the-daemon).
 
-**Never** run `go run ./src/cmd/daemon`, the built daemon, `make dev` or `autoanimedownloader start`
-to look at the app: they use the user's real `~/.autoAnimeDownloader` (config, state, torrents) and
+**Never** run `go run ./src/cmd/daemon`, the built daemon, `make dev` or `nyaanchiver start`
+to look at the app: they use the user's real `~/.nyaanchiver` (config, state, torrents) and
 the real AniList/Nyaa, and port 8091 may be the user's own running daemon.
 
 ## 1. Start it (background)
@@ -77,7 +77,7 @@ Firefox ESR are on this machine), and
 the narrowest widths, 320px included (see [testing.md](../../../docs/agents/testing.md#layout-regressions-testssmokelayoutspects)).
 
 The API and CLI hit the same daemon: `curl -s localhost:8092/api/v1/status`,
-`AAD_API_ENDPOINT=http://localhost:8092 go run ./src/cmd/cli <command>`.
+`NYAANCHIVER_API_ENDPOINT=http://localhost:8092 go run ./src/cmd/cli <command>`.
 
 ## 3. Know what the data can't show
 

@@ -8,7 +8,7 @@ import (
 	"time"
 	"unicode"
 
-	"AutoAnimeDownloader/src/internal/api"
+	"github.com/taurzon5/Nyaanchiver/src/internal/api"
 
 	"golang.org/x/text/collate"
 	"golang.org/x/text/language"

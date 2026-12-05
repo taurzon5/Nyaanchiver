@@ -7,7 +7,7 @@ import (
 	"strings"
 	"sync"
 
-	"AutoAnimeDownloader/src/internal/state"
+	"github.com/taurzon5/Nyaanchiver/src/internal/state"
 )
 
 // FiltersFileName is the file the filters' table imports once, next to lists.json and for the same

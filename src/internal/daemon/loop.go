@@ -1,10 +1,10 @@
 package daemon
 
 import (
-	"AutoAnimeDownloader/src/internal/files"
-	"AutoAnimeDownloader/src/internal/logger"
-	"AutoAnimeDownloader/src/internal/torrents"
 	"context"
+	"github.com/taurzon5/Nyaanchiver/src/internal/files"
+	"github.com/taurzon5/Nyaanchiver/src/internal/logger"
+	"github.com/taurzon5/Nyaanchiver/src/internal/torrents"
 	"sync"
 	"time"
 )

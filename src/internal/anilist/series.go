@@ -4,7 +4,7 @@ import (
 	"strconv"
 	"time"
 
-	"AutoAnimeDownloader/src/internal/logger"
+	"github.com/taurzon5/Nyaanchiver/src/internal/logger"
 )
 
 // Series is an anime's position on the ABSOLUTE axis of its series — the continuous numbering

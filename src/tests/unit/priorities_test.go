@@ -1,8 +1,8 @@
 package unit
 
 import (
-	"AutoAnimeDownloader/src/internal/nyaa"
 	"encoding/json"
+	"github.com/taurzon5/Nyaanchiver/src/internal/nyaa"
 	"slices"
 	"strings"
 	"testing"

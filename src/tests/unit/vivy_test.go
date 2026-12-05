@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"AutoAnimeDownloader/src/internal/nyaa"
+	"github.com/taurzon5/Nyaanchiver/src/internal/nyaa"
 )
 
 // TestVivyTitleVariants tests search-variant generation for the Vivy case,

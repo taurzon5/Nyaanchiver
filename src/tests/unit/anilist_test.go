@@ -1,8 +1,8 @@
 package unit
 
 import (
-	"AutoAnimeDownloader/src/internal/anilist"
 	"fmt"
+	"github.com/taurzon5/Nyaanchiver/src/internal/anilist"
 	"io"
 	"net/http"
 	"strings"

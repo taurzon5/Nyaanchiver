@@ -4,9 +4,9 @@ import (
 	"slices"
 	"testing"
 
-	"AutoAnimeDownloader/src/internal/files"
-	"AutoAnimeDownloader/src/internal/nyaa"
-	"AutoAnimeDownloader/src/internal/torrents"
+	"github.com/taurzon5/Nyaanchiver/src/internal/files"
+	"github.com/taurzon5/Nyaanchiver/src/internal/nyaa"
+	"github.com/taurzon5/Nyaanchiver/src/internal/torrents"
 )
 
 // Handed to Shoko, the files are Shoko's: the torrent leaves Kept, with its files (decisions/152).

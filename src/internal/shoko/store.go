@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"AutoAnimeDownloader/src/internal/state"
+	"github.com/taurzon5/Nyaanchiver/src/internal/state"
 )
 
 // StateFileName is the file the store lived in, in the data dir, until decisions/218: now the shoko

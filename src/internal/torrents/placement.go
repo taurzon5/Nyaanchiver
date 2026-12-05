@@ -11,9 +11,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"AutoAnimeDownloader/src/internal/logger"
-	"AutoAnimeDownloader/src/internal/nyaa"
-	"AutoAnimeDownloader/src/internal/state"
+	"github.com/taurzon5/Nyaanchiver/src/internal/logger"
+	"github.com/taurzon5/Nyaanchiver/src/internal/nyaa"
+	"github.com/taurzon5/Nyaanchiver/src/internal/state"
 )
 
 // Direct library mode writes each torrent straight to its final library path and seeds it from

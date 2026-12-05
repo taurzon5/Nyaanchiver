@@ -1,8 +1,8 @@
 package unit
 
 import (
-	"AutoAnimeDownloader/src/internal/logger"
 	"bytes"
+	"github.com/taurzon5/Nyaanchiver/src/internal/logger"
 	"sync"
 	"testing"
 

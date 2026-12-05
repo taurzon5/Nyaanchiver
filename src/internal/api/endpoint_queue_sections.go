@@ -6,8 +6,8 @@ import (
 	"slices"
 	"strconv"
 
-	"AutoAnimeDownloader/src/internal/files"
-	"AutoAnimeDownloader/src/internal/nyaa"
+	"github.com/taurzon5/Nyaanchiver/src/internal/files"
+	"github.com/taurzon5/Nyaanchiver/src/internal/nyaa"
 )
 
 // handleQueueNyaaSections is PUT /queues/{id}/nyaa-sections {"categories": [...], "trusted_only"}:

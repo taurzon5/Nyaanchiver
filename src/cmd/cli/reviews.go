@@ -1,9 +1,9 @@
 package main
 
 import (
-	"AutoAnimeDownloader/src/internal/api"
 	"context"
 	"fmt"
+	"github.com/taurzon5/Nyaanchiver/src/internal/api"
 
 	"github.com/urfave/cli/v3"
 )

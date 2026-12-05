@@ -8,10 +8,10 @@ import (
 	"strconv"
 	"strings"
 
-	"AutoAnimeDownloader/src/internal/daemon"
-	"AutoAnimeDownloader/src/internal/files"
-	"AutoAnimeDownloader/src/internal/logger"
-	"AutoAnimeDownloader/src/internal/nyaa"
+	"github.com/taurzon5/Nyaanchiver/src/internal/daemon"
+	"github.com/taurzon5/Nyaanchiver/src/internal/files"
+	"github.com/taurzon5/Nyaanchiver/src/internal/logger"
+	"github.com/taurzon5/Nyaanchiver/src/internal/nyaa"
 )
 
 // Queue is a download queue on the wire (decisions/164). The default queue's priorities are

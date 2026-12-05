@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"AutoAnimeDownloader/src/internal/files"
+	"github.com/taurzon5/Nyaanchiver/src/internal/files"
 
 	"github.com/urfave/cli/v3"
 )

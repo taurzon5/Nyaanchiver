@@ -1,16 +1,16 @@
 package anilist
 
 import (
-	"os"
+	appenv "github.com/taurzon5/Nyaanchiver/src/internal/env"
 	"testing"
 )
 
 // Smoke against the real AniList — the schedule window it returns is why EpisodeList exists
 // (see decisions/052), and no mock proves it is still that size. Only runs with
-// AAD_LIVE_ANILIST=1, so `go test ./...` doesn't depend on the network.
+// NYAANCHIVER_LIVE_ANILIST=1, so `go test ./...` doesn't depend on the network.
 func TestLive_EpisodeList(t *testing.T) {
-	if os.Getenv("AAD_LIVE_ANILIST") != "1" {
-		t.Skip("set AAD_LIVE_ANILIST=1 to run")
+	if appenv.Get("LIVE_ANILIST") != "1" {
+		t.Skip("set NYAANCHIVER_LIVE_ANILIST=1 to run")
 	}
 	// 21 = ONE PIECE (clipped schedule), 16498 = Shingeki no Kyojin and 20 = NARUTO (empty schedule).
 	for _, id := range []int{21, 16498, 20} {

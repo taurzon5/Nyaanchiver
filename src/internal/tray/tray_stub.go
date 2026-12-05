@@ -1,7 +1,7 @@
 //go:build !cgo || notray
 // +build !cgo notray
 
-// Auto Anime Downloader - Tray Icon Manager (Stub)
+// Nyaanchiver - Tray Icon Manager (Stub)
 // Copyright (C) 2024 AutoAnimeDownloader Contributors
 //
 // This program is free software: you can redistribute it and/or modify
@@ -20,7 +20,7 @@
 package tray
 
 import (
-	"AutoAnimeDownloader/src/internal/logger"
+	"github.com/taurzon5/Nyaanchiver/src/internal/logger"
 )
 
 // TrayManager manages the system tray icon (stub implementation)

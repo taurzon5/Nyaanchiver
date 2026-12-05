@@ -8,10 +8,10 @@ import (
 	"sync/atomic"
 	"time"
 
-	"AutoAnimeDownloader/src/internal/anilist"
-	"AutoAnimeDownloader/src/internal/files"
-	"AutoAnimeDownloader/src/internal/logger"
-	"AutoAnimeDownloader/src/internal/shoko"
+	"github.com/taurzon5/Nyaanchiver/src/internal/anilist"
+	"github.com/taurzon5/Nyaanchiver/src/internal/files"
+	"github.com/taurzon5/Nyaanchiver/src/internal/logger"
+	"github.com/taurzon5/Nyaanchiver/src/internal/shoko"
 )
 
 // ShokoService is the daemon's half of the Shoko integration (the Shoko spec, step 1): the synced

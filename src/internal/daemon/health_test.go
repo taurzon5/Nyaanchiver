@@ -1,13 +1,13 @@
 package daemon
 
 import (
-	"AutoAnimeDownloader/src/internal/anilist"
-	"AutoAnimeDownloader/src/internal/files"
-	"AutoAnimeDownloader/src/internal/notifications"
-	"AutoAnimeDownloader/src/internal/nyaa"
-	"AutoAnimeDownloader/src/internal/torrents"
 	"errors"
 	"fmt"
+	"github.com/taurzon5/Nyaanchiver/src/internal/anilist"
+	"github.com/taurzon5/Nyaanchiver/src/internal/files"
+	"github.com/taurzon5/Nyaanchiver/src/internal/notifications"
+	"github.com/taurzon5/Nyaanchiver/src/internal/nyaa"
+	"github.com/taurzon5/Nyaanchiver/src/internal/torrents"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -60,7 +60,7 @@ func TestNotifyPreviousCrash(t *testing.T) {
 	NotifyPreviousCrash(&orchestrationFM{configs: cfg}, at)
 
 	got := received(bodies)
-	if !strings.HasPrefix(got, "AutoAnimeDownloader crashed|") || !strings.Contains(got, "2026-11-14 03:12") {
+	if !strings.HasPrefix(got, "Nyaanchiver crashed|") || !strings.Contains(got, "2026-11-14 03:12") {
 		t.Errorf("got %q", got)
 	}
 }

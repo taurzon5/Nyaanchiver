@@ -12,10 +12,10 @@ import (
 	"testing"
 	"time"
 
-	"AutoAnimeDownloader/src/internal/anilist"
-	"AutoAnimeDownloader/src/internal/daemon"
-	"AutoAnimeDownloader/src/internal/files"
-	"AutoAnimeDownloader/src/internal/shoko"
+	"github.com/taurzon5/Nyaanchiver/src/internal/anilist"
+	"github.com/taurzon5/Nyaanchiver/src/internal/daemon"
+	"github.com/taurzon5/Nyaanchiver/src/internal/files"
+	"github.com/taurzon5/Nyaanchiver/src/internal/shoko"
 )
 
 func shokoAuthServer(t *testing.T) *httptest.Server {

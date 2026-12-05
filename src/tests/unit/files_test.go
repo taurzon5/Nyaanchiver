@@ -1,9 +1,9 @@
 package unit
 
 import (
-	"AutoAnimeDownloader/src/internal/files"
-	"AutoAnimeDownloader/src/internal/nyaa"
 	"encoding/json"
+	"github.com/taurzon5/Nyaanchiver/src/internal/files"
+	"github.com/taurzon5/Nyaanchiver/src/internal/nyaa"
 	"os"
 	"path/filepath"
 	"strings"
@@ -19,7 +19,7 @@ func withTempManager(t *testing.T, fn func(*files.FileManager)) {
 	}
 	defer os.RemoveAll(tmp)
 
-	configsFolder := filepath.Join(tmp, ".autoAnimeDownloader")
+	configsFolder := filepath.Join(tmp, ".nyaanchiver")
 	if err := os.MkdirAll(configsFolder, 0755); err != nil {
 		t.Fatalf("failed to create configs folder: %v", err)
 	}

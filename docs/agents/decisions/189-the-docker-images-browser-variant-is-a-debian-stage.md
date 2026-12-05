@@ -1,7 +1,7 @@
 # 189. The Docker image's browser variant is a Debian stage placed before the Alpine one
 
 **Location:** `docker/Dockerfile` — the `runtime-browser` stage, then `runtime` (Alpine) last;
-`docker/docker-compose.yml` — `build.target: ${AAD_IMAGE_TARGET:-runtime}`, `shm_size`; `install.sh`
+`docker/docker-compose.yml` — `build.target: ${NYAANCHIVER_IMAGE_TARGET:-${AAD_IMAGE_TARGET:-runtime}}`, `shm_size`; `install.sh`
 — `install_browser` (the same parts for a system install).
 
 **What it looks like:** two runtime images in one Dockerfile, one of them on another distribution,

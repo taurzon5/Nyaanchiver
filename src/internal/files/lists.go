@@ -6,7 +6,7 @@ import (
 	"strings"
 	"sync"
 
-	"AutoAnimeDownloader/src/internal/state"
+	"github.com/taurzon5/Nyaanchiver/src/internal/state"
 )
 
 // ListsFileName is the file the lists table imports once (decisions/218). Not in config.json, for the queues' reason:

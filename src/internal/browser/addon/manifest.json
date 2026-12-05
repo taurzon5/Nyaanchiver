@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
-  "name": "AutoAnimeDownloader gathering",
-  "description": "Sends the title and links of every page browsed here to AutoAnimeDownloader, and the magnet links clicked.",
+  "name": "Nyaanchiver gathering",
+  "description": "Sends the title and links of every page browsed here to Nyaanchiver, and the magnet links clicked.",
   "version": "1.0.0",
   "browser_specific_settings": {
     "gecko": { "id": "gather@autoanimedownloader.local", "strict_min_version": "115.0" }

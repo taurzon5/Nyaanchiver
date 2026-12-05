@@ -26,8 +26,8 @@ func TestHelpKeepsV2Format(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{
-		"autoanimedownloader [global options] command [command options]",
-		"--endpoint value, --url value  API endpoint URL (default: \"http://localhost:8091\") [$AAD_API_ENDPOINT]",
+		"nyaanchiver [global options] command [command options]",
+		"--endpoint value, --url value  API endpoint URL (default: \"http://localhost:8091\") [$NYAANCHIVER_API_ENDPOINT, $AAD_API_ENDPOINT]",
 		"Output the API data value as JSON (default: false)",
 		"--version                      print the version (default: false)",
 	} {
@@ -40,7 +40,7 @@ func TestHelpKeepsV2Format(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"autoanimedownloader queues [command options]", "help, h"} {
+	for _, want := range []string{"nyaanchiver queues [command options]", "help, h"} {
 		if !strings.Contains(sub, want) {
 			t.Errorf("queues help is missing %q:\n%s", want, sub)
 		}

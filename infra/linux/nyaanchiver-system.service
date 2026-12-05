@@ -1,8 +1,8 @@
 # System-wide service for a headless machine or LXC container: `sudo make install-system` (or
 # install.sh --system) fills in User, Group and the binary folder. The data folder is that user's
-# ~/.autoAnimeDownloader (/var/lib/autoanimedownloader/.autoAnimeDownloader for the default user).
+# ~/.nyaanchiver (/var/lib/nyaanchiver/.nyaanchiver for the default user).
 [Unit]
-Description=Auto Anime Downloader Daemon
+Description=Nyaanchiver Daemon
 Wants=network-online.target
 After=network-online.target
 
@@ -10,7 +10,7 @@ After=network-online.target
 Type=simple
 User=@USER@
 Group=@GROUP@
-ExecStart=@BINDIR@/autoanimedownloader-daemon
+ExecStart=@BINDIR@/nyaanchiver-daemon
 Restart=on-failure
 RestartSec=10
 Environment="ENVIRONMENT=prod"

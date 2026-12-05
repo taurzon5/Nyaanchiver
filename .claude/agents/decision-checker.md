@@ -1,6 +1,6 @@
 ---
 name: decision-checker
-description: Reviews a diff in AutoAnimeDownloader against the recorded decisions in docs/agents/decisions/ and reports where the change contradicts one, undoes a "Don't fix by", or leaves an entry stale. Read-only. Use it before proposing a commit for a change to Go or frontend code (not docs-only changes), and whenever a change "fixes" something that looks odd. Give it the diff scope (default: uncommitted changes) and one line on what the change is meant to do — not your reasoning for why it is fine.
+description: Reviews a diff in Nyaanchiver against the recorded decisions in docs/agents/decisions/ and reports where the change contradicts one, undoes a "Don't fix by", or leaves an entry stale. Read-only. Use it before proposing a commit for a change to Go or frontend code (not docs-only changes), and whenever a change "fixes" something that looks odd. Give it the diff scope (default: uncommitted changes) and one line on what the change is meant to do — not your reasoning for why it is fine.
 tools: Read, Grep, Glob, Bash
 ---
 

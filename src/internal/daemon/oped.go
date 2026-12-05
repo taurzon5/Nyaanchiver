@@ -10,11 +10,11 @@ import (
 	"sync/atomic"
 	"time"
 
-	"AutoAnimeDownloader/src/internal/anilist"
-	"AutoAnimeDownloader/src/internal/files"
-	"AutoAnimeDownloader/src/internal/logger"
-	"AutoAnimeDownloader/src/internal/nyaa"
-	"AutoAnimeDownloader/src/internal/torrents"
+	"github.com/taurzon5/Nyaanchiver/src/internal/anilist"
+	"github.com/taurzon5/Nyaanchiver/src/internal/files"
+	"github.com/taurzon5/Nyaanchiver/src/internal/logger"
+	"github.com/taurzon5/Nyaanchiver/src/internal/nyaa"
+	"github.com/taurzon5/Nyaanchiver/src/internal/torrents"
 )
 
 // Creditless openings and endings (decisions/211): a finished anime's NCOP/NCED videos, taken on

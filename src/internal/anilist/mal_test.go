@@ -4,9 +4,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	appenv "github.com/taurzon5/Nyaanchiver/src/internal/env"
 	"io"
 	"net/http"
-	"os"
 	"strings"
 	"testing"
 )
@@ -333,11 +333,11 @@ func TestGetAnimeInfo_OnlyMALAccountTracksIt(t *testing.T) {
 
 // Live check against the real MyAnimeList and AniList. load.json is unofficial, and no mock
 // proves its format still holds: a change on MAL's side must show up here as a failure, not as a
-// silent empty list. Only runs with AAD_LIVE_MAL=1, so `go test ./...` doesn't depend on the
+// silent empty list. Only runs with NYAANCHIVER_LIVE_MAL=1, so `go test ./...` doesn't depend on the
 // network. Xinil is MAL's founder, with a large public list.
 func TestLive_MALList(t *testing.T) {
-	if os.Getenv("AAD_LIVE_MAL") != "1" {
-		t.Skip("set AAD_LIVE_MAL=1 to run")
+	if appenv.Get("LIVE_MAL") != "1" {
+		t.Skip("set NYAANCHIVER_LIVE_MAL=1 to run")
 	}
 	entries, err := GetMALEntries("Xinil", PriorityCritical)
 	if err != nil {

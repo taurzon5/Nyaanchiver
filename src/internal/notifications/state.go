@@ -1,10 +1,10 @@
 package notifications
 
 import (
-	"AutoAnimeDownloader/src/internal/logger"
-	"AutoAnimeDownloader/src/internal/state"
 	"encoding/json"
 	"fmt"
+	"github.com/taurzon5/Nyaanchiver/src/internal/logger"
+	"github.com/taurzon5/Nyaanchiver/src/internal/state"
 	"sync"
 	"time"
 )

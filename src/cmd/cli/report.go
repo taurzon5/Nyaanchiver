@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"os"
 
-	"AutoAnimeDownloader/src/internal/diagnostics"
+	"github.com/taurzon5/Nyaanchiver/src/internal/diagnostics"
 
 	"github.com/urfave/cli/v3"
 )

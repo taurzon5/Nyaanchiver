@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"AutoAnimeDownloader/src/internal/diagnostics"
+	"github.com/taurzon5/Nyaanchiver/src/internal/diagnostics"
 )
 
 func TestReportWritesBundleWithoutDaemon(t *testing.T) {

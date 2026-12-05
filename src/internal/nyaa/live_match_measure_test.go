@@ -1,8 +1,9 @@
 package nyaa
 
 import (
-	"AutoAnimeDownloader/src/internal/anilist"
 	"fmt"
+	"github.com/taurzon5/Nyaanchiver/src/internal/anilist"
+	appenv "github.com/taurzon5/Nyaanchiver/src/internal/env"
 	"net/http"
 	"net/url"
 	"os"
@@ -17,9 +18,9 @@ import (
 // Live measurement of the title match's near misses, for the "unsure" band of step 3 of the
 // procurement design (2026-11-27). For each anime it searches Nyaa with each of its titles, then
 // scores every row name against every title: matched or not, and for a miss how far it was (share
-// of the query's words present, Jaccard against the bar). Writes a TSV to AAD_MEASURE_OUT.
+// of the query's words present, Jaccard against the bar). Writes a TSV to NYAANCHIVER_MEASURE_OUT.
 //
-// Only runs with AAD_LIVE_NYAA=1, so `go test ./...` doesn't depend on the network.
+// Only runs with NYAANCHIVER_LIVE_NYAA=1, so `go test ./...` doesn't depend on the network.
 
 var measureMatchIDs = []int{
 	21, 235, 1735, 1, 21519, 108465, 20594, 101922, 141534, 140960, // robustness + golden
@@ -122,12 +123,12 @@ func measureFetchNames(t *testing.T, category, q string) []string {
 }
 
 func TestLiveMatchNearMisses(t *testing.T) {
-	if os.Getenv("AAD_LIVE_NYAA") != "1" {
-		t.Skip("set AAD_LIVE_NYAA=1 to run")
+	if appenv.Get("LIVE_NYAA") != "1" {
+		t.Skip("set NYAANCHIVER_LIVE_NYAA=1 to run")
 	}
-	out := os.Getenv("AAD_MEASURE_OUT")
+	out := appenv.Get("MEASURE_OUT")
 	if out == "" {
-		t.Skip("set AAD_MEASURE_OUT to the TSV path")
+		t.Skip("set NYAANCHIVER_MEASURE_OUT to the TSV path")
 	}
 	f, err := os.Create(out)
 	if err != nil {
@@ -202,9 +203,9 @@ func TestLiveMatchNearMisses(t *testing.T) {
 // TestMatchNearMissesParse adds, offline, what the scrapers' other filters read from each name of
 // a TSV the live measurement wrote: season, part, episode, pack, movie marker.
 func TestMatchNearMissesParse(t *testing.T) {
-	in, out := os.Getenv("AAD_MEASURE_IN"), os.Getenv("AAD_MEASURE_OUT")
+	in, out := appenv.Get("MEASURE_IN"), appenv.Get("MEASURE_OUT")
 	if in == "" || out == "" {
-		t.Skip("set AAD_MEASURE_IN and AAD_MEASURE_OUT")
+		t.Skip("set NYAANCHIVER_MEASURE_IN and NYAANCHIVER_MEASURE_OUT")
 	}
 	data, err := os.ReadFile(in)
 	if err != nil {
@@ -239,9 +240,9 @@ func TestMatchNearMissesParse(t *testing.T) {
 // wrote and prints the pairs whose match verdict differs from the recorded one: what a matcher
 // change gains and loses on real names.
 func TestMatchReplayFlips(t *testing.T) {
-	in := os.Getenv("AAD_MEASURE_IN")
+	in := appenv.Get("MEASURE_IN")
 	if in == "" {
-		t.Skip("set AAD_MEASURE_IN")
+		t.Skip("set NYAANCHIVER_MEASURE_IN")
 	}
 	data, err := os.ReadFile(in)
 	if err != nil {

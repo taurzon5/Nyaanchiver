@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"AutoAnimeDownloader/src/internal/files"
-	"AutoAnimeDownloader/src/internal/torrents"
+	"github.com/taurzon5/Nyaanchiver/src/internal/files"
+	"github.com/taurzon5/Nyaanchiver/src/internal/torrents"
 )
 
 // placedPack is a placed three-file pack in the fake backend, the way a direct-mode add leaves it.

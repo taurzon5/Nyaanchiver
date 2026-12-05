@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"AutoAnimeDownloader/src/internal/api"
+	"github.com/taurzon5/Nyaanchiver/src/internal/api"
 )
 
 // shoko status prints Shoko's import folders (with the app's path for one the path map moves),

@@ -8,8 +8,8 @@ import (
 	"runtime"
 	"testing"
 
-	"AutoAnimeDownloader/src/internal/browser"
-	"AutoAnimeDownloader/src/internal/files"
+	"github.com/taurzon5/Nyaanchiver/src/internal/browser"
+	"github.com/taurzon5/Nyaanchiver/src/internal/files"
 )
 
 func browserServer(t *testing.T) *Server {

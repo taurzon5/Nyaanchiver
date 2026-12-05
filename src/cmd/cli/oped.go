@@ -7,7 +7,7 @@ import (
 
 	"github.com/urfave/cli/v3"
 
-	"AutoAnimeDownloader/src/internal/daemon"
+	"github.com/taurzon5/Nyaanchiver/src/internal/daemon"
 )
 
 // animesOPEDCommand is `animes op-ed`: an anime's creditless openings and endings (decisions/211).

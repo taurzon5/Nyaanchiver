@@ -5,7 +5,7 @@ the library. The BitTorrent client is embedded (`github.com/cenkalti/rain/v2`): 
 qBittorrent to connect to and no `qbittorrent_url` config.
 
 - **Resume database:** rain keeps resume data (piece bitfields) in a bbolt DB at
-  `~/.autoAnimeDownloader/session.db` (Windows: `%APPDATA%\.autoAnimeDownloader\session.db`),
+  `~/.nyaanchiver/session.db` (Windows: `%APPDATA%\.nyaanchiver\session.db`),
   outside the download path so it survives a `completed_anime_path` change. Torrents not resuming
   after a restart → check the file exists and is writable.
 - **Ports / connectivity:** rain listens on a port range (20000–30000), with **no UPnP/NAT-PMP**.
@@ -16,8 +16,8 @@ qBittorrent to connect to and no `qbittorrent_url` config.
   video files into `completed_anime_path`.
 
   ```bash
-  grep '"Organize:' ~/.autoAnimeDownloader/daemon.log
-  sqlite3 ~/.autoAnimeDownloader/state.db "SELECT body FROM pending_jobs"   # a stuck organize job sits here, retrying
+  grep '"Organize:' ~/.nyaanchiver/daemon.log
+  sqlite3 ~/.nyaanchiver/state.db "SELECT body FROM pending_jobs"   # a stuck organize job sits here, retrying
   ```
 
   The download path is a hidden subfolder of `completed_anime_path`, so both are on the same volume

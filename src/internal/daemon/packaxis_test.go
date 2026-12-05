@@ -3,9 +3,9 @@ package daemon
 import (
 	"testing"
 
-	"AutoAnimeDownloader/src/internal/anilist"
-	"AutoAnimeDownloader/src/internal/files"
-	"AutoAnimeDownloader/src/internal/nyaa"
+	"github.com/taurzon5/Nyaanchiver/src/internal/anilist"
+	"github.com/taurzon5/Nyaanchiver/src/internal/files"
+	"github.com/taurzon5/Nyaanchiver/src/internal/nyaa"
 )
 
 // entryOf builds the AniList entry as it arrives at the pass: the title (where the part comes

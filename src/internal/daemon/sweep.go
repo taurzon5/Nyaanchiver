@@ -9,9 +9,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"AutoAnimeDownloader/src/internal/files"
-	"AutoAnimeDownloader/src/internal/logger"
-	"AutoAnimeDownloader/src/internal/nyaa"
+	"github.com/taurzon5/Nyaanchiver/src/internal/files"
+	"github.com/taurzon5/Nyaanchiver/src/internal/logger"
+	"github.com/taurzon5/Nyaanchiver/src/internal/nyaa"
 )
 
 // The daily sweep (decisions/190): once a day the app reads the uploads Nyaa listed since the last

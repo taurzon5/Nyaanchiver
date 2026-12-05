@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"AutoAnimeDownloader/src/internal/anilist"
+	"github.com/taurzon5/Nyaanchiver/src/internal/anilist"
 )
 
 // captureSearchQuery returns the SearchMedia query body sent to AniList. The other queries

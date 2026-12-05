@@ -4,7 +4,7 @@ Guidance for Claude Code (claude.ai/code) in this repo.
 
 ## Project Overview
 
-AutoAnimeDownloader = Go daemon. Auto-downloads anime episodes. Integrates Anilist (watch list), Nyaa (torrent scraper), and the user's own qBittorrent 5.0+, driven through its WebUI (the app ships no torrent client; the built-in rain client is gone). Has embedded Svelte web UI + REST API.
+Nyaanchiver = Go daemon. Auto-downloads anime episodes. Integrates Anilist (watch list), Nyaa (torrent scraper), and the user's own qBittorrent 5.0+, driven through its WebUI (the app ships no torrent client; the built-in rain client is gone). Has embedded Svelte web UI + REST API.
 
 ## Important — After Any Change
 
@@ -17,7 +17,7 @@ AutoAnimeDownloader = Go daemon. Auto-downloads anime episodes. Integrates Anili
      scope and one line on the intent, not your argument for why the change is fine
    - New decision → use the [record-decision](.claude/skills/record-decision/SKILL.md) skill (next number, file, format, regenerated index). One decision per file, `docs/agents/decisions/NNN-<slug>.md`; the filename never changes once created, even when the title does. Cite it as `decisions/043` in code comments and as a link to the file in docs: `[decisions/043](decisions/043-an-animes-identity-is-mediaid-status-is-a-per.md)` from `docs/agents/`
 3. **CLI parity**: a new API endpoint, or a web-app action that hits the API, ships with its CLI command in the **same change** (client method, nested command, `--help`, `docs/guides/cli.md`). Checklist in [conventions.md](docs/agents/conventions.md). Frontend-only work (layout, i18n, presets that live in the frontend, WebSocket) does not. A new `config.json` field is already settable through `config set`.
-4. **Seeing it in the browser**: to check a change in the running app, use `make sandbox` (scratch data dir, mock AniList/Nyaa/qBittorrent, port 8092) — never a plain `go run ./src/cmd/daemon`, which uses the user's real `~/.autoAnimeDownloader`. Details in [testing.md](docs/agents/testing.md#seeing-the-real-app)
+4. **Seeing it in the browser**: to check a change in the running app, use `make sandbox` (scratch data dir, mock AniList/Nyaa/qBittorrent, port 8092) — never a plain `go run ./src/cmd/daemon`, which uses the user's real `~/.nyaanchiver` (and moves a `~/.autoAnimeDownloader` there, [decisions/227](docs/agents/decisions/227-the-rename-to-nyaanchiver-moves-the-old-data.md)). Details in [testing.md](docs/agents/testing.md#seeing-the-real-app)
 5. **NEVER COMMIT OR PUSH WITHOUT PERMISSION**: the user will do that themselves
 
 ## Important — Everything in English
@@ -56,6 +56,9 @@ docs: record that packs without a range skip the coverage check
 
 The default is to commit straight to `master` — don't create a branch on your own. Only for a larger
 feature that will take several commits, **ask first** whether the user wants a branch.
+
+The rename to Nyaanchiver (v1.0.0) is the exception the user chose on 2026-12-05: it lands on
+`rename/nyaanchiver`, merged into `master` once the whole rename passes the tests.
 
 ## Important — Bad code in the way
 

@@ -15,7 +15,7 @@ import (
 	"sync"
 	"time"
 
-	"AutoAnimeDownloader/src/internal/logger"
+	"github.com/taurzon5/Nyaanchiver/src/internal/logger"
 )
 
 // ttlCache holds AniList responses for a short time. AniList today limits to 30 req/min per IP and

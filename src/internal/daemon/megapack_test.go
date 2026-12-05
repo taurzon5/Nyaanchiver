@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"testing"
 
-	"AutoAnimeDownloader/src/internal/anilist"
-	"AutoAnimeDownloader/src/internal/nyaa"
+	"github.com/taurzon5/Nyaanchiver/src/internal/anilist"
+	"github.com/taurzon5/Nyaanchiver/src/internal/nyaa"
 )
 
 const gib = int64(1) << 30

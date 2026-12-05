@@ -1,4 +1,4 @@
-// Auto Anime Downloader - Daemon
+// Nyaanchiver - Daemon
 // Copyright (C) 2024 AutoAnimeDownloader Contributors
 //
 // This program is free software: you can redistribute it and/or modify
@@ -17,25 +17,25 @@
 package main
 
 import (
-	"AutoAnimeDownloader/src/internal/anilist"
-	"AutoAnimeDownloader/src/internal/api"
-	"AutoAnimeDownloader/src/internal/browser"
-	"AutoAnimeDownloader/src/internal/daemon"
-	"AutoAnimeDownloader/src/internal/datadir"
-	"AutoAnimeDownloader/src/internal/diagnostics"
-	"AutoAnimeDownloader/src/internal/files"
-	"AutoAnimeDownloader/src/internal/logger"
-	"AutoAnimeDownloader/src/internal/notifications"
-	"AutoAnimeDownloader/src/internal/nyaa"
-	"AutoAnimeDownloader/src/internal/state"
-	"AutoAnimeDownloader/src/internal/torrents"
-	"AutoAnimeDownloader/src/internal/tray"
-	"AutoAnimeDownloader/src/internal/updates"
-	"AutoAnimeDownloader/src/internal/version"
 	"context"
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/taurzon5/Nyaanchiver/src/internal/anilist"
+	"github.com/taurzon5/Nyaanchiver/src/internal/api"
+	"github.com/taurzon5/Nyaanchiver/src/internal/browser"
+	"github.com/taurzon5/Nyaanchiver/src/internal/daemon"
+	"github.com/taurzon5/Nyaanchiver/src/internal/datadir"
+	"github.com/taurzon5/Nyaanchiver/src/internal/diagnostics"
+	"github.com/taurzon5/Nyaanchiver/src/internal/files"
+	"github.com/taurzon5/Nyaanchiver/src/internal/logger"
+	"github.com/taurzon5/Nyaanchiver/src/internal/notifications"
+	"github.com/taurzon5/Nyaanchiver/src/internal/nyaa"
+	"github.com/taurzon5/Nyaanchiver/src/internal/state"
+	"github.com/taurzon5/Nyaanchiver/src/internal/torrents"
+	"github.com/taurzon5/Nyaanchiver/src/internal/tray"
+	"github.com/taurzon5/Nyaanchiver/src/internal/updates"
+	"github.com/taurzon5/Nyaanchiver/src/internal/version"
 	"net/http"
 	"os"
 	"os/signal"
@@ -130,7 +130,7 @@ func shouldShowTray() bool {
 // entirely — this is a read-only diagnostic, not a daemon startup path.
 // Output goes to a new .debug_<animeId>_<N>/ directory in the current
 // working directory (debug.jsonl trace + summary.json) — nothing is written
-// to ~/.autoAnimeDownloader.
+// to ~/.nyaanchiver.
 func runDebugAnime(animeId int) {
 	debugDir, err := daemon.NextDebugDir(".", animeId)
 	if err != nil {
@@ -150,8 +150,10 @@ func runDebugAnime(animeId int) {
 	defer closeLog()
 
 	// The real data folder, beside a daemon that may be of another version: read state.db or the
-	// JSON files as they are, never import them (decisions/218).
+	// JSON files as they are, never import them (decisions/218), and never move the folder from
+	// before the rename to Nyaanchiver nor create the new one (decisions/227).
 	state.SetReadOnly()
+	datadir.SetReadOnly()
 
 	fileManager, err := files.NewDefaultFileManager()
 	if err != nil {
@@ -240,7 +242,7 @@ func main() {
 	logger.Init(isDevelopment)
 	logger.Logger.Info().
 		Str("environment", environment).
-		Msg("Starting Auto Anime Downloader...")
+		Msg("Starting Nyaanchiver...")
 	if crashCaptureErr != nil {
 		logger.Logger.Warn().Err(crashCaptureErr).Msg("Crash capture is off; a panic will only reach stderr")
 	}

@@ -6,7 +6,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"AutoAnimeDownloader/src/internal/api"
+	"github.com/taurzon5/Nyaanchiver/src/internal/api"
 )
 
 // animes settings <id> root <name|none> sends the anime's download folder; none clears it

@@ -5,9 +5,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"AutoAnimeDownloader/src/internal/anilist"
-	"AutoAnimeDownloader/src/internal/files"
-	"AutoAnimeDownloader/src/internal/torrents"
+	"github.com/taurzon5/Nyaanchiver/src/internal/anilist"
+	"github.com/taurzon5/Nyaanchiver/src/internal/files"
+	"github.com/taurzon5/Nyaanchiver/src/internal/torrents"
 )
 
 // disable_seeding, library half: once organized, the torrent leaves qBittorrent, the record is

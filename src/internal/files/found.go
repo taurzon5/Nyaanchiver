@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"AutoAnimeDownloader/src/internal/state"
+	"github.com/taurzon5/Nyaanchiver/src/internal/state"
 )
 
 // FoundFilesFileName is the file the found_files table imports once (decisions/218): the video

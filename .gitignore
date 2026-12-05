@@ -29,7 +29,7 @@ node_modules
 runtime/
 !runtime/.gitkeep
 
-# Runtime logs (the real one lives in ~/.autoAnimeDownloader/)
+# Runtime logs (the real one lives in ~/.nyaanchiver/)
 daemon.log
 
 # Environment variables

@@ -8,8 +8,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"AutoAnimeDownloader/src/internal/daemon"
-	"AutoAnimeDownloader/src/internal/files"
+	"github.com/taurzon5/Nyaanchiver/src/internal/daemon"
+	"github.com/taurzon5/Nyaanchiver/src/internal/files"
 )
 
 func withReviewStore(t *testing.T) *files.ReviewStore {

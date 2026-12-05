@@ -9,7 +9,7 @@ read only the entry linked.
 In `debug.jsonl`, or in the real log with debug level:
 
 ```bash
-grep '"Searching Nyaa' ~/.autoAnimeDownloader/daemon.log | grep '"anime_name":"<Anime>"'
+grep '"Searching Nyaa' ~/.nyaanchiver/daemon.log | grep '"anime_name":"<Anime>"'
 ```
 
 Fetch it and list the torrent names:

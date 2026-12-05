@@ -2,7 +2,7 @@ package nyaa
 
 import (
 	"fmt"
-	"os"
+	appenv "github.com/taurzon5/Nyaanchiver/src/internal/env"
 	"regexp"
 	"sort"
 	"strings"
@@ -13,7 +13,7 @@ import (
 )
 
 // Third live sample: extras vs next-cour FILES. Separate from TestLive_PackNumberingRestart
-// / TestLive_MultiSeasonPacks (#84 caps). Gated on AAD_LIVE_NYAA=1.
+// / TestLive_MultiSeasonPacks (#84 caps). Gated on NYAANCHIVER_LIVE_NYAA=1.
 //
 // Policy under measurement (user addendum 2026-10-28): OVA/OAD/.5 bonus episodes are
 // episode-like content; OP/ED/NCOP/NCED/PV/Menu/Creditless are not. The buckets still
@@ -514,8 +514,8 @@ func bucketSummary(files []classifiedFile) string {
 }
 
 func TestLive_ExtrasVsNextCour(t *testing.T) {
-	if os.Getenv("AAD_LIVE_NYAA") != "1" {
-		t.Skip("set AAD_LIVE_NYAA=1 to run")
+	if appenv.Get("LIVE_NYAA") != "1" {
+		t.Skip("set NYAANCHIVER_LIVE_NYAA=1 to run")
 	}
 	sum := newExtrasTally()
 	seen := map[string]bool{}

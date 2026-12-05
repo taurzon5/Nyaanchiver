@@ -1,8 +1,8 @@
 package daemon
 
 import (
-	"AutoAnimeDownloader/src/internal/files"
-	"AutoAnimeDownloader/src/internal/torrents"
+	"github.com/taurzon5/Nyaanchiver/src/internal/files"
+	"github.com/taurzon5/Nyaanchiver/src/internal/torrents"
 )
 
 // QBitSettingsFrom is the qBittorrent part of the config, as the torrents package takes it: torrents

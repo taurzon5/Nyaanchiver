@@ -39,7 +39,7 @@ const (
 	// journalLines bounds the journal's lines.
 	journalLines = 20000
 	// SystemServiceUnit is the unit install.sh --system installs.
-	SystemServiceUnit = "autoanimedownloader.service"
+	SystemServiceUnit = "nyaanchiver.service"
 )
 
 // ExportLogs writes the zip to w: README.txt (what is in it and what is missing), report.md (the
@@ -371,7 +371,7 @@ func ParseSince(s string) (time.Duration, error) {
 	return d, nil
 }
 
-// ExportFileName is the zip's name: autoanimedownloader-logs-20261203-2055.zip.
+// ExportFileName is the zip's name: nyaanchiver-logs-20261203-2055.zip.
 func ExportFileName(now time.Time) string {
-	return "autoanimedownloader-logs-" + now.Format("20060102-1504") + ".zip"
+	return "nyaanchiver-logs-" + now.Format("20060102-1504") + ".zip"
 }

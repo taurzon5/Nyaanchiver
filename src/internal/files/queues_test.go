@@ -4,7 +4,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"AutoAnimeDownloader/src/internal/nyaa"
+	"github.com/taurzon5/Nyaanchiver/src/internal/nyaa"
 )
 
 func TestQueueStore_StartsWithTheDefaultQueueAndKeepsTheOrder(t *testing.T) {

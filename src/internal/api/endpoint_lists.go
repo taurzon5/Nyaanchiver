@@ -7,8 +7,8 @@ import (
 	"strconv"
 	"strings"
 
-	"AutoAnimeDownloader/src/internal/daemon"
-	"AutoAnimeDownloader/src/internal/files"
+	"github.com/taurzon5/Nyaanchiver/src/internal/daemon"
+	"github.com/taurzon5/Nyaanchiver/src/internal/files"
 )
 
 // AnimeList is a list made in the app with the anime it holds now (decisions/199). Members come

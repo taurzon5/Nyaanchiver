@@ -53,8 +53,8 @@
   service's user can't, root can, so the CLI's `logs export` and `report` add it and the web UI's
   export says why it is missing.
 - **The CLI's data folder.** `install.sh --system` (and so the LXC) runs the daemon as its own user,
-  so root's `~/.autoAnimeDownloader` holds nothing and `autoanimedownloader logs` found no log.
-  `localDataDir` takes `AAD_DATA_DIR`, else the system service's user's folder when root has no
+  so root's `~/.nyaanchiver` holds nothing and `nyaanchiver logs` found no log.
+  `localDataDir` takes `NYAANCHIVER_DATA_DIR`, else the system service's user's folder when root has no
   daemon data of its own, else the current user's.
 
 **Don't "fix" by:**

@@ -8,8 +8,8 @@ import (
 	"strconv"
 	"time"
 
-	"AutoAnimeDownloader/src/internal/daemon"
-	"AutoAnimeDownloader/src/internal/files"
+	"github.com/taurzon5/Nyaanchiver/src/internal/daemon"
+	"github.com/taurzon5/Nyaanchiver/src/internal/files"
 )
 
 // handleSweep is GET /sweep: the daily sweep's state (the last sweep, the next one, the categories

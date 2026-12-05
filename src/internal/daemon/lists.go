@@ -5,8 +5,8 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"AutoAnimeDownloader/src/internal/files"
-	"AutoAnimeDownloader/src/internal/logger"
+	"github.com/taurzon5/Nyaanchiver/src/internal/files"
+	"github.com/taurzon5/Nyaanchiver/src/internal/logger"
 )
 
 // listStore is the lists made in the app (decisions/199), set at boot.

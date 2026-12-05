@@ -3,6 +3,7 @@ package torrents
 import (
 	"bytes"
 	"context"
+	appenv "github.com/taurzon5/Nyaanchiver/src/internal/env"
 	"net/http"
 	"net/url"
 	"os"
@@ -17,26 +18,26 @@ import (
 // floor, the managed queue) and, for the single episode, the incomplete folder of decisions/145. It
 // changes the downloader's global settings, so it is meant for the throwaway containers of
 // scripts/qbittorrent-live.sh. Only runs with
-// AAD_LIVE_QBITTORRENT=1 and the AAD_QBIT_* variables (docs/agents/testing.md, "qBittorrent Live
+// NYAANCHIVER_LIVE_QBITTORRENT=1 and the NYAANCHIVER_QBIT_* variables (docs/agents/testing.md, "qBittorrent Live
 // Test"), so `go test ./...` doesn't need Docker.
 func TestQBitLive(t *testing.T) {
-	if os.Getenv("AAD_LIVE_QBITTORRENT") != "1" {
-		t.Skip("set AAD_LIVE_QBITTORRENT=1 and the AAD_QBIT_* variables to run against a real qBittorrent")
+	if appenv.Get("LIVE_QBITTORRENT") != "1" {
+		t.Skip("set NYAANCHIVER_LIVE_QBITTORRENT=1 and the NYAANCHIVER_QBIT_* variables to run against a real qBittorrent")
 	}
-	env := func(key string) string {
-		v := os.Getenv(key)
+	need := func(key string) string {
+		v := appenv.Get(key)
 		if v == "" {
-			t.Fatalf("%s is not set", key)
+			t.Fatalf("%s is not set", appenv.Prefix+key)
 		}
 		return v
 	}
-	library := env("AAD_QBIT_LIBRARY")
-	incomplete := env("AAD_QBIT_INCOMPLETE")
-	seedData := env("AAD_QBIT_SEED_DATA")
+	library := need("QBIT_LIBRARY")
+	incomplete := need("QBIT_INCOMPLETE")
+	seedData := need("QBIT_SEED_DATA")
 	settings := QBitSettings{
-		URL: env("AAD_QBIT_URL"), Username: "admin", Password: env("AAD_QBIT_PASSWORD"), Category: "aad-live",
-		PathMap: []QBitPathMapping{{App: library, QBittorrent: env("AAD_QBIT_LIBRARY_IN_QBIT")},
-			{App: incomplete, QBittorrent: env("AAD_QBIT_INCOMPLETE_IN_QBIT")}},
+		URL: need("QBIT_URL"), Username: "admin", Password: need("QBIT_PASSWORD"), Category: "aad-live",
+		PathMap: []QBitPathMapping{{App: library, QBittorrent: need("QBIT_LIBRARY_IN_QBIT")},
+			{App: incomplete, QBittorrent: need("QBIT_INCOMPLETE_IN_QBIT")}},
 		ManageSettings: true,
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
@@ -81,7 +82,7 @@ func TestQBitLive(t *testing.T) {
 		t.Fatalf("qBittorrent's managed settings after Ensure = %+v, %v; want the queue %+v, no .!qB, pread", prefs, err, qbitWantedQueue(2))
 	}
 
-	packMagnet, singleMagnet := env("AAD_QBIT_PACK_MAGNET"), env("AAD_QBIT_SINGLE_MAGNET")
+	packMagnet, singleMagnet := need("QBIT_PACK_MAGNET"), need("QBIT_SINGLE_MAGNET")
 	packHash, _ := InfoHash(packMagnet)
 	singleHash, _ := InfoHash(singleMagnet)
 	must := func(err error) {

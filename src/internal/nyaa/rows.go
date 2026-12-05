@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"AutoAnimeDownloader/src/internal/logger"
+	"github.com/taurzon5/Nyaanchiver/src/internal/logger"
 
 	"github.com/PuerkitoBio/goquery"
 )

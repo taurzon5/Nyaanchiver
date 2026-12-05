@@ -17,7 +17,7 @@ an unofficial endpoint, and not from the official API v2. The v2 answers `403` w
 and a client ID either ships in the binary (public, shared rate limit, one revocation breaks every
 install) or makes every user register an app. `load.json` needs nothing, but only reads **public**
 lists. If it breaks, the fallback is v2 with a user-supplied client ID: only `fetchMALList` changes.
-`TestLive_MALList` (`AAD_LIVE_MAL=1`) is the alarm — it already caught `is_rewatching` arriving as
+`TestLive_MALList` (`NYAANCHIVER_LIVE_MAL=1`) is the alarm — it already caught `is_rewatching` arriving as
 `""` on some entries.
 
 **What looks wrong, part two: an empty MAL list is an error (`ErrMALEmpty`), not an answer.**

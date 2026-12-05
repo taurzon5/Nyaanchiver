@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"AutoAnimeDownloader/src/internal/nyaa"
+	"github.com/taurzon5/Nyaanchiver/src/internal/nyaa"
 )
 
 // Each scope asks Nyaa for its own category, and trusted-only is f=2 (Nyaa's filter select: 0 No

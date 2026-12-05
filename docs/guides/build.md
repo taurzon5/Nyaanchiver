@@ -1,6 +1,6 @@
 # Build Guide
 
-How to build AutoAnimeDownloader from source.
+How to build Nyaanchiver from source.
 
 ## Prerequisites
 
@@ -45,8 +45,8 @@ mingw-w64 inside `docker/Dockerfile.build.windows`), or with the manual `go buil
 cd src/internal/frontend && bun install && bun run build && cd ../../..
 
 # 2. Build the binaries
-go build -ldflags="-w -s" -o build/autoanimedownloader-daemon ./src/cmd/daemon
-go build -ldflags="-w -s" -o build/autoanimedownloader ./src/cmd/cli
+go build -ldflags="-w -s" -o build/nyaanchiver-daemon ./src/cmd/daemon
+go build -ldflags="-w -s" -o build/nyaanchiver ./src/cmd/cli
 ```
 
 Binaries built this way have no tray icon (that requires the Docker cross-build images) — fine for local testing.

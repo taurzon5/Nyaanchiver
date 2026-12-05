@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"github.com/taurzon5/Nyaanchiver/src/internal/env"
 	"os"
 	"os/exec"
 	"os/user"
@@ -10,19 +11,20 @@ import (
 	"strings"
 	"time"
 
-	"AutoAnimeDownloader/src/internal/datadir"
+	"github.com/taurzon5/Nyaanchiver/src/internal/datadir"
 )
 
 // systemServiceUnit is the unit `install.sh --system` (and so install-lxc.sh) installs.
-const systemServiceUnit = "autoanimedownloader.service"
+const systemServiceUnit = "nyaanchiver.service"
 
-// localDataDir is the data folder the commands that read files read (logs, report): AAD_DATA_DIR
-// when set; else, for root on Linux with no daemon data of its own, the system service's, which
-// belongs to its service user (/var/lib/autoanimedownloader/.autoAnimeDownloader by default);
-// else the current user's. Without the middle step, root in an LXC read /root/.autoAnimeDownloader
-// and found no log.
+// localDataDir is the data folder the commands that read files read (logs, report):
+// NYAANCHIVER_DATA_DIR (or AAD_DATA_DIR) when set; else, for root on Linux with no daemon data of
+// its own, the system service's, which belongs to its service user (/var/lib/nyaanchiver/.nyaanchiver
+// by default); else the current user's. Without the middle step, root in an LXC read
+// /root/.nyaanchiver and found no log. It never moves the folder from before the rename: an older
+// daemon may still be using it (datadir.Find).
 func localDataDir() (string, error) {
-	if d := strings.TrimSpace(os.Getenv("AAD_DATA_DIR")); d != "" {
+	if d := strings.TrimSpace(env.Get("DATA_DIR")); d != "" {
 		return d, nil
 	}
 	if runtime.GOOS == "linux" && os.Geteuid() == 0 {
@@ -36,7 +38,7 @@ func localDataDir() (string, error) {
 			}
 		}
 	}
-	return datadir.Path()
+	return datadir.Find()
 }
 
 // hasDaemonData says whether dir is a daemon's data folder: it has its config.json or its log.

@@ -1,8 +1,8 @@
 package daemon
 
 import (
-	"AutoAnimeDownloader/src/internal/files"
-	"AutoAnimeDownloader/src/internal/nyaa"
+	"github.com/taurzon5/Nyaanchiver/src/internal/files"
+	"github.com/taurzon5/Nyaanchiver/src/internal/nyaa"
 )
 
 // needsAsk reports whether the pass must ask before adding tr: ask_first is on and tr is bigger

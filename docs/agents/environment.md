@@ -1,5 +1,10 @@
 # Environment Variables
 
+**The old names still work.** Every `NYAANCHIVER_<NAME>` below also reads `AAD_<NAME>`, its name
+from before the rename to Nyaanchiver, when the new one is unset: the CLI's, the compose file's and
+the live tests' alike (`internal/env`, nested defaults in the compose file). Kept until a later
+major ([decisions/227](decisions/227-the-rename-to-nyaanchiver-moves-the-old-data.md)).
+
 ## Application
 
 | Variable | Default | Where | Description |
@@ -8,7 +13,8 @@
 | `PORT` | `":8091"` | `cmd/daemon/main.go`, `daemon/helpers.go` | HTTP listen address. Prefix `:` auto-added if missing |
 | `DISPLAY` | — | `cmd/daemon/main.go` | Linux only. System tray icon shown only when non-empty (graphical session) |
 | `LOG_CONSOLE_LEVEL` | `warn` (production), everything (`ENVIRONMENT=dev`) | `logger/settings.go` | The lowest level written to stderr, which systemd keeps in the journal and Docker in its log file: a second copy of `daemon.log` on disk. `debug`, `info`, `warn`, `error`. `daemon.log` follows `log_level` ([decisions/225](decisions/225-the-app-writes-to-disk-only-what-it-needs-to-run.md)) |
-| `AAD_DATA_DIR` | — | `cmd/cli/datadir.go` | CLI only: the data folder `logs`, `logs export` and `report` read. Unset, root on Linux with no daemon data of its own reads the system service's user's folder (`systemctl show -p User autoanimedownloader.service`), else the current user's ([decisions/222](decisions/222-the-log-level-is-a-config-field-applied-while-the.md)) |
+| `NYAANCHIVER_API_ENDPOINT` | `http://localhost:8091` | `cmd/cli/main.go` | CLI only: the daemon's address, the same as `--endpoint` |
+| `NYAANCHIVER_DATA_DIR` | — | `cmd/cli/datadir.go` | CLI only: the data folder `logs`, `logs export` and `report` read. Unset, root on Linux with no daemon data of its own reads the system service's user's folder (`systemctl show -p User nyaanchiver.service`), else the current user's ([decisions/222](decisions/222-the-log-level-is-a-config-field-applied-while-the.md)) |
 
 ## Service Overrides
 
@@ -62,14 +68,14 @@ integration-test stack with the mocks.
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `AAD_DOCKER_DIR` | `../runtime/docker` (relative to `docker/`) | Host folder holding `data/` (mounted at `/app/data`) and `library/` (mounted at `/library`, the `completed_anime_path`). Both must already exist: the mounts use `create_host_path: false`, so a missing folder fails the start instead of being created owned by root, or on the system disk when a drive is not mounted |
-| `AAD_WEB_PORT` | `8091` | Host port of the web UI, bound to `127.0.0.1` only |
-| `AAD_IMAGE_TARGET` | `runtime` | The image the compose file builds: `runtime` (Alpine) or `runtime-browser` (Debian, with Firefox ESR and KasmVNC for the in-app browser). The Alpine stage stays last in `docker/Dockerfile`: CI and a plain `docker build` build the last stage |
-| `AAD_RENDER_GID` | — | The host's `render` group id, for the commented-out `group_add` that lets the in-app browser draw on `/dev/dri` |
-| `AAD_UID`, `AAD_GID` | `1000` | User the daemon runs as. It must own both folders |
+| `NYAANCHIVER_DOCKER_DIR` | `../runtime/docker` (relative to `docker/`) | Host folder holding `data/` (mounted at `/app/data`) and `library/` (mounted at `/library`, the `completed_anime_path`). Both must already exist: the mounts use `create_host_path: false`, so a missing folder fails the start instead of being created owned by root, or on the system disk when a drive is not mounted |
+| `NYAANCHIVER_WEB_PORT` | `8091` | Host port of the web UI, bound to `127.0.0.1` only |
+| `NYAANCHIVER_IMAGE_TARGET` | `runtime` | The image the compose file builds: `runtime` (Alpine) or `runtime-browser` (Debian, with Firefox ESR and KasmVNC for the in-app browser). The Alpine stage stays last in `docker/Dockerfile`: CI and a plain `docker build` build the last stage |
+| `NYAANCHIVER_RENDER_GID` | — | The host's `render` group id, for the commented-out `group_add` that lets the in-app browser draw on `/dev/dri` |
+| `NYAANCHIVER_UID`, `NYAANCHIVER_GID` | `1000` | User the daemon runs as. It must own both folders |
 | `TZ` | `UTC` | Timezone of the log timestamps |
-| `AAD_QBITTORRENT_URL` | `""` | Passed to the entrypoint's `QBITTORRENT_URL`: required on the first start, and fills in an existing config that has no address. `host.docker.internal` reaches a qBittorrent on the host (the service maps it to `host-gateway`, which Linux needs) |
-| `AAD_QBITTORRENT_USERNAME`, `AAD_QBITTORRENT_PASSWORD` | `""` | Passed to `QBITTORRENT_USERNAME` / `QBITTORRENT_PASSWORD` |
+| `NYAANCHIVER_QBITTORRENT_URL` | `""` | Passed to the entrypoint's `QBITTORRENT_URL`: required on the first start, and fills in an existing config that has no address. `host.docker.internal` reaches a qBittorrent on the host (the service maps it to `host-gateway`, which Linux needs) |
+| `NYAANCHIVER_QBITTORRENT_USERNAME`, `NYAANCHIVER_QBITTORRENT_PASSWORD` | `""` | Passed to `QBITTORRENT_USERNAME` / `QBITTORRENT_PASSWORD` |
 
 The compose file starts **no** qBittorrent: there is no `qbittorrent` profile or service. The
 user's qBittorrent must see the library: either its container mounts the same host folder at the
@@ -84,8 +90,8 @@ through the bridge network too, so anything on the machine would get in.
 
 | Variable | Where | Description |
 |----------|-------|-------------|
-| `HOME` | `datadir/datadir.go` | Linux/macOS: base for `~/.autoAnimeDownloader/`. `docker/Dockerfile` sets it to `/app/data`, so the state lives in the `/app/data` volume, next to the `config.json` the entrypoint writes there. Before that a root container kept it in `/root` (lost with the container) and any other user got `HOME=/` (not writable) |
-| `APPDATA` | `datadir/datadir.go` | Windows: base for `%APPDATA%\.autoAnimeDownloader\` |
+| `HOME` | `datadir/datadir.go` | Linux/macOS: base for `~/.nyaanchiver/`. `docker/Dockerfile` sets it to `/app/data`, so the state lives in the `/app/data` volume, next to the `config.json` the entrypoint writes there. Before that a root container kept it in `/root` (lost with the container) and any other user got `HOME=/` (not writable) |
+| `APPDATA` | `datadir/datadir.go` | Windows: base for `%APPDATA%\.nyaanchiver\` |
 | `INVOCATION_ID`, `XDG_CURRENT_DESKTOP`, `XDG_SESSION_TYPE` | `diagnostics/environment.go` | Read only to describe the machine in a bug report (running under systemd, desktop, session). They change no behavior |
 
 ## Test-Only

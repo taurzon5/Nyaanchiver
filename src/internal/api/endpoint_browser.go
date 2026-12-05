@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"strconv"
 
-	"AutoAnimeDownloader/src/internal/browser"
+	"github.com/taurzon5/Nyaanchiver/src/internal/browser"
 )
 
 // The in-app browser's endpoints (internal/browser; the in-app browser spec). None has a CLI

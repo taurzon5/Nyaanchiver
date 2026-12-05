@@ -61,7 +61,10 @@ one transaction that writes only the records that changed.
 - **Downgrade.** Once a data folder is migrated, an older version started on it finds no JSON file
   and starts empty: its state is in `state.db`, which it doesn't know. Going back means renaming the
   `.migrated` files back by hand, and loses what changed since. What an older version writes in JSON
-  after the migration is not imported again.
+  after the migration is not imported again. **Amendment (see #227):** since the rename to
+  Nyaanchiver the folder itself is `.nyaanchiver`, so a version from before the rename doesn't find
+  it at all and starts on an empty `.autoAnimeDownloader`: going back also means moving the folder
+  back by hand. The debug run's read-only promise now covers the folder too (`datadir.SetReadOnly`).
 
 **Don't "fix" by:** a CGO SQLite driver (`mattn/go-sqlite3`): the builds are `CGO_ENABLED=0` for
 Linux amd64/arm64, Windows and the Alpine image, and `modernc.org/sqlite` is pure Go; moving

@@ -1,6 +1,6 @@
 ---
 name: finish
-description: Close out the current uncommitted change in AutoAnimeDownloader — /simplify, /code-review (simple fixes applied, decisions asked), the decision-checker, tests and docs, then commit to the current branch. Only when the user invokes it (/finish, or "roda o simplify e a review, arruma tudo e commita"). Optional argument is the code-review level (low|medium|high|xhigh); without one, code-review reuses the last level.
+description: Close out the current uncommitted change in Nyaanchiver — /simplify, /code-review (simple fixes applied, decisions asked), the decision-checker, tests and docs, then commit to the current branch. Only when the user invokes it (/finish, or "roda o simplify e a review, arruma tudo e commita"). Optional argument is the code-review level (low|medium|high|xhigh); without one, code-review reuses the last level.
 disable-model-invocation: true
 ---
 

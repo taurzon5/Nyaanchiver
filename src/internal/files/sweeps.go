@@ -9,8 +9,8 @@ import (
 	"sync"
 	"time"
 
-	"AutoAnimeDownloader/src/internal/nyaa"
-	"AutoAnimeDownloader/src/internal/state"
+	"github.com/taurzon5/Nyaanchiver/src/internal/nyaa"
+	"github.com/taurzon5/Nyaanchiver/src/internal/state"
 )
 
 // SweepsDirName is the folder the daily sweeps were kept in, one <unix seconds>.json per sweep,

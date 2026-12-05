@@ -1,8 +1,8 @@
 package api
 
 import (
-	"AutoAnimeDownloader/src/internal/diagnostics"
 	"bytes"
+	"github.com/taurzon5/Nyaanchiver/src/internal/diagnostics"
 	"net/http"
 	"strconv"
 	"time"

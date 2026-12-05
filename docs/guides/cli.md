@@ -1,18 +1,18 @@
 # CLI Guide
 
-The CLI (`autoanimedownloader`) drives the daemon over the REST API. A bare
-`autoanimedownloader` prints the command tree. `--help` on every command states
+The CLI (`nyaanchiver`) drives the daemon over the REST API. A bare
+`nyaanchiver` prints the command tree. `--help` on every command states
 `Usage`, `ArgsUsage`, flags and defaults.
 
 ## Global flags
 
 | Flag | Env | Behavior |
 |---|---|---|
-| `--endpoint` / `--url` | `AAD_API_ENDPOINT` | API URL (default `http://localhost:8091`) |
+| `--endpoint` / `--url` | `NYAANCHIVER_API_ENDPOINT` (or `AAD_API_ENDPOINT`, its name before the rename) | API URL (default `http://localhost:8091`) |
 | `--json` | | stdout is the API `data` value (no `{success,data,error}` envelope). stderr is empty on success |
 | `--verbose` / `-v` | | verbose output. Version is `--version` |
 
-Put global flags before the command: `autoanimedownloader --json status`.
+Put global flags before the command: `nyaanchiver --json status`.
 
 Default output (no `--json`) is a human table or a one-line message.
 
@@ -26,9 +26,9 @@ Default output (no `--json`) is a human table or a one-line message.
 ## Process
 
 ```bash
-autoanimedownloader start
-autoanimedownloader stop
-autoanimedownloader open
+nyaanchiver start
+nyaanchiver stop
+nyaanchiver open
 ```
 
 `start` / `stop` manage the daemon process (systemd user unit or PID file). `open` opens the web UI.
@@ -36,8 +36,8 @@ autoanimedownloader open
 ## Loop
 
 ```bash
-autoanimedownloader loop start
-autoanimedownloader loop stop
+nyaanchiver loop start
+nyaanchiver loop stop
 ```
 
 Starts or stops the verification loop on the running daemon.
@@ -45,10 +45,10 @@ Starts or stops the verification loop on the running daemon.
 ## Status
 
 ```bash
-autoanimedownloader status
-autoanimedownloader --json status
-autoanimedownloader last-check
-autoanimedownloader check
+nyaanchiver status
+nyaanchiver --json status
+nyaanchiver last-check
+nyaanchiver check
 ```
 
 `status` prints the full payload: daemon state, last check, disk, AniList health, pending crash,
@@ -62,15 +62,15 @@ don't have yet and nothing has searched Nyaa for: they wait for the next sweep o
 ## Configuration
 
 ```bash
-autoanimedownloader config get
-autoanimedownloader config set anilist_usernames me,other
-autoanimedownloader config set check_interval 15
-autoanimedownloader config set completed_anime_path "/mnt/Anime, Series"
-autoanimedownloader config set notifications.batch_window_seconds 30
-autoanimedownloader config set priorities.web.fansubs SubsPlease,Erai-raws
-autoanimedownloader priorities defaults
-autoanimedownloader priorities get --json > priorities.json
-autoanimedownloader priorities set priorities.json
+nyaanchiver config get
+nyaanchiver config set anilist_usernames me,other
+nyaanchiver config set check_interval 15
+nyaanchiver config set completed_anime_path "/mnt/Anime, Series"
+nyaanchiver config set notifications.batch_window_seconds 30
+nyaanchiver config set priorities.web.fansubs SubsPlease,Erai-raws
+nyaanchiver priorities defaults
+nyaanchiver priorities get --json > priorities.json
+nyaanchiver priorities set priorities.json
 ```
 
 `config get` prints **every** JSON key `config.json` serializes. `config set` accepts any of those
@@ -91,50 +91,50 @@ it doesn't run the folder and torrent-client checks, so an unplugged download dr
 ## Animes
 
 ```bash
-autoanimedownloader animes
-autoanimedownloader animes --account alice
-autoanimedownloader animes --account anilist:alice --account mal:bob --unwatched
-autoanimedownloader animes --name frieren --type airing --sort name
-autoanimedownloader animes search "frieren"
-autoanimedownloader animes search "foo" --unreleased
-autoanimedownloader animes candidates 154587
-autoanimedownloader animes candidates 154587 --query "frieren s01"
-autoanimedownloader animes episode-candidates 154587 3   # one episode's releases; download one with replace-episode --magnet
-autoanimedownloader animes candidate 154587 1790123
-autoanimedownloader animes add 154587
-autoanimedownloader animes add 154587 --magnet "magnet:?xt=…"
-autoanimedownloader animes add 154587 --magnet "magnet:?xt=…" --query "frieren s01"
-autoanimedownloader animes add 154587 --now   # search Nyaa and download at once instead of following the search queue
-autoanimedownloader animes add 154587 --unblacklist   # it is on the blacklist: take it off and add it
-autoanimedownloader animes remove 154587 --yes
-autoanimedownloader animes remove 154587 --yes --delete-episodes
-autoanimedownloader animes remove 154587 --yes --blacklist   # a list anime: stop checking and downloading it
-autoanimedownloader animes settings 154587
-autoanimedownloader animes settings 154587 progress 12
-autoanimedownloader animes settings 154587 shoko 3 12   # Shoko series 3, its episode 13 is this anime's 1
-autoanimedownloader animes settings 154587 shoko none   # not in Shoko
-autoanimedownloader animes settings 154587 shoko auto   # back to the match from the MAL id
-autoanimedownloader animes settings 154587 shoko-packs remove   # a pack's episodes already in Shoko are removed
-autoanimedownloader animes settings 154587 shoko-packs default  # back to shoko_full_packs
-autoanimedownloader animes settings 154587 root hdd    # new torrents of this anime go to the hdd download folder first
-autoanimedownloader animes settings 154587 root none   # back to the fill order
-autoanimedownloader animes settings 154587 op-ed on     # take its creditless openings and endings (off, default)
-autoanimedownloader animes op-ed status 154587          # the OP/ED setting it follows, what was taken, the next search
-autoanimedownloader animes op-ed get 154587             # search Nyaa now and download them
-autoanimedownloader animes episodes 154587
-autoanimedownloader animes releases 154587   # the torrents that brought its episodes, with their tags
-autoanimedownloader animes debug 154587
-autoanimedownloader animes download 154587 3
-autoanimedownloader animes get-now 154587 9   # an episode waiting for the sweep: download it now
-autoanimedownloader animes find-again 154587 --yes               # search now, take each episode's best release
-autoanimedownloader animes find-again 154587 --episode 3 --yes   # the same for one episode
-autoanimedownloader animes redownload 154587 3 --yes
-autoanimedownloader animes redownload 154587 3 4 5 --yes
-autoanimedownloader animes delete 154587 3 --yes
-autoanimedownloader animes delete 154587 3 4 5 --yes
-autoanimedownloader animes release 154587 3
-autoanimedownloader animes replace 154587 --magnet "magnet:?xt=…" --yes
-autoanimedownloader animes replace-episode 154587 3 --magnet "magnet:?xt=…" --yes
+nyaanchiver animes
+nyaanchiver animes --account alice
+nyaanchiver animes --account anilist:alice --account mal:bob --unwatched
+nyaanchiver animes --name frieren --type airing --sort name
+nyaanchiver animes search "frieren"
+nyaanchiver animes search "foo" --unreleased
+nyaanchiver animes candidates 154587
+nyaanchiver animes candidates 154587 --query "frieren s01"
+nyaanchiver animes episode-candidates 154587 3   # one episode's releases; download one with replace-episode --magnet
+nyaanchiver animes candidate 154587 1790123
+nyaanchiver animes add 154587
+nyaanchiver animes add 154587 --magnet "magnet:?xt=…"
+nyaanchiver animes add 154587 --magnet "magnet:?xt=…" --query "frieren s01"
+nyaanchiver animes add 154587 --now   # search Nyaa and download at once instead of following the search queue
+nyaanchiver animes add 154587 --unblacklist   # it is on the blacklist: take it off and add it
+nyaanchiver animes remove 154587 --yes
+nyaanchiver animes remove 154587 --yes --delete-episodes
+nyaanchiver animes remove 154587 --yes --blacklist   # a list anime: stop checking and downloading it
+nyaanchiver animes settings 154587
+nyaanchiver animes settings 154587 progress 12
+nyaanchiver animes settings 154587 shoko 3 12   # Shoko series 3, its episode 13 is this anime's 1
+nyaanchiver animes settings 154587 shoko none   # not in Shoko
+nyaanchiver animes settings 154587 shoko auto   # back to the match from the MAL id
+nyaanchiver animes settings 154587 shoko-packs remove   # a pack's episodes already in Shoko are removed
+nyaanchiver animes settings 154587 shoko-packs default  # back to shoko_full_packs
+nyaanchiver animes settings 154587 root hdd    # new torrents of this anime go to the hdd download folder first
+nyaanchiver animes settings 154587 root none   # back to the fill order
+nyaanchiver animes settings 154587 op-ed on     # take its creditless openings and endings (off, default)
+nyaanchiver animes op-ed status 154587          # the OP/ED setting it follows, what was taken, the next search
+nyaanchiver animes op-ed get 154587             # search Nyaa now and download them
+nyaanchiver animes episodes 154587
+nyaanchiver animes releases 154587   # the torrents that brought its episodes, with their tags
+nyaanchiver animes debug 154587
+nyaanchiver animes download 154587 3
+nyaanchiver animes get-now 154587 9   # an episode waiting for the sweep: download it now
+nyaanchiver animes find-again 154587 --yes               # search now, take each episode's best release
+nyaanchiver animes find-again 154587 --episode 3 --yes   # the same for one episode
+nyaanchiver animes redownload 154587 3 --yes
+nyaanchiver animes redownload 154587 3 4 5 --yes
+nyaanchiver animes delete 154587 3 --yes
+nyaanchiver animes delete 154587 3 4 5 --yes
+nyaanchiver animes release 154587 3
+nyaanchiver animes replace 154587 --magnet "magnet:?xt=…" --yes
+nyaanchiver animes replace-episode 154587 3 --magnet "magnet:?xt=…" --yes
 ```
 
 `find-again` searches Nyaa now (the whole anime in one search, or one episode with `--episode`) and
@@ -224,28 +224,28 @@ Download a new anime: `animes search` then `animes add <media_id>`.
 ## Queues
 
 ```bash
-autoanimedownloader queues
-autoanimedownloader queues add "Watch first"
-autoanimedownloader queues order watch-first default
-autoanimedownloader queues rename watch-first "Top"
-autoanimedownloader queues priorities get watch-first --json > top.json
-autoanimedownloader queues priorities set watch-first top.json
-autoanimedownloader queues priorities set watch-first default top.json
-autoanimedownloader queues priorities set --all top.json
-autoanimedownloader queues categories get raws
-autoanimedownloader queues categories set raws raw --trusted-only
-autoanimedownloader queues categories global raws
-autoanimedownloader queues right-away get airing
-autoanimedownloader queues right-away set airing on
-autoanimedownloader queues right-away global airing
-autoanimedownloader queues limits get bd
-autoanimedownloader queues limits set bd --pack-gb 300 --min-seeders 1
-autoanimedownloader queues limits global bd
-autoanimedownloader queues op-ed set finished on
-autoanimedownloader queues op-ed global finished
-autoanimedownloader queues delete watch-first --yes
-autoanimedownloader animes queue 154587 watch-first
-autoanimedownloader animes add 154587 --queue watch-first
+nyaanchiver queues
+nyaanchiver queues add "Watch first"
+nyaanchiver queues order watch-first default
+nyaanchiver queues rename watch-first "Top"
+nyaanchiver queues priorities get watch-first --json > top.json
+nyaanchiver queues priorities set watch-first top.json
+nyaanchiver queues priorities set watch-first default top.json
+nyaanchiver queues priorities set --all top.json
+nyaanchiver queues categories get raws
+nyaanchiver queues categories set raws raw --trusted-only
+nyaanchiver queues categories global raws
+nyaanchiver queues right-away get airing
+nyaanchiver queues right-away set airing on
+nyaanchiver queues right-away global airing
+nyaanchiver queues limits get bd
+nyaanchiver queues limits set bd --pack-gb 300 --min-seeders 1
+nyaanchiver queues limits global bd
+nyaanchiver queues op-ed set finished on
+nyaanchiver queues op-ed global finished
+nyaanchiver queues delete watch-first --yes
+nyaanchiver animes queue 154587 watch-first
+nyaanchiver animes add 154587 --queue watch-first
 ```
 
 Download queues search in their order: each check searches every anime of the first queue, then
@@ -291,10 +291,10 @@ setting wins over its queue's. Same ids and `--all` as `queues categories`.
 ## Sweep and search queue
 
 ```bash
-autoanimedownloader sweep
-autoanimedownloader sweep run
-autoanimedownloader search-queue
-autoanimedownloader search-queue --json
+nyaanchiver sweep
+nyaanchiver sweep run
+nyaanchiver search-queue
+nyaanchiver search-queue --json
 ```
 
 A check doesn't search Nyaa. Once a day, at `sweep_hour` (midnight by default, local time), the
@@ -319,9 +319,9 @@ sweeps are checked at once and the rest waits its turn. The search queue is not 
 ## Blacklist
 
 ```bash
-autoanimedownloader blacklist            # same as blacklist list
-autoanimedownloader blacklist add 154587
-autoanimedownloader blacklist remove 154587
+nyaanchiver blacklist            # same as blacklist list
+nyaanchiver blacklist add 154587
+nyaanchiver blacklist remove 154587
 ```
 
 The app's own blacklist: a blacklisted anime is no longer checked or downloaded, its unfinished
@@ -332,17 +332,17 @@ off and resumes the torrents the blacklist paused (not one you had paused yourse
 ## Lists
 
 ```bash
-autoanimedownloader lists                                   # every list, with how many anime it holds now
-autoanimedownloader lists add "Kids — dubbed"               # an empty list; its id is printed
-autoanimedownloader lists source add kids-dubbed --account anilist:me --status CURRENT
-autoanimedownloader lists source add kids-dubbed --account anilist:me --custom-list Kids
-autoanimedownloader lists source add kids-dubbed --added-by-hand
-autoanimedownloader lists anime add kids-dubbed 21 154587   # picked one by one (AniList media ids)
-autoanimedownloader lists except add kids-dubbed 101922     # left out even when a source brings it
-autoanimedownloader lists show kids-dubbed                  # sources numbered, and the anime it holds now
-autoanimedownloader lists source remove kids-dubbed 2
-autoanimedownloader lists rename kids-dubbed "Kids"
-autoanimedownloader lists delete kids-dubbed --yes
+nyaanchiver lists                                   # every list, with how many anime it holds now
+nyaanchiver lists add "Kids — dubbed"               # an empty list; its id is printed
+nyaanchiver lists source add kids-dubbed --account anilist:me --status CURRENT
+nyaanchiver lists source add kids-dubbed --account anilist:me --custom-list Kids
+nyaanchiver lists source add kids-dubbed --added-by-hand
+nyaanchiver lists anime add kids-dubbed 21 154587   # picked one by one (AniList media ids)
+nyaanchiver lists except add kids-dubbed 101922     # left out even when a source brings it
+nyaanchiver lists show kids-dubbed                  # sources numbered, and the anime it holds now
+nyaanchiver lists source remove kids-dubbed 2
+nyaanchiver lists rename kids-dubbed "Kids"
+nyaanchiver lists delete kids-dubbed --yes
 ```
 
 The lists made in the app say which anime a filter applies to (decisions/199). A list holds the anime
@@ -357,15 +357,15 @@ Every change reads the list (`GET /lists`) and saves it whole (`PUT /lists/{id}`
 ## Filters
 
 ```bash
-autoanimedownloader filters                                  # every filter: priority, on/off, lists
-autoanimedownloader filters add "Dual audio BD"              # enabled, priority 0, on no list
-autoanimedownloader filters lists dual-audio-bd kids-dubbed  # the lists it applies to
-autoanimedownloader filters priority dual-audio-bd 20
-autoanimedownloader filters show dual-audio-bd --json > f.json   # edit the fields, then:
-autoanimedownloader filters set dual-audio-bd f.json
-autoanimedownloader filters disable dual-audio-bd
-autoanimedownloader filters for 154587                       # its lists and the filters that apply
-autoanimedownloader filters delete dual-audio-bd --yes
+nyaanchiver filters                                  # every filter: priority, on/off, lists
+nyaanchiver filters add "Dual audio BD"              # enabled, priority 0, on no list
+nyaanchiver filters lists dual-audio-bd kids-dubbed  # the lists it applies to
+nyaanchiver filters priority dual-audio-bd 20
+nyaanchiver filters show dual-audio-bd --json > f.json   # edit the fields, then:
+nyaanchiver filters set dual-audio-bd f.json
+nyaanchiver filters disable dual-audio-bd
+nyaanchiver filters for 154587                       # its lists and the filters that apply
+nyaanchiver filters delete dual-audio-bd --yes
 ```
 
 A filter applies to the anime of its lists (decisions/200). A release is taken by the
@@ -392,12 +392,12 @@ name; `size_gb_per_episode` and `seeders` are `{"min", "max"}`; `kinds` limits i
 ## Reviews
 
 ```bash
-autoanimedownloader reviews                         # every release held for review, newest first
-autoanimedownloader reviews list --anime 20605      # one anime's, with its remembered rejections
-autoanimedownloader reviews accept 20605-1234567    # download it and keep its title as an alias
-autoanimedownloader reviews reject 20605-1234567 --title   # and every release with that title
-autoanimedownloader reviews skip 20605-7654321      # a large download: leave it out, the next one goes
-autoanimedownloader reviews unreject 20605 --title "Tokyo Ghoul re"
+nyaanchiver reviews                         # every release held for review, newest first
+nyaanchiver reviews list --anime 20605      # one anime's, with its remembered rejections
+nyaanchiver reviews accept 20605-1234567    # download it and keep its title as an alias
+nyaanchiver reviews reject 20605-1234567 --title   # and every release with that title
+nyaanchiver reviews skip 20605-7654321      # a large download: leave it out, the next one goes
+nyaanchiver reviews unreject 20605 --title "Tokyo Ghoul re"
 ```
 
 A release whose name is one word off an anime's title (every title word there plus one more, or
@@ -416,13 +416,13 @@ for good and the next one for those episodes goes.
 ## Found files
 
 ```bash
-autoanimedownloader found scan "/media/anime/old downloads"   # list its video files and match them
-autoanimedownloader found                                      # each file and what became of it
-autoanimedownloader found list --state unmatched
-autoanimedownloader found anime 3fa1c2d4e5b6 154587 --folder   # its anime, for the whole folder
-autoanimedownloader found torrent 3fa1c2d4e5b6 https://nyaa.si/view/1234567
-autoanimedownloader found retry 3fa1c2d4e5b6
-autoanimedownloader found forget 3fa1c2d4e5b6                  # off the list; the file stays
+nyaanchiver found scan "/media/anime/old downloads"   # list its video files and match them
+nyaanchiver found                                      # each file and what became of it
+nyaanchiver found list --state unmatched
+nyaanchiver found anime 3fa1c2d4e5b6 154587 --folder   # its anime, for the whole folder
+nyaanchiver found torrent 3fa1c2d4e5b6 https://nyaa.si/view/1234567
+nyaanchiver found retry 3fa1c2d4e5b6
+nyaanchiver found forget 3fa1c2d4e5b6                  # off the list; the file stays
 ```
 
 Anime you downloaded elsewhere, even renamed and in renamed folders, can be adopted where they are:
@@ -445,9 +445,9 @@ unmatched and failed files.
 ## Aliases
 
 ```bash
-autoanimedownloader animes aliases 153518                 # learned and typed
-autoanimedownloader animes aliases add 153518 Dunmeshi    # needs typed_aliases on
-autoanimedownloader animes aliases remove 153518 Dunmeshi
+nyaanchiver animes aliases 153518                 # learned and typed
+nyaanchiver animes aliases add 153518 Dunmeshi    # needs typed_aliases on
+nyaanchiver animes aliases remove 153518 Dunmeshi
 ```
 
 An alias is searched after the AniList titles and matched like them. Accepting a review adds one;
@@ -457,21 +457,21 @@ alias, which is how a wrong accept is undone.
 ## Torrents
 
 ```bash
-autoanimedownloader torrents
-autoanimedownloader torrents files HASH
-autoanimedownloader torrents skip HASH 3 4 --yes
-autoanimedownloader torrents skip HASH "Pack/Show - 05.mkv" --yes --block
-autoanimedownloader torrents want HASH 3
-autoanimedownloader torrents pause HASH
-autoanimedownloader torrents resume HASH
-autoanimedownloader torrents announce HASH
-autoanimedownloader torrents prioritize HASH
-autoanimedownloader torrents prioritize HASH1 HASH2
-autoanimedownloader torrents delete HASH --yes
-autoanimedownloader torrents delete HASH --yes --keep-data --block
-autoanimedownloader torrents redownload-missing
-autoanimedownloader torrents redownload-missing HASH1 HASH2
-autoanimedownloader torrents test
+nyaanchiver torrents
+nyaanchiver torrents files HASH
+nyaanchiver torrents skip HASH 3 4 --yes
+nyaanchiver torrents skip HASH "Pack/Show - 05.mkv" --yes --block
+nyaanchiver torrents want HASH 3
+nyaanchiver torrents pause HASH
+nyaanchiver torrents resume HASH
+nyaanchiver torrents announce HASH
+nyaanchiver torrents prioritize HASH
+nyaanchiver torrents prioritize HASH1 HASH2
+nyaanchiver torrents delete HASH --yes
+nyaanchiver torrents delete HASH --yes --keep-data --block
+nyaanchiver torrents redownload-missing
+nyaanchiver torrents redownload-missing HASH1 HASH2
+nyaanchiver torrents test
 ```
 
 `files` numbers the torrent's files and marks the ones not downloaded (`skipped`).
@@ -491,7 +491,7 @@ what applies unless `qbittorrent_manage_settings` lets the app set it, and a hin
 uses memory-mapped disk I/O. A failed sign-in or an unreachable
 qBittorrent is an error. It saves and changes nothing. Set the address and the login with
 `config set` first when they are not qBittorrent's defaults, e.g.
-`autoanimedownloader config set qbittorrent_url http://192.168.1.20:8080`.
+`nyaanchiver config set qbittorrent_url http://192.168.1.20:8080`.
 
 `redownload-missing` hits `POST /torrents/redownload-missing`: every finished torrent
 whose library files were deleted outside the app (or whose library folder was replaced) downloads
@@ -506,10 +506,10 @@ One hash on `prioritize` hits `POST /torrents/{hash}/prioritize`. Two or more hi
 ## Shoko
 
 ```bash
-echo -n "$SHOKO_PASSWORD" | autoanimedownloader shoko login --url http://127.0.0.1:8111 --user admin
-autoanimedownloader shoko status
-autoanimedownloader shoko sync
-autoanimedownloader shoko sync --full
+echo -n "$SHOKO_PASSWORD" | nyaanchiver shoko login --url http://127.0.0.1:8111 --user admin
+nyaanchiver shoko status
+nyaanchiver shoko sync
+nyaanchiver shoko sync --full
 ```
 
 `login` hits `POST /shoko/login`. It reads the password from standard input: piped, or typed after
@@ -536,9 +536,9 @@ any other folder takes what you download outside Shoko.
 ## Folders
 
 ```bash
-autoanimedownloader folders
-autoanimedownloader folders /mnt
-autoanimedownloader folders create /mnt/anime/winter
+nyaanchiver folders
+nyaanchiver folders /mnt
+nyaanchiver folders create /mnt/anime/winter
 ```
 
 Lists the folders inside a folder on the machine the daemon runs on (in Docker or an LXC, the
@@ -549,14 +549,14 @@ folder in an existing one.
 ## Logs
 
 ```bash
-autoanimedownloader logs
-autoanimedownloader logs --lines 100
-autoanimedownloader logs --level error
-autoanimedownloader logs --search "nyaa"
-NO_COLOR=1 autoanimedownloader logs
-autoanimedownloader logs export
-autoanimedownloader logs export --since 24h --output /tmp/aad-logs.zip
-autoanimedownloader logs export --no-titles
+nyaanchiver logs
+nyaanchiver logs --lines 100
+nyaanchiver logs --level error
+nyaanchiver logs --search "nyaa"
+NO_COLOR=1 nyaanchiver logs
+nyaanchiver logs export
+nyaanchiver logs export --since 24h --output /tmp/aad-logs.zip
+nyaanchiver logs export --no-titles
 ```
 
 `logs` reads the daemon log file (last 1000 lines by default). `logs export` writes every log,
@@ -569,16 +569,16 @@ bug. Turn on debug lines first with `config set log_level debug` (no restart nee
 
 Both read the data folder on this machine, with the daemon running or not. On a system install
 (`install.sh --system`, the LXC) the daemon runs as its own user: run as root, they read that
-user's folder. `AAD_DATA_DIR` points them at any other. With no data folder here, `logs export`
-downloads the export from the daemon at `AAD_API_ENDPOINT` instead.
+user's folder. `NYAANCHIVER_DATA_DIR` points them at any other. With no data folder here, `logs export`
+downloads the export from the daemon at `NYAANCHIVER_API_ENDPOINT` instead.
 
 ## Report
 
 ```bash
-autoanimedownloader report
-autoanimedownloader report --output /tmp/aad-report.txt
-autoanimedownloader --json report --no-titles --error "…" --context "…" --anime 154587
-autoanimedownloader report crash-ack
+nyaanchiver report
+nyaanchiver report --output /tmp/aad-report.txt
+nyaanchiver --json report --no-titles --error "…" --context "…" --anime 154587
+nyaanchiver report crash-ack
 ```
 
 Reads the data dir on disk (the system service's when run as root, as `logs` does). The daemon may
@@ -589,10 +589,10 @@ and, where it can read it (root), the service journal. `--json` prints `{bundle,
 ## Notifications
 
 ```bash
-autoanimedownloader notifications test discord
-autoanimedownloader notifications preview discord
-autoanimedownloader notifications get --json > notifications.json
-autoanimedownloader notifications set notifications.json
+nyaanchiver notifications test discord
+nyaanchiver notifications preview discord
+nyaanchiver notifications get --json > notifications.json
+nyaanchiver notifications set notifications.json
 ```
 
 `test` fires a test payload at the webhook named in config. `preview` renders the same sample payload
@@ -618,22 +618,22 @@ These require `--yes`. Optional flags map 1:1 onto API query params (the param n
 ## Examples
 
 ```bash
-autoanimedownloader start
-autoanimedownloader config set anilist_usernames myusername
-autoanimedownloader config set completed_anime_path /path/to/library
-autoanimedownloader loop start
-autoanimedownloader --json animes
-autoanimedownloader animes search "sousou no frieren"
-autoanimedownloader animes add 154587
-autoanimedownloader check
-autoanimedownloader logs --level warn -q retry
+nyaanchiver start
+nyaanchiver config set anilist_usernames myusername
+nyaanchiver config set completed_anime_path /path/to/library
+nyaanchiver loop start
+nyaanchiver --json animes
+nyaanchiver animes search "sousou no frieren"
+nyaanchiver animes add 154587
+nyaanchiver check
+nyaanchiver logs --level warn -q retry
 ```
 
 ## Troubleshooting
 
 **Command not found.** Install it on `PATH` (`~/.local/bin/` on Linux).
 
-**`DAEMON_UNREACHABLE`.** `autoanimedownloader start`, then retry. `report` still works.
+**`DAEMON_UNREACHABLE`.** `nyaanchiver start`, then retry. `report` still works.
 
 **`CONFIRMATION_REQUIRED`.** Pass `--yes` (and the optional flags listed in the message).
 

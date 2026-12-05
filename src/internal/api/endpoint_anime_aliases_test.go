@@ -7,7 +7,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"AutoAnimeDownloader/src/internal/files"
+	"github.com/taurzon5/Nyaanchiver/src/internal/files"
 )
 
 func aliasRequest(t *testing.T, server *Server, method, query string, body any) *httptest.ResponseRecorder {

@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"AutoAnimeDownloader/src/internal/logger"
+	"github.com/taurzon5/Nyaanchiver/src/internal/logger"
 )
 
 // MigratedSuffix is what an imported JSON file is renamed with: kept as the backup of the import,

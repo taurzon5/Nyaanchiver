@@ -13,7 +13,7 @@ import (
 
 // TestMain points the data dir at a scratch folder: Init opens <data dir>/daemon.log, and without
 // this every `go test ./...` appended its test lines to the developer's real
-// ~/.autoAnimeDownloader/daemon.log.
+// ~/.nyaanchiver/daemon.log.
 func TestMain(m *testing.M) {
 	home, err := os.MkdirTemp("", "aad-logger-test-")
 	if err != nil {

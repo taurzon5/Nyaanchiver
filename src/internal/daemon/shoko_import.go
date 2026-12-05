@@ -4,10 +4,10 @@ import (
 	"context"
 	"time"
 
-	"AutoAnimeDownloader/src/internal/files"
-	"AutoAnimeDownloader/src/internal/logger"
-	"AutoAnimeDownloader/src/internal/shoko"
-	"AutoAnimeDownloader/src/internal/torrents"
+	"github.com/taurzon5/Nyaanchiver/src/internal/files"
+	"github.com/taurzon5/Nyaanchiver/src/internal/logger"
+	"github.com/taurzon5/Nyaanchiver/src/internal/shoko"
+	"github.com/taurzon5/Nyaanchiver/src/internal/torrents"
 )
 
 // Download folders that are Shoko's import folders (decisions/152): the app reads Shoko's import

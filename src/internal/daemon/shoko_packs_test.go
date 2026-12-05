@@ -5,10 +5,10 @@ import (
 	"slices"
 	"testing"
 
-	"AutoAnimeDownloader/src/internal/anilist"
-	"AutoAnimeDownloader/src/internal/files"
-	"AutoAnimeDownloader/src/internal/shoko"
-	"AutoAnimeDownloader/src/internal/torrents"
+	"github.com/taurzon5/Nyaanchiver/src/internal/anilist"
+	"github.com/taurzon5/Nyaanchiver/src/internal/files"
+	"github.com/taurzon5/Nyaanchiver/src/internal/shoko"
+	"github.com/taurzon5/Nyaanchiver/src/internal/torrents"
 )
 
 // packInLibrary places a finished 01–03 pack of anime 3 and returns its records (the pack was

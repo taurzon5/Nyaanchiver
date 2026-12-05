@@ -29,7 +29,7 @@ COPY --from=frontend-builder /build/dist ./src/internal/frontend/dist
 RUN CGO_ENABLED=0 GOOS=linux go build -a -installsuffix cgo -o /app/daemon ./src/cmd/daemon
 
 # Stage 3a: Runtime with the in-app browser (the in-app browser spec, step 2; decisions/189): Debian, because
-# KasmVNC has no build for Alpine 3.24. Chosen in compose with AAD_IMAGE_TARGET=runtime-browser; the
+# KasmVNC has no build for Alpine 3.24. Chosen in compose with NYAANCHIVER_IMAGE_TARGET=runtime-browser; the
 # default build stays the small Alpine image below, which must remain the LAST stage (CI and a plain
 # `docker build` build the last one). firefox-esr: only ESR loads the app's unsigned gathering
 # add-on; matchbox keeps Firefox the size of the page; fonts-noto-cjk for Japanese release names.
@@ -100,7 +100,7 @@ EXPOSE 8091
 # Set environment variables
 ENV ENVIRONMENT=prod
 ENV PORT=:8091
-# The data dir is $HOME/.autoAnimeDownloader (internal/datadir). HOME points into /app/data so the
+# The data dir is $HOME/.nyaanchiver (internal/datadir). HOME points into /app/data so the
 # state lands in the volume and the daemon reads the config.json entrypoint.sh writes there.
 # Without it root used /root (lost with the container) and any other user got HOME=/ (not writable).
 ENV HOME=/app/data

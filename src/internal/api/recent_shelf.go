@@ -4,7 +4,7 @@ import (
 	"slices"
 	"time"
 
-	"AutoAnimeDownloader/src/internal/files"
+	"github.com/taurzon5/Nyaanchiver/src/internal/files"
 )
 
 // AnimeRecent is an anime's card on the Recents shelf: the episodes downloaded inside the window

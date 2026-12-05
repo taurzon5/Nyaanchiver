@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"AutoAnimeDownloader/src/internal/logger"
+	"github.com/taurzon5/Nyaanchiver/src/internal/logger"
 )
 
 // KasmVNC access modes (the in-app browser spec, step 5). Every mode listens on 127.0.0.1 and is

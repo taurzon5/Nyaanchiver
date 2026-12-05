@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"AutoAnimeDownloader/src/internal/anilist"
+	"github.com/taurzon5/Nyaanchiver/src/internal/anilist"
 )
 
 // BAKI-DOU Part 2 (AniList 210032): the titles say Part 2, and one synonym says "Season 2" for the

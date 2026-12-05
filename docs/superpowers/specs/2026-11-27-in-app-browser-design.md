@@ -67,7 +67,7 @@ from the distribution, and has no Alpine 3.24 build — step 2 settles the Docke
 ## Step 2. Who installs and starts it — decided 2026-11-27
 
 **Today:** three kinds of install. The **LXC / system** one (`install.sh --system`) runs as root
-once, creates the `autoanimedownloader` user and a systemd unit; the app then runs as that user,
+once, creates the `nyaanchiver` user and a systemd unit; the app then runs as that user,
 no root, listening on every interface (`:8091`) to be reached from another machine. **Docker** is an
 Alpine 3.24 image (no KasmVNC build for it). The **desktop** one is a user service with the tray, on
 a machine that already has a browser and a display.

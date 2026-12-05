@@ -3,8 +3,8 @@ package api
 import (
 	"errors"
 
-	"AutoAnimeDownloader/src/internal/anilist"
-	"AutoAnimeDownloader/src/internal/logger"
+	"github.com/taurzon5/Nyaanchiver/src/internal/anilist"
+	"github.com/taurzon5/Nyaanchiver/src/internal/logger"
 )
 
 // loadStandaloneSet reads the standalone file as a set. A read failure doesn't take the request

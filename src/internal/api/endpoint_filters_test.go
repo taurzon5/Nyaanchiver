@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"AutoAnimeDownloader/src/internal/daemon"
-	"AutoAnimeDownloader/src/internal/files"
+	"github.com/taurzon5/Nyaanchiver/src/internal/daemon"
+	"github.com/taurzon5/Nyaanchiver/src/internal/files"
 )
 
 // A filter is made on no list, saved whole against the lists that exist, listed for the anime its

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"AutoAnimeDownloader/src/internal/files"
+	"github.com/taurzon5/Nyaanchiver/src/internal/files"
 )
 
 func TestClientMethodsHitExpectedPaths(t *testing.T) {

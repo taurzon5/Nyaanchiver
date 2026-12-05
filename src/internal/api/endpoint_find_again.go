@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"strconv"
 
-	"AutoAnimeDownloader/src/internal/daemon"
-	"AutoAnimeDownloader/src/internal/logger"
+	"github.com/taurzon5/Nyaanchiver/src/internal/daemon"
+	"github.com/taurzon5/Nyaanchiver/src/internal/logger"
 )
 
 // handleFindAgainEpisode is POST /animes/{id}/episodes/{episodeNumber}/find-again: search Nyaa now

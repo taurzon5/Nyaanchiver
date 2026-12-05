@@ -1,14 +1,14 @@
 package daemon
 
 import (
-	"AutoAnimeDownloader/src/internal/anilist"
-	"AutoAnimeDownloader/src/internal/files"
-	"AutoAnimeDownloader/src/internal/logger"
-	"AutoAnimeDownloader/src/internal/notifications"
-	"AutoAnimeDownloader/src/internal/torrents"
 	"context"
 	"errors"
 	"fmt"
+	"github.com/taurzon5/Nyaanchiver/src/internal/anilist"
+	"github.com/taurzon5/Nyaanchiver/src/internal/files"
+	"github.com/taurzon5/Nyaanchiver/src/internal/logger"
+	"github.com/taurzon5/Nyaanchiver/src/internal/notifications"
+	"github.com/taurzon5/Nyaanchiver/src/internal/torrents"
 	"slices"
 	"strings"
 	"sync"

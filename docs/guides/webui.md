@@ -1,6 +1,6 @@
 # WebUI Guide
 
-This guide covers the AutoAnimeDownloader web interface.
+This guide covers the Nyaanchiver web interface.
 
 ## Overview
 

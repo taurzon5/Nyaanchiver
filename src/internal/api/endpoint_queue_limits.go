@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strconv"
 
-	"AutoAnimeDownloader/src/internal/files"
+	"github.com/taurzon5/Nyaanchiver/src/internal/files"
 )
 
 // handleQueueLimits is PUT /queues/{id}/limits {"max_episode_torrent_size_gb": 8,

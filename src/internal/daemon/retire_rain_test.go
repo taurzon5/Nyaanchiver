@@ -7,8 +7,8 @@ import (
 	"slices"
 	"testing"
 
-	"AutoAnimeDownloader/src/internal/files"
-	"AutoAnimeDownloader/src/internal/state"
+	"github.com/taurzon5/Nyaanchiver/src/internal/files"
+	"github.com/taurzon5/Nyaanchiver/src/internal/state"
 )
 
 func rainRecords() []files.EpisodeStruct {

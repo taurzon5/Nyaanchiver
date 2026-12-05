@@ -6,7 +6,7 @@ import (
 	"strings"
 	"sync"
 
-	"AutoAnimeDownloader/src/internal/logger"
+	"github.com/taurzon5/Nyaanchiver/src/internal/logger"
 )
 
 // The subtitle languages a release's Nyaa description lists, for a name that doesn't say them

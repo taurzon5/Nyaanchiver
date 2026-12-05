@@ -1,7 +1,7 @@
 //go:build cgo && !notray
 // +build cgo,!notray
 
-// Auto Anime Downloader - Tray Icon Manager
+// Nyaanchiver - Tray Icon Manager
 // Copyright (C) 2024 AutoAnimeDownloader Contributors
 //
 // This program is free software: you can redistribute it and/or modify
@@ -20,10 +20,10 @@
 package tray
 
 import (
-	"AutoAnimeDownloader/src/internal/daemon"
-	"AutoAnimeDownloader/src/internal/logger"
 	"context"
 	"fmt"
+	"github.com/taurzon5/Nyaanchiver/src/internal/daemon"
+	"github.com/taurzon5/Nyaanchiver/src/internal/logger"
 	"net/http"
 	"time"
 
@@ -63,8 +63,8 @@ func (tm *TrayManager) onReady() {
 		systray.SetIcon(iconData)
 	}
 
-	systray.SetTitle("AutoAnimeDownloader")
-	systray.SetTooltip("AutoAnimeDownloader - Click to open")
+	systray.SetTitle("Nyaanchiver")
+	systray.SetTooltip("Nyaanchiver - Click to open")
 
 	mOpen := systray.AddMenuItem("Open", "Opens the app page on your browser")
 

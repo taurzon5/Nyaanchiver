@@ -1,8 +1,8 @@
 package logger
 
 import (
-	"AutoAnimeDownloader/src/internal/datadir"
 	"fmt"
+	"github.com/taurzon5/Nyaanchiver/src/internal/datadir"
 	"io"
 	"os"
 	"path/filepath"
@@ -88,7 +88,7 @@ func Init(development bool) {
 // stays pretty (same as Init(true)), but the structured JSONL trace goes to
 // filePath instead of the production daemon.log. Returns a close func for
 // the opened file — callers should defer it. Does not touch
-// ~/.autoAnimeDownloader in any way.
+// ~/.nyaanchiver in any way.
 func InitDebug(filePath string) (close func() error, err error) {
 	zerolog.CallerMarshalFunc = func(pc uintptr, file string, line int) string {
 		return filepath.Base(file) + ":" + strconv.Itoa(line)

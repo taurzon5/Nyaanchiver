@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"AutoAnimeDownloader/src/internal/api"
+	"github.com/taurzon5/Nyaanchiver/src/internal/api"
 )
 
 // TestAnimesRemoveSendsDeleteAndBlacklist: `animes remove` goes to DELETE /animes/{id} with the two

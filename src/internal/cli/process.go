@@ -1,8 +1,8 @@
 package cli
 
 import (
-	"AutoAnimeDownloader/src/internal/datadir"
 	"fmt"
+	"github.com/taurzon5/Nyaanchiver/src/internal/datadir"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -14,10 +14,12 @@ import (
 )
 
 const pidFileName = "daemon.pid"
-const systemdServiceName = "autoanimedownloader.service"
+const systemdServiceName = "nyaanchiver.service"
 
+// getPIDFilePath finds the daemon's pid file without moving the data folder from before the rename:
+// the daemon it looks for may be an older one still using it (datadir.Find).
 func getPIDFilePath() (string, error) {
-	dir, err := datadir.Path()
+	dir, err := datadir.Find()
 	if err != nil {
 		return "", err
 	}

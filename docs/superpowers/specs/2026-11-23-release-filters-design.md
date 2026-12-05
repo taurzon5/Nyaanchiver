@@ -495,8 +495,8 @@ pack is one torrent behind many episode records, so `episodes.json` is the wrong
   size) and "added before release details were kept". The file read still works for them.
 
 **API and CLI**, shipped together (CLI parity): `GET /api/v1/animes/{id}/releases` and
-`autoanimedownloader anime releases <id>`; pins: `POST/DELETE /api/v1/releases/{hash}/pin` and
-`autoanimedownloader torrents pin|unpin <hash>`; the Replaced section's list and actions, and the
+`nyaanchiver anime releases <id>`; pins: `POST/DELETE /api/v1/releases/{hash}/pin` and
+`nyaanchiver torrents pin|unpin <hash>`; the Replaced section's list and actions, and the
 lists, filters and queue, each with its endpoint and command.
 
 ### 10. Pages and settings

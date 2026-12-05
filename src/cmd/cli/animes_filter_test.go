@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"AutoAnimeDownloader/src/internal/api"
-	"AutoAnimeDownloader/src/internal/files"
+	"github.com/taurzon5/Nyaanchiver/src/internal/api"
+	"github.com/taurzon5/Nyaanchiver/src/internal/files"
 )
 
 func acc(source, user string, watched, pending int) api.AnimeAccount {

@@ -1,8 +1,8 @@
 package notifications
 
 import (
-	"AutoAnimeDownloader/src/internal/files"
 	"encoding/json"
+	"github.com/taurzon5/Nyaanchiver/src/internal/files"
 	"io"
 	"net/http"
 	"net/http/httptest"

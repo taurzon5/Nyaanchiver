@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"AutoAnimeDownloader/src/internal/anilist"
+	"github.com/taurzon5/Nyaanchiver/src/internal/anilist"
 )
 
 // A download custom list that can't be read keeps the account on screen with its main list, marked

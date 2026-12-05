@@ -15,8 +15,8 @@ import (
 	"sync"
 	"time"
 
-	"AutoAnimeDownloader/src/internal/logger"
-	"AutoAnimeDownloader/src/internal/state"
+	"github.com/taurzon5/Nyaanchiver/src/internal/logger"
+	"github.com/taurzon5/Nyaanchiver/src/internal/state"
 )
 
 // The gathered list: what the gathering add-on read from the pages browsed in the app's Firefox

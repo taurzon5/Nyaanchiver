@@ -1,4 +1,4 @@
-# Makefile for AutoAnimeDownloader
+# Makefile for Nyaanchiver
 # Cross-platform builds using Docker
 # Works on Linux, macOS, and WSL (Windows Subsystem for Linux)
 
@@ -26,9 +26,9 @@ BUILD_DIR_linuxamd64 := build/linux-amd64
 BUILD_DIR_linuxarm64 := build/linux-arm64
 BUILD_DIR_windows := build/windows-amd64
 
-PACKAGE_NAME_linuxamd64 = AutoAnimeDownloader_Linux_x86_v$(VERSION)
-PACKAGE_NAME_linuxarm64 = AutoAnimeDownloader_Linux_Arm64_v$(VERSION)
-PACKAGE_NAME_windows = AutoAnimeDownloader_Windows_v$(VERSION)
+PACKAGE_NAME_linuxamd64 = Nyaanchiver_Linux_x86_v$(VERSION)
+PACKAGE_NAME_linuxarm64 = Nyaanchiver_Linux_Arm64_v$(VERSION)
+PACKAGE_NAME_windows = Nyaanchiver_Windows_v$(VERSION)
 
 PACKAGES_DIR := build/packages
 
@@ -148,15 +148,15 @@ package-linuxamd64:
 		PACKAGE_NAME=$(PACKAGE_NAME_linuxamd64); \
 		PACKAGES_DIR_ABS="$(CURDIR)/$(PACKAGES_DIR)"; \
 		mkdir -p $$PACKAGE_DIR/$$PACKAGE_NAME || exit 1; \
-		cp $(BUILD_DIR_linuxamd64)/autoanimedownloader-daemon $$PACKAGE_DIR/$$PACKAGE_NAME/ || exit 1; \
-		cp $(BUILD_DIR_linuxamd64)/autoanimedownloader $$PACKAGE_DIR/$$PACKAGE_NAME/ || exit 1; \
-		cp infra/linux/autoanimedownloader.service $$PACKAGE_DIR/$$PACKAGE_NAME/ || exit 1; \
-		cp infra/linux/autoanimedownloader-system.service $$PACKAGE_DIR/$$PACKAGE_NAME/ || exit 1; \
+		cp $(BUILD_DIR_linuxamd64)/nyaanchiver-daemon $$PACKAGE_DIR/$$PACKAGE_NAME/ || exit 1; \
+		cp $(BUILD_DIR_linuxamd64)/nyaanchiver $$PACKAGE_DIR/$$PACKAGE_NAME/ || exit 1; \
+		cp infra/linux/nyaanchiver.service $$PACKAGE_DIR/$$PACKAGE_NAME/ || exit 1; \
+		cp infra/linux/nyaanchiver-system.service $$PACKAGE_DIR/$$PACKAGE_NAME/ || exit 1; \
 		cp infra/linux/Makefile $$PACKAGE_DIR/$$PACKAGE_NAME/ || exit 1; \
-		cp infra/linux/autoanimedownloader.desktop $$PACKAGE_DIR/$$PACKAGE_NAME/ || exit 1; \
+		cp infra/linux/nyaanchiver.desktop $$PACKAGE_DIR/$$PACKAGE_NAME/ || exit 1; \
 		cp src/internal/tray/icon.png $$PACKAGE_DIR/$$PACKAGE_NAME/icon.png || exit 1; \
 		{ \
-			echo "# AutoAnimeDownloader - Linux Installation"; \
+			echo "# Nyaanchiver - Linux Installation"; \
 			echo ""; \
 			echo "## Installation"; \
 			echo ""; \
@@ -164,8 +164,8 @@ package-linuxamd64:
 			echo "2. Run \`make install-user\` or \`sudo make install-global\` in the extracted directory"; \
 			echo ""; \
 			echo "This will install:"; \
-			echo "- autoanimedownloader-daemon (with embedded frontend)"; \
-			echo "- autoanimedownloader (CLI)"; \
+			echo "- nyaanchiver-daemon (with embedded frontend)"; \
+			echo "- nyaanchiver (CLI)"; \
 			echo "- systemd user service"; \
 			echo ""; \
 			echo "### install-user vs install-global"; \
@@ -178,8 +178,8 @@ package-linuxamd64:
 			echo "After installation, the daemon will start automatically. You can:"; \
 			echo ""; \
 			echo "- Access the web UI at http://localhost:8091"; \
-			echo "- Use the CLI: \`autoanimedownloader status\`"; \
-			echo "- Manage the service: \`systemctl --user status autoanimedownloader\`"; \
+			echo "- Use the CLI: \`nyaanchiver status\`"; \
+			echo "- Manage the service: \`systemctl --user status nyaanchiver\`"; \
 			echo ""; \
 			echo "## Uninstallation"; \
 			echo ""; \
@@ -200,15 +200,15 @@ package-linuxarm64:
 		PACKAGE_NAME=$(PACKAGE_NAME_linuxarm64); \
 		PACKAGES_DIR_ABS="$(CURDIR)/$(PACKAGES_DIR)"; \
 		mkdir -p $$PACKAGE_DIR/$$PACKAGE_NAME || exit 1; \
-		cp $(BUILD_DIR_linuxarm64)/autoanimedownloader-daemon $$PACKAGE_DIR/$$PACKAGE_NAME/ || exit 1; \
-		cp $(BUILD_DIR_linuxarm64)/autoanimedownloader $$PACKAGE_DIR/$$PACKAGE_NAME/ || exit 1; \
-		cp infra/linux/autoanimedownloader.service $$PACKAGE_DIR/$$PACKAGE_NAME/ || exit 1; \
-		cp infra/linux/autoanimedownloader-system.service $$PACKAGE_DIR/$$PACKAGE_NAME/ || exit 1; \
+		cp $(BUILD_DIR_linuxarm64)/nyaanchiver-daemon $$PACKAGE_DIR/$$PACKAGE_NAME/ || exit 1; \
+		cp $(BUILD_DIR_linuxarm64)/nyaanchiver $$PACKAGE_DIR/$$PACKAGE_NAME/ || exit 1; \
+		cp infra/linux/nyaanchiver.service $$PACKAGE_DIR/$$PACKAGE_NAME/ || exit 1; \
+		cp infra/linux/nyaanchiver-system.service $$PACKAGE_DIR/$$PACKAGE_NAME/ || exit 1; \
 		cp infra/linux/Makefile $$PACKAGE_DIR/$$PACKAGE_NAME/ || exit 1; \
-		cp infra/linux/autoanimedownloader.desktop $$PACKAGE_DIR/$$PACKAGE_NAME/ || exit 1; \
+		cp infra/linux/nyaanchiver.desktop $$PACKAGE_DIR/$$PACKAGE_NAME/ || exit 1; \
 		cp src/internal/tray/icon.png $$PACKAGE_DIR/$$PACKAGE_NAME/icon.png || exit 1; \
 		{ \
-			echo "# AutoAnimeDownloader - Linux ARM64 Installation"; \
+			echo "# Nyaanchiver - Linux ARM64 Installation"; \
 			echo ""; \
 			echo "## Installation"; \
 			echo ""; \
@@ -216,8 +216,8 @@ package-linuxarm64:
 			echo "2. Run \`make install-user\` or \`sudo make install-global\` in the extracted directory"; \
 			echo ""; \
 			echo "This will install:"; \
-			echo "- autoanimedownloader-daemon (with embedded frontend)"; \
-			echo "- autoanimedownloader (CLI)"; \
+			echo "- nyaanchiver-daemon (with embedded frontend)"; \
+			echo "- nyaanchiver (CLI)"; \
 			echo "- systemd user service"; \
 			echo ""; \
 			echo "### install-user vs install-global"; \
@@ -230,8 +230,8 @@ package-linuxarm64:
 			echo "After installation, the daemon will start automatically. You can:"; \
 			echo ""; \
 			echo "- Access the web UI at http://localhost:8091"; \
-			echo "- Use the CLI: \`autoanimedownloader status\`"; \
-			echo "- Manage the service: \`systemctl --user status autoanimedownloader\`"; \
+			echo "- Use the CLI: \`nyaanchiver status\`"; \
+			echo "- Manage the service: \`systemctl --user status nyaanchiver\`"; \
 			echo ""; \
 			echo "## Uninstallation"; \
 			echo ""; \
@@ -247,7 +247,7 @@ package-windows:
 	@echo -e "$(YELLOW)Packaging Windows...$(NC)\n"
 	@mkdir -p $(PACKAGES_DIR)
 	@PACKAGE_NAME=$(PACKAGE_NAME_windows); \
-	cp $(BUILD_DIR_windows)/autoanimedownloader-daemon.exe $(PACKAGES_DIR)/$$PACKAGE_NAME.exe; \
+	cp $(BUILD_DIR_windows)/nyaanchiver-daemon.exe $(PACKAGES_DIR)/$$PACKAGE_NAME.exe; \
 	cd $(PACKAGES_DIR); \
 	sha256sum $$PACKAGE_NAME.exe > $$PACKAGE_NAME.exe.sha256; \
 	echo -e "$(GREEN)Created: $(PACKAGES_DIR)/$$PACKAGE_NAME.exe$(NC)\n"

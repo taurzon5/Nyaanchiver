@@ -34,7 +34,7 @@ func readZip(t *testing.T, data []byte) map[string]string {
 // their request_id), the crash files and the side logs, secrets redacted (decisions/222).
 func TestExportLogs_EverythingRedacted(t *testing.T) {
 	home := t.TempDir()
-	dir := filepath.Join(home, ".autoAnimeDownloader")
+	dir := filepath.Join(home, ".nyaanchiver")
 	must := func(err error) {
 		t.Helper()
 		if err != nil {

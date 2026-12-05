@@ -81,9 +81,9 @@ if [ "$(total 'File?pageSize=1')" = "0" ]; then
 fi
 
 cat > "$BASE/env.sh" <<EOF
-export AAD_LIVE_SHOKO=1
-export AAD_SHOKO_URL=$U
-export AAD_SHOKO_USER=admin
-export AAD_SHOKO_PASSWORD=$PASS
+export NYAANCHIVER_LIVE_SHOKO=1
+export NYAANCHIVER_SHOKO_URL=$U
+export NYAANCHIVER_SHOKO_USER=admin
+export NYAANCHIVER_SHOKO_PASSWORD=$PASS
 EOF
 echo "Shoko is up at $U with series $SERIES; source $BASE/env.sh"

@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"AutoAnimeDownloader/src/internal/nyaa"
+	"github.com/taurzon5/Nyaanchiver/src/internal/nyaa"
 )
 
 func TestSearchWindowOpen(t *testing.T) {

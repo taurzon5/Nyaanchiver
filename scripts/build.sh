@@ -90,11 +90,11 @@ _extract_binaries() {
 _generate_checksums() {
     cd "$BUILD_DIR"
     if [ "$PLATFORM" = "windows" ]; then
-        sha256sum autoanimedownloader-daemon.exe > autoanimedownloader-daemon.exe.sha256 2>/dev/null || true
-        sha256sum autoanimedownloader.exe > autoanimedownloader.exe.sha256 2>/dev/null || true
+        sha256sum nyaanchiver-daemon.exe > nyaanchiver-daemon.exe.sha256 2>/dev/null || true
+        sha256sum nyaanchiver.exe > nyaanchiver.exe.sha256 2>/dev/null || true
     else
-        sha256sum autoanimedownloader-daemon > autoanimedownloader-daemon.sha256 2>/dev/null || true
-        sha256sum autoanimedownloader > autoanimedownloader.sha256 2>/dev/null || true
+        sha256sum nyaanchiver-daemon > nyaanchiver-daemon.sha256 2>/dev/null || true
+        sha256sum nyaanchiver > nyaanchiver.sha256 2>/dev/null || true
     fi
     cd - > /dev/null
 }

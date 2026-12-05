@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"AutoAnimeDownloader/src/internal/state"
+	"github.com/taurzon5/Nyaanchiver/src/internal/state"
 )
 
 // ReplacementsFileName is the file the replacements table imports once (decisions/218): the

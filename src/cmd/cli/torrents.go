@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strconv"
 
-	"AutoAnimeDownloader/src/internal/api"
+	"github.com/taurzon5/Nyaanchiver/src/internal/api"
 
 	"github.com/urfave/cli/v3"
 )

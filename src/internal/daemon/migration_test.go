@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"AutoAnimeDownloader/src/internal/anilist"
-	"AutoAnimeDownloader/src/internal/files"
+	"github.com/taurzon5/Nyaanchiver/src/internal/anilist"
+	"github.com/taurzon5/Nyaanchiver/src/internal/files"
 )
 
 // animeIDMigrationFM holds episodes and settings in memory so the test can see what the

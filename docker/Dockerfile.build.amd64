@@ -1,4 +1,4 @@
-# Dockerfile for building AutoAnimeDownloader daemon for Linux AMD64 with tray icon support
+# Dockerfile for building Nyaanchiver daemon for Linux AMD64 with tray icon support
 # This can be used for consistent builds or when local dependencies are missing
 # Frontend is expected to be already built in src/internal/frontend/dist
 
@@ -27,18 +27,18 @@ ENV GOOS=linux
 ENV GOARCH=amd64
 
 RUN go build -installsuffix cgo \
-    -ldflags="-w -s -X AutoAnimeDownloader/src/internal/version.Version=${VERSION}" \
-    -o /app/autoanimedownloader-daemon \
+    -ldflags="-w -s -X github.com/taurzon5/Nyaanchiver/src/internal/version.Version=${VERSION}" \
+    -o /app/nyaanchiver-daemon \
     ./src/cmd/daemon
 
 # Build CLI without CGO
 RUN CGO_ENABLED=0 go build -installsuffix cgo \
-    -ldflags="-w -s -X AutoAnimeDownloader/src/internal/version.Version=${VERSION}" \
-    -o /app/autoanimedownloader \
+    -ldflags="-w -s -X github.com/taurzon5/Nyaanchiver/src/internal/version.Version=${VERSION}" \
+    -o /app/nyaanchiver \
     ./src/cmd/cli
 
 # Output directory
 WORKDIR /output
-RUN cp /app/autoanimedownloader-daemon . && \
-    cp /app/autoanimedownloader .
+RUN cp /app/nyaanchiver-daemon . && \
+    cp /app/nyaanchiver .
 

@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"AutoAnimeDownloader/src/internal/state"
+	"github.com/taurzon5/Nyaanchiver/src/internal/state"
 )
 
 func TestState_PersistsOnlyWhatChanged(t *testing.T) {

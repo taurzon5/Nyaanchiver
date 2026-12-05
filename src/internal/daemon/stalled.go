@@ -5,8 +5,8 @@ import (
 	"sync"
 	"time"
 
-	"AutoAnimeDownloader/src/internal/logger"
-	"AutoAnimeDownloader/src/internal/torrents"
+	"github.com/taurzon5/Nyaanchiver/src/internal/logger"
+	"github.com/taurzon5/Nyaanchiver/src/internal/torrents"
 )
 
 // stalledTorrentTimeout is how long a torrent can keep trying with ZERO peers before the

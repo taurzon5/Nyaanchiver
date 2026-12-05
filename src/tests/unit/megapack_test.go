@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"AutoAnimeDownloader/src/internal/nyaa"
+	"github.com/taurzon5/Nyaanchiver/src/internal/nyaa"
 )
 
 func TestMegapackSignals(t *testing.T) {

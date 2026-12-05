@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"AutoAnimeDownloader/src/internal/state"
+	"github.com/taurzon5/Nyaanchiver/src/internal/state"
 )
 
 // OPEDFileName is the file the op_ed table imports once (decisions/218): the record of the creditless openings and endings the app took, one torrent per

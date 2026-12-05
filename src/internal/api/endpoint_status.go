@@ -1,13 +1,13 @@
 package api
 
 import (
-	"AutoAnimeDownloader/src/internal/anilist"
-	"AutoAnimeDownloader/src/internal/daemon"
-	"AutoAnimeDownloader/src/internal/diagnostics"
-	"AutoAnimeDownloader/src/internal/files"
-	"AutoAnimeDownloader/src/internal/torrents"
-	"AutoAnimeDownloader/src/internal/updates"
-	"AutoAnimeDownloader/src/internal/version"
+	"github.com/taurzon5/Nyaanchiver/src/internal/anilist"
+	"github.com/taurzon5/Nyaanchiver/src/internal/daemon"
+	"github.com/taurzon5/Nyaanchiver/src/internal/diagnostics"
+	"github.com/taurzon5/Nyaanchiver/src/internal/files"
+	"github.com/taurzon5/Nyaanchiver/src/internal/torrents"
+	"github.com/taurzon5/Nyaanchiver/src/internal/updates"
+	"github.com/taurzon5/Nyaanchiver/src/internal/version"
 	"net/http"
 	"time"
 )

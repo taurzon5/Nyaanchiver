@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"AutoAnimeDownloader/src/internal/files"
+	"github.com/taurzon5/Nyaanchiver/src/internal/files"
 )
 
 // An anime's aliases (decisions/173): more names it is searched and matched by. Learned ones come

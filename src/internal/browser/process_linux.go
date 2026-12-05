@@ -15,7 +15,7 @@ import (
 	"syscall"
 	"time"
 
-	"AutoAnimeDownloader/src/internal/logger"
+	"github.com/taurzon5/Nyaanchiver/src/internal/logger"
 )
 
 const supported = true

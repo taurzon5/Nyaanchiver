@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"AutoAnimeDownloader/src/internal/anilist"
-	"AutoAnimeDownloader/src/internal/torrents"
+	"github.com/taurzon5/Nyaanchiver/src/internal/anilist"
+	"github.com/taurzon5/Nyaanchiver/src/internal/torrents"
 )
 
 // Stone Ocean Part 2 (AniList 146722): Netflix split Stone Ocean into ONA entries, and the

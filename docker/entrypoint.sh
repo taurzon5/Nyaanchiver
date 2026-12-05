@@ -1,8 +1,17 @@
 #!/bin/sh
 set -e
 
-CONFIG_DIR="/app/data/.autoAnimeDownloader"
+CONFIG_DIR="/app/data/.nyaanchiver"
 CONFIG_FILE="$CONFIG_DIR/config.json"
+
+# The data folder from before the rename to Nyaanchiver moves here first, as the daemon's own start
+# does (decisions/227): writing a fresh config.json into a new, empty folder would hide the old one
+# and keep the daemon from ever moving it.
+OLD_CONFIG_DIR="/app/data/.autoAnimeDownloader"
+if [ ! -e "$CONFIG_DIR" ] && [ -d "$OLD_CONFIG_DIR" ]; then
+    mv "$OLD_CONFIG_DIR" "$CONFIG_DIR"
+    echo "Moved $OLD_CONFIG_DIR to $CONFIG_DIR (the rename to Nyaanchiver)"
+fi
 
 # Create the directory if it does not exist
 mkdir -p "$CONFIG_DIR"
@@ -59,8 +68,8 @@ if [ -n "$QBITTORRENT_URL" ]; then
 fi
 
 need_qbittorrent() {
-    echo "AutoAnimeDownloader downloads through your own qBittorrent (5.0 or later, with its WebUI on)." >&2
-    echo "It ships none. Set QBITTORRENT_URL (AAD_QBITTORRENT_URL in docker/.env) to its WebUI address" >&2
+    echo "Nyaanchiver downloads through your own qBittorrent (5.0 or later, with its WebUI on)." >&2
+    echo "It ships none. Set QBITTORRENT_URL (NYAANCHIVER_QBITTORRENT_URL in docker/.env) to its WebUI address" >&2
     echo "as this container reaches it, e.g. http://qbittorrent:8080 for a container on the same" >&2
     echo "network, or http://host.docker.internal:8080 for one on this machine." >&2
     echo "See docs/guides/options.md, section Docker." >&2
@@ -93,8 +102,8 @@ EOF
 elif [ -n "$QBITTORRENT_URL" ] && ! grep -q '"qbittorrent_url": "[^"]' "$CONFIG_FILE"; then
     # A config from before qBittorrent was required (the built-in client) has no qbittorrent_url,
     # or an empty one: QBITTORRENT_URL fills it in. One already set is the user's and stays.
-    AAD_QBIT_JSON="$(json_string "$QBITTORRENT_URL")" awk '
-        BEGIN { v = ENVIRON["AAD_QBIT_JSON"]; key = "\"qbittorrent_url\": \"\""; done = 0 }
+    QBIT_URL_JSON="$(json_string "$QBITTORRENT_URL")" awk '
+        BEGIN { v = ENVIRON["QBIT_URL_JSON"]; key = "\"qbittorrent_url\": \"\""; done = 0 }
         !done && (i = index($0, key)) > 0 {
             $0 = substr($0, 1, i - 1) "\"qbittorrent_url\": " v substr($0, i + length(key))
             done = 1

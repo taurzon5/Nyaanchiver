@@ -24,7 +24,7 @@ var ErrUnauthorized = errors.New("shoko refused the credentials")
 var ErrNotFound = errors.New("shoko has no such item")
 
 // Device is the name Shoko shows for the app's API key.
-const Device = "AutoAnimeDownloader"
+const Device = "Nyaanchiver"
 
 // seriesPageSize and filePageSize are the largest pages Shoko serves for each list.
 const (

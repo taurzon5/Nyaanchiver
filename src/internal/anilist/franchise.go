@@ -7,7 +7,7 @@ import (
 	"time"
 	"unicode"
 
-	"AutoAnimeDownloader/src/internal/logger"
+	"github.com/taurzon5/Nyaanchiver/src/internal/logger"
 )
 
 // FranchiseEntry is one anime of a franchise group: a TV season, a movie, an OVA, an ONA or a

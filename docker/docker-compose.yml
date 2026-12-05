@@ -4,8 +4,8 @@
 #
 # It downloads through YOUR qBittorrent (5.0 or later, WebUI on): the app ships no torrent client
 # and this file starts none (decisions/021). Say where it is before the first start, in docker/.env:
-#   AAD_QBITTORRENT_URL=http://host.docker.internal:8080   (qBittorrent on this machine), or the
-#                       address of a qBittorrent container on a network this one joins
+#   NYAANCHIVER_QBITTORRENT_URL=http://host.docker.internal:8080   (qBittorrent on this machine), or
+#                               the address of a qBittorrent container on a network this one joins
 # qBittorrent must see the library: at the same path as the app (/library), or through the Folder
 # Mapping in Settings -> Torrent Client (app /library = qBittorrent's path to the same folder).
 #
@@ -17,42 +17,54 @@
 # Stop:   docker compose -f docker/docker-compose.yml down
 # Wipe:   rm -rf runtime/docker   (after stopping it)
 #
-# Optional settings, in docker/.env (git-ignored) or the shell — docs/agents/environment.md:
-#   AAD_DOCKER_DIR   host folder holding data/ and library/ (default ../runtime/docker, relative
-#                    to this file). Both must exist: a missing one fails the start instead of
-#                    being created owned by root (or on the system disk, for an unmounted drive).
-#   AAD_WEB_PORT     localhost port of the web UI (default 8091)
-#   AAD_UID, AAD_GID the user the daemon runs as (default 1000:1000); it must own both folders
-#   TZ               timezone for the logs (default UTC)
-#   AAD_QBITTORRENT_URL       required for the first start: qBittorrent's WebUI as this container
-#                             reaches it. Also fills in an existing config.json that has none (one
-#                             from the built-in client's days); one already set is kept
-#   AAD_QBITTORRENT_USERNAME, AAD_QBITTORRENT_PASSWORD
-#                             optional, first start only: its WebUI sign-in. Or type it, or an API
-#                             key, in Settings -> Torrent Client
+# Optional settings, in docker/.env (git-ignored) or the shell — docs/agents/environment.md. Each
+# NYAANCHIVER_ name also reads its AAD_ name from before the rename, so an older .env keeps working
+# (decisions/227):
+#   NYAANCHIVER_DOCKER_DIR   host folder holding data/ and library/ (default ../runtime/docker,
+#                            relative to this file). Both must exist: a missing one fails the start
+#                            instead of being created owned by root (or on the system disk, for an
+#                            unmounted drive).
+#   NYAANCHIVER_WEB_PORT     localhost port of the web UI (default 8091)
+#   NYAANCHIVER_UID, NYAANCHIVER_GID
+#                            the user the daemon runs as (default 1000:1000); it must own both folders
+#   TZ                       timezone for the logs (default UTC)
+#   NYAANCHIVER_QBITTORRENT_URL
+#                            required for the first start: qBittorrent's WebUI as this container
+#                            reaches it. Also fills in an existing config.json that has none (one
+#                            from the built-in client's days); one already set is kept
+#   NYAANCHIVER_QBITTORRENT_USERNAME, NYAANCHIVER_QBITTORRENT_PASSWORD
+#                            optional, first start only: its WebUI sign-in. Or type it, or an API
+#                            key, in Settings -> Torrent Client
 #
 # The in-app browser (Firefox with uBlock Origin in the web UI's Browser page): the image's Debian
 # variant, which carries Firefox ESR and KasmVNC (bigger: about 700 MB more):
-#   in docker/.env:  AAD_IMAGE_TARGET=runtime-browser
+#   in docker/.env:  NYAANCHIVER_IMAGE_TARGET=runtime-browser
 #   docker compose -f docker/docker-compose.yml up -d --build
-# For Firefox to draw on a GPU, uncomment `devices` and `group_add` below, with AAD_RENDER_GID the
+# For Firefox to draw on a GPU, uncomment `devices` and `group_add` below, with NYAANCHIVER_RENDER_GID the
 # host's render group (`getent group render | cut -d: -f3`). Docker refuses the user namespaces
 # bubblewrap needs, so there Firefox runs without it, inside the container (the Browser page says so).
 #
+# Upgrading from before the rename to Nyaanchiver: a container started from this file then belongs to
+# the project autoanimedownloader, which `up` under the new name doesn't stop. Stop it first, or the
+# new one can't take the port:
+#   docker compose -p autoanimedownloader -f docker/docker-compose.yml down
+# The data carries over: on its first start the daemon moves data/.autoAnimeDownloader to
+# data/.nyaanchiver (decisions/227).
+#
 # Not the integration-test stack: that is docker-compose.test.yml, with mock AniList, Nyaa and
 # qBittorrent.
-name: autoanimedownloader
+name: nyaanchiver
 
 services:
   daemon:
-    image: autoanimedownloader:local
+    image: nyaanchiver:local
     build:
       context: ..
       dockerfile: docker/Dockerfile
       # runtime (Alpine, the default) or runtime-browser (Debian, with the in-app browser).
-      target: ${AAD_IMAGE_TARGET:-runtime}
-    container_name: autoanimedownloader
-    user: "${AAD_UID:-1000}:${AAD_GID:-1000}"
+      target: ${NYAANCHIVER_IMAGE_TARGET:-${AAD_IMAGE_TARGET:-runtime}}
+    container_name: nyaanchiver
+    user: "${NYAANCHIVER_UID:-${AAD_UID:-1000}}:${NYAANCHIVER_GID:-${AAD_GID:-1000}}"
     # Started and stopped by hand; it does not come back on its own after a reboot.
     restart: "no"
     # The shutdown waits for the job queue (organize) to stop; Docker's default 10 s could cut it.
@@ -64,9 +76,9 @@ services:
     # devices:
     #   - /dev/dri:/dev/dri
     # group_add:
-    #   - "${AAD_RENDER_GID}"
+    #   - "${NYAANCHIVER_RENDER_GID:-${AAD_RENDER_GID}}"
     ports:
-      - "127.0.0.1:${AAD_WEB_PORT:-8091}:8091"
+      - "127.0.0.1:${NYAANCHIVER_WEB_PORT:-${AAD_WEB_PORT:-8091}}:8091"
     environment:
       ENVIRONMENT: prod
       PORT: ":8091"
@@ -75,21 +87,21 @@ services:
       # qBittorrent writes each torrent straight into it, and seeds from there.
       COMPLETED_ANIME_PATH: /library
       # Your qBittorrent (see the top of this file): entrypoint.sh refuses a first start without it.
-      QBITTORRENT_URL: ${AAD_QBITTORRENT_URL:-}
-      QBITTORRENT_USERNAME: ${AAD_QBITTORRENT_USERNAME:-}
-      QBITTORRENT_PASSWORD: ${AAD_QBITTORRENT_PASSWORD:-}
+      QBITTORRENT_URL: ${NYAANCHIVER_QBITTORRENT_URL:-${AAD_QBITTORRENT_URL:-}}
+      QBITTORRENT_USERNAME: ${NYAANCHIVER_QBITTORRENT_USERNAME:-${AAD_QBITTORRENT_USERNAME:-}}
+      QBITTORRENT_PASSWORD: ${NYAANCHIVER_QBITTORRENT_PASSWORD:-${AAD_QBITTORRENT_PASSWORD:-}}
     # host.docker.internal is this machine, for a qBittorrent running on it (Docker Desktop has the
     # name already; on Linux this line adds it).
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:
       - type: bind
-        source: ${AAD_DOCKER_DIR:-../runtime/docker}/data
+        source: ${NYAANCHIVER_DOCKER_DIR:-${AAD_DOCKER_DIR:-../runtime/docker}}/data
         target: /app/data
         bind:
           create_host_path: false
       - type: bind
-        source: ${AAD_DOCKER_DIR:-../runtime/docker}/library
+        source: ${NYAANCHIVER_DOCKER_DIR:-${AAD_DOCKER_DIR:-../runtime/docker}}/library
         target: /library
         bind:
           create_host_path: false

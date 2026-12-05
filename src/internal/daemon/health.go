@@ -1,11 +1,11 @@
 package daemon
 
 import (
-	"AutoAnimeDownloader/src/internal/anilist"
-	"AutoAnimeDownloader/src/internal/files"
-	"AutoAnimeDownloader/src/internal/logger"
-	"AutoAnimeDownloader/src/internal/notifications"
 	"fmt"
+	"github.com/taurzon5/Nyaanchiver/src/internal/anilist"
+	"github.com/taurzon5/Nyaanchiver/src/internal/files"
+	"github.com/taurzon5/Nyaanchiver/src/internal/logger"
+	"github.com/taurzon5/Nyaanchiver/src/internal/notifications"
 	"os"
 	"slices"
 	"strconv"
@@ -160,7 +160,7 @@ func NotifyUpdate(fileManager FileManagerInterface, version, url string) {
 	notifications.Notify(configs, notifications.UpdateAvailable, notifications.Episode{
 		Version: version,
 		URL:     url,
-		Text:    fmt.Sprintf("AutoAnimeDownloader %s is available: %s", version, url),
+		Text:    fmt.Sprintf("Nyaanchiver %s is available: %s", version, url),
 	})
 }
 

@@ -6,10 +6,10 @@ import (
 	"testing"
 )
 
-// AAD_DATA_DIR wins, so whoever runs the CLI can point it at any daemon's data folder.
+// NYAANCHIVER_DATA_DIR wins, so whoever runs the CLI can point it at any daemon's data folder.
 func TestLocalDataDir_Env(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("AAD_DATA_DIR", dir)
+	t.Setenv("NYAANCHIVER_DATA_DIR", dir)
 	got, err := localDataDir()
 	if err != nil || got != dir {
 		t.Fatalf("localDataDir() = %q, %v; want %q", got, err, dir)

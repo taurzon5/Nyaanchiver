@@ -1,6 +1,6 @@
 # Options Guide
 
-Every option in AutoAnimeDownloader, each with an example of when you would change it. Options
+Every option in Nyaanchiver, each with an example of when you would change it. Options
 are named the way the web UI labels them, followed by their `config.json` key and the CLI line
 that sets them.
 
@@ -19,12 +19,12 @@ All three ways write the same file:
 
 - **Web UI.** The Config page (`#/config`), the Priorities page and the Notifications page. Each
   has its own Save button.
-- **CLI.** `autoanimedownloader config set <key> <value>`; `config get` prints every key. A list
+- **CLI.** `nyaanchiver config set <key> <value>`; `config get` prints every key. A list
   takes comma-separated values (`a,b`) or JSON (`'["a","b"]'`); a list of objects takes JSON. A
   dotted key changes one field inside an object and keeps the rest:
   `config set priorities.fansubs subsplease,erai-raws`. Full syntax: [CLI Guide](cli.md).
-- **By hand.** `config.json` lives in the data folder: `~/.autoAnimeDownloader/` on Linux and
-  macOS, `%APPDATA%\.autoAnimeDownloader\` on Windows, `/app/data/.autoAnimeDownloader/` in
+- **By hand.** `config.json` lives in the data folder: `~/.nyaanchiver/` on Linux and
+  macOS, `%APPDATA%\.nyaanchiver\` on Windows, `/app/data/.nyaanchiver/` in
   Docker. Nothing checks a hand edit, so prefer the two above.
 
 A key missing from `config.json` takes its default.
@@ -70,7 +70,7 @@ list, and its path is then edited there.
 Example: your library is on a second drive.
 
 ```bash
-autoanimedownloader config set completed_anime_path /mnt/media/Anime
+nyaanchiver config set completed_anime_path /mnt/media/Anime
 ```
 
 A file you delete by hand (from Jellyfin, a file manager) is not downloaded again on its own: its
@@ -78,7 +78,7 @@ row on the Downloads page says **File not found**. **Redownload missing files**,
 fetches it again into the same place.
 
 ```bash
-autoanimedownloader torrents redownload-missing
+nyaanchiver torrents redownload-missing
 ```
 
 #### Rename Files to a Standard Format (Useful for Plex/Jellyfin)
@@ -91,7 +91,7 @@ and movies keep the names they came with.
 Example: Jellyfin keeps matching episodes to the wrong numbers.
 
 ```bash
-autoanimedownloader config set rename_files_for_jellyfin true
+nyaanchiver config set rename_files_for_jellyfin true
 ```
 
 #### Number Split Seasons Continuously
@@ -105,7 +105,7 @@ number it. Off keeps AniList's numbers and adds a part tag: `S02E01 (Part 2)`.
 Example: your media server uses AniList's numbering, not TVDB's.
 
 ```bash
-autoanimedownloader config set episode_numbering entry
+nyaanchiver config set episode_numbering entry
 ```
 
 #### Delete Downloads Automatically
@@ -121,7 +121,7 @@ deletion rules it had.
 Example: your disk is small and you want watched episodes gone.
 
 ```bash
-autoanimedownloader config set auto_delete_downloads true
+nyaanchiver config set auto_delete_downloads true
 ```
 
 #### Keep Found Files
@@ -136,7 +136,7 @@ seeding. Off, they follow the same rules as the app's own downloads.
 Example: you want the app to clean up your old downloads like the rest.
 
 ```bash
-autoanimedownloader config set keep_found_files false
+nyaanchiver config set keep_found_files false
 ```
 
 #### Delete Watched Episodes Automatically
@@ -150,7 +150,7 @@ forever.
 Example: you rewatch shows and want to keep everything.
 
 ```bash
-autoanimedownloader config set delete_watched_episodes false
+nyaanchiver config set delete_watched_episodes false
 ```
 
 #### Watched Episodes to Keep
@@ -163,7 +163,7 @@ How many of your last watched episodes stay, in case you marked one by mistake o
 Example: keep the last five.
 
 ```bash
-autoanimedownloader config set watched_episodes_to_keep 5
+nyaanchiver config set watched_episodes_to_keep 5
 ```
 
 #### List Statuses to Delete
@@ -178,7 +178,7 @@ necessarily the same one). This is the opposite of downloading, where one accoun
 Example: dropping a show should free its space.
 
 ```bash
-autoanimedownloader config set delete_statuses DROPPED
+nyaanchiver config set delete_statuses DROPPED
 ```
 
 #### Hide Unfinished Files
@@ -193,7 +193,7 @@ writes the real name from the start. No effect while an
 Example: another tool watches the folder and needs the final names from the start.
 
 ```bash
-autoanimedownloader config set incomplete_files in_place
+nyaanchiver config set incomplete_files in_place
 ```
 
 #### Incomplete Downloads Folder
@@ -209,7 +209,7 @@ moves the finished files into the library itself.
 Example: the library is on a slow USB disk and you have an NVMe drive.
 
 ```bash
-autoanimedownloader config set incomplete_path /mnt/nvme/aad-incomplete
+nyaanchiver config set incomplete_path /mnt/nvme/aad-incomplete
 ```
 
 #### Min Free Space for Incomplete Folder
@@ -222,7 +222,7 @@ when that folder is on another drive than the library. `0` turns it off.
 Example: the NVMe drive also holds your system and must keep 50 GiB free.
 
 ```bash
-autoanimedownloader config set incomplete_min_free_disk_gb 50
+nyaanchiver config set incomplete_min_free_disk_gb 50
 ```
 
 #### Download Folders
@@ -239,7 +239,7 @@ torrents go: nothing already downloaded moves. Each folder must already exist.
 Example: fill the SSD first, keeping 200 GiB free on it, then the hard disk.
 
 ```bash
-autoanimedownloader config set download_roots \
+nyaanchiver config set download_roots \
   '[{"name":"ssd","path":"/mnt/ssd/Anime","min_free_gb":200},{"name":"hdd","path":"/mnt/hdd/Anime"}]'
 ```
 
@@ -258,7 +258,7 @@ its own, and the disk alert warns at twice this value.
 Example: the drive is shared with other media and must keep 100 GiB.
 
 ```bash
-autoanimedownloader config set min_free_disk_gb 100
+nyaanchiver config set min_free_disk_gb 100
 ```
 
 #### Check Free Disk Space
@@ -274,7 +274,7 @@ neither can be on.
 Example: the app shares a drive you manage yourself.
 
 ```bash
-autoanimedownloader config set disk_check false
+nyaanchiver config set disk_check false
 ```
 
 ### Lists
@@ -289,7 +289,7 @@ The AniList accounts whose lists the app follows. Optional: you can also add ani
 Example: you and your partner each have an account.
 
 ```bash
-autoanimedownloader config set anilist_usernames me,partner
+nyaanchiver config set anilist_usernames me,partner
 ```
 
 #### MyAnimeList Usernames
@@ -303,7 +303,7 @@ Custom Lists don't apply: MyAnimeList has no custom lists.
 Example: your list is on MyAnimeList.
 
 ```bash
-autoanimedownloader config set mal_usernames mymaluser
+nyaanchiver config set mal_usernames mymaluser
 ```
 
 #### Excluded Lists
@@ -316,7 +316,7 @@ below. It is not the app's own [blacklist](#blacklist), which you manage in the 
 Example: you keep a custom list "Watching on Netflix" for shows you stream elsewhere.
 
 ```bash
-autoanimedownloader config set excluded_lists "Watching on Netflix"
+nyaanchiver config set excluded_lists "Watching on Netflix"
 ```
 
 #### Download Custom Lists
@@ -331,7 +331,7 @@ to Delete. Airing Statuses to Download still applies. AniList only.
 Example: you collect finished shows in a custom list "To download" and keep them as Planning.
 
 ```bash
-autoanimedownloader config set download_custom_lists \
+nyaanchiver config set download_custom_lists \
   '[{"account":"anilist:me","custom_list":"To download"}]'
 ```
 
@@ -346,7 +346,7 @@ statuses is enough.
 Example: start downloading what you plan to watch.
 
 ```bash
-autoanimedownloader config set download_statuses CURRENT,REPEATING,PLANNING
+nyaanchiver config set download_statuses CURRENT,REPEATING,PLANNING
 ```
 
 #### Airing Statuses to Download
@@ -360,7 +360,7 @@ never hidden by this filter.
 Example: you also want shows that were cancelled or are on hiatus.
 
 ```bash
-autoanimedownloader config set download_media_statuses RELEASING,FINISHED,CANCELLED,HIATUS
+nyaanchiver config set download_media_statuses RELEASING,FINISHED,CANCELLED,HIATUS
 ```
 
 ### Downloads
@@ -375,7 +375,7 @@ now** on the Config page, or the CLI's `check`, runs one at once.
 Example: check every half hour to make fewer requests.
 
 ```bash
-autoanimedownloader config set check_interval 30
+nyaanchiver config set check_interval 30
 ```
 
 #### Max Concurrent Downloads
@@ -391,7 +391,7 @@ otherwise qBittorrent's own queue does.
 Example: a slow connection, one torrent at a time.
 
 ```bash
-autoanimedownloader config set max_concurrent_downloads 1
+nyaanchiver config set max_concurrent_downloads 1
 ```
 
 #### Disable Seeding (No Upload)
@@ -406,7 +406,7 @@ since peers favor those who upload back.
 Example: your network must not upload.
 
 ```bash
-autoanimedownloader config set disable_seeding true
+nyaanchiver config set disable_seeding true
 ```
 
 #### Upload Limit with qBittorrent
@@ -421,7 +421,7 @@ download runs at most a few hundred times this (16 KiB/s allows roughly 5 to 16 
 Example: you can afford a little more upload for faster downloads.
 
 ```bash
-autoanimedownloader config set qbittorrent_disable_seeding_upload_kib 64
+nyaanchiver config set qbittorrent_disable_seeding_upload_kib 64
 ```
 
 #### Limit Episodes per Anime
@@ -439,7 +439,7 @@ off). The **Anime hit the episode limit** notification says when one is held bac
 Example: a small disk, at most 6 episodes of each show (with Delete Downloads Automatically on).
 
 ```bash
-autoanimedownloader config set max_episodes_per_anime 6
+nyaanchiver config set max_episodes_per_anime 6
 ```
 
 ### Torrent Client
@@ -463,7 +463,7 @@ port inside and outside the container (`-p 8080:8080`): qBittorrent answers a po
 Example: qBittorrent runs on another machine of your network.
 
 ```bash
-autoanimedownloader config set qbittorrent_url http://192.168.1.20:8080
+nyaanchiver config set qbittorrent_url http://192.168.1.20:8080
 ```
 
 #### qBittorrent Username and qBittorrent Password
@@ -478,8 +478,8 @@ prints the value it saved back to the terminal.
 Example: the WebUI user is `anime`.
 
 ```bash
-autoanimedownloader config set qbittorrent_username anime
-autoanimedownloader config set qbittorrent_password "$QBIT_PASSWORD"
+nyaanchiver config set qbittorrent_username anime
+nyaanchiver config set qbittorrent_password "$QBIT_PASSWORD"
 ```
 
 #### qBittorrent API Key
@@ -493,7 +493,7 @@ Example: you'd rather not store a password. Make a key in qBittorrent and paste 
 or:
 
 ```bash
-autoanimedownloader config set qbittorrent_api_key "$QBIT_API_KEY"
+nyaanchiver config set qbittorrent_api_key "$QBIT_API_KEY"
 ```
 
 #### qBittorrent Category
@@ -506,7 +506,7 @@ you also use for other things is left alone.
 Example: your other tools already sort by category and you want `anime`.
 
 ```bash
-autoanimedownloader config set qbittorrent_category anime
+nyaanchiver config set qbittorrent_category anime
 ```
 
 #### Let the App Manage This qBittorrent's Settings
@@ -522,7 +522,7 @@ nothing global in it.
 Example: this qBittorrent exists only for the app.
 
 ```bash
-autoanimedownloader config set qbittorrent_manage_settings true
+nyaanchiver config set qbittorrent_manage_settings true
 ```
 
 #### Folder Mapping
@@ -535,7 +535,7 @@ another machine: each folder as the app sees it and as qBittorrent sees it.
 Example: the app sees `/mnt/anime`, qBittorrent's container sees `/downloads`.
 
 ```bash
-autoanimedownloader config set qbittorrent_path_map '[{"app":"/mnt/anime","qbittorrent":"/downloads"}]'
+nyaanchiver config set qbittorrent_path_map '[{"app":"/mnt/anime","qbittorrent":"/downloads"}]'
 ```
 
 **Test connection** tries the values before you save them: how it signed in, whether qBittorrent
@@ -543,7 +543,7 @@ sees the library (and the incomplete folder and each download folder), and its o
 The CLI tests the saved values:
 
 ```bash
-autoanimedownloader torrents test
+nyaanchiver torrents test
 ```
 
 ### Shoko
@@ -563,7 +563,7 @@ The password is sent once; the app keeps only the key Shoko returns, never the p
 Example: Shoko Server runs at `http://127.0.0.1:8111`.
 
 ```bash
-echo -n "$SHOKO_PASSWORD" | autoanimedownloader shoko login --url http://127.0.0.1:8111 --user admin
+echo -n "$SHOKO_PASSWORD" | nyaanchiver shoko login --url http://127.0.0.1:8111 --user admin
 ```
 
 #### Use Shoko
@@ -575,7 +575,7 @@ Turns the integration on. It can only be on once you are signed in.
 Example: you already have most of your collection in Shoko.
 
 ```bash
-autoanimedownloader config set shoko_enabled true
+nyaanchiver config set shoko_enabled true
 ```
 
 #### Refresh Shoko Every
@@ -588,7 +588,7 @@ what Shoko imported since. At least `1`.
 Example: you import into Shoko several times a day and don't use the live follow.
 
 ```bash
-autoanimedownloader config set shoko_refresh_hours 6
+nyaanchiver config set shoko_refresh_hours 6
 ```
 
 #### Follow Shoko's Changes as They Happen
@@ -602,7 +602,7 @@ file unlinked from an episode (the next full resync catches it); Shoko 6 does.
 Example: Shoko is on another network and you'd rather not keep a connection open to it.
 
 ```bash
-autoanimedownloader config set shoko_watch false
+nyaanchiver config set shoko_watch false
 ```
 
 #### Read All of Shoko Again Every
@@ -615,8 +615,8 @@ press **Full resync**.
 Example: you reorganize Shoko often; resync weekly.
 
 ```bash
-autoanimedownloader config set shoko_full_resync_days 7
-autoanimedownloader shoko sync --full   # the Full resync button
+nyaanchiver config set shoko_full_resync_days 7
+nyaanchiver shoko sync --full   # the Full resync button
 ```
 
 #### Download Full Megapacks
@@ -632,7 +632,7 @@ the pack keeps seeding the rest. Each anime can choose for itself on its page
 Example: you don't want two copies of episodes Shoko already has.
 
 ```bash
-autoanimedownloader config set shoko_full_packs false
+nyaanchiver config set shoko_full_packs false
 ```
 
 #### Shoko's Import Folders and Shoko Path Map
@@ -648,8 +648,8 @@ each folder as the app sees it and as Shoko sees it.
 Example: the app sees `/mnt/shoko-drop`, Shoko sees `/import`.
 
 ```bash
-autoanimedownloader config set shoko_path_map '[{"app":"/mnt/shoko-drop","shoko":"/import"}]'
-autoanimedownloader shoko status   # Shoko's folders, and whether each download folder is in Shoko
+nyaanchiver config set shoko_path_map '[{"app":"/mnt/shoko-drop","shoko":"/import"}]'
+nyaanchiver shoko status   # Shoko's folders, and whether each download folder is in Shoko
 ```
 
 ### General
@@ -664,7 +664,7 @@ the **New version available** notification. Off, no request ever leaves.
 Example: Docker or your package manager already tells you about updates.
 
 ```bash
-autoanimedownloader config set check_for_updates false
+nyaanchiver config set check_for_updates false
 ```
 
 #### Keep Cards of Removed Torrents
@@ -678,7 +678,7 @@ back on brings them back.
 Example: you only want to see what is on disk now.
 
 ```bash
-autoanimedownloader config set keep_removed_release_cards false
+nyaanchiver config set keep_removed_release_cards false
 ```
 
 #### Recently Downloaded Shelf
@@ -691,7 +691,7 @@ haven't watched it. `0` turns the shelf off; at most `30`.
 Example: you watch on weekends; keep a week.
 
 ```bash
-autoanimedownloader config set recent_shelf_days 7
+nyaanchiver config set recent_shelf_days 7
 ```
 
 **First Steps** (Show again) brings back the intro card on the Status page. It is stored in your
@@ -729,8 +729,8 @@ anime are searched first.
 Example: at most 200 searches a day, only between 2 and 6 in the morning.
 
 ```bash
-autoanimedownloader config set search_queue_windows '[{"from":"02:00","to":"06:00"}]'
-autoanimedownloader search-queue
+nyaanchiver config set search_queue_windows '[{"from":"02:00","to":"06:00"}]'
+nyaanchiver search-queue
 ```
 
 #### Minimum Seeders
@@ -744,7 +744,7 @@ often. `0` = no floor.
 Example: an old show where only one seeder is left is better than nothing.
 
 ```bash
-autoanimedownloader config set min_seeders 1
+nyaanchiver config set min_seeders 1
 ```
 
 #### Max Search Pages
@@ -757,7 +757,7 @@ usable results, so most searches still read one page. `1` or less = page 1 only.
 Example: a long-running show whose older packs sit deep in the results.
 
 ```bash
-autoanimedownloader config set max_search_pages 10
+nyaanchiver config set max_search_pages 10
 ```
 
 #### Wait Between Nyaa Requests
@@ -770,7 +770,7 @@ Nyaa answers with errors or Cloudflare checks; a check then takes longer.
 Example: Nyaa keeps answering with errors during your checks.
 
 ```bash
-autoanimedownloader config set nyaa_request_delay_seconds 2
+nyaanchiver config set nyaa_request_delay_seconds 2
 ```
 
 #### Episode Retry Limit
@@ -783,7 +783,7 @@ How many magnet links an episode tries, best first, before it waits for the next
 Example: episodes often fail to start; try more releases per check.
 
 ```bash
-autoanimedownloader config set episode_retry_limit 8
+nyaanchiver config set episode_retry_limit 8
 ```
 
 #### Max Batch Torrent Size
@@ -797,7 +797,7 @@ partial one does). `0` = no limit.
 Example: you want BD packs of long shows and have the space.
 
 ```bash
-autoanimedownloader config set max_batch_torrent_size_gb 300
+nyaanchiver config set max_batch_torrent_size_gb 300
 ```
 
 A pack above the ceiling is not downloaded on its own, but the whole-title picker (**Choose
@@ -820,7 +820,7 @@ Known groups lists groups whose every release is the same: SubsPlease ships as C
 H.264, AAC 2.0, Japanese audio, English subtitles. Leave out a group whose output varies.
 
 ```bash
-autoanimedownloader config set filters_when_not_stated not_stated_passes
+nyaanchiver config set filters_when_not_stated not_stated_passes
 ```
 
 #### Ask First for Large Downloads
@@ -836,7 +836,7 @@ never asks. Normal season packs start on their own at the default; big BD packs 
 Example: ask only above 100 GiB.
 
 ```bash
-autoanimedownloader config set ask_first_above_gb 100
+nyaanchiver config set ask_first_above_gb 100
 ```
 
 #### Max Episode Torrent Size
@@ -849,7 +849,7 @@ Single-episode torrents above this size are dropped from the search results. `5`
 Example: you only want small WEB releases.
 
 ```bash
-autoanimedownloader config set max_episode_torrent_size_gb 2
+nyaanchiver config set max_episode_torrent_size_gb 2
 ```
 
 An episode you download by hand (its **Download** button, or **Choose torrent**) skips Max Episode
@@ -888,8 +888,8 @@ holds openings, endings and trailers, which will get a section of their own.
 Example: you also watch old shows no one subbed in English, and are fine with raws for those.
 
 ```bash
-autoanimedownloader config set nyaa_sections.categories english,raw
-autoanimedownloader config set nyaa_sections.trusted_only true
+nyaanchiver config set nyaa_sections.categories english,raw
+nyaanchiver config set nyaa_sections.trusted_only true
 ```
 
 ### Priorities page
@@ -914,7 +914,7 @@ Default always follows the global setting.
 A queue also follows the global [Max Batch Torrent Size](#max-batch-torrent-size), [Max Episode
 Torrent Size](#max-episode-torrent-size) and [Minimum Seeders](#minimum-seeders) until it gets its own:
 under **Its own limits**, type a value (`0` turns that limit off for the queue) or leave a field
-empty to follow the global one (`autoanimedownloader queues limits set <id> --pack-gb 300`,
+empty to follow the global one (`nyaanchiver queues limits set <id> --pack-gb 300`,
 `queues limits global <id>`).
 
 An anime is put in a queue on the Add anime screen (**Queue**) or on its page
@@ -923,12 +923,12 @@ An anime is put in a queue on the Add anime screen (**Queue**) or on its page
 Example: the shows you watch the day they air should be searched first, and in 720p to save space.
 
 ```bash
-autoanimedownloader queues add "Watch first"
-autoanimedownloader queues order watch-first default
-autoanimedownloader queues priorities get watch-first --json > top.json   # edit resolutions
-autoanimedownloader queues priorities set watch-first top.json
-autoanimedownloader animes queue 154587 watch-first
-autoanimedownloader queues categories set watch-first english,raw
+nyaanchiver queues add "Watch first"
+nyaanchiver queues order watch-first default
+nyaanchiver queues priorities get watch-first --json > top.json   # edit resolutions
+nyaanchiver queues priorities set watch-first top.json
+nyaanchiver animes queue 154587 watch-first
+nyaanchiver queues categories set watch-first english,raw
 ```
 
 #### The ranking lists
@@ -943,9 +943,9 @@ an item not in the list ranks last. The page lists the queues first: click one t
 every one) to change them together: a change to a list goes to each queue ticked (a preset reorders
 each queue's own list, and the Block list, shared by every queue, stays one list), the lists left
 alone stay each queue's own, and a highlighted line says how many queues a change reaches
-(`autoanimedownloader queues priorities set <id>... <file>` or `--all`). **Reset this list** and
+(`nyaanchiver queues priorities set <id>... <file>` or `--all`). **Reset this list** and
 **Reset all** bring back the defaults for the queues being edited
-(`autoanimedownloader priorities defaults` prints them).
+(`nyaanchiver priorities defaults` prints them).
 
 **How releases are compared**, the same way for loose episodes, packs and movies:
 
@@ -990,19 +990,19 @@ order, and its other lists are copied to every family.
 Example: you'd rather have smaller BD encodes.
 
 ```bash
-autoanimedownloader config set priorities.bd.codecs av1,hevc,h.264,xvid
+nyaanchiver config set priorities.bd.codecs av1,hevc,h.264,xvid
 ```
 
 Example: WEB releases before BD ones.
 
 ```bash
-autoanimedownloader config set priorities.families web,bd,dvd_tv
+nyaanchiver config set priorities.families web,bd,dvd_tv
 ```
 
 Example: you never want releases from one group.
 
 ```bash
-autoanimedownloader config set priorities.ignore_list "[dub],[raw],[hardcoded],[hc],re-encode,[somegroup]"
+nyaanchiver config set priorities.ignore_list "[dub],[raw],[hardcoded],[hc],re-encode,[somegroup]"
 ```
 
 **How two releases get ranked.** Episode 5 of a show still airing, with the default lists:
@@ -1083,10 +1083,10 @@ From the CLI, edit the webhooks as a file. `get` prints their URLs and headers, 
 tokens:
 
 ```bash
-autoanimedownloader notifications get --json > notifications.json
-autoanimedownloader notifications set notifications.json
-autoanimedownloader notifications preview Discord   # shows the request, sends nothing
-autoanimedownloader notifications test Discord      # sends a sample
+nyaanchiver notifications get --json > notifications.json
+nyaanchiver notifications set notifications.json
+nyaanchiver notifications preview Discord   # shows the request, sends nothing
+nyaanchiver notifications test Discord      # sends a sample
 ```
 
 #### Events
@@ -1146,7 +1146,7 @@ rate-limited services like ntfy.sh: filling a new library can fire dozens of eve
 Example: you'd rather get one message every two minutes.
 
 ```bash
-autoanimedownloader config set notifications.batch_window_seconds 120
+nyaanchiver config set notifications.batch_window_seconds 120
 ```
 
 ### Per anime
@@ -1164,9 +1164,9 @@ and opens the [torrent picker](#replace-torrent-and-choose-torrent) when it find
 Example: a movie that isn't on any of your lists.
 
 ```bash
-autoanimedownloader animes search "kimi no na wa"
-autoanimedownloader animes add 21519
-autoanimedownloader animes add 21519 --queue watch-first   # straight into a queue
+nyaanchiver animes search "kimi no na wa"
+nyaanchiver animes add 21519
+nyaanchiver animes add 21519 --queue watch-first   # straight into a queue
 ```
 
 #### Watched episodes
@@ -1180,7 +1180,7 @@ behind it, unless downloads are kept forever. A list anime always takes its prog
 Example: you've watched the first 12 episodes of a show you added by hand.
 
 ```bash
-autoanimedownloader animes settings 154587 progress 12
+nyaanchiver animes settings 154587 progress 12
 ```
 
 #### Download queue
@@ -1189,8 +1189,8 @@ Shown with two queues or more. The queue this anime searches in and ranks with; 
 at once.
 
 ```bash
-autoanimedownloader animes queue 154587 watch-first
-autoanimedownloader animes queue 154587 default     # back to Default
+nyaanchiver animes queue 154587 watch-first
+nyaanchiver animes queue 154587 default     # back to Default
 ```
 
 #### Download folder
@@ -1203,8 +1203,8 @@ they go to the next one. **Fill order (default)** removes the choice.
 Example: keep a big long-runner on the hard disk.
 
 ```bash
-autoanimedownloader animes settings 21 root hdd
-autoanimedownloader animes settings 21 root none    # back to the fill order
+nyaanchiver animes settings 21 root hdd
+nyaanchiver animes settings 21 root none    # back to the fill order
 ```
 
 #### Shoko match
@@ -1220,9 +1220,9 @@ Example: Shoko lists the whole show as one series (id 3), and this AniList entry
 that series' episode 13.
 
 ```bash
-autoanimedownloader animes settings 154587 shoko 3 12
-autoanimedownloader animes settings 154587 shoko none   # not in Shoko
-autoanimedownloader animes settings 154587 shoko auto   # back to automatic
+nyaanchiver animes settings 154587 shoko 3 12
+nyaanchiver animes settings 154587 shoko none   # not in Shoko
+nyaanchiver animes settings 154587 shoko auto   # back to automatic
 ```
 
 #### Episodes in Shoko that a pack brings
@@ -1233,8 +1233,8 @@ This anime's own [Download Full Megapacks](#download-full-megapacks): **Default*
 them** or **Remove them**.
 
 ```bash
-autoanimedownloader animes settings 154587 shoko-packs remove
-autoanimedownloader animes settings 154587 shoko-packs default
+nyaanchiver animes settings 154587 shoko-packs remove
+nyaanchiver animes settings 154587 shoko-packs default
 ```
 
 #### Replace torrent and Choose torrent
@@ -1249,9 +1249,9 @@ releases, the ones above the size and seeder limits included.
 Example: the app picked a 720p release and you want the 1080p BD pack.
 
 ```bash
-autoanimedownloader animes candidates 154587            # the picker's list
-autoanimedownloader animes candidate 154587 1790123     # one row's files and What goes where
-autoanimedownloader animes episode-candidates 154587 3  # one episode's releases
+nyaanchiver animes candidates 154587            # the picker's list
+nyaanchiver animes candidate 154587 1790123     # one row's files and What goes where
+nyaanchiver animes episode-candidates 154587 3  # one episode's releases
 ```
 
 #### A manual magnet
@@ -1262,8 +1262,8 @@ the whole anime.
 Example: a friend sent you the magnet of a release that isn't on Nyaa.
 
 ```bash
-autoanimedownloader animes replace-episode 154587 3 --magnet "magnet:?xt=urn:btih:..." --yes
-autoanimedownloader animes replace 154587 --magnet "magnet:?xt=urn:btih:..." --yes
+nyaanchiver animes replace-episode 154587 3 --magnet "magnet:?xt=urn:btih:..." --yes
+nyaanchiver animes replace 154587 --magnet "magnet:?xt=urn:btih:..." --yes
 ```
 
 #### Blocking an episode
@@ -1274,8 +1274,8 @@ downloaded again. **Back to automatic** lifts the block.
 Example: episode 7 is a recap you never want.
 
 ```bash
-autoanimedownloader animes delete 154587 7 --yes
-autoanimedownloader animes release 154587 7     # back to automatic
+nyaanchiver animes delete 154587 7 --yes
+nyaanchiver animes release 154587 7     # back to automatic
 ```
 
 #### Blacklist
@@ -1289,15 +1289,15 @@ files stay. The **Blacklist** page lists them with **Remove from blacklist**.
 Example: your partner's list has a show you never want on your disk.
 
 ```bash
-autoanimedownloader blacklist add 154587
-autoanimedownloader animes remove 154587 --yes --blacklist --delete-episodes   # files too
-autoanimedownloader blacklist remove 154587
+nyaanchiver blacklist add 154587
+nyaanchiver animes remove 154587 --yes --blacklist --delete-episodes   # files too
+nyaanchiver blacklist remove 154587
 ```
 
 ### Docker
 
 The image is the app alone: it ships no qBittorrent and the compose file starts none. Point it at
-yours with `AAD_QBITTORRENT_URL` before the first start, or the container stops with an error
+yours with `NYAANCHIVER_QBITTORRENT_URL` before the first start, or the container stops with an error
 saying so.
 
 #### First-start variables
@@ -1343,12 +1343,12 @@ services:
 
 | Variable | Default | What it sets |
 |---|---|---|
-| `AAD_DOCKER_DIR` | `../runtime/docker` | the host folder holding `data/` and `library/`; both must exist |
-| `AAD_WEB_PORT` | `8091` | the host port of the web UI, on `127.0.0.1` only |
-| `AAD_UID`, `AAD_GID` | `1000` | the user the app runs as; it must own both folders |
+| `NYAANCHIVER_DOCKER_DIR` | `../runtime/docker` | the host folder holding `data/` and `library/`; both must exist |
+| `NYAANCHIVER_WEB_PORT` | `8091` | the host port of the web UI, on `127.0.0.1` only |
+| `NYAANCHIVER_UID`, `NYAANCHIVER_GID` | `1000` | the user the app runs as; it must own both folders |
 | `TZ` | `UTC` | the timezone of the log timestamps |
-| `AAD_QBITTORRENT_URL` | empty | passed as `QBITTORRENT_URL`: required on the first start |
-| `AAD_QBITTORRENT_USERNAME`, `AAD_QBITTORRENT_PASSWORD` | empty | passed as `QBITTORRENT_USERNAME`, `QBITTORRENT_PASSWORD` |
+| `NYAANCHIVER_QBITTORRENT_URL` | empty | passed as `QBITTORRENT_URL`: required on the first start |
+| `NYAANCHIVER_QBITTORRENT_USERNAME`, `NYAANCHIVER_QBITTORRENT_PASSWORD` | empty | passed as `QBITTORRENT_USERNAME`, `QBITTORRENT_PASSWORD` |
 
 `host.docker.internal` is the machine Docker runs on, so a qBittorrent installed there is
 `http://host.docker.internal:8080`.
@@ -1357,9 +1357,9 @@ Example: run on port 8100 with the data on a big drive, with the qBittorrent of 
 
 ```bash
 # docker/.env
-AAD_DOCKER_DIR=/mnt/big/aad
-AAD_WEB_PORT=8100
-AAD_QBITTORRENT_URL=http://host.docker.internal:8080
+NYAANCHIVER_DOCKER_DIR=/mnt/big/aad
+NYAANCHIVER_WEB_PORT=8100
+NYAANCHIVER_QBITTORRENT_URL=http://host.docker.internal:8080
 ```
 
 #### qBittorrent next to it
@@ -1381,7 +1381,7 @@ docker run -d --name qbittorrent --network aad -p 127.0.0.1:8080:8080 \
 docker logs qbittorrent 2>&1 | grep -i password   # its temporary WebUI password
 ```
 
-Then `AAD_QBITTORRENT_URL=http://qbittorrent:8080`, and add the network to the daemon service in
+Then `NYAANCHIVER_QBITTORRENT_URL=http://qbittorrent:8080`, and add the network to the daemon service in
 `docker/docker-compose.yml` (`networks: [aad]`, with `aad` declared `external: true`). Sign in at
 `http://localhost:8080` with the temporary password and set your own (Tools → Options → WebUI),
 then type it in the app's Settings → Torrent Client. Keep qBittorrent's WebUI port the same inside
@@ -1400,13 +1400,13 @@ Read by the app itself, inside or outside Docker:
 | `NYAA_URL` | `https://nyaa.si` | another Nyaa address, such as a mirror |
 | `ANILIST_API_URL` | `https://graphql.anilist.co` | another AniList API address |
 | `GITHUB_API_URL` | `https://api.github.com` | where the update check asks for the latest release |
-| `AAD_API_ENDPOINT` | `http://localhost:8091` | the CLI's daemon address (same as `--endpoint`) |
+| `NYAANCHIVER_API_ENDPOINT` | `http://localhost:8091` | the CLI's daemon address (same as `--endpoint`) |
 
 Example: the app should listen on port 9000.
 
 ```bash
-PORT=:9000 autoanimedownloader-daemon
-autoanimedownloader --endpoint http://localhost:9000 status
+PORT=:9000 nyaanchiver-daemon
+nyaanchiver --endpoint http://localhost:9000 status
 ```
 
 ### Not in config.json

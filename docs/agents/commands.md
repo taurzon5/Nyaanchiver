@@ -7,8 +7,8 @@ For test commands and mock patterns, see [Testing](testing.md).
 ```bash
 # Build manually (frontend must be built first)
 cd src/internal/frontend && bun install --frozen-lockfile && bun run build && cd ../../..
-go build -o build/autoanimedownloader-daemon ./src/cmd/daemon
-go build -o build/autoanimedownloader ./src/cmd/cli
+go build -o build/nyaanchiver-daemon ./src/cmd/daemon
+go build -o build/nyaanchiver ./src/cmd/cli
 ```
 
 ## Frontend (Svelte + Vite + Bun)
@@ -48,7 +48,7 @@ make release PLATFORM=linuxamd64    # build + package in one step
 The Linux install targets are **not** in this Makefile — they ship inside the release zip
 (`infra/linux/Makefile`): `make install-user` / `sudo make install-global`, `sudo make
 install-system` (a headless server or LXC container: a system service from
-`infra/linux/autoanimedownloader-system.service`, running as `SERVICE_USER`, created when missing),
+`infra/linux/nyaanchiver-system.service`, running as `SERVICE_USER`, created when missing),
 and the matching `uninstall-*`. `install.sh` at the repo root is the `curl | bash` wrapper: it
 downloads the latest stable release zip (`--version vX.Y.Z-rc.N` for one release,
 `--pre-release` for the newest counting pre-releases; each run picks afresh, nothing is
@@ -72,11 +72,11 @@ without one it logs the address instead.
 ## Running the Daemon
 
 ```bash
-ENVIRONMENT=dev ./autoanimedownloader-daemon   # formatted logs
-PORT=:8092 ./autoanimedownloader-daemon        # custom port (default 8091)
+ENVIRONMENT=dev ./nyaanchiver-daemon   # formatted logs
+PORT=:8092 ./nyaanchiver-daemon        # custom port (default 8091)
 ```
 
-Both of these run against **the real** `~/.autoAnimeDownloader` (config, state, torrents) and the
+Both of these run against **the real** `~/.nyaanchiver` (config, state, torrents) and the
 real AniList/Nyaa. To look at the running app without that — by hand or with a browser check on Firefox — use
 the sandbox instead:
 
@@ -110,7 +110,7 @@ badge appears about two minutes after boot, when the first update check runs.
 Variables: `SANDBOX_PORT` (8092), `SANDBOX_ANILIST_PORT` (18080), `SANDBOX_NYAA_PORT` (18081),
 `SANDBOX_GITHUB_PORT` (18082), `SANDBOX_QBIT_PORT` (18083), `SANDBOX_VERSION` (0.0.1), and
 `SANDBOX_SKIP_FRONTEND=1` to reuse the last frontend build. Point the CLI at it with
-`AAD_API_ENDPOINT=http://localhost:8092`.
+`NYAANCHIVER_API_ENDPOINT=http://localhost:8092`.
 
 ## Debugging a specific anime
 
@@ -126,9 +126,9 @@ Output lands in `.debug_<anilistId>_<N>/` in the current directory (`N` incremen
 - `debug.jsonl` — full structured trace (raw Nyaa rows, matched torrent names, skip reasons), one JSON object per line
 - `summary.json` — per-episode quick view (`would_search`, `magnets_found`)
 
-Nothing is written to `~/.autoAnimeDownloader` during a debug run. The [debug-anime skill](../../.claude/skills/debug-anime/SKILL.md) covers how to read the output and the diagnosis that follows.
+Nothing is written to `~/.nyaanchiver` during a debug run. The [debug-anime skill](../../.claude/skills/debug-anime/SKILL.md) covers how to read the output and the diagnosis that follows.
 
-With the daemon already running (in Docker, or on another machine), `autoanimedownloader animes debug <anilistId>` runs the same pass inside it. The summary comes back on the terminal and the trace goes to the daemon log instead of `debug.jsonl`.
+With the daemon already running (in Docker, or on another machine), `nyaanchiver animes debug <anilistId>` runs the same pass inside it. The summary comes back on the terminal and the trace goes to the daemon log instead of `debug.jsonl`.
 
 ## Debugging a batch of animes
 
@@ -149,27 +149,27 @@ replayed offline by `go test`. Details in [testing.md](testing.md#the-searchmatc
 
 **The IDs must be animes the user does NOT follow.** `resolveAnimeDetails` tries `GetAnimeInfo(id, usernames)` before `GetMediaByID`, so an anime in one of your lists is debugged with its real `Progress` — that measures the normal path, not the standalone-anime path the list exists to exercise.
 
-Not a test suite: live network, no pass/fail, so it never gets a `test-` prefix and never enters `scripts/run-all-tests.sh`. Each run wipes `.debug_batch/` — `cp` the `report.md` first to compare two runs. The run uses the real `~/.autoAnimeDownloader/config.json`, and the report's first line records the values used.
+Not a test suite: live network, no pass/fail, so it never gets a `test-` prefix and never enters `scripts/run-all-tests.sh`. Each run wipes `.debug_batch/` — `cp` the `report.md` first to compare two runs. The run uses the real `~/.nyaanchiver/config.json`, and the report's first line records the values used.
 
 ## CLI Notable Flags
 
 ```bash
 # global flags
-autoanimedownloader --json status               # stdout is the API data value (no envelope)
-autoanimedownloader --verbose status            # -v alias; --version is the version flag
-autoanimedownloader --endpoint http://host:8091 status
+nyaanchiver --json status               # stdout is the API data value (no envelope)
+nyaanchiver --verbose status            # -v alias; --version is the version flag
+nyaanchiver --endpoint http://host:8091 status
 
 # destructive commands refuse without --yes (exit 2, no prompt)
-autoanimedownloader animes remove 21 --yes
-autoanimedownloader animes remove 21 --yes --delete-episodes
-autoanimedownloader torrents delete HASH --yes --keep-data --block
+nyaanchiver animes remove 21 --yes
+nyaanchiver animes remove 21 --yes --delete-episodes
+nyaanchiver torrents delete HASH --yes --keep-data --block
 
 # logs command — flags mirror the web UI Logs page
-autoanimedownloader logs                        # last 1000 lines, colorized
-autoanimedownloader logs -n 500                 # last 500 lines
-autoanimedownloader logs --level error          # filter by level (all/debug/info/warn/error)
-autoanimedownloader logs --search "nyaa"        # text search (-q alias)
-autoanimedownloader logs --level warn -q retry  # combine filters
-autoanimedownloader --json logs                 # JSON output (returns lines/total/shown)
-NO_COLOR=1 autoanimedownloader logs             # disable ANSI colors
+nyaanchiver logs                        # last 1000 lines, colorized
+nyaanchiver logs -n 500                 # last 500 lines
+nyaanchiver logs --level error          # filter by level (all/debug/info/warn/error)
+nyaanchiver logs --search "nyaa"        # text search (-q alias)
+nyaanchiver logs --level warn -q retry  # combine filters
+nyaanchiver --json logs                 # JSON output (returns lines/total/shown)
+NO_COLOR=1 nyaanchiver logs             # disable ANSI colors
 ```

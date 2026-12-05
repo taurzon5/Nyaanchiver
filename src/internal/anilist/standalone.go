@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"AutoAnimeDownloader/src/internal/logger"
+	"github.com/taurzon5/Nyaanchiver/src/internal/logger"
 )
 
 // mediaByIDCache stores the per-media-id reads of standalone animes, and is shared by

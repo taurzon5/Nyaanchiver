@@ -18,7 +18,7 @@ import (
 	"testing"
 )
 
-const modulePrefix = "AutoAnimeDownloader/src/"
+const modulePrefix = "github.com/taurzon5/Nyaanchiver/src/"
 
 // goSource is one non-test Go file under src/internal or src/cmd, parsed once for every rule.
 type goSource struct {
@@ -181,7 +181,7 @@ func TestDataDirPathIsComputedOnce(t *testing.T) {
 			if err != nil {
 				return true
 			}
-			if strings.Contains(v, ".autoAnimeDownloader") || v == "APPDATA" {
+			if strings.Contains(v, ".nyaanchiver") || strings.Contains(v, ".autoAnimeDownloader") || v == "APPDATA" {
 				t.Errorf("%s spells %q; build the path with datadir.Path() instead", s.path, v)
 			}
 			return true

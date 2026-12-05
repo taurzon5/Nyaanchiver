@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"AutoAnimeDownloader/src/internal/api"
+	"github.com/taurzon5/Nyaanchiver/src/internal/api"
 )
 
 // opedServer answers every request with data and records "METHOD path body".

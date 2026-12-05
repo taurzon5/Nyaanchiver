@@ -3,10 +3,10 @@
 package updates
 
 import (
-	"AutoAnimeDownloader/src/internal/logger"
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/taurzon5/Nyaanchiver/src/internal/logger"
 	"net/http"
 	"os"
 	"strconv"

@@ -26,7 +26,8 @@ src/internal/
                        tailwind.config.js: the theme is the `@theme` block in src/app.css
   notifications/     → Webhook template interpolation and HTTP firing. Called by daemon on the episode events and the alerts (`daemon/health.go`); by job queue on DownloadCompleted.
   logger/            → zerolog-based structured logger (console + rotating file)
-  datadir/           → The data dir path (~/.autoAnimeDownloader, %APPDATA%\.autoAnimeDownloader) — leaf package
+  datadir/           → The data dir path (~/.nyaanchiver, %APPDATA%\.nyaanchiver) — leaf package
+  env/               → NYAANCHIVER_<NAME>, then the old AAD_<NAME> — leaf package (decisions/227)
   diagnostics/       → Bug report bundle (redacted environment, config, log) and the crash file lifecycle
   tray/              → System tray icon (fyne/systray)
   version/           → Build-time version injection via ldflags
@@ -71,17 +72,17 @@ folder ([decisions/218](decisions/218-app-state-lives-in-one-sqlite-database-one
 
 | File | Location (Linux) | Purpose |
 |------|-----------------|---------|
-| `config.json` | `~/.autoAnimeDownloader/` | User settings (Anilist usernames, paths, intervals). Stays a file on purpose: the user reads and edits it, `config set` writes it |
-| `state.db` (+ `state.db-wal`, `state.db-shm` while open) | `~/.autoAnimeDownloader/` | Every store's records, one table per store (below), opened once per data folder by `internal/state` |
-| `<name>.migrated` | `~/.autoAnimeDownloader/` (and `sweeps/`, `nyaa-files/`, `browser/`) | The JSON state files of a version before `state.db`, each renamed after its one-time import: the import's backup and the way back for a downgrade. Nothing reads them |
-| `daemon.log` | `~/.autoAnimeDownloader/` | Rotating log file; the rotated ones are `daemon-<time>.log.gz` beside it, as many and as old as `log_max_files` and `log_max_age_days` keep ([decisions/222](decisions/222-the-log-level-is-a-config-field-applied-while-the.md)) |
-| `nyaa-files/` | `~/.autoAnimeDownloader/` | One `<nyaa id>.torrent` per `.torrent` file the found files read (`nyaa.FetchTorrentMetafile`, [decisions/215](decisions/215-a-file-already-on-disk-is-tied-to-its-nyaa.md)). The file lists that were `<nyaa id>.json` here are the `nyaa_files` table |
-| `session.db.retired` | `~/.autoAnimeDownloader/` | The built-in client's (rain's) resume database, renamed from `session.db` by `daemon.RetireRain` at the first start without rain; its presence is what makes that pass run once. Nothing reads it: kept only in case an import is ever built. There is no `session.db` or `queue.json` any more. Not the app's `state.db` |
-| `crash.log` | `~/.autoAnimeDownloader/` | Where the Go runtime writes a fatal panic (`debug.SetCrashOutput`, set in `main.go` before `logger.Init`). Empty on a clean run |
-| `crash-pending.log` | `~/.autoAnimeDownloader/` | The previous run's crash, promoted from `crash.log` at boot. Its existence is `pending_crash_at` in `/status` |
-| `crashes/` | `~/.autoAnimeDownloader/` | Handled crashes (`crash-<yyyymmdd-hhmmss>.log`, named from the crash's mtime), newest 5 kept |
-| `browser/` | `~/.autoAnimeDownloader/` | The in-app browser's: `profile/` (Firefox's profile — cookies, tabs, uBlock Origin and the gathering add-on in `extensions/`), `home/` (Firefox's `HOME`), `run/` (rewritten at each start: the display's Xauthority, KasmVNC's password file, the LAN certificate, `kasmvnc.log`, `firefox.log`). Deleting `profile/` signs out of every site and reinstalls uBlock Origin at the next start. The gathered list that was `gathered.json` here is the `gathered` table |
-| `download_root.id` | `~/.autoAnimeDownloader/` | Id of the library the backend is bound to. Its twin is `<library>/.aad_root` (it was `<library>/.torrents/.aad_root` in hardlink mode; the first connect after the upgrade reads that one when the new one is missing, so it is no swap, and writes the new one); the pair is how a moved/trashed/replaced library is detected — see decisions/034 |
+| `config.json` | `~/.nyaanchiver/` | User settings (Anilist usernames, paths, intervals). Stays a file on purpose: the user reads and edits it, `config set` writes it |
+| `state.db` (+ `state.db-wal`, `state.db-shm` while open) | `~/.nyaanchiver/` | Every store's records, one table per store (below), opened once per data folder by `internal/state` |
+| `<name>.migrated` | `~/.nyaanchiver/` (and `sweeps/`, `nyaa-files/`, `browser/`) | The JSON state files of a version before `state.db`, each renamed after its one-time import: the import's backup and the way back for a downgrade. Nothing reads them |
+| `daemon.log` | `~/.nyaanchiver/` | Rotating log file; the rotated ones are `daemon-<time>.log.gz` beside it, as many and as old as `log_max_files` and `log_max_age_days` keep ([decisions/222](decisions/222-the-log-level-is-a-config-field-applied-while-the.md)) |
+| `nyaa-files/` | `~/.nyaanchiver/` | One `<nyaa id>.torrent` per `.torrent` file the found files read (`nyaa.FetchTorrentMetafile`, [decisions/215](decisions/215-a-file-already-on-disk-is-tied-to-its-nyaa.md)). The file lists that were `<nyaa id>.json` here are the `nyaa_files` table |
+| `session.db.retired` | `~/.nyaanchiver/` | The built-in client's (rain's) resume database, renamed from `session.db` by `daemon.RetireRain` at the first start without rain; its presence is what makes that pass run once. Nothing reads it: kept only in case an import is ever built. There is no `session.db` or `queue.json` any more. Not the app's `state.db` |
+| `crash.log` | `~/.nyaanchiver/` | Where the Go runtime writes a fatal panic (`debug.SetCrashOutput`, set in `main.go` before `logger.Init`). Empty on a clean run |
+| `crash-pending.log` | `~/.nyaanchiver/` | The previous run's crash, promoted from `crash.log` at boot. Its existence is `pending_crash_at` in `/status` |
+| `crashes/` | `~/.nyaanchiver/` | Handled crashes (`crash-<yyyymmdd-hhmmss>.log`, named from the crash's mtime), newest 5 kept |
+| `browser/` | `~/.nyaanchiver/` | The in-app browser's: `profile/` (Firefox's profile — cookies, tabs, uBlock Origin and the gathering add-on in `extensions/`), `home/` (Firefox's `HOME`), `run/` (rewritten at each start: the display's Xauthority, KasmVNC's password file, the LAN certificate, `kasmvnc.log`, `firefox.log`). Deleting `profile/` signs out of every site and reinstalls uBlock Origin at the next start. The gathered list that was `gathered.json` here is the `gathered` table |
+| `download_root.id` | `~/.nyaanchiver/` | Id of the library the backend is bound to. Its twin is `<library>/.aad_root` (it was `<library>/.torrents/.aad_root` in hardlink mode; the first connect after the upgrade reads that one when the new one is missing, so it is no swap, and writes the new one); the pair is how a moved/trashed/replaced library is detected — see decisions/034 |
 
 **The tables of `state.db`.** Each is named after the file it imports once (the name without
 `.json`, `-` made `_`), and every one has the same shape: `key TEXT PRIMARY KEY, pos INTEGER, body
@@ -119,7 +120,7 @@ start of this version each is `<name>.migrated`, and a JSON file that appears ag
 ran) is never read. An older version started on a migrated folder finds no JSON and starts empty
 ([decisions/218](decisions/218-app-state-lives-in-one-sqlite-database-one-row-per.md)).
 
-Windows uses `%APPDATA%\.autoAnimeDownloader\` for **all** the config/state files above (note the leading dot — same folder name as on Linux). The path is computed in **one** place, `datadir.Path()` — every file above (and the logger, the CLI's PID file and the crash files) goes through it. It's a leaf package on purpose: `files` imports `logger`, so the function can't live in `files`. There is no dotless `%APPDATA%\AutoAnimeDownloader\` variant. Both halves, "one place" and "leaf", are enforced by a test, together with the other import rules the docs state ([testing.md](testing.md#architecture-rules-are-tested)).
+Windows uses `%APPDATA%\.nyaanchiver\` for **all** the config/state files above (note the leading dot — same folder name as on Linux). The path is computed in **one** place, the `datadir` package — every file above (and the logger and the crash files) goes through `datadir.Path()`, and the CLI (its PID file, `logs`, `report`) through `datadir.Find()`, which never moves the folder from before the rename. It's a leaf package on purpose: `files` imports `logger`, so the function can't live in `files`. There is no dotless `%APPDATA%\Nyaanchiver\` variant. Both halves, "one place" and "leaf", are enforced by a test, together with the other import rules the docs state ([testing.md](testing.md#architecture-rules-are-tested)).
 
 ## On-Disk Layout
 
@@ -254,7 +255,7 @@ Key endpoints:
 
 Version injected at build time via ldflags:
 ```bash
-go build -ldflags "-X AutoAnimeDownloader/src/internal/version.Version=v1.2.0" ./src/cmd/daemon
+go build -ldflags "-X github.com/taurzon5/Nyaanchiver/src/internal/version.Version=v1.2.0" ./src/cmd/daemon
 ```
 Defaults to `"dev"` if not injected.
 
@@ -567,7 +568,7 @@ the debug pass reports the pipeline production actually runs
 No torrent backend and no episode records; the state it reads (anime settings, Shoko) is read-only
 (`state.SetReadOnly`: it never creates `state.db` nor imports a JSON file, since it may run beside an
 installed daemon of another version, [decisions/218](decisions/218-app-state-lives-in-one-sqlite-database-one-row-per.md)); output goes to `.debug_<animeId>_<N>/` in the caller's
-cwd, **not** in `~/.autoAnimeDownloader`.
+cwd, **not** in `~/.nyaanchiver`.
 
 ### `src/internal/files/` — persistence
 
@@ -638,7 +639,7 @@ is `animes episodes <id>`. `animes`' filters (`--account`, `--name`, `--unwatche
 so a change to one must be made in the other.
 
 `report` and `report crash-ack` call `diagnostics.Build` / `ArchivePendingCrash` against
-`datadir.Path()` and never the HTTP client, so they work with the daemon dead. `--yes` is a CLI
+`datadir.Find()` (through `localDataDir`) and never the HTTP client, so they work with the daemon dead. `--yes` is a CLI
 gate: the API has no confirmation parameter ([decisions/104](decisions/104-yes-is-a-cli-gate-the-api-keeps-its-query-defaults.md)).
 
 ### `src/internal/api/` — HTTP
@@ -1290,9 +1291,17 @@ map; one connection, so in-process transactions never fail busy) and has one `Ta
 ### Small packages
 
 - **`datadir/`** — `Path()`: the data dir, created if missing. Not cached: it's a stat and a
-  `MkdirAll`, and callers run once at boot
+  `MkdirAll`, and callers run once at boot. **`Path` moves, `Find` only looks:** when
+  `.nyaanchiver` is missing and `.autoAnimeDownloader` (the name before the rename) exists, `Path`
+  renames the old one first, and a failed move is an error, not an empty new folder. Only the
+  daemon calls `Path`. The CLI calls `Find` and `In`, which return the old folder while it is the
+  only one, because an older daemon may still be using it
+  ([decisions/227](decisions/227-the-rename-to-nyaanchiver-moves-the-old-data.md))
+- **`env/`** — `Get(name)` reads `NYAANCHIVER_<name>`, then `AAD_<name>`; `Names(name)` gives both
+  for urfave/cli's `EnvVars`. Every variable of the app's own goes through it: the CLI's and the
+  live tests'. `ENVIRONMENT`, `PORT`, `LOG_CONSOLE_LEVEL` and the entrypoint's never had the prefix
 - **`logger/`** — zerolog, console + rotating `daemon.log`. `InitDebug` sends the trace to another
-  file, so that `--debug-anime` never touches `~/.autoAnimeDownloader`. The level that counts is
+  file, so that `--debug-anime` never touches `~/.nyaanchiver`. The level that counts is
   zerolog's **global** level (`Configure`, from `log_level` on every config read); the logger itself
   is at trace, so `Logger.GetLevel()` says nothing. daemon.log is written through a `swapWriter`
   that a new rotation replaces. Trace ids: `check_id` on every line while a check runs (a

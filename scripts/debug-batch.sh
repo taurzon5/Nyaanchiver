@@ -15,7 +15,9 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 LIST="$ROOT/scripts/robustness-animes.txt"
 OUT="$ROOT/.debug_batch"
 BIN="$ROOT/build/aad-debug"
-CONFIG="$HOME/.autoAnimeDownloader/config.json"
+CONFIG="$HOME/.nyaanchiver/config.json"
+# The folder from before the rename, when no daemon has started since to move it (decisions/227).
+[ ! -f "$CONFIG" ] && [ -f "$HOME/.autoAnimeDownloader/config.json" ] && CONFIG="$HOME/.autoAnimeDownloader/config.json"
 
 # Below this, the best torrent found on Nyaa is treated as weak, and the anime goes on the list
 # of candidates for an alternative source. The bar is low on purpose: it is a list to investigate

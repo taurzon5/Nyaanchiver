@@ -27,7 +27,7 @@ body:
   - type: dropdown
     id: install-method
     attributes:
-      label: How did you install AutoAnimeDownloader?
+      label: How did you install Nyaanchiver?
       options:
         - Docker
         - Windows installer

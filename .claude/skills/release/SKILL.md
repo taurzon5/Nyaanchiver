@@ -1,6 +1,6 @@
 ---
 name: release
-description: Ship an AutoAnimeDownloader version end to end — check nothing done is left in TODO.md or docs/backlog, stamp TODO.md, tag and push, wait for the GitHub Release workflow and check its assets. Use ONLY when the user explicitly asks to release, publish, tag or stamp a version (e.g. "release 2.9.0", "release v2.9.0", "/release 2.9.0"), or a pre-release ("pre-release 0.2.1-rc.1"). Never use it on your own initiative, to "prepare" or "check" a release, or because a TODO section looks finished.
+description: Ship an Nyaanchiver version end to end — check nothing done is left in TODO.md or docs/backlog, stamp TODO.md, tag and push, wait for the GitHub Release workflow and check its assets. Use ONLY when the user explicitly asks to release, publish, tag or stamp a version (e.g. "release 2.9.0", "release v2.9.0", "/release 2.9.0"), or a pre-release ("pre-release 0.2.1-rc.1"). Never use it on your own initiative, to "prepare" or "check" a release, or because a TODO section looks finished.
 ---
 
 # Release a version
@@ -85,7 +85,7 @@ Linux checksums were published:
 ```bash
 for a in Linux_x86 Linux_Arm64; do
   curl -sfIL -o /dev/null -w "%{http_code} $a\n" \
-    "https://github.com/taurzon5/Nyaanchiver/releases/download/vX.Y.Z/AutoAnimeDownloader_${a}_vX.Y.Z.zip.sha256"
+    "https://github.com/taurzon5/Nyaanchiver/releases/download/vX.Y.Z/Nyaanchiver_${a}_vX.Y.Z.zip.sha256"
 done
 ```
 
@@ -109,7 +109,7 @@ one). The flow above changes like this ([decisions/221](../../../docs/agents/dec
 - **The workflow** sees the `-` in the tag: it publishes a GitHub **pre-release** (not "Latest") and
   skips the README download-link commit, so there is nothing to pull afterwards.
 - **Checksum check** as in step 3, with the rc tag in both places:
-  `.../releases/download/vX.Y.Z-rc.N/AutoAnimeDownloader_${a}_vX.Y.Z-rc.N.zip.sha256`.
+  `.../releases/download/vX.Y.Z-rc.N/Nyaanchiver_${a}_vX.Y.Z-rc.N.zip.sha256`.
 
 Installing it: `install.sh` and `install-lxc.sh` take `--version vX.Y.Z-rc.N` (or `--pre-release`,
 the newest release counting pre-releases); without either they keep installing the latest stable.

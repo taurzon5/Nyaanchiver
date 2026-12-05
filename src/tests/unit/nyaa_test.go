@@ -1,7 +1,7 @@
 package unit
 
 import (
-	"AutoAnimeDownloader/src/internal/nyaa"
+	"github.com/taurzon5/Nyaanchiver/src/internal/nyaa"
 
 	"errors"
 	"fmt"

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Runs a throwaway daemon for poking at the real web UI (by hand, or with a Playwright script on
 # Firefox as the sandbox skill does) without touching the real installation:
-#   - HOME points at .sandbox/home, so ~/.autoAnimeDownloader is a scratch copy, wiped on
+#   - HOME points at .sandbox/home, so ~/.nyaanchiver is a scratch copy, wiped on
 #     every start (config, state, torrents, daemon.log all live there). .sandbox/reports/ is the
 #     one thing kept: the screenshots and videos a browser check leaves for the developer
 #   - its own port (SANDBOX_PORT, default 8092), so it runs next to a real daemon on 8091
@@ -39,7 +39,7 @@ done
 
 mkdir -p "$SANDBOX"
 find "$SANDBOX" -mindepth 1 -maxdepth 1 ! -name reports -exec rm -rf {} +
-mkdir -p "$SANDBOX/bin" "$SANDBOX/home/.autoAnimeDownloader" "$SANDBOX/library"
+mkdir -p "$SANDBOX/bin" "$SANDBOX/home/.nyaanchiver" "$SANDBOX/library"
 
 if [[ "${SANDBOX_SKIP_FRONTEND:-}" != "1" ]]; then
   echo "==> Building frontend..."
@@ -47,13 +47,13 @@ if [[ "${SANDBOX_SKIP_FRONTEND:-}" != "1" ]]; then
 fi
 
 echo "==> Building daemon and mocks..."
-(cd "$ROOT" && go build -ldflags "-X AutoAnimeDownloader/src/internal/version.Version=$VERSION" -o "$SANDBOX/bin/daemon" ./src/cmd/daemon)
+(cd "$ROOT" && go build -ldflags "-X github.com/taurzon5/Nyaanchiver/src/internal/version.Version=$VERSION" -o "$SANDBOX/bin/daemon" ./src/cmd/daemon)
 (cd "$ROOT/src/tests/mocks/anilist" && go build -o "$SANDBOX/bin/mock-anilist" .)
 (cd "$ROOT/src/tests/mocks/nyaa" && go build -o "$SANDBOX/bin/mock-nyaa" .)
 (cd "$ROOT/src/tests/mocks/github" && go build -o "$SANDBOX/bin/mock-github" .)
 (cd "$ROOT/src/tests/mocks/qbittorrent" && go build -o "$SANDBOX/bin/mock-qbittorrent" .)
 
-cat > "$SANDBOX/home/.autoAnimeDownloader/config.json" <<EOF
+cat > "$SANDBOX/home/.nyaanchiver/config.json" <<EOF
 {
   "anilist_usernames": ["sandbox"],
   "completed_anime_path": "$SANDBOX/library",
@@ -107,10 +107,10 @@ done
 cat <<EOF
 
 Sandbox up: http://localhost:$PORT
-  data dir   $SANDBOX/home/.autoAnimeDownloader
+  data dir   $SANDBOX/home/.nyaanchiver
   logs       $SANDBOX/daemon.out, mock-anilist.log, mock-nyaa.log, mock-github.log, mock-qbittorrent.log
   qBittorrent http://127.0.0.1:$QBIT_PORT (the mock; user and password: sandbox)
-  CLI        AAD_API_ENDPOINT=http://localhost:$PORT go run ./src/cmd/cli <command>
+  CLI        NYAANCHIVER_API_ENDPOINT=http://localhost:$PORT go run ./src/cmd/cli <command>
 Ctrl+C to stop.
 EOF
 

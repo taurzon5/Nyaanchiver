@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"AutoAnimeDownloader/src/internal/api"
-	"AutoAnimeDownloader/src/internal/files"
+	"github.com/taurzon5/Nyaanchiver/src/internal/api"
+	"github.com/taurzon5/Nyaanchiver/src/internal/files"
 )
 
 // configFields returns the default config in the same shape handleConfigSet uses: the raw JSON

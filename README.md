@@ -1,4 +1,4 @@
-# AutoAnimeDownloader
+# Nyaanchiver
 
 > [!WARNING]
 > **This repository is vibe-coded.** Its code is written largely by AI coding assistants, and
@@ -98,7 +98,7 @@ The UI has a light and a dark theme (or follows the system); the screenshots bel
 
 ### You need qBittorrent
 
-AutoAnimeDownloader downloads through your own qBittorrent: it neither ships nor starts one,
+Nyaanchiver downloads through your own qBittorrent: it neither ships nor starts one,
 Docker included. Run one on the same machine or anywhere the app can reach:
 
 - **Linux:** the `qbittorrent-nox` package (headless, WebUI on by default on port 8080), e.g.
@@ -144,19 +144,19 @@ One-liner — downloads the latest release for your architecture, verifies its c
 curl -fsSL https://raw.githubusercontent.com/taurzon5/Nyaanchiver/master/install.sh | bash
 ```
 
-Or by hand: grab the zip for your architecture from the [latest release](https://github.com/taurzon5/Nyaanchiver/releases/latest) — `AutoAnimeDownloader_Linux_x86_v*.zip` (x86_64) or `AutoAnimeDownloader_Linux_Arm64_v*.zip` (ARM64).
+Or by hand: grab the zip for your architecture from the [latest release](https://github.com/taurzon5/Nyaanchiver/releases/latest) — `Nyaanchiver_Linux_x86_v*.zip` (x86_64) or `Nyaanchiver_Linux_Arm64_v*.zip` (ARM64).
 
 ```bash
-unzip AutoAnimeDownloader_Linux_x86_v*.zip
-cd AutoAnimeDownloader_Linux_x86_v*
+unzip Nyaanchiver_Linux_x86_v*.zip
+cd Nyaanchiver_Linux_x86_v*
 make install-user          # ~/.local/bin, no sudo
 # or:
 sudo make install-global   # /usr/local/bin, system-wide
 ```
 
 This installs:
-- `autoanimedownloader-daemon` — main daemon with embedded web UI
-- `autoanimedownloader` — command-line interface
+- `nyaanchiver-daemon` — main daemon with embedded web UI
+- `nyaanchiver` — command-line interface
 - systemd user service (starts automatically)
 
 Access the web UI at **http://localhost:8091**.
@@ -172,7 +172,7 @@ sudo make uninstall-global
 
 A machine with no desktop and no logged-in user (a Proxmox LXC container, a home server) can't run
 the user service: install a system service instead, as root. It runs as its own system user
-(`autoanimedownloader`, home `/var/lib/autoanimedownloader`, created if missing; set
+(`nyaanchiver`, home `/var/lib/nyaanchiver`, created if missing; set
 `SERVICE_USER=<name>` to use an existing account), starts at boot, and opens no browser: the first
 start logs the address, and you open `http://<the machine's address>:8091` from another computer.
 
@@ -231,10 +231,10 @@ curl -fsSL https://raw.githubusercontent.com/taurzon5/Nyaanchiver/master/uninsta
 - `--purge` also deletes the service user and its home: the app's config, `state.db` and logs, and
   qBittorrent's settings and torrent list (so it implies `--qbittorrent`). It refuses while a
   download folder holding files is inside that home. Export the logs first if you want them
-  (`autoanimedownloader logs export`).
+  (`nyaanchiver logs export`).
 - `--all` is all three. The library and every download folder outside that home are never touched.
 
-The data folder is `.autoAnimeDownloader` in that user's home. A library on a folder bind-mounted
+The data folder is `.nyaanchiver` in that user's home. A library on a folder bind-mounted
 from the host must be writable by the service user's uid inside the container; with an
 unprivileged LXC container the uid is shifted (the idmap), so give the host folder to the shifted
 uid or map it, and qBittorrent must be able to write there too. Torrents are written into the
@@ -265,7 +265,7 @@ page; the app starts them when you open the Browser page and stops them 15 minut
   `/etc/pve/lxc/<id>.conf` — and run `--with-browser` again so the service user joins group
   `render`. Firefox runs inside bubblewrap when the container allows user namespaces (Proxmox:
   `nesting=1`); otherwise it runs without it, and the Browser page says so.
-- **Docker:** build the image's Debian variant, which carries both: `AAD_IMAGE_TARGET=runtime-browser`
+- **Docker:** build the image's Debian variant, which carries both: `NYAANCHIVER_IMAGE_TARGET=runtime-browser`
   in `docker/.env` (see the top of `docker/docker-compose.yml`, which also has the lines for a GPU).
 - **Desktop:** install `firefox-esr`, `matchbox-window-manager` and KasmVNC's package for your
   distribution; the Browser page says what is missing.
@@ -278,12 +278,31 @@ another device.
 
 ### Windows
 
-Download `AutoAnimeDownloader_Windows_v*.exe` from the [latest release](https://github.com/taurzon5/Nyaanchiver/releases/latest) and run it — no installation needed.
+Download `Nyaanchiver_Windows_v*.exe` from the [latest release](https://github.com/taurzon5/Nyaanchiver/releases/latest) and run it — no installation needed.
 
 Access the web UI at **http://localhost:8091**. It runs in the foreground — there is no
 Windows installer or background service yet.
 
 See [all releases](https://github.com/taurzon5/Nyaanchiver/releases) for older versions.
+
+### Upgrading from AutoAnimeDownloader
+
+The app was called AutoAnimeDownloader before v1.0.0. Upgrading keeps everything:
+
+- **The data folder moves by itself.** On its first start the daemon renames
+  `~/.autoAnimeDownloader` (on Windows, `%APPDATA%\.autoAnimeDownloader`) to `~/.nyaanchiver`.
+  Stop the old daemon first: a move that fails stops the start rather than beginning on an empty
+  folder.
+- **`install.sh` and `install-lxc.sh` replace the old service.** They stop and remove
+  `autoanimedownloader.service` and the `autoanimedownloader` binaries, and install
+  `nyaanchiver.service` with `nyaanchiver` and `nyaanchiver-daemon`. A system install keeps running
+  as its existing `autoanimedownloader` account, whose home holds the data. On Windows, run
+  `Nyaanchiver_Windows_v*.exe` in place of the old exe.
+- **Docker:** stop the old container once (`docker compose -p autoanimedownloader -f
+  docker/docker-compose.yml down`), then `up` as usual. `docker/.env` keeps working.
+- **The `AAD_` env variables still work** (`AAD_API_ENDPOINT` and the rest); their new names start
+  with `NYAANCHIVER_`.
+- **Your torrents stay in qBittorrent's `autoanimedownloader` category**, which the app keeps using.
 
 ## Usage
 
@@ -302,13 +321,13 @@ Open **http://localhost:8091** in your browser.
 ### CLI
 
 ```bash
-autoanimedownloader status          # check daemon status
-autoanimedownloader loop start      # start the download loop
-autoanimedownloader loop stop       # stop the download loop
-autoanimedownloader check           # force a check for new episodes
-autoanimedownloader config get      # view current configuration
-autoanimedownloader animes          # list monitored anime
-autoanimedownloader logs --lines 50 # view recent logs
+nyaanchiver status          # check daemon status
+nyaanchiver loop start      # start the download loop
+nyaanchiver loop stop       # stop the download loop
+nyaanchiver check           # force a check for new episodes
+nyaanchiver config get      # view current configuration
+nyaanchiver animes          # list monitored anime
+nyaanchiver logs --lines 50 # view recent logs
 ```
 
 See the [CLI Guide](docs/guides/cli.md) for the full reference.
@@ -321,15 +340,15 @@ The frontend must be built before the Go binaries, as it's embedded into the dae
 
 ```bash
 git clone https://github.com/taurzon5/Nyaanchiver.git
-cd AutoAnimeDownloader
+cd Nyaanchiver
 
 # Linux/macOS/WSL (cross-builds all platforms via Docker)
 make build
 
 # Any platform, no Docker — builds for the host only
 cd src/internal/frontend && bun install && bun run build && cd ../../..
-go build -o build/autoanimedownloader-daemon ./src/cmd/daemon
-go build -o build/autoanimedownloader ./src/cmd/cli
+go build -o build/nyaanchiver-daemon ./src/cmd/daemon
+go build -o build/nyaanchiver ./src/cmd/cli
 ```
 
 See the [Build Guide](docs/guides/build.md) for full details including cross-compilation and Docker builds.
@@ -337,8 +356,8 @@ See the [Build Guide](docs/guides/build.md) for full details including cross-com
 ## Configuration
 
 Configure through the web UI or CLI. Settings are stored in:
-- Linux: `~/.autoAnimeDownloader/config.json`
-- Windows: `%APPDATA%\.autoAnimeDownloader\config.json`
+- Linux: `~/.nyaanchiver/config.json`
+- Windows: `%APPDATA%\.nyaanchiver\config.json`
 
 Key settings:
 
@@ -365,7 +384,7 @@ Full field-by-field reference: [Config Reference](docs/agents/config.md).
 **Daemon won't start**
 - Check if port 8091 is in use: `ss -tlnp | grep 8091`
 - Make sure the completed anime path is set
-- Check service logs: `systemctl --user status autoanimedownloader`
+- Check service logs: `systemctl --user status nyaanchiver`
 
 **Nothing downloads / "could not connect to qBittorrent"**
 - qBittorrent must be running with its WebUI on; check the address and sign-in in Settings → Torrent Client with **Test connection**
@@ -373,7 +392,7 @@ Full field-by-field reference: [Config Reference](docs/agents/config.md).
 
 **Downloaded but nothing shows up in the library**
 - The library folder must be writable by the app and by qBittorrent
-- Check the logs for `Organize:` messages: `autoanimedownloader logs --search Organize`
+- Check the logs for `Organize:` messages: `nyaanchiver logs --search Organize`
 
 **Anime not found on Nyaa**
 - The anime title from Anilist may not match Nyaa's naming — paste a magnet directly on the anime's detail page (per anime or per episode)

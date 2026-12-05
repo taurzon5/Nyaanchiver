@@ -88,7 +88,7 @@ table above where they differ.
 - **Shoko URL** (for example `http://localhost:8111`, Shoko's default port, or `http://shoko:8111`
   next to the app in Docker).
 - **Shoko user and password, once**: the settings page sends them to Shoko's `POST /api/auth`
-  (device `AutoAnimeDownloader`) and keeps **only the API key** Shoko returns; the password is never
+  (device `Nyaanchiver`) and keeps **only the API key** Shoko returns; the password is never
   saved. The key is stored like a webhook token: never echoed back by the API or the CLI after
   saving, and redacted from bug reports. Signing in again replaces the key.
 - **Use Shoko** on/off. Off: nothing below happens, as today.

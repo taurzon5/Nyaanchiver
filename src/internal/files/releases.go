@@ -6,8 +6,8 @@ import (
 	"sync"
 	"time"
 
-	"AutoAnimeDownloader/src/internal/nyaa"
-	"AutoAnimeDownloader/src/internal/state"
+	"github.com/taurzon5/Nyaanchiver/src/internal/nyaa"
+	"github.com/taurzon5/Nyaanchiver/src/internal/state"
 )
 
 // The ways a torrent reaches the client, as a release record says it (ReleaseRecord.Origin).

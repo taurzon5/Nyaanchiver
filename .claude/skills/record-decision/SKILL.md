@@ -1,6 +1,6 @@
 ---
 name: record-decision
-description: Add an entry to AutoAnimeDownloader's docs/agents/decisions/ — next free number, the NNN-<slug>.md file in the house format, the regenerated index, and the pointer in the code. Use whenever a change introduces a non-obvious or unusual pattern (something a later reader would "fix"), when the user asks to record/registrar a decision, or when amending or reversing an existing entry.
+description: Add an entry to Nyaanchiver's docs/agents/decisions/ — next free number, the NNN-<slug>.md file in the house format, the regenerated index, and the pointer in the code. Use whenever a change introduces a non-obvious or unusual pattern (something a later reader would "fix"), when the user asks to record/registrar a decision, or when amending or reversing an existing entry.
 ---
 
 # Record a decision

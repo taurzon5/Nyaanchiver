@@ -2,7 +2,7 @@ package nyaa
 
 import (
 	"fmt"
-	"os"
+	appenv "github.com/taurzon5/Nyaanchiver/src/internal/env"
 	"sort"
 	"strings"
 	"testing"
@@ -19,7 +19,7 @@ import (
 //  2. pack cap by episode instead of by total size (sources.md, "Detail page",
 //     item 2): only holds if the current cap is rejecting a pack the user wants.
 //
-// Only runs with AAD_LIVE_NYAA=1, so `go test ./...` doesn't depend on the network.
+// Only runs with NYAANCHIVER_LIVE_NYAA=1, so `go test ./...` doesn't depend on the network.
 
 // folderStats are the video files of one folder of the file list.
 type folderStats struct {
@@ -253,10 +253,10 @@ func runSample(t *testing.T, queries []string, perQuery int) {
 // TestLive_PackNumberingRestart measures how common a pack whose numbering restarts per
 // season is, in the NEUTRAL sample: `?q=<anime>+batch&s=seeders`, same first 8 pack rows as #84.
 func TestLive_PackNumberingRestart(t *testing.T) {
-	if os.Getenv("AAD_LIVE_NYAA") != "1" {
-		t.Skip("set AAD_LIVE_NYAA=1 to run")
+	if appenv.Get("LIVE_NYAA") != "1" {
+		t.Skip("set NYAANCHIVER_LIVE_NYAA=1 to run")
 	}
-	queries := strings.Split(os.Getenv("AAD_LIVE_QUERIES"), "|")
+	queries := strings.Split(appenv.Get("LIVE_QUERIES"), "|")
 	if len(queries) == 1 && queries[0] == "" {
 		queries = []string{
 			"shingeki no kyojin batch",
@@ -273,8 +273,8 @@ func TestLive_PackNumberingRestart(t *testing.T) {
 // TestLive_MultiSeasonPacks measures the TARGET case: searches that aim at multi-season
 // packs, where the #84 cap should hurt.
 func TestLive_MultiSeasonPacks(t *testing.T) {
-	if os.Getenv("AAD_LIVE_NYAA") != "1" {
-		t.Skip("set AAD_LIVE_NYAA=1 to run")
+	if appenv.Get("LIVE_NYAA") != "1" {
+		t.Skip("set NYAANCHIVER_LIVE_NYAA=1 to run")
 	}
 	runSample(t, []string{
 		"shingeki no kyojin season 1 - 3",

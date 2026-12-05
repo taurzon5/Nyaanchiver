@@ -1,14 +1,14 @@
 package files
 
 import (
-	"AutoAnimeDownloader/src/internal/datadir"
-	"AutoAnimeDownloader/src/internal/logger"
-	"AutoAnimeDownloader/src/internal/nyaa"
-	"AutoAnimeDownloader/src/internal/state"
-	"AutoAnimeDownloader/src/internal/torrents"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/taurzon5/Nyaanchiver/src/internal/datadir"
+	"github.com/taurzon5/Nyaanchiver/src/internal/logger"
+	"github.com/taurzon5/Nyaanchiver/src/internal/nyaa"
+	"github.com/taurzon5/Nyaanchiver/src/internal/state"
+	"github.com/taurzon5/Nyaanchiver/src/internal/torrents"
 	"os"
 	"path/filepath"
 	"slices"
@@ -869,9 +869,11 @@ func DefaultConfig() *Config {
 		IncompleteFiles:         IncompleteFilesPart,
 		IncompleteMinFreeDiskGB: 10,
 		EpisodeNumbering:        EpisodeNumberingSeason,
-		QBittorrentCategory:     "autoanimedownloader",
-		QBittorrentPathMap:      []PathMapping{},
-		ShokoPathMap:            []ShokoPathMapping{},
+		// The name from before the rename to Nyaanchiver, kept: the category is how the app finds
+		// its torrents in qBittorrent (decisions/227).
+		QBittorrentCategory: "autoanimedownloader",
+		QBittorrentPathMap:  []PathMapping{},
+		ShokoPathMap:        []ShokoPathMapping{},
 		// qBittorrent's own defaults: its WebUI on this machine, user admin. Only the password
 		// (or an API key) is the user's to type.
 		QBittorrentURL:                     DefaultQBittorrentURL,

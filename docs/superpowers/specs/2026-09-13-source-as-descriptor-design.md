@@ -173,7 +173,7 @@ functions.
 (`testing.md:229`). It becomes: a test descriptor pointing at the mock. The four `nyaa.si` literals
 in `src/tests/unit/nyaa_test.go:1179-1238` become a fixture host.
 
-The live test `nyaa/live_pack_measure_test.go` (gate `AAD_LIVE_NYAA=1`) is the only place that
+The live test `nyaa/live_pack_measure_test.go` (gate `NYAANCHIVER_LIVE_NYAA=1`) is the only place that
 **needs** a real host. Either it leaves the repo, or it starts reading the host from env with no default.
 
 ## Execution order

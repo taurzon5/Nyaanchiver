@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"AutoAnimeDownloader/src/internal/files"
-	"AutoAnimeDownloader/src/internal/torrents"
+	"github.com/taurzon5/Nyaanchiver/src/internal/files"
+	"github.com/taurzon5/Nyaanchiver/src/internal/torrents"
 )
 
 // stagingConfig is directConfig with an incomplete folder (decisions/141).

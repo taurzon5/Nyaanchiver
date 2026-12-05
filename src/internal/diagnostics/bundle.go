@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"AutoAnimeDownloader/src/internal/state"
+	"github.com/taurzon5/Nyaanchiver/src/internal/state"
 )
 
 const (

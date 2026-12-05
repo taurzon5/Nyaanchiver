@@ -1,8 +1,8 @@
 package api
 
 import (
-	"AutoAnimeDownloader/src/internal/logger"
 	"bufio"
+	"github.com/taurzon5/Nyaanchiver/src/internal/logger"
 	"net/http"
 	"os"
 	"strconv"

@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
-	"AutoAnimeDownloader/src/internal/files"
-	"AutoAnimeDownloader/src/internal/torrents"
+	"github.com/taurzon5/Nyaanchiver/src/internal/files"
+	"github.com/taurzon5/Nyaanchiver/src/internal/torrents"
 )
 
 func stalledFixture(hash, status string, peers int, completed bool) torrents.TorrentInfo {

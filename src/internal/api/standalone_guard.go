@@ -1,8 +1,8 @@
 package api
 
 import (
-	"AutoAnimeDownloader/src/internal/anilist"
-	"AutoAnimeDownloader/src/internal/files"
+	"github.com/taurzon5/Nyaanchiver/src/internal/anilist"
+	"github.com/taurzon5/Nyaanchiver/src/internal/files"
 )
 
 // Reasons an anime can't be added as standalone. They are also the error codes of the POST's 409

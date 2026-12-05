@@ -3,9 +3,9 @@ package shoko
 import (
 	"context"
 	"fmt"
+	appenv "github.com/taurzon5/Nyaanchiver/src/internal/env"
 	"net/http"
 	url2 "net/url"
-	"os"
 	"strconv"
 	"strings"
 	"testing"
@@ -15,23 +15,23 @@ import (
 // TestShokoLive reads a real Shoko Server set up by scripts/shoko-live.sh (docs/agents/testing.md,
 // "Shoko Live Test"): Frieren with dummy files for episodes 1 and 2. It checks what the fake can only
 // claim: the sign-in, the series' MAL ids, the owned episodes, the newest-first file order, the sync
-// and the match. Only runs with AAD_LIVE_SHOKO=1, so `go test ./...` doesn't need Docker.
+// and the match. Only runs with NYAANCHIVER_LIVE_SHOKO=1, so `go test ./...` doesn't need Docker.
 func TestShokoLive(t *testing.T) {
-	if os.Getenv("AAD_LIVE_SHOKO") != "1" {
-		t.Skip("set AAD_LIVE_SHOKO=1 and the AAD_SHOKO_* variables to run against a real Shoko")
+	if appenv.Get("LIVE_SHOKO") != "1" {
+		t.Skip("set NYAANCHIVER_LIVE_SHOKO=1 and the NYAANCHIVER_SHOKO_* variables to run against a real Shoko")
 	}
-	env := func(key string) string {
-		v := os.Getenv(key)
+	need := func(key string) string {
+		v := appenv.Get(key)
 		if v == "" {
-			t.Fatalf("%s is not set", key)
+			t.Fatalf("%s is not set", appenv.Prefix+key)
 		}
 		return v
 	}
-	url := env("AAD_SHOKO_URL")
+	url := need("SHOKO_URL")
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 
-	key, err := Login(ctx, url, env("AAD_SHOKO_USER"), env("AAD_SHOKO_PASSWORD"))
+	key, err := Login(ctx, url, need("SHOKO_USER"), need("SHOKO_PASSWORD"))
 	if err != nil {
 		t.Fatalf("Login: %v", err)
 	}
@@ -115,13 +115,13 @@ func TestShokoLive(t *testing.T) {
 // episode (unlink, link: measured to send FileMatched on the "shoko" feed; the unlink sends
 // nothing) is reported with its series.
 func TestShokoLiveWatch(t *testing.T) {
-	if os.Getenv("AAD_LIVE_SHOKO") != "1" {
-		t.Skip("set AAD_LIVE_SHOKO=1 and the AAD_SHOKO_* variables to run against a real Shoko")
+	if appenv.Get("LIVE_SHOKO") != "1" {
+		t.Skip("set NYAANCHIVER_LIVE_SHOKO=1 and the NYAANCHIVER_SHOKO_* variables to run against a real Shoko")
 	}
-	url := os.Getenv("AAD_SHOKO_URL")
+	url := appenv.Get("SHOKO_URL")
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	key, err := Login(ctx, url, os.Getenv("AAD_SHOKO_USER"), os.Getenv("AAD_SHOKO_PASSWORD"))
+	key, err := Login(ctx, url, appenv.Get("SHOKO_USER"), appenv.Get("SHOKO_PASSWORD"))
 	if err != nil {
 		t.Fatal(err)
 	}

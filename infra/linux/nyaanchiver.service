@@ -1,10 +1,10 @@
 [Unit]
-Description=Auto Anime Downloader Daemon
+Description=Nyaanchiver Daemon
 After=network.target
 
 [Service]
 Type=simple
-ExecStart=%h/.local/bin/autoanimedownloader-daemon
+ExecStart=%h/.local/bin/nyaanchiver-daemon
 Restart=on-failure
 RestartSec=10
 Environment="ENVIRONMENT=prod"

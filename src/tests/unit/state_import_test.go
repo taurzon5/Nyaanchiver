@@ -1,16 +1,17 @@
 package unit
 
 import (
-	"AutoAnimeDownloader/src/internal/browser"
-	"AutoAnimeDownloader/src/internal/daemon"
-	"AutoAnimeDownloader/src/internal/files"
-	"AutoAnimeDownloader/src/internal/notifications"
-	"AutoAnimeDownloader/src/internal/nyaa"
-	"AutoAnimeDownloader/src/internal/shoko"
-	"AutoAnimeDownloader/src/internal/state"
-	"AutoAnimeDownloader/src/internal/torrents"
 	"encoding/json"
 	"fmt"
+	"github.com/taurzon5/Nyaanchiver/src/internal/browser"
+	"github.com/taurzon5/Nyaanchiver/src/internal/daemon"
+	appenv "github.com/taurzon5/Nyaanchiver/src/internal/env"
+	"github.com/taurzon5/Nyaanchiver/src/internal/files"
+	"github.com/taurzon5/Nyaanchiver/src/internal/notifications"
+	"github.com/taurzon5/Nyaanchiver/src/internal/nyaa"
+	"github.com/taurzon5/Nyaanchiver/src/internal/shoko"
+	"github.com/taurzon5/Nyaanchiver/src/internal/state"
+	"github.com/taurzon5/Nyaanchiver/src/internal/torrents"
 	"os"
 	"path/filepath"
 	"sort"
@@ -257,13 +258,13 @@ func TestStateImport_EndToEndFromJSONFiles(t *testing.T) {
 }
 
 // The import against a copy of a real data folder, with the counts per table: a measuring
-// instrument, not a regression test. Point AAD_IMPORT_DIR at a COPY (the import renames the files).
+// instrument, not a regression test. Point NYAANCHIVER_IMPORT_DIR at a COPY (the import renames the files).
 //
-//	AAD_IMPORT_DIR=/tmp/copy go test ./src/tests/unit/ -run TestStateImport_RealDataFolder -v
+//	NYAANCHIVER_IMPORT_DIR=/tmp/copy go test ./src/tests/unit/ -run TestStateImport_RealDataFolder -v
 func TestStateImport_RealDataFolder(t *testing.T) {
-	dir := os.Getenv("AAD_IMPORT_DIR")
+	dir := appenv.Get("IMPORT_DIR")
 	if dir == "" {
-		t.Skip("AAD_IMPORT_DIR not set")
+		t.Skip("NYAANCHIVER_IMPORT_DIR not set")
 	}
 	before := countOldRecords(t, dir)
 	openStores(t, dir)

@@ -72,8 +72,8 @@ jobs:
         with:
           name: linux-amd64-package
           path: |
-            build/packages/AutoAnimeDownloader_Linux_x86_v${{ needs.build-frontend.outputs.version }}.zip
-            build/packages/AutoAnimeDownloader_Linux_x86_v${{ needs.build-frontend.outputs.version }}.zip.sha256
+            build/packages/Nyaanchiver_Linux_x86_v${{ needs.build-frontend.outputs.version }}.zip
+            build/packages/Nyaanchiver_Linux_x86_v${{ needs.build-frontend.outputs.version }}.zip.sha256
           retention-days: 30
 
   release-linux-arm64:
@@ -103,8 +103,8 @@ jobs:
         with:
           name: linux-arm64-package
           path: |
-            build/packages/AutoAnimeDownloader_Linux_Arm64_v${{ needs.build-frontend.outputs.version }}.zip
-            build/packages/AutoAnimeDownloader_Linux_Arm64_v${{ needs.build-frontend.outputs.version }}.zip.sha256
+            build/packages/Nyaanchiver_Linux_Arm64_v${{ needs.build-frontend.outputs.version }}.zip
+            build/packages/Nyaanchiver_Linux_Arm64_v${{ needs.build-frontend.outputs.version }}.zip.sha256
           retention-days: 30
 
   release-windows-amd64:
@@ -134,8 +134,8 @@ jobs:
         with:
           name: windows-amd64-package
           path: |
-            build/packages/AutoAnimeDownloader_Windows_v${{ needs.build-frontend.outputs.version }}.exe
-            build/packages/AutoAnimeDownloader_Windows_v${{ needs.build-frontend.outputs.version }}.exe.sha256
+            build/packages/Nyaanchiver_Windows_v${{ needs.build-frontend.outputs.version }}.exe
+            build/packages/Nyaanchiver_Windows_v${{ needs.build-frontend.outputs.version }}.exe.sha256
           retention-days: 30
 
   create-release:
@@ -154,7 +154,7 @@ jobs:
         if: needs.build-frontend.outputs.prerelease != 'true'
         run: |
           VERSION=${{ needs.build-frontend.outputs.version }}
-          sed -i -E "s/(AutoAnimeDownloader_(Linux_x86|Linux_Arm64|Windows)_v)[0-9]+\.[0-9]+\.[0-9]+/\1${VERSION}/g" README.md
+          sed -i -E "s/(Nyaanchiver_(Linux_x86|Linux_Arm64|Windows)_v)[0-9]+\.[0-9]+\.[0-9]+/\1${VERSION}/g" README.md
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add README.md

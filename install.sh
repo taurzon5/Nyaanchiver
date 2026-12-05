@@ -6,7 +6,8 @@
 #
 # On a headless server or LXC container (no desktop, no logged-in user), --system, as root, installs
 # a system service instead (`make install-system`): binaries in /usr/local/bin and a service started
-# at boot, running as SERVICE_USER (default autoanimedownloader, created when missing):
+# at boot, running as SERVICE_USER (default nyaanchiver, created when missing; an install made before
+# the rename to Nyaanchiver keeps its account, autoanimedownloader):
 #
 #   curl -fsSL https://raw.githubusercontent.com/taurzon5/Nyaanchiver/master/install.sh | sudo bash -s -- --system
 #
@@ -43,6 +44,17 @@ REPO="taurzon5/Nyaanchiver"
 die() {
 	echo "error: $*" >&2
 	exit 1
+}
+
+# The system service's account: nyaanchiver, unless an install made before the rename to Nyaanchiver
+# runs as autoanimedownloader and there is no nyaanchiver: that one keeps its account, whose home
+# holds the data (decisions/227). The same rule as SERVICE_USER in the zip's Makefile.
+default_service_user() {
+	if ! id -u nyaanchiver >/dev/null 2>&1 && id -u autoanimedownloader >/dev/null 2>&1; then
+		echo autoanimedownloader
+	else
+		echo nyaanchiver
+	fi
 }
 
 TARGET=install-user
@@ -133,11 +145,12 @@ install_browser() {
 	DEBIAN_FRONTEND=noninteractive apt-get install -y -q "$kasm_deb"
 
 	# A GPU passed into the container: the service user may draw on it.
-	local user="${SERVICE_USER:-autoanimedownloader}"
+	local user="${SERVICE_USER:-$(default_service_user)}"
 	if id -u "$user" >/dev/null 2>&1 && getent group render >/dev/null 2>&1 && ls /dev/dri/renderD* >/dev/null 2>&1; then
 		usermod -aG render "$user"
 		echo "Added $user to group render (GPU drawing for the browser)"
-		systemctl try-restart autoanimedownloader.service 2>/dev/null || true
+		# The unit from before the rename too: --with-browser alone may run on an install not upgraded yet.
+		systemctl try-restart nyaanchiver.service autoanimedownloader.service 2>/dev/null || true
 	fi
 	echo "In-app browser installed: open the web UI's Browser page."
 }
@@ -200,7 +213,9 @@ unzip -q "$TMP/$ZIP" -d "$TMP"
 PKG_DIR="$TMP/${ZIP%.zip}"
 [ -f "$PKG_DIR/Makefile" ] || die "unexpected zip layout: $PKG_DIR/Makefile not found"
 
-if [ "$TARGET" = install-system ] && [ ! -f "$PKG_DIR/autoanimedownloader-system.service" ]; then
+# A release from before the rename names it autoanimedownloader-system.service: --version can pick one.
+if [ "$TARGET" = install-system ] && [ ! -f "$PKG_DIR/nyaanchiver-system.service" ] &&
+	[ ! -f "$PKG_DIR/autoanimedownloader-system.service" ]; then
 	die "release ${TAG:-$ZIP} has no system service yet; install without --system, or pick a newer release"
 fi
 make --no-print-directory -C "$PKG_DIR" "$TARGET"
@@ -218,7 +233,7 @@ fi
 
 # The app ships no torrent client (decisions/021): it drives the user's own qBittorrent.
 echo
-echo "AutoAnimeDownloader downloads through your own qBittorrent (5.0 or later), which it does not install."
+echo "Nyaanchiver downloads through your own qBittorrent (5.0 or later), which it does not install."
 if ! command -v qbittorrent-nox >/dev/null 2>&1 && ! command -v qbittorrent >/dev/null 2>&1; then
 	echo "No qBittorrent was found on this machine: install one (on Debian/Ubuntu, 'sudo apt install"
 	echo "qbittorrent-nox'), or use one on another machine that sees the same library folder."

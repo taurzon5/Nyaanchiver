@@ -1,4 +1,4 @@
-// Auto Anime Downloader - CLI
+// Nyaanchiver - CLI
 // Copyright (C) 2024 AutoAnimeDownloader Contributors
 //
 // This program is free software: you can redistribute it and/or modify
@@ -17,14 +17,15 @@
 package main
 
 import (
-	"AutoAnimeDownloader/src/internal/api"
-	processcli "AutoAnimeDownloader/src/internal/cli"
-	"AutoAnimeDownloader/src/internal/daemon"
-	"AutoAnimeDownloader/src/internal/version"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/taurzon5/Nyaanchiver/src/internal/api"
+	processcli "github.com/taurzon5/Nyaanchiver/src/internal/cli"
+	"github.com/taurzon5/Nyaanchiver/src/internal/daemon"
+	"github.com/taurzon5/Nyaanchiver/src/internal/env"
+	"github.com/taurzon5/Nyaanchiver/src/internal/version"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -65,8 +66,8 @@ func run(args []string) error {
 
 func newApp() *cli.Command {
 	app := &cli.Command{
-		Name:    "autoanimedownloader",
-		Usage:   "CLI for the Auto Anime Downloader daemon",
+		Name:    "nyaanchiver",
+		Usage:   "CLI for the Nyaanchiver daemon",
 		Version: version.Version,
 		Flags: []cli.Flag{
 			&cli.StringFlag{
@@ -75,7 +76,7 @@ func newApp() *cli.Command {
 				Usage:       "API endpoint URL",
 				Value:       "http://localhost:8091",
 				Destination: &apiEndpoint,
-				Sources:     cli.EnvVars("AAD_API_ENDPOINT"),
+				Sources:     cli.EnvVars(env.Names("API_ENDPOINT")...),
 			},
 			&cli.BoolFlag{
 				Name:        "json",
@@ -270,7 +271,7 @@ func handleStart() error {
 	}
 
 	execDir := filepath.Dir(execPath)
-	daemonBinary := filepath.Join(execDir, "autoanimedownloader-daemon")
+	daemonBinary := filepath.Join(execDir, "nyaanchiver-daemon")
 
 	if _, err := os.Stat(daemonBinary); os.IsNotExist(err) {
 		daemonBinary = filepath.Join(execDir, "aad-daemon")

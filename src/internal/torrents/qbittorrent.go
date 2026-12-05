@@ -15,7 +15,7 @@ import (
 	"sync"
 	"time"
 
-	"AutoAnimeDownloader/src/internal/logger"
+	"github.com/taurzon5/Nyaanchiver/src/internal/logger"
 )
 
 // QBitBackend drives the user's own qBittorrent 5.0+ through its Web API: the app's only torrent
@@ -197,6 +197,7 @@ func (b *QBitBackend) Ensure(savePath string) (bool, error) {
 		return false, errors.New("qBittorrent is the torrent client, but its URL is empty")
 	}
 	if settings.Category == "" {
+		// The name from before the rename, kept: it finds the torrents already there (decisions/227).
 		settings.Category = "autoanimedownloader"
 	}
 

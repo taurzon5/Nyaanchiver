@@ -2,6 +2,7 @@ package nyaa
 
 import (
 	"fmt"
+	appenv "github.com/taurzon5/Nyaanchiver/src/internal/env"
 	"os"
 	"strings"
 	"testing"
@@ -100,7 +101,7 @@ func TestUnsureBandOptions(t *testing.T) {
 		}
 		t.Logf("%-20s held %3d: %3d right, %3d wrong (%2d titles to reject); right still dropped: %d; right now sure: %d",
 			opt.name, len(heldRight)+len(heldWrong), len(heldRight), len(heldWrong), len(wrongTitles), len(droppedRight), sureRight)
-		if testing.Verbose() && os.Getenv("AAD_UNSURE_NAMES") == "1" {
+		if testing.Verbose() && appenv.Get("UNSURE_NAMES") == "1" {
 			for _, group := range []struct {
 				title string
 				names []string

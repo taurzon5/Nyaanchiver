@@ -10,8 +10,8 @@ problem** in the tray menu. It opens the [bug report form](https://github.com/ta
 with your environment already filled in and gives you a report file to attach.
 
 If the app won't open, file the form by hand and include the steps to reproduce, what you expected
-versus what happened, the relevant log lines (`autoanimedownloader logs` or
-`~/.autoAnimeDownloader/daemon.log`) and your OS and app version.
+versus what happened, the relevant log lines (`nyaanchiver logs` or
+`~/.nyaanchiver/daemon.log`) and your OS and app version.
 
 ## Suggesting features
 

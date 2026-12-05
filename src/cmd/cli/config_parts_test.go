@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"AutoAnimeDownloader/src/internal/api"
+	"github.com/taurzon5/Nyaanchiver/src/internal/api"
 )
 
 // `priorities set` and `notifications set` send one part of the config to its own endpoint, read

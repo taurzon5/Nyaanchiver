@@ -86,15 +86,15 @@ SEEDER_IP=$(docker inspect -f "{{(index .NetworkSettings.Networks \"$NET\").IPAd
 PACK=$(awk '$1=="pack"{print $2}' "$BASE/torrents/hashes.txt")
 SINGLE=$(awk '$1=="single"{print $2}' "$BASE/torrents/hashes.txt")
 cat > "$BASE/env.sh" <<EOF
-export AAD_LIVE_QBITTORRENT=1
-export AAD_QBIT_URL=http://127.0.0.1:18080
-export AAD_QBIT_PASSWORD=$PASS
-export AAD_QBIT_LIBRARY=$BASE/library
-export AAD_QBIT_LIBRARY_IN_QBIT=/library
-export AAD_QBIT_INCOMPLETE=$BASE/incomplete
-export AAD_QBIT_INCOMPLETE_IN_QBIT=/incomplete
-export AAD_QBIT_SEED_DATA=$BASE/seeder-data
-export AAD_QBIT_PACK_MAGNET='magnet:?xt=urn:btih:$PACK&dn=LivePack&x.pe=$SEEDER_IP:6881'
-export AAD_QBIT_SINGLE_MAGNET='magnet:?xt=urn:btih:$SINGLE&dn=Live%20Show%20-%2003.mkv&x.pe=$SEEDER_IP:6881'
+export NYAANCHIVER_LIVE_QBITTORRENT=1
+export NYAANCHIVER_QBIT_URL=http://127.0.0.1:18080
+export NYAANCHIVER_QBIT_PASSWORD=$PASS
+export NYAANCHIVER_QBIT_LIBRARY=$BASE/library
+export NYAANCHIVER_QBIT_LIBRARY_IN_QBIT=/library
+export NYAANCHIVER_QBIT_INCOMPLETE=$BASE/incomplete
+export NYAANCHIVER_QBIT_INCOMPLETE_IN_QBIT=/incomplete
+export NYAANCHIVER_QBIT_SEED_DATA=$BASE/seeder-data
+export NYAANCHIVER_QBIT_PACK_MAGNET='magnet:?xt=urn:btih:$PACK&dn=LivePack&x.pe=$SEEDER_IP:6881'
+export NYAANCHIVER_QBIT_SINGLE_MAGNET='magnet:?xt=urn:btih:$SINGLE&dn=Live%20Show%20-%2003.mkv&x.pe=$SEEDER_IP:6881'
 EOF
 cat "$BASE/env.sh"

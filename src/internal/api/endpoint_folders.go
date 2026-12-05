@@ -11,7 +11,7 @@ import (
 	"slices"
 	"strings"
 
-	"AutoAnimeDownloader/src/internal/files"
+	"github.com/taurzon5/Nyaanchiver/src/internal/files"
 )
 
 // The folder picker's view of the daemon's machine (Config's library and download folders): the

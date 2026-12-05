@@ -1,6 +1,6 @@
 ---
 name: debug-anime
-description: Diagnose why an anime (or one of its episodes) did not download in AutoAnimeDownloader — runs the real search/match pipeline against live AniList/Nyaa with `make debug-anime`, reads the trace, and walks down to the filter or search bug that dropped it. Use when the user says an anime/episode isn't downloading, "não baixou", downloads one by one instead of the pack, picks the wrong torrent, or asks to run debug-anime / debug-batch. Takes an AniList media ID as argument when known.
+description: Diagnose why an anime (or one of its episodes) did not download in Nyaanchiver — runs the real search/match pipeline against live AniList/Nyaa with `make debug-anime`, reads the trace, and walks down to the filter or search bug that dropped it. Use when the user says an anime/episode isn't downloading, "não baixou", downloads one by one instead of the pack, picks the wrong torrent, or asks to run debug-anime / debug-batch. Takes an AniList media ID as argument when known.
 ---
 
 # Debug an anime that didn't download
@@ -14,10 +14,10 @@ Argument: `$ARGUMENTS` (AniList **media** ID — not the MediaList entry ID; see
 No ID? It is in the web UI URL (`#/status/<id>`), in `GET /api/v1/animes`, or on the anime's
 anilist.co page (`anilist.co/anime/<id>`).
 
-**What touches the user's installation:** `--debug-anime` *reads* `~/.autoAnimeDownloader/config.json`
+**What touches the user's installation:** `--debug-anime` *reads* `~/.nyaanchiver/config.json`
 (usernames, priorities, limits) and hits live AniList and Nyaa, but writes nothing there and never
-starts the torrent client. Reading `~/.autoAnimeDownloader/daemon.log` is fine. **Never** trigger a
-pass on the user's running daemon (`autoanimedownloader check`) or edit their config without asking —
+starts the torrent client. Reading `~/.nyaanchiver/daemon.log` is fine. **Never** trigger a
+pass on the user's running daemon (`nyaanchiver check`) or edit their config without asking —
 that downloads for real.
 
 ## 1. Run the debug pass
@@ -53,7 +53,7 @@ evaluated (the single-anime query doesn't fetch custom lists). If the anime is s
 those reasons, go to the logs (step 2). Also: if the anime is on one of the user's lists, debug
 uses the real entry (real `Progress`); otherwise it builds a standalone one.
 
-The daemon running elsewhere (Docker, another machine)? `autoanimedownloader animes debug <mediaId>`
+The daemon running elsewhere (Docker, another machine)? `nyaanchiver animes debug <mediaId>`
 runs the same pass inside it — summary on the terminal, trace in the daemon log.
 
 ### Many animes at once — `make debug-batch`
@@ -69,8 +69,8 @@ fails in real life becomes a line there.
 ## 2. Read the real logs — when debug-anime doesn't reproduce it
 
 ```bash
-grep -E '"level":"(warn|error)"' ~/.autoAnimeDownloader/daemon.log
-zcat ~/.autoAnimeDownloader/daemon-*.log.gz | grep -E '"level":"(warn|error)"'   # archived
+grep -E '"level":"(warn|error)"' ~/.nyaanchiver/daemon.log
+zcat ~/.nyaanchiver/daemon-*.log.gz | grep -E '"level":"(warn|error)"'   # archived
 ```
 
 Classify the failure:
@@ -99,7 +99,7 @@ Classify the failure:
 ## 3. Rule out Nyaa being down
 
 ```bash
-grep -i "Error searching Nyaa\|status 50" ~/.autoAnimeDownloader/daemon.log
+grep -i "Error searching Nyaa\|status 50" ~/.nyaanchiver/daemon.log
 ```
 
 `502`/`503` is a Nyaa outage, retried next cycle — not a bug. The same anime failing on several

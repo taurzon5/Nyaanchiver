@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"AutoAnimeDownloader/src/internal/state"
+	"github.com/taurzon5/Nyaanchiver/src/internal/state"
 )
 
 // HeldRelease is a release whose name came close to an anime's title without matching it

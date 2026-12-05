@@ -27,8 +27,17 @@
 # the host. Packages apt pulled in for the removed ones stay; `apt-get autoremove` lists them.
 set -euo pipefail
 
-SERVICE_USER="${SERVICE_USER:-autoanimedownloader}"
-SERVICE_NAME=autoanimedownloader.service
+# nyaanchiver, unless an install made before the rename to Nyaanchiver runs as autoanimedownloader:
+# an upgrade keeps that account (decisions/227).
+if [ -z "${SERVICE_USER:-}" ]; then
+	SERVICE_USER=nyaanchiver
+	if ! id -u nyaanchiver >/dev/null 2>&1 && id -u autoanimedownloader >/dev/null 2>&1; then
+		SERVICE_USER=autoanimedownloader
+	fi
+fi
+SERVICE_NAME=nyaanchiver.service
+# The service and binaries of an install from before the rename, never upgraded: removed too.
+OLD_SERVICE_NAME=autoanimedownloader.service
 BIN_DIR=/usr/local/bin
 PASS_FILE=/root/qbittorrent-webui-password
 BROWSER_PACKAGES=(kasmvncserver firefox-esr matchbox-window-manager bubblewrap fonts-noto-cjk)
@@ -74,7 +83,12 @@ SERVICE_HOME=""
 if id -u "$SERVICE_USER" >/dev/null 2>&1; then
 	SERVICE_HOME=$(getent passwd "$SERVICE_USER" | cut -d: -f6)
 fi
-DATA_DIR="${SERVICE_HOME:+$SERVICE_HOME/.autoAnimeDownloader}"
+# The data folder, or the one from before the rename when the daemon never started after the upgrade.
+DATA_DIR=""
+if [ -n "$SERVICE_HOME" ]; then
+	DATA_DIR="$SERVICE_HOME/.nyaanchiver"
+	[ ! -d "$DATA_DIR" ] && [ -d "$SERVICE_HOME/.autoAnimeDownloader" ] && DATA_DIR="$SERVICE_HOME/.autoAnimeDownloader"
+fi
 QBIT_UNIT="qbittorrent-nox@$SERVICE_USER.service"
 
 # The app's download folders, read from its config.json: --purge must not delete the anime.
@@ -111,12 +125,12 @@ fi
 
 # What will go, said before anything goes.
 echo "This removes, in this container:"
-echo "  - the app's service ($SERVICE_NAME) and $BIN_DIR/autoanimedownloader{,-daemon}"
+echo "  - the app's service ($SERVICE_NAME) and $BIN_DIR/nyaanchiver{,-daemon}, and those from before the rename ($OLD_SERVICE_NAME, $BIN_DIR/autoanimedownloader{,-daemon}) if there"
 [ "$QBIT" = 1 ] && echo "  - qBittorrent: $QBIT_UNIT, the qbittorrent-nox package, $PASS_FILE"
 [ "$BROWSER" = 1 ] && echo "  - the browser's packages: ${BROWSER_PACKAGES[*]}"
 if [ "$PURGE" = 1 ] && [ -n "$SERVICE_HOME" ]; then
 	echo "  - the user $SERVICE_USER and its home $SERVICE_HOME (the app's config, state.db and logs$([ "$QBIT" = 1 ] && echo ", qBittorrent's settings and torrent list"))"
-	echo "    To keep the logs, first run: autoanimedownloader logs export"
+	echo "    To keep the logs, first run: nyaanchiver logs export"
 else
 	echo "It keeps the app's data${DATA_DIR:+ in $DATA_DIR}: installing again picks it up."
 fi
@@ -130,9 +144,11 @@ if [ "$YES" = 0 ]; then
 fi
 
 note "Removing the app's service and binaries..."
-systemctl disable --now "$SERVICE_NAME" >/dev/null 2>&1 || true
-rm -f "/etc/systemd/system/$SERVICE_NAME"
-rm -f "$BIN_DIR/autoanimedownloader" "$BIN_DIR/autoanimedownloader-daemon"
+for unit in "$SERVICE_NAME" "$OLD_SERVICE_NAME"; do
+	systemctl disable --now "$unit" >/dev/null 2>&1 || true
+	rm -f "/etc/systemd/system/$unit"
+done
+rm -f "$BIN_DIR/nyaanchiver" "$BIN_DIR/nyaanchiver-daemon" "$BIN_DIR/autoanimedownloader" "$BIN_DIR/autoanimedownloader-daemon"
 
 if [ "$QBIT" = 1 ]; then
 	note "Removing qBittorrent..."

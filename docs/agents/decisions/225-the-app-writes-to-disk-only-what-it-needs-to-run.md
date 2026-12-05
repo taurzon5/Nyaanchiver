@@ -12,7 +12,7 @@ Tests: `TestConsoleGetsWarningsOnlyInProduction`, `TestInit_ConsoleGetsWarningsD
 `TestUnchangedSnapshotIsNotWrittenAgain`, `TestCheckWritable_ProbesNowAndThen`.
 
 **What it looks like:**
-- In production, `journalctl -u autoanimedownloader` and `docker logs` show only warnings and
+- In production, `journalctl -u nyaanchiver` and `docker logs` show only warnings and
   errors, while `daemon.log` has every line at `log_level`.
 - An AniList fetch that brought the same data doesn't save the cache.
 - A check doesn't write its probe file into the library each time.

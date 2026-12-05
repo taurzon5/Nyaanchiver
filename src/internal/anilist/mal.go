@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"time"
 
-	"AutoAnimeDownloader/src/internal/logger"
+	"github.com/taurzon5/Nyaanchiver/src/internal/logger"
 )
 
 // MyAnimeList is a LIST source, never a metadata source: it only answers "which anime, in which

@@ -28,7 +28,7 @@ import (
 // gathering add-on (decisions/186). The last three keep Firefox's disk writes down while it runs:
 // its cache in memory only, and its session saved every 5 minutes instead of every 15 seconds
 // (decisions/225).
-const userJSBase = `// Written by AutoAnimeDownloader at every start of its browser; edits here are lost.
+const userJSBase = `// Written by Nyaanchiver at every start of its browser; edits here are lost.
 user_pref("extensions.autoDisableScopes", 0);
 user_pref("extensions.enabledScopes", 15);
 user_pref("extensions.startupScanScopes", 1);
@@ -97,7 +97,9 @@ func hasSession(profile string) bool {
 // uBlockID is uBlock Origin's add-on id, also the name its .xpi takes in the profile.
 const uBlockID = "uBlock0@raymondhill.net"
 
-// GatherAddonID is the gathering add-on's id.
+// GatherAddonID is the gathering add-on's id. It keeps the name from before the rename to
+// Nyaanchiver: Firefox keeps an add-on by its id in each profile, and a new id would install a second
+// gathering add-on beside the old one (decisions/227).
 const GatherAddonID = "gather@autoanimedownloader.local"
 
 // amoAddonURL is AMO's API answer for uBlock Origin: its current file's URL and sha256. A var for

@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"AutoAnimeDownloader/src/internal/files"
+	"github.com/taurzon5/Nyaanchiver/src/internal/files"
 )
 
 func deleteAnime(t *testing.T, server *Server, query string) *httptest.ResponseRecorder {

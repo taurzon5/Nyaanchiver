@@ -6,8 +6,8 @@ import (
 	"sync"
 	"unicode"
 
-	"AutoAnimeDownloader/src/internal/nyaa"
-	"AutoAnimeDownloader/src/internal/state"
+	"github.com/taurzon5/Nyaanchiver/src/internal/nyaa"
+	"github.com/taurzon5/Nyaanchiver/src/internal/state"
 )
 
 // QueuesFileName is the file the queues table imports once (decisions/218). Not in config.json: PUT /config writes

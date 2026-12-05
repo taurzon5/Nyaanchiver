@@ -1,4 +1,4 @@
-// Auto Anime Downloader - Tray Icon
+// Nyaanchiver - Tray Icon
 // Copyright (C) 2024 AutoAnimeDownloader Contributors
 //
 // This program is free software: you can redistribute it and/or modify

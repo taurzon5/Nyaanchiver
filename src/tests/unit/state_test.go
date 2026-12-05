@@ -1,7 +1,7 @@
 package unit
 
 import (
-	"AutoAnimeDownloader/src/internal/daemon"
+	"github.com/taurzon5/Nyaanchiver/src/internal/daemon"
 	"sync"
 	"testing"
 	"time"

@@ -5,7 +5,7 @@ import (
 	"sync"
 	"time"
 
-	"AutoAnimeDownloader/src/internal/state"
+	"github.com/taurzon5/Nyaanchiver/src/internal/state"
 )
 
 // SearchQueueFileName is the file the search_queue table imports once (decisions/218): the search

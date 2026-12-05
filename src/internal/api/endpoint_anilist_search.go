@@ -4,8 +4,8 @@ import (
 	"net/http"
 	"strings"
 
-	"AutoAnimeDownloader/src/internal/anilist"
-	"AutoAnimeDownloader/src/internal/logger"
+	"github.com/taurzon5/Nyaanchiver/src/internal/anilist"
+	"github.com/taurzon5/Nyaanchiver/src/internal/logger"
 )
 
 // minSearchTermLength: shorter terms return an empty list without hitting AniList. One or

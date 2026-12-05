@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"AutoAnimeDownloader/src/internal/diagnostics"
+	"github.com/taurzon5/Nyaanchiver/src/internal/diagnostics"
 
 	"github.com/urfave/cli/v3"
 )
@@ -49,13 +49,13 @@ func logsCommand() *cli.Command {
 				Usage: "Write every log, redacted, into a zip to hand over when looking for a bug",
 				Description: "Reads the data folder on this machine, the system service's when run as root\n" +
 					"(install.sh --system, the LXC), with the daemon running or not; with no data folder here it\n" +
-					"downloads the export from the daemon at AAD_API_ENDPOINT instead. The zip holds the bug\n" +
+					"downloads the export from the daemon at NYAANCHIVER_API_ENDPOINT instead. The zip holds the bug\n" +
 					"report, daemon.log with its rotated files, the crash files and, with titles kept, the\n" +
 					"qBittorrent, browser and (as root) service journal logs. README.txt in it lists what is\n" +
 					"in it and what is missing. Search daemon.log for a check_id, search_id or request_id to\n" +
 					"follow one bug.",
 				Flags: []cli.Flag{
-					&cli.StringFlag{Name: "output", Aliases: []string{"o"}, Usage: "Write the zip to PATH (default: autoanimedownloader-logs-<date>.zip here)"},
+					&cli.StringFlag{Name: "output", Aliases: []string{"o"}, Usage: "Write the zip to PATH (default: nyaanchiver-logs-<date>.zip here)"},
 					&cli.BoolFlag{Name: "no-titles", Usage: "Hide anime titles (and leave the free-text logs out)"},
 					&cli.StringFlag{Name: "since", Usage: "Only what was logged in the last DURATION: 24h, 90m, 7d (default: everything on disk)"},
 				},

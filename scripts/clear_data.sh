@@ -9,7 +9,9 @@
 
 set -u
 
-DIR="${HOME}/.autoAnimeDownloader"
+DIR="${HOME}/.nyaanchiver"
+# The folder from before the rename, when no daemon has started since to move it (decisions/227).
+[ ! -d "$DIR" ] && [ -d "${HOME}/.autoAnimeDownloader" ] && DIR="${HOME}/.autoAnimeDownloader"
 
 for f in \
 	state.db \

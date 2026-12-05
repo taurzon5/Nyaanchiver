@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"AutoAnimeDownloader/src/internal/api"
-	"AutoAnimeDownloader/src/internal/files"
+	"github.com/taurzon5/Nyaanchiver/src/internal/api"
+	"github.com/taurzon5/Nyaanchiver/src/internal/files"
 )
 
 // `queues limits set` keeps the limits its flags don't name (decisions/197); `global` clears them.

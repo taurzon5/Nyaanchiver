@@ -1,6 +1,6 @@
 # Development Guide
 
-For contributors working on AutoAnimeDownloader itself (as opposed to just running it).
+For contributors working on Nyaanchiver itself (as opposed to just running it).
 
 ## Prerequisites
 
@@ -12,7 +12,7 @@ For contributors working on AutoAnimeDownloader itself (as opposed to just runni
 ## Project Structure
 
 ```
-AutoAnimeDownloader/
+Nyaanchiver/
 ├── src/
 │   ├── cmd/
 │   │   ├── daemon/          # Daemon entry point
@@ -47,7 +47,7 @@ See [Architecture](../agents/architecture.md) for flow, invariants and which fil
 
 ```bash
 git clone https://github.com/taurzon5/Nyaanchiver.git
-cd AutoAnimeDownloader
+cd Nyaanchiver
 
 go mod download
 cd src/internal/frontend && bun install && cd ../../..
@@ -67,7 +67,7 @@ To run the daemon alone with verbose console logs:
 ENVIRONMENT=dev go run ./src/cmd/daemon
 ```
 
-Logs are written to `~/.autoAnimeDownloader/daemon.log` (Linux/macOS) or `%APPDATA%\.autoAnimeDownloader\daemon.log` (Windows); in dev mode they also print to console.
+Logs are written to `~/.nyaanchiver/daemon.log` (Linux/macOS) or `%APPDATA%\.nyaanchiver\daemon.log` (Windows); in dev mode they also print to console.
 
 ## Testing
 

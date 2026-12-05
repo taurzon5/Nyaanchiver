@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"strconv"
 
-	"AutoAnimeDownloader/src/internal/logger"
+	"github.com/taurzon5/Nyaanchiver/src/internal/logger"
 )
 
 // maxTorrentFileBytes bounds a .torrent download. A 1,500-file megapack with small pieces stays

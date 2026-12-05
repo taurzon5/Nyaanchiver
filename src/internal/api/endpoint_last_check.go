@@ -1,7 +1,7 @@
 package api
 
 import (
-	"AutoAnimeDownloader/src/internal/daemon"
+	"github.com/taurzon5/Nyaanchiver/src/internal/daemon"
 	"net/http"
 )
 

@@ -37,7 +37,14 @@
 set -euo pipefail
 
 REPO="taurzon5/Nyaanchiver"
-SERVICE_USER="${SERVICE_USER:-autoanimedownloader}"
+# nyaanchiver, unless an install made before the rename to Nyaanchiver runs as autoanimedownloader:
+# that one keeps its account, whose home holds the app's data and qBittorrent's (decisions/227).
+if [ -z "${SERVICE_USER:-}" ]; then
+	SERVICE_USER=nyaanchiver
+	if ! id -u nyaanchiver >/dev/null 2>&1 && id -u autoanimedownloader >/dev/null 2>&1; then
+		SERVICE_USER=autoanimedownloader
+	fi
+fi
 API="http://127.0.0.1:8091"
 QBIT=0
 QBIT_PORT=8080
@@ -229,7 +236,10 @@ if [ "$QBIT" = 1 ] || [ -n "$LIBRARY" ]; then
 		curl -fsS -o /dev/null "$API/api/v1/status" 2>/dev/null && break
 		sleep 1
 	done
-	cli() { AAD_API_ENDPOINT="$API" /usr/local/bin/autoanimedownloader "$@" >/dev/null; }
+	# A release from before the rename (--version) names the CLI autoanimedownloader and reads AAD_.
+	CLI_BIN=/usr/local/bin/nyaanchiver
+	[ -x "$CLI_BIN" ] || CLI_BIN=/usr/local/bin/autoanimedownloader
+	cli() { NYAANCHIVER_API_ENDPOINT="$API" AAD_API_ENDPOINT="$API" "$CLI_BIN" "$@" >/dev/null; }
 	if [ "$QBIT" = 1 ] && [ -n "$QBIT_PASS" ]; then
 		note "Pointing the app at qBittorrent..."
 		cli config set qbittorrent_url "http://127.0.0.1:$QBIT_PORT"
