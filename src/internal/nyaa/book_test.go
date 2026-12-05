@@ -1,0 +1,139 @@
+package nyaa
+
+import (
+	"bytes"
+	"encoding/json"
+	"os"
+	"reflect"
+	"testing"
+)
+
+// The golden set of the book parser (the books spec, §4): real names from Nyaa's Literature
+// categories (English-translated 3_1, Non-English-translated 3_2, Raw 3_3), read on 2026-12-04 for
+// the spec's measurements, each with what ParseBookRelease must read from it. One entry per line, so
+// `git diff testdata/book-names.json` shows which names moved.
+//
+// GOLDEN_UPDATE=1 rewrites every "want" from what the parser reads now: only after reading why each
+// one moved. "note" says why an entry reads what it reads when that isn't the obvious reading.
+const bookGoldenFile = "testdata/book-names.json"
+
+type bookGoldenEntry struct {
+	Category string      `json:"category"`
+	Name     string      `json:"name"`
+	Note     string      `json:"note,omitempty"`
+	Want     BookRelease `json:"want"`
+}
+
+func TestParseBookRelease_Golden(t *testing.T) {
+	data, err := os.ReadFile(bookGoldenFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var entries []bookGoldenEntry
+	if err := json.Unmarshal(data, &entries); err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) == 0 {
+		t.Fatal("empty golden set")
+	}
+
+	if os.Getenv("GOLDEN_UPDATE") == "1" {
+		for i := range entries {
+			entries[i].Want = ParseBookRelease(entries[i].Name)
+		}
+		var b bytes.Buffer
+		b.WriteString("[\n")
+		for i, e := range entries {
+			line, err := marshalBookGolden(e)
+			if err != nil {
+				t.Fatal(err)
+			}
+			b.Write(line)
+			if i < len(entries)-1 {
+				b.WriteString(",")
+			}
+			b.WriteString("\n")
+		}
+		b.WriteString("]\n")
+		if err := os.WriteFile(bookGoldenFile, b.Bytes(), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		t.Logf("rewrote %d entries in %s", len(entries), bookGoldenFile)
+		return
+	}
+
+	for _, e := range entries {
+		got := ParseBookRelease(e.Name)
+		if !reflect.DeepEqual(got, e.Want) {
+			g, _ := marshalBookGolden(bookGoldenEntry{Want: got})
+			w, _ := marshalBookGolden(bookGoldenEntry{Want: e.Want})
+			t.Errorf("%s\n got: %s\nwant: %s", e.Name, g, w)
+		}
+	}
+}
+
+// marshalBookGolden writes one entry on one line, with "&" and "<" as they are.
+func marshalBookGolden(e bookGoldenEntry) ([]byte, error) {
+	var b bytes.Buffer
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(e); err != nil {
+		return nil, err
+	}
+	return bytes.TrimRight(b.Bytes(), "\n"), nil
+}
+
+// The forms §4 lists, one per case, and the readings that must not happen.
+func TestParseBookRelease_Forms(t *testing.T) {
+	vol := func(from, to float64) []NumberRange { return []NumberRange{{from, to}} }
+	for _, tc := range []struct {
+		name     string
+		volumes  []NumberRange
+		chapters []NumberRange
+		unmarked []NumberRange
+		title    string
+	}{
+		{"Title v01 (2026) (Digital) (Rillant)", vol(1, 1), nil, nil, "Title"},
+		{"Title v001-005 (Vertical) (epub)", vol(1, 5), nil, nil, "Title"},
+		{"Title -v01-v05-", vol(1, 5), nil, nil, "Title"},
+		{"Title Vol. 10 EPUB", vol(10, 10), nil, nil, "Title"},
+		{"Title [Vol.1 - 15, epub]", vol(1, 15), nil, nil, "Title"},
+		{"Title [LN] [Volume 1-13+LIGHT!+SWEET!]", vol(1, 13), nil, nil, "Title"},
+		{"Title [LN] [Volume 5 & 6] [Epub]", vol(5, 6), nil, nil, "Title"},
+		{"題名 第01-14巻 [Daimei vol 01-14]", vol(1, 14), nil, nil, "題名"},
+		{"Title Band 1-4", vol(1, 4), nil, nil, "Title"},
+		{"Title [Ch. 0001-3165][WebNovel].epub", nil, vol(1, 3165), nil, "Title"},
+		{"Title v1-30 (ch1-3823) (Group)", vol(1, 30), vol(1, 3823), nil, "Title"},
+		{"Title Novel EPUB Chapters 0-50 (Group)", nil, vol(0, 50), nil, "Title"},
+		{"Title v001-111 + 1134-1176 (2003-2026) (Digital) (1r0n)", vol(1, 111), vol(1134, 1176), nil, "Title"},
+		{"One Piece 1150", nil, nil, vol(1150, 1150), "One Piece"},
+		{"One Piece 1151.5  P.S. Fan Letter", nil, nil, vol(1151.5, 1151.5), "One Piece"},
+		// A version date isn't volume 2024, a season isn't a number of the release.
+		{"Title - Author [Skeweds][ePub+PDF][v2024.12.08]", nil, nil, nil, "Title - Author"},
+		{"Boys Over Flowers - Season 2 (2015-2020) (Digital) (Rillant)", nil, nil, nil, "Boys Over Flowers - Season 2"},
+		// A bracket holding one number isn't read: only a bracketed range is volumes (decisions/226).
+		{"Bakuman (001) (Colored) (Digital) (PZG)", nil, nil, nil, "Bakuman"},
+		// A number at the very start is the title's.
+		{"86 Eighty-Six [LN] [Epub]", nil, nil, nil, "86 Eighty-Six"},
+	} {
+		got := ParseBookRelease(tc.name)
+		if !reflect.DeepEqual(got.Volumes, tc.volumes) || !reflect.DeepEqual(got.Chapters, tc.chapters) ||
+			!reflect.DeepEqual(got.Unmarked, tc.unmarked) || got.Title != tc.title {
+			t.Errorf("%s: got title %q volumes %v chapters %v unmarked %v; want %q %v %v %v", tc.name,
+				got.Title, got.Volumes, got.Chapters, got.Unmarked, tc.title, tc.volumes, tc.chapters, tc.unmarked)
+		}
+	}
+}
+
+func TestNumberRange_JSON(t *testing.T) {
+	for _, r := range []NumberRange{{1, 16}, {1151.5, 1151.5}, {0, 105}} {
+		data, err := json.Marshal(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var back NumberRange
+		if err := json.Unmarshal(data, &back); err != nil || back != r {
+			t.Errorf("%v: round trip gave %v (%s), err %v", r, back, data, err)
+		}
+	}
+}

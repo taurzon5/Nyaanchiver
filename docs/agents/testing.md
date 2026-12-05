@@ -389,6 +389,23 @@ detail page); re-record that case rather than hand-editing `http.json`. Update m
 that moves picks on purpose: read why each one moved before running it, and `git diff
 testdata/golden` is the review.
 
+## The Book Name Golden Set
+
+`src/internal/nyaa/testdata/book-names.json` holds 300 real names from Nyaa's Literature
+categories, read on 2026-12-04 for the books spec, each with what `ParseBookRelease` must read from
+it. It is one entry per line, so `git diff` names the entries that moved. A `note` says why an
+entry reads what it reads when the reading isn't the obvious one. Most notes check the name
+against its file list.
+
+```bash
+go test ./src/internal/nyaa -run TestParseBookRelease
+GOLDEN_UPDATE=1 go test ./src/internal/nyaa -run TestParseBookRelease_Golden   # rewrite every "want"
+```
+
+A parser change that moves readings on purpose: run the update, then read every moved line in
+`git diff testdata/book-names.json` before keeping it. A new name goes in with any `want`. The
+update fills it in, and you check it the same way.
+
 ## Never Let Background Work Outlive Its Test
 
 Two entry points start work in a goroutine and return immediately: `handleCheck` (POST `/check`) and `daemon.StartLoop`. **A test that triggers either must wait for it to finish before returning.**
