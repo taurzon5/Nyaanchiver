@@ -69,3 +69,18 @@ func TestBooksListFilters(t *testing.T) {
 		t.Error("an unknown kind was accepted")
 	}
 }
+
+// `books download` sends the Nyaa id and the files to leave out, and says what it took.
+func TestBooksDownload(t *testing.T) {
+	srv, calls := opedServer(t, map[string]any{"hash": "aa", "release": "One Piece v01-02", "files": []string{"a.cbz", "b.cbz"}, "size_bytes": 2 << 30, "volumes": []string{"1-2"}})
+	stdout, _, err := runCLI(t, "--endpoint", srv.URL, "books", "download", "30013", "555", "--skip-file", "cover.jpg")
+	if err != nil {
+		t.Fatalf("books download: %v", err)
+	}
+	if !strings.Contains(stdout, "Downloading One Piece v01-02: 2 files") || !strings.Contains(stdout, "volumes 1-2") {
+		t.Errorf("output:\n%s", stdout)
+	}
+	if want := `POST /api/v1/books/30013/download {"nyaa_id":555,"skip_files":["cover.jpg"]}`; strings.Join(*calls, "\n") != want {
+		t.Errorf("requests: %q, want %q", *calls, want)
+	}
+}

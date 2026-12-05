@@ -12,6 +12,7 @@ import (
 	"github.com/taurzon5/Nyaanchiver/src/internal/anilist"
 	"github.com/taurzon5/Nyaanchiver/src/internal/daemon"
 	"github.com/taurzon5/Nyaanchiver/src/internal/files"
+	"github.com/taurzon5/Nyaanchiver/src/internal/torrents"
 )
 
 // fakeBooksAniList answers the books queries: id 30013 is a finished manga with 111 volumes, id
@@ -261,5 +262,23 @@ func TestUpdateConfig_BookStatuses(t *testing.T) {
 	c.BookStatuses = []string{}
 	if w := putConfig(t, server, &c); w.Code != http.StatusOK || fm.configs.BookStatuses == nil || len(fm.configs.BookStatuses) != 0 {
 		t.Fatalf("empty = %d %v, want kept empty", w.Code, fm.configs.BookStatuses)
+	}
+}
+
+// A download needs a books folder: without one it is 409 NO_BOOKS_FOLDER and nothing is added.
+func TestBooks_DownloadNeedsABooksFolder(t *testing.T) {
+	var sent []string
+	fakeBooksAniList(t, &sent)
+	server := booksServer(t, nil)
+	daemon.SetBookDownloadStore(files.NewBookDownloadStore(filepath.Join(t.TempDir(), files.BookDownloadsFileName)))
+	t.Cleanup(func() { daemon.SetBookDownloadStore(nil) })
+	server.Torrents = torrents.NewFakeBackend()
+	body := `{"nyaa_id":21,"magnet":"magnet:?xt=urn:btih:` + strings.Repeat("a", 40) + `"}`
+	rec := booksRequest(t, handleBookDownload(server), http.MethodPost, "/api/v1/books/30013/download", body, "30013")
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "NO_BOOKS_FOLDER") {
+		t.Fatalf("download = %d %s, want 409 NO_BOOKS_FOLDER", rec.Code, rec.Body.String())
+	}
+	if rec := booksRequest(t, handleBookDownload(server), http.MethodPost, "/api/v1/books/30013/download", `{}`, "30013"); rec.Code != http.StatusBadRequest {
+		t.Fatalf("no nyaa_id = %d, want 400", rec.Code)
 	}
 }

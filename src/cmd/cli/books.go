@@ -12,6 +12,7 @@ import (
 
 	"github.com/taurzon5/Nyaanchiver/src/internal/anilist"
 	"github.com/taurzon5/Nyaanchiver/src/internal/daemon"
+	"github.com/taurzon5/Nyaanchiver/src/internal/nyaa"
 )
 
 // booksCommand is `books`: the manga and light novels the app follows (the books spec, build
@@ -53,6 +54,33 @@ func booksCommand() *cli.Command {
 				ArgsUsage: "<id>",
 				Flags:     []cli.Flag{yesFlag()},
 				Action:    handleBooksRemove,
+			},
+			{
+				Name:      "candidates",
+				Usage:     "List a title's releases on Nyaa's Literature (English-translated), biggest first",
+				ArgsUsage: "<id>",
+				Flags:     []cli.Flag{&cli.StringFlag{Name: "query", Aliases: []string{"q"}, Usage: "Search `TEXT` instead of the title's names"}},
+				Action:    handleBooksCandidates,
+			},
+			{
+				Name:      "candidate",
+				Usage:     "Show a release's files: kind, format, volumes, and what a download takes",
+				ArgsUsage: "<id> <nyaa-id>",
+				Action:    handleBooksCandidate,
+			},
+			{
+				Name:      "download",
+				Usage:     "Download a release of a title into its books folder (follows the title by hand if needed)",
+				ArgsUsage: "<id> <nyaa-id>",
+				Description: "The release comes from `books candidates` (listed in the last 10 minutes), or from --magnet.\n" +
+					"It takes the files `books candidate` shows ticked: one format per volume, the preferred one.\n" +
+					"--skip-file leaves a file out; giving any replaces the default choice.",
+				Flags: []cli.Flag{
+					&cli.StringFlag{Name: "magnet", Usage: "The release's magnet, when it wasn't listed by `books candidates`"},
+					&cli.StringFlag{Name: "name", Usage: "The release's name, with --magnet"},
+					&cli.StringSliceFlag{Name: "skip-file", Usage: "A file of the torrent not to download, as `books candidate` names it; repeat for several"},
+				},
+				Action: handleBooksDownload,
 			},
 			{
 				Name:  "settings",
@@ -248,6 +276,118 @@ func handleBooksRemove(_ context.Context, c *cli.Command) error {
 	return printMessage("Title removed; its downloaded volumes stay", "Title removed")
 }
 
+func handleBooksCandidates(_ context.Context, c *cli.Command) error {
+	if err := requireArgs(c, 1, "books candidates <id> [--query TEXT]"); err != nil {
+		return err
+	}
+	id, err := parsePositiveInt(c.Args().Get(0), "id")
+	if err != nil {
+		return err
+	}
+	list, err := getClient().BookCandidates(id, c.String("query"))
+	if err != nil {
+		return mapClientError(err)
+	}
+	if outputJSON {
+		outputJSONResponse(list)
+		return nil
+	}
+	if len(list) == 0 {
+		fmt.Println("No release found on Nyaa's Literature (English-translated). Try --query with another name.")
+		return nil
+	}
+	t := table.NewWriter()
+	t.SetOutputMirror(os.Stdout)
+	t.AppendHeader(table.Row{"Nyaa ID", "Release", "Volumes", "Chapters", "Size", "Seeders"})
+	for _, r := range list {
+		t.AppendRow(table.Row{r.NyaaID, r.Name, ranges(r.Release.Volumes, r.Release.Unmarked), ranges(r.Release.Chapters, nil), gibString(r.Size), r.Seeders})
+	}
+	t.Render()
+	return nil
+}
+
+func handleBooksCandidate(_ context.Context, c *cli.Command) error {
+	if err := requireArgs(c, 2, "books candidate <id> <nyaa-id>"); err != nil {
+		return err
+	}
+	id, err := parsePositiveInt(c.Args().Get(0), "id")
+	if err != nil {
+		return err
+	}
+	nyaaID, err := parsePositiveInt(c.Args().Get(1), "nyaa-id")
+	if err != nil {
+		return err
+	}
+	out, err := getClient().BookCandidateFiles(id, nyaaID)
+	if err != nil {
+		return mapClientError(err)
+	}
+	if outputJSON {
+		outputJSONResponse(out)
+		return nil
+	}
+	if out.Release != nil {
+		fmt.Printf("%s (%s, %s seeders)\n", out.Release.Name, gibString(out.Release.Size), out.Release.Seeders)
+	}
+	fmt.Printf("Kind: %s\n", strings.ReplaceAll(out.Kind, "_", " "))
+	t := table.NewWriter()
+	t.SetOutputMirror(os.Stdout)
+	t.AppendHeader(table.Row{"Take", "File", "Format", "Volumes", "Size"})
+	for _, f := range out.Files {
+		take := ""
+		if f.Ticked {
+			take = "yes"
+		}
+		t.AppendRow(table.Row{take, f.Name, f.Format, ranges(f.Volumes, f.Unmarked), gibString(f.SizeBytes)})
+	}
+	t.Render()
+	return nil
+}
+
+func handleBooksDownload(_ context.Context, c *cli.Command) error {
+	if err := requireArgs(c, 2, "books download <id> <nyaa-id>"); err != nil {
+		return err
+	}
+	id, err := parsePositiveInt(c.Args().Get(0), "id")
+	if err != nil {
+		return err
+	}
+	nyaaID, err := parsePositiveInt(c.Args().Get(1), "nyaa-id")
+	if err != nil {
+		return err
+	}
+	req := daemon.BookDownloadRequest{NyaaID: nyaaID, Magnet: c.String("magnet"), Name: c.String("name"), SkipFiles: c.StringSlice("skip-file")}
+	if len(req.SkipFiles) == 0 {
+		req.SkipFiles = nil
+	}
+	rec, err := getClient().DownloadBook(id, req)
+	if err != nil {
+		return mapClientError(err)
+	}
+	if outputJSON {
+		outputJSONResponse(rec)
+		return nil
+	}
+	fmt.Printf("Downloading %s: %d files, %s", rec.Release, len(rec.Files), gibString(rec.SizeBytes))
+	if v := ranges(rec.Volumes, nil); v != "" {
+		fmt.Printf(", volumes %s", v)
+	}
+	fmt.Println()
+	return nil
+}
+
+// ranges writes volume or chapter ranges, "1-3, 5"; the unmarked numbers follow with a "?".
+func ranges(marked, unmarked []nyaa.NumberRange) string {
+	var parts []string
+	for _, r := range marked {
+		parts = append(parts, r.String())
+	}
+	for _, r := range unmarked {
+		parts = append(parts, r.String()+"?")
+	}
+	return strings.Join(parts, ", ")
+}
+
 func handleBooksSettingsAutoDownload(_ context.Context, c *cli.Command) error {
 	if err := requireArgs(c, 2, "books settings auto-download <id> on|off|default"); err != nil {
 		return err
@@ -294,6 +434,12 @@ func printBook(b daemon.BookView) {
 	if b.Media != nil {
 		fmt.Printf("Status: %s\n", b.Media.Status)
 		fmt.Printf("Volumes: %s\n", bookVolumes(b.Media))
+	}
+	if len(b.OwnedVolumes) > 0 {
+		fmt.Printf("Volumes downloaded: %s\n", ranges(b.OwnedVolumes, nil))
+	}
+	for _, d := range b.Downloads {
+		fmt.Printf("  %s — %s (%.0f%%), %d files\n", d.Release, d.State, d.Progress*100, len(d.Files))
 	}
 	if b.ByHand {
 		fmt.Printf("Added by hand: %s\n", b.AddedAt.Local().Format("2006-01-02"))

@@ -12,6 +12,8 @@ import (
 	"github.com/taurzon5/Nyaanchiver/src/internal/anilist"
 	"github.com/taurzon5/Nyaanchiver/src/internal/files"
 	"github.com/taurzon5/Nyaanchiver/src/internal/logger"
+	"github.com/taurzon5/Nyaanchiver/src/internal/nyaa"
+	"github.com/taurzon5/Nyaanchiver/src/internal/torrents"
 )
 
 // The books side (the books spec, build step 3): titles and their records, kept apart from the
@@ -62,6 +64,10 @@ type BookView struct {
 	Lists []ReadingSource `json:"lists,omitempty"`
 	// AutoDownloads is the setting the title follows, its own or the default.
 	AutoDownloads bool `json:"auto_downloads"`
+	// Downloads are the title's book torrents and OwnedVolumes the volumes they hold, on one title's
+	// view only (GET /books/{id}).
+	Downloads    []BookDownloadView `json:"downloads,omitempty"`
+	OwnedVolumes []nyaa.NumberRange `json:"owned_volumes,omitempty"`
 }
 
 // BooksStatus is GET /books: whether books are on, the followed titles, and the last book check.
@@ -273,8 +279,8 @@ func followedBook(all map[int]files.BookTitle, mediaID int) (files.BookTitle, ma
 	return files.BookTitle{}, listed, false
 }
 
-// GetBook is one followed title.
-func GetBook(mediaID int) (BookView, error) {
+// GetBook is one followed title, with its book torrents.
+func GetBook(backend torrents.TorrentBackend, mediaID int) (BookView, error) {
 	store := bookStore.Load()
 	if store == nil {
 		return BookView{}, ErrNoBookStore
@@ -288,6 +294,7 @@ func GetBook(mediaID int) (BookView, error) {
 		return BookView{}, ErrBookNotFollowed
 	}
 	views, _ := bookViews([]files.BookTitle{t}, listed, anilist.PriorityCritical)
+	views[0].Downloads, views[0].OwnedVolumes = bookDownloadsOf(backend, mediaID)
 	return views[0], nil
 }
 

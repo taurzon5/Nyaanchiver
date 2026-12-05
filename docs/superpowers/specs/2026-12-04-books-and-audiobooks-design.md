@@ -292,7 +292,8 @@ engineering calls in the plan.
 - **Every kept file goes flat into the series folder**: Komga reads each subfolder as a series.
 - **A books folder can't sit inside the anime library** (or the other way round): Jellyfin would scan
   `Manga/` as a show.
-- **The same qBittorrent category**, with a `books` tag.
+- **The same qBittorrent category**, with a `books` tag. *(Built without the tag: the backend has no
+  tagging yet; decisions/231.)*
 - A **bare number** is the caller's half of
   [decisions/226](../../agents/decisions/226-a-book-releases-bare-number-is-left-unmarked-the.md).
 

@@ -805,6 +805,37 @@ func (c *Client) UpdateBookSettings(mediaID int, s daemon.BookSettings) (*daemon
 	return &out, nil
 }
 
+// BookCandidates is a title's releases on Nyaa's Literature; query, when set, searches that instead.
+func (c *Client) BookCandidates(mediaID int, query string) ([]nyaa.BookCandidate, error) {
+	path := "/api/v1/books/" + strconv.Itoa(mediaID) + "/candidates"
+	if query != "" {
+		path += "?q=" + url.QueryEscape(query)
+	}
+	var out []nyaa.BookCandidate
+	if err := c.sendSlow(http.MethodGet, path, nil, &out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// BookCandidateFiles is a release's files, with what a download takes by default.
+func (c *Client) BookCandidateFiles(mediaID, nyaaID int) (*daemon.BookCandidateFiles, error) {
+	var out daemon.BookCandidateFiles
+	if err := c.sendSlow(http.MethodGet, "/api/v1/books/"+strconv.Itoa(mediaID)+"/candidates/"+strconv.Itoa(nyaaID), nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// DownloadBook adds a release of a title into its books folder.
+func (c *Client) DownloadBook(mediaID int, req daemon.BookDownloadRequest) (*files.BookDownload, error) {
+	var out files.BookDownload
+	if err := c.sendSlow(http.MethodPost, "/api/v1/books/"+strconv.Itoa(mediaID)+"/download", req, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 // GetSweep is the daily sweep's state (decisions/190).
 func (c *Client) GetSweep() (*daemon.SweepStatus, error) {
 	var out daemon.SweepStatus

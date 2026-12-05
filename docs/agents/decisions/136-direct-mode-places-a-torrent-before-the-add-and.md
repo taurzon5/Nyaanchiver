@@ -87,3 +87,8 @@ soon as it is planned: a torrent adopted from files already on disk (`PlacementR
 There the file on disk *is* the torrent's data, proved by its exact length and sampled piece hashes
 before the add; `adoptFound` calls `SetPlacement` itself, not `registerPlacement`. Every other
 placement still never adopts an occupied destination and is completed only by `FinalizePlacement`.
+
+**Amendment (see [#231](231-a-book-torrent-follows-the-oped-pattern-and-lands.md)):** the book add (`addBook`) registers its placement itself
+(`backend.SetPlacement`, kind `PlacementBook`) rather than through `registerPlacement`, which builds
+anime folders. The rule holds as written: the placement is set before `backend.Add`, and the record
+before both.

@@ -1,0 +1,513 @@
+package daemon
+
+import (
+	"errors"
+	"fmt"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync/atomic"
+	"time"
+
+	"github.com/taurzon5/Nyaanchiver/src/internal/anilist"
+	"github.com/taurzon5/Nyaanchiver/src/internal/files"
+	"github.com/taurzon5/Nyaanchiver/src/internal/logger"
+	"github.com/taurzon5/Nyaanchiver/src/internal/nyaa"
+	"github.com/taurzon5/Nyaanchiver/src/internal/torrents"
+)
+
+// Book downloads (the books spec, build step 3, slice 4): a release picked from a title's Nyaa
+// candidates goes to a books download folder in the Komga layout. A book torrent has no episode
+// record, so it follows the creditless OP/ED pattern (decisions/211): its book_downloads record is
+// written before the add, and organize, the orphan sweep, the failure path and the removal each read
+// it (decisions/231).
+
+// bookDownloadStore is the book_downloads table, set once at start. Unset (tests, debug): no book
+// torrent is known and none can be added.
+var bookDownloadStore atomic.Pointer[files.BookDownloadStore]
+
+// SetBookDownloadStore is called once by the daemon's main.
+func SetBookDownloadStore(s *files.BookDownloadStore) { bookDownloadStore.Store(s) }
+
+var (
+	ErrNoBooksFolder   = errors.New("no download folder takes books: add one of kind books to download_roots")
+	ErrBookTaken       = errors.New("this release was already taken")
+	ErrNotABookRelease = errors.New("this release holds no manga or light novel files")
+	ErrBookNoCandidate = errors.New("this release is not among the title's recent candidates: list them again, or give its magnet")
+	ErrNoBookDownloads = errors.New("book downloads are not available in this run")
+)
+
+// loadBookDownloads is every book torrent's record; ok is false when the table can't be read.
+func loadBookDownloads() (map[string]files.BookDownload, bool) {
+	s := bookDownloadStore.Load()
+	if s == nil {
+		return map[string]files.BookDownload{}, true
+	}
+	all, err := s.All()
+	if err != nil {
+		logger.Logger.Warn().Err(err).Msg("Failed to read the book downloads")
+		return nil, false
+	}
+	return all, true
+}
+
+// bookDownloadByHash is the book record of a torrent, if it is one.
+func bookDownloadByHash(hash string) (files.BookDownload, bool) {
+	all, ok := loadBookDownloads()
+	if !ok {
+		return files.BookDownload{}, false
+	}
+	rec, found := all[strings.ToLower(hash)]
+	return rec, found
+}
+
+// bookReferencedHashes is every book torrent, for the orphan sweep: their files have no episode
+// record and are not abandoned. False when the table can't be read: sweep nothing (decisions/231).
+func bookReferencedHashes() (map[string]bool, bool) {
+	all, ok := loadBookDownloads()
+	if !ok {
+		return nil, false
+	}
+	out := make(map[string]bool, len(all))
+	for h := range all {
+		out[h] = true
+	}
+	return out, true
+}
+
+// dropBookDownload forgets a book torrent's record: it failed, or was removed from Downloads.
+func dropBookDownload(hash, why string) {
+	s := bookDownloadStore.Load()
+	if s == nil {
+		return
+	}
+	var rec files.BookDownload
+	found := false
+	if err := s.Update(func(all map[string]files.BookDownload) error {
+		rec, found = all[strings.ToLower(hash)]
+		delete(all, strings.ToLower(hash))
+		return nil
+	}); err != nil {
+		logger.Logger.Warn().Err(err).Str("hash", hash).Msg("Failed to forget a book torrent")
+		return
+	}
+	if found {
+		logger.Logger.Info().Str("hash", hash).Str("title", rec.Name).Str("why", why).Msg("Book torrent forgotten")
+	}
+}
+
+// bookKindFolder is the Komga library folder of a kind (the books spec, section 8): one per kind.
+func bookKindFolder(kind string) string {
+	if kind == nyaa.BookFileLightNovel {
+		return "Light Novels"
+	}
+	return "Manga"
+}
+
+// bookSeriesDir is a title's folder in the Komga layout: Manga/<Series> or Light Novels/<Series>.
+func bookSeriesDir(kind, name string) string {
+	return filepath.Join(bookKindFolder(kind), files.SanitizeName(name))
+}
+
+// bookPlacementOf is a placement of the title's already, of the same kind: its series keeps that
+// folder, in that download folder, as pinSeriesDir does for anime. Not pinSeriesDir: it keeps only the
+// folder's base name, which would drop the Manga/ part. seriesDir is the placement's folder relative
+// to its download folder (Placements may hand it resolved).
+func bookPlacementOf(backend torrents.TorrentBackend, mediaID int, kind string) (p torrents.Placement, seriesDir string, ok bool) {
+	if backend == nil {
+		return torrents.Placement{}, "", false
+	}
+	for _, p := range backend.Placements() {
+		if p.Kind != torrents.PlacementBook || p.SeriesID != mediaID {
+			continue
+		}
+		rel := p.SeriesDir
+		if filepath.IsAbs(rel) && p.RootPath != "" {
+			if r, err := filepath.Rel(p.RootPath, rel); err == nil {
+				rel = r
+			}
+		}
+		if strings.HasPrefix(rel, bookKindFolder(kind)+string(filepath.Separator)) {
+			return p, rel, true
+		}
+	}
+	return torrents.Placement{}, "", false
+}
+
+// bookRootOrder is where a title's torrent may go, in the order tried: its own books folder, the one
+// already holding its series, then the books folders in order. A folder that isn't there (an
+// unmounted drive) is left out, as availableRoots does for anime.
+func bookRootOrder(configs *files.Config, backend torrents.TorrentBackend, mediaID int, kind string, own *string) []files.DownloadRoot {
+	var out []files.DownloadRoot
+	seen := map[string]bool{}
+	add := func(r files.DownloadRoot) {
+		if !seen[r.Path] && r.IsBooks() && dirExists(r.Path) {
+			seen[r.Path] = true
+			out = append(out, r)
+		}
+	}
+	if own != nil {
+		if r, ok := configs.RootNamed(*own); ok {
+			add(r)
+		}
+	}
+	if p, _, ok := bookPlacementOf(backend, mediaID, kind); ok {
+		for _, r := range configs.BookRoots() {
+			if r.Path == p.RootPath {
+				add(r)
+			}
+		}
+	}
+	for _, r := range configs.BookRoots() {
+		add(r)
+	}
+	return out
+}
+
+// bookTitles are a title's names, for matching release names and for the Nyaa queries.
+func bookTitles(m anilist.BookMedia) (queries, names []string) {
+	for _, t := range []*string{m.Title.English, m.Title.Romaji} {
+		if t != nil && strings.TrimSpace(*t) != "" && !slices.Contains(queries, *t) {
+			queries = append(queries, *t)
+		}
+	}
+	names = slices.Clone(queries)
+	if m.Title.Native != nil && *m.Title.Native != "" {
+		names = append(names, *m.Title.Native)
+	}
+	return queries, append(names, m.Synonyms...)
+}
+
+// bookMedia reads one title from AniList for someone waiting on it.
+func bookMedia(mediaID int) (anilist.BookMedia, error) {
+	if lb, ok := listedBooks()[mediaID]; ok {
+		return lb.Media, nil
+	}
+	media, err := anilist.GetBooksByIDs([]int{mediaID}, anilist.PriorityCritical)
+	m, read := media[mediaID]
+	switch {
+	case !read && err != nil:
+		return anilist.BookMedia{}, fmt.Errorf("read the title from AniList: %w", err)
+	case m == nil:
+		return anilist.BookMedia{}, ErrBookNotFound
+	}
+	return *m, nil
+}
+
+// BookCandidates is a title's releases on Nyaa's Literature (English-translated): searched by its
+// English and romaji titles, or by query when given, and kept when the release's name matches one of
+// its names. Biggest first.
+func BookCandidates(mediaID int, query string) ([]nyaa.BookCandidate, error) {
+	m, err := bookMedia(mediaID)
+	if err != nil {
+		return nil, err
+	}
+	queries, names := bookTitles(m)
+	if strings.TrimSpace(query) != "" {
+		queries = []string{query}
+	}
+	out, err := nyaa.SearchBookReleases(queries, names)
+	if out == nil && err == nil {
+		out = []nyaa.BookCandidate{}
+	}
+	return out, err
+}
+
+// BookCandidateFiles is a release's files, read from its Nyaa page (kept, decisions/163): each with
+// its kind, format and volumes, and whether a download takes it by default.
+type BookCandidateFiles struct {
+	NyaaID int    `json:"nyaa_id"`
+	Kind   string `json:"kind"`
+	// Release is the search row when a recent search found it (its magnet, size, seeders).
+	Release *nyaa.Row       `json:"release,omitempty"`
+	Files   []nyaa.BookFile `json:"files"`
+}
+
+// GetBookCandidateFiles reads a release's file list.
+func GetBookCandidateFiles(configs *files.Config, nyaaID int) (BookCandidateFiles, error) {
+	list, err := nyaa.TorrentFileList(nyaaID)
+	if err != nil {
+		return BookCandidateFiles{}, err
+	}
+	bookFiles, kind := nyaa.BookFiles(list, bookFormats(configs))
+	out := BookCandidateFiles{NyaaID: nyaaID, Kind: kind, Files: bookFiles}
+	if row, ok := nyaa.FindBookCandidate(nyaaID); ok {
+		out.Release = &row
+	}
+	return out, nil
+}
+
+// bookFormats is the wanted formats per kind from config.json, nyaa's defaults when unset.
+func bookFormats(configs *files.Config) map[string][]string {
+	if configs == nil || len(configs.BookFormats) == 0 {
+		return nil
+	}
+	return configs.BookFormats
+}
+
+// BookDownloadRequest is POST /books/{id}/download: a release from the candidates' list, by its Nyaa
+// id. Magnet, Name and SizeBytes are optional when a recent search listed it; SkipFiles nil takes the
+// files ticked by default.
+type BookDownloadRequest struct {
+	NyaaID    int      `json:"nyaa_id"`
+	Magnet    string   `json:"magnet,omitempty"`
+	Name      string   `json:"name,omitempty"`
+	SizeBytes int64    `json:"size_bytes,omitempty"`
+	SkipFiles []string `json:"skip_files,omitempty"`
+}
+
+// DownloadBook adds a release of a title by hand into its books folder. A title not followed is
+// followed by hand. Refused with ErrNoBooksFolder, ErrBookTaken, ErrNotABookRelease (video,
+// audiobook, nothing to take) or a full disk.
+func DownloadBook(configs *files.Config, backend torrents.TorrentBackend, mediaID int, req BookDownloadRequest) (files.BookDownload, error) {
+	if bookDownloadStore.Load() == nil || backend == nil {
+		return files.BookDownload{}, ErrNoBookDownloads
+	}
+	if len(configs.BookRoots()) == 0 {
+		return files.BookDownload{}, ErrNoBooksFolder
+	}
+	m, err := bookMedia(mediaID)
+	if err != nil {
+		return files.BookDownload{}, err
+	}
+	if req.Magnet == "" {
+		row, ok := nyaa.FindBookCandidate(req.NyaaID)
+		if !ok {
+			return files.BookDownload{}, ErrBookNoCandidate
+		}
+		req.Magnet, req.Name, req.SizeBytes = row.Magnet, row.Name, row.Size
+	}
+	list, err := nyaa.TorrentFileList(req.NyaaID)
+	if err != nil {
+		return files.BookDownload{}, fmt.Errorf("read the release's files from Nyaa: %w", err)
+	}
+	bookFiles, kind := nyaa.BookFiles(list, bookFormats(configs))
+	if kind != nyaa.BookFileManga && kind != nyaa.BookFileLightNovel {
+		return files.BookDownload{}, ErrNotABookRelease
+	}
+	skip := req.SkipFiles
+	if skip == nil {
+		for _, f := range bookFiles {
+			if !f.Ticked {
+				skip = append(skip, f.Name)
+			}
+		}
+	}
+	rec := files.BookDownload{MediaID: mediaID, Name: m.Name(), Kind: kind, Release: req.Name, NyaaID: req.NyaaID,
+		Origin: files.BookOriginHand, AddedAt: time.Now().UTC()}
+	formats := map[string]int{}
+	var volumes, chapters []nyaa.NumberRange
+	for _, f := range bookFiles {
+		if slices.Contains(skip, f.Name) {
+			continue
+		}
+		rec.Files = append(rec.Files, f.Name)
+		rec.SizeBytes += f.SizeBytes
+		volumes, chapters = append(volumes, f.Volumes...), append(chapters, f.Chapters...)
+		if f.Format != "" {
+			formats[f.Format]++
+		}
+	}
+	if len(rec.Files) == 0 {
+		return files.BookDownload{}, ErrNotABookRelease
+	}
+	rec.Volumes, rec.Chapters = nyaa.MergeNumberRanges(volumes), nyaa.MergeNumberRanges(chapters)
+	for f, n := range formats {
+		if n > formats[rec.Format] {
+			rec.Format = f
+		}
+	}
+	if ids, err := FollowedBookIDs(); err == nil && !ids[mediaID] {
+		if _, err := FollowBook(mediaID); err != nil && !errors.Is(err, ErrBookFollowed) {
+			return files.BookDownload{}, err
+		}
+	}
+	var own *string
+	if store := bookStore.Load(); store != nil {
+		if all, err := store.All(); err == nil {
+			own = all[mediaID].Root
+		}
+	}
+	if err := addBook(configs, backend, rec, req.Magnet, skip, own); err != nil {
+		return files.BookDownload{}, err
+	}
+	rec.Hash, _ = torrents.InfoHash(req.Magnet)
+	return rec, nil
+}
+
+// addBook adds a book torrent: its record first (the orphan sweep must never see its placement
+// unreferenced), then the placement in the Komga layout of the folder the disk budget picks, then
+// the torrent. A failure takes the record back.
+func addBook(configs *files.Config, backend torrents.TorrentBackend, rec files.BookDownload, magnet string, skip []string, own *string) error {
+	store := bookDownloadStore.Load()
+	hash, err := torrents.InfoHash(magnet)
+	if err != nil {
+		return err
+	}
+	rec.Hash = strings.ToLower(hash)
+	order := bookRootOrder(configs, backend, rec.MediaID, rec.Kind, own)
+	if len(order) == 0 {
+		return ErrNoBooksFolder
+	}
+	// Only the taken files count against the disk (decisions/165).
+	root, _, err := (*diskBudget)(nil).reserve(configs, nyaa.TorrentResult{MagnetLink: magnet, Size: rec.SizeBytes},
+		placedOrder(configs, backend, magnet, order))
+	if err != nil {
+		return err
+	}
+	if err := store.Update(func(all map[string]files.BookDownload) error {
+		if _, ok := all[rec.Hash]; ok {
+			return ErrBookTaken
+		}
+		all[rec.Hash] = rec
+		return nil
+	}); err != nil {
+		return err
+	}
+	undo := func() {
+		if err := store.Update(func(all map[string]files.BookDownload) error {
+			delete(all, rec.Hash)
+			return nil
+		}); err != nil {
+			logger.Logger.Warn().Err(err).Str("hash", rec.Hash).Msg("Books: failed to take back the record of a torrent that was not added")
+		}
+	}
+	req := torrents.PlacementRequest{
+		Hash:           rec.Hash,
+		SeriesDir:      bookSeriesDir(rec.Kind, rec.Name),
+		SeriesName:     rec.Name,
+		SeriesID:       rec.MediaID,
+		Kind:           torrents.PlacementBook,
+		PartFiles:      configs.UsePartFiles(),
+		IncompleteRoot: configs.StagingPath(),
+		Skip:           skip,
+		RootName:       root.Name,
+		RootPath:       root.Path,
+	}
+	if p, dir, ok := bookPlacementOf(backend, rec.MediaID, rec.Kind); ok && p.RootPath == root.Path {
+		req.SeriesDir = dir
+	}
+	if err := backend.SetPlacement(req); err != nil {
+		undo()
+		return fmt.Errorf("failed to place torrent %s in the books folder: %w", rec.Hash, err)
+	}
+	added, err := backend.Add(magnet)
+	if err != nil || added == "" {
+		undo()
+		if err == nil {
+			err = fmt.Errorf("qBittorrent did not add %s", rec.Release)
+		}
+		return err
+	}
+	// A release picked by hand goes to the front of the queue, like every manual download; the
+	// automatic ones wait their turn.
+	if rec.Origin == files.BookOriginHand {
+		if err := backend.Prioritize(added); err != nil {
+			logger.Logger.Warn().Err(err).Str("hash", added).Msg("Books: added but could not be prioritized; it starts when the queue reaches it")
+		}
+	}
+	logger.Logger.Info().Str("title", rec.Name).Str("release", rec.Release).Str("kind", rec.Kind).Int("files", len(rec.Files)).
+		Str("origin", rec.Origin).Msg("Books: added a release")
+	return nil
+}
+
+// organizeBook finishes a book torrent: its files get their final names, and under disable_seeding
+// it leaves qBittorrent with its files kept. Never handed to Shoko: Shoko is anime only (executeJob
+// sends no import for a book). Under disable_seeding a torrent still in qBittorrent is removed even
+// when its record says released: a crash between the flag and the removal must not leave it there
+// for good (decisions/119). The flag is written first, and only when it isn't set yet.
+func organizeBook(hash string, backend torrents.TorrentBackend, configs *files.Config, rec files.BookDownload) bool {
+	if err := backend.FinalizePlacement(hash); err != nil {
+		logger.Logger.Warn().Err(err).Str("hash", hash).Msg("Organize: failed to give the book files their final names")
+		return false
+	}
+	if !configs.DisableSeeding {
+		return true
+	}
+	if _, inSession := backend.Get(hash); !inSession {
+		return true
+	}
+	if !rec.Released {
+		if err := bookDownloadStore.Load().Update(func(all map[string]files.BookDownload) error {
+			r := all[strings.ToLower(hash)]
+			r.Released = true
+			all[strings.ToLower(hash)] = r
+			return nil
+		}); err != nil {
+			logger.Logger.Warn().Err(err).Str("hash", hash).Msg("Organize: failed to save the book record; keeping the torrent")
+			return false
+		}
+	}
+	if err := backend.Remove(hash, true); err != nil {
+		logger.Logger.Warn().Err(err).Str("hash", hash).Msg("Release: failed to remove the book torrent")
+		return false
+	}
+	logger.Logger.Info().Str("hash", hash).Str("title", rec.Name).Msg("Disable seeding: removed the book torrent from qBittorrent, its files kept")
+	return true
+}
+
+// reconcileBooks sends the finished book torrents to organize: those whose files don't have their
+// final names yet, and every one under disable_seeding. reconcileLibrary only sees torrents with
+// episode records.
+func reconcileBooks(downloaded []torrents.TorrentInfo, backend torrents.TorrentBackend, jobQueue *JobQueue, disableSeeding bool) {
+	if jobQueue == nil || backend == nil || bookDownloadStore.Load() == nil {
+		return
+	}
+	all, ok := loadBookDownloads()
+	if !ok || len(all) == 0 {
+		return
+	}
+	for _, t := range downloaded {
+		if !t.Completed {
+			continue
+		}
+		if _, ok := all[strings.ToLower(t.Hash)]; !ok {
+			continue
+		}
+		if p, ok := backend.Placement(t.Hash); disableSeeding || (ok && !p.Completed) {
+			jobQueue.EnqueueOrganize(t.Hash)
+		}
+	}
+}
+
+// BookDownloadView is one of a title's book torrents as GET /books/{id} shows it.
+type BookDownloadView struct {
+	files.BookDownload
+	// State is "downloading", "seeding", "in library" (released under disable_seeding) or "gone" (its
+	// torrent was removed outside the app).
+	State    string  `json:"state"`
+	Progress float64 `json:"progress"`
+}
+
+// bookDownloadsOf is a title's book torrents, newest first, and the volumes they hold.
+func bookDownloadsOf(backend torrents.TorrentBackend, mediaID int) ([]BookDownloadView, []nyaa.NumberRange) {
+	all, ok := loadBookDownloads()
+	if !ok {
+		return nil, nil
+	}
+	var out []BookDownloadView
+	var owned []nyaa.NumberRange
+	for _, rec := range all {
+		if rec.MediaID != mediaID {
+			continue
+		}
+		v := BookDownloadView{BookDownload: rec, State: "gone"}
+		switch info, ok := backendGet(backend, rec.Hash); {
+		case rec.Released:
+			v.State, v.Progress = "in library", 1
+		case ok && info.Completed:
+			v.State, v.Progress = "seeding", 1
+		case ok:
+			v.State = "downloading"
+			if info.BytesTotal > 0 {
+				v.Progress = float64(info.BytesCompleted) / float64(info.BytesTotal)
+			}
+		}
+		if v.State != "gone" {
+			owned = append(owned, rec.Volumes...)
+		}
+		out = append(out, v)
+	}
+	slices.SortFunc(out, func(a, b BookDownloadView) int { return b.AddedAt.Compare(a.AddedAt) })
+	return out, nyaa.MergeNumberRanges(owned)
+}

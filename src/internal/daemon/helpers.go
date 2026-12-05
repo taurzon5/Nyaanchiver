@@ -232,6 +232,9 @@ func HandleTorrentFailure(hash string, cause error, backend torrents.TorrentBack
 			failed.AnimeID = records[0].AnimeID
 			failed.AnimeName = records[0].AnimeName
 			failed.Number = records[0].EpisodeNumber
+		} else if rec, ok := bookDownloadByHash(hash); ok {
+			// A book torrent: the notification names the title (decisions/231).
+			failed.AnimeID, failed.AnimeName = rec.MediaID, rec.Name
 		}
 		// The add → stall → drop loop never shows up in a pass's problems (every add succeeds): the
 		// drop itself is what keeps episode_stuck's clock running.
@@ -260,6 +263,8 @@ func HandleTorrentFailure(hash string, cause error, backend torrents.TorrentBack
 	// A failed OP/ED torrent loses its record, and its anime's OP/ED search waits a week
 	// (decisions/211).
 	forgetFailedOPED(hash, time.Now())
+	// A failed book torrent loses its record: its volumes count as missing again.
+	dropBookDownload(hash, "failed")
 
 	if backend == nil {
 		return

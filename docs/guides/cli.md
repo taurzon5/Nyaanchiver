@@ -237,6 +237,9 @@ MANGA list and MAL's manga list of the accounts in `anilist_usernames` and `mal_
 | `books add <id>` | Follow a title by hand, by AniList id |
 | `books show <id>` | One followed title |
 | `books remove <id> --yes` | Stop following a title added by hand; its downloaded volumes stay. A title also on a reading list stays followed; one only on a list is refused (`ON_A_LIST`): take it off the list |
+| `books candidates <id> [--query TEXT]` | The title's releases on Nyaa's Literature (English-translated), biggest first, with their volumes and chapters (`?` marks a bare number) |
+| `books candidate <id> <nyaa-id>` | The release's files: kind, format, volumes, and which a download takes (one format per volume) |
+| `books download <id> <nyaa-id> [--skip-file F]… [--magnet M --name N]` | Download the release into the title's books folder (`<folder>/Manga/<Series>/` or `Light Novels/<Series>/`, every file flat). Takes the files `books candidate` ticks; any `--skip-file` replaces that choice. Needs a download folder of kind `books`; follows the title by hand if it wasn't followed |
 | `books settings auto-download <id> on\|off\|default` | Whether its volumes download on their own (default on) |
 | `books settings root <id> <name>\|none` | The books download folder it goes to, or `none` for the fill order |
 
@@ -244,6 +247,9 @@ MANGA list and MAL's manga list of the accounts in `anilist_usernames` and `mal_
 nyaanchiver books search "apothecary diaries"
 nyaanchiver books add 107136
 nyaanchiver books settings root 107136 manga
+nyaanchiver books candidates 107136
+nyaanchiver books candidate 107136 1890123
+nyaanchiver books download 107136 1890123
 ```
 
 ## Queues

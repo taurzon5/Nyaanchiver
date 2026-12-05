@@ -308,6 +308,10 @@ type Config struct {
 	// and MAL's manga list, as download_statuses for anime. Empty reads no reading list: only the
 	// titles added by hand are followed.
 	BookStatuses []string `json:"book_statuses"`
+	// BookFormats are the formats wanted per kind ("manga", "light_novel"), preferred first: a release
+	// with a volume in several formats takes the first one listed (the books spec, section 2). Empty
+	// is nyaa.DefaultBookFormats.
+	BookFormats map[string][]string `json:"book_formats,omitempty"`
 	// IncompleteMinFreeDiskGB is MinFreeDiskGB for the IncompletePath volume, in GiB. Only checked
 	// when that folder is on another filesystem than the library.
 	IncompleteMinFreeDiskGB int `json:"incomplete_min_free_disk_gb"`

@@ -5,6 +5,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/taurzon5/Nyaanchiver/src/internal/nyaa"
 	"github.com/taurzon5/Nyaanchiver/src/internal/state"
 )
 
@@ -87,6 +88,95 @@ func (s *BookStore) loadLocked() (map[int]BookTitle, error) {
 	all, err := state.DecodeMap[int, BookTitle](rows, state.ParseIntKey)
 	if err != nil {
 		return nil, fmt.Errorf("parse book titles: %w", err)
+	}
+	return all, nil
+}
+
+// BookDownloadsFileName names the book_downloads table (a table of state.db): one record per book
+// torrent the app added. It is the OP/ED pattern (decisions/211): written before the add, and read
+// by organize, the orphan sweep, the failure path and the removal, since a book torrent has no
+// episode record (decisions/231).
+const BookDownloadsFileName = "book_downloads.json"
+
+// The ways a book torrent was taken.
+const (
+	BookOriginHand = "hand"
+	BookOriginAuto = "auto"
+)
+
+// BookDownload is one book torrent the app added.
+type BookDownload struct {
+	// Hash is the torrent's info hash, lower case: the row's key.
+	Hash    string `json:"hash"`
+	MediaID int    `json:"media_id"`
+	// Name is the title's name when added.
+	Name string `json:"name"`
+	// Kind is the files' kind (nyaa.BookFileManga, nyaa.BookFileLightNovel): the Komga folder.
+	Kind    string `json:"kind"`
+	Release string `json:"release"`
+	NyaaID  int    `json:"nyaa_id,omitempty"`
+	// Files are the torrent paths taken; every other file is skipped (decisions/165).
+	Files []string `json:"files"`
+	// Volumes and Chapters are what the taken files hold, read from their names.
+	Volumes  []nyaa.NumberRange `json:"volumes,omitempty"`
+	Chapters []nyaa.NumberRange `json:"chapters,omitempty"`
+	Format   string             `json:"format,omitempty"`
+	// SizeBytes is the taken files' size.
+	SizeBytes int64     `json:"size_bytes"`
+	Origin    string    `json:"origin"`
+	AddedAt   time.Time `json:"added_at"`
+	// Released is set when disable_seeding took the finished torrent out of qBittorrent: its files
+	// stay in the books folder, its placement with them.
+	Released bool `json:"released,omitempty"`
+}
+
+// BookDownloadStore is the book_downloads table: one BookDownload per info hash.
+type BookDownloadStore struct {
+	table *state.Table
+	mu    sync.Mutex
+}
+
+// NewBookDownloadStore opens the store in the database of path's folder.
+func NewBookDownloadStore(path string) *BookDownloadStore {
+	return &BookDownloadStore{table: state.ForFile(path, state.Map, state.ParseMap[string, BookDownload](state.StringKey))}
+}
+
+// All returns every book torrent, by lower-case info hash.
+func (s *BookDownloadStore) All() (map[string]BookDownload, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.loadLocked()
+}
+
+// Update runs change over the records and saves the rows it changed; an error saves nothing.
+func (s *BookDownloadStore) Update(change func(map[string]BookDownload) error) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	all, err := s.loadLocked()
+	if err != nil {
+		return err
+	}
+	if err := change(all); err != nil {
+		return err
+	}
+	rows, err := state.EncodeMap(all, state.StringKey)
+	if err != nil {
+		return err
+	}
+	if err := s.table.Save(rows); err != nil {
+		return fmt.Errorf("write book downloads: %w", err)
+	}
+	return nil
+}
+
+func (s *BookDownloadStore) loadLocked() (map[string]BookDownload, error) {
+	rows, err := s.table.Rows()
+	if err != nil {
+		return nil, fmt.Errorf("read book downloads: %w", err)
+	}
+	all, err := state.DecodeMap[string, BookDownload](rows, state.ParseStringKey)
+	if err != nil {
+		return nil, fmt.Errorf("parse book downloads: %w", err)
 	}
 	return all, nil
 }

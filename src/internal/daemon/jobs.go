@@ -285,6 +285,10 @@ func (q *JobQueue) executeJob(job *Job, backend torrents.TorrentBackend, librari
 		// must still be asked to import what it left (decisions/152).
 		_, inClient := backend.Get(p.Hash)
 		toShoko := inClient && shokoTakesTorrent(configs, backend, q.shoko, p.Hash)
+		// A book is never Shoko's, whatever folder it is in (decisions/231).
+		if _, book := bookDownloadByHash(p.Hash); book {
+			toShoko = false
+		}
 		if !organizeTorrent(p.Hash, backend, librarian, q.fileManager, configs, toShoko) {
 			return false, false
 		}
@@ -374,6 +378,10 @@ func organizeTorrent(hash string, backend torrents.TorrentBackend, librarian fil
 	}
 	if !info.Completed {
 		return false // not seeding yet, retry
+	}
+	// A book torrent has no episode record either, and is never Shoko's (decisions/231).
+	if rec, ok := bookDownloadByHash(hash); ok {
+		return organizeBook(hash, backend, configs, rec)
 	}
 	// An OP/ED torrent has no episode record to write paths into (decisions/211).
 	if rec, ok := opedRecordByHash(hash); ok {

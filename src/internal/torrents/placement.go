@@ -40,6 +40,10 @@ const (
 	// PlacementExtras is a torrent the app takes only an anime's creditless openings and endings
 	// from: <series>/Extras/<file>, every other file skipped (decisions/211).
 	PlacementExtras = "extras"
+	// PlacementBook is a book torrent (the books spec): every taken file flat in the series folder,
+	// <books folder>/Manga/<series>/<file> or Light Novels/<series>/<file>, since Komga reads each
+	// subfolder as a series of its own (decisions/231).
+	PlacementBook = "book"
 )
 
 // ErrPlacedFileMissing is the stop error of a finished torrent whose library file is gone: deleted
@@ -93,7 +97,7 @@ type PlacementRequest struct {
 	// root), kept for its tvshow.nfo: organize never calls AniList (decisions/068).
 	SeriesName string `json:"series_name,omitempty"`
 	SeriesID   int    `json:"series_id,omitempty"`
-	// Kind is PlacementEpisode, PlacementMovie, PlacementPack or PlacementExtras.
+	// Kind is PlacementEpisode, PlacementMovie, PlacementPack, PlacementExtras or PlacementBook.
 	Kind string `json:"kind"`
 	// Season is the season number for PlacementEpisode (the Season NN folder). >= 1.
 	Season int `json:"season,omitempty"`
@@ -343,7 +347,7 @@ func (s *placementStore) register(req PlacementRequest) (Placement, error) {
 		return Placement{}, fmt.Errorf("placement for %q needs a hash and a series folder relative to the library", req.Hash)
 	}
 	switch req.Kind {
-	case PlacementEpisode, PlacementMovie, PlacementPack, PlacementExtras:
+	case PlacementEpisode, PlacementMovie, PlacementPack, PlacementExtras, PlacementBook:
 	default:
 		return Placement{}, fmt.Errorf("unknown placement kind %q", req.Kind)
 	}
@@ -618,6 +622,8 @@ func planFiles(req PlacementRequest, torrentPaths []string, exists func(string) 
 			rel = filepath.Join("Specials", flatName(clean))
 		case PlacementExtras:
 			rel = filepath.Join("Extras", flatName(clean))
+		case PlacementBook:
+			rel = flatName(clean)
 		default:
 			season := req.Season
 			if season < 1 {

@@ -103,7 +103,7 @@ func handleBook(server *Server) http.HandlerFunc {
 		}
 		switch r.Method {
 		case http.MethodGet:
-			view, err := daemon.GetBook(id)
+			view, err := daemon.GetBook(server.Torrents, id)
 			if err != nil {
 				writeBookError(w, err)
 				return
@@ -133,7 +133,7 @@ func handleBookSettings(server *Server) http.HandlerFunc {
 		}
 		switch r.Method {
 		case http.MethodGet:
-			view, err := daemon.GetBook(id)
+			view, err := daemon.GetBook(server.Torrents, id)
 			if err != nil {
 				writeBookError(w, err)
 				return
@@ -171,6 +171,91 @@ func bookID(w http.ResponseWriter, r *http.Request) (int, bool) {
 	return id, true
 }
 
+// handleBookCandidates is GET /books/{id}/candidates?q=: the title's releases on Nyaa's Literature
+// (English-translated), biggest first, each with what its name says; q searches that instead of the
+// title's names. CLI `books candidates`.
+func handleBookCandidates(server *Server) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			JSONError(w, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "Only GET method is allowed")
+			return
+		}
+		id, ok := bookID(w, r)
+		if !ok {
+			return
+		}
+		out, err := daemon.BookCandidates(id, r.URL.Query().Get("q"))
+		if err != nil {
+			writeBookError(w, err)
+			return
+		}
+		JSONSuccess(w, http.StatusOK, out)
+	}
+}
+
+// handleBookCandidateFiles is GET /books/{id}/candidates/{nyaaId}: the release's files, each with its
+// kind, format and volumes, and whether a download takes it by default. CLI `books candidate`.
+func handleBookCandidateFiles(server *Server) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			JSONError(w, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "Only GET method is allowed")
+			return
+		}
+		if _, ok := bookID(w, r); !ok {
+			return
+		}
+		nyaaID, err := strconv.Atoi(r.PathValue("nyaaId"))
+		if err != nil || nyaaID <= 0 {
+			JSONError(w, http.StatusBadRequest, "INVALID_ID", "Invalid Nyaa id")
+			return
+		}
+		configs, err := server.FileManager.LoadConfigs()
+		if err != nil {
+			JSONInternalError(w, err)
+			return
+		}
+		out, err := daemon.GetBookCandidateFiles(configs, nyaaID)
+		if err != nil {
+			writeBookError(w, err)
+			return
+		}
+		JSONSuccess(w, http.StatusOK, out)
+	}
+}
+
+// handleBookDownload is POST /books/{id}/download {nyaa_id, magnet?, name?, size_bytes?,
+// skip_files?}: adds the release into the title's books folder (201, its record). A title not
+// followed is followed by hand. 409 NO_BOOKS_FOLDER, ALREADY_TAKEN; 400 NOT_A_BOOK_RELEASE; 404
+// NO_CANDIDATE when neither a recent search nor the body gives the release. CLI `books download`.
+func handleBookDownload(server *Server) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			JSONError(w, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "Only POST method is allowed")
+			return
+		}
+		id, ok := bookID(w, r)
+		if !ok {
+			return
+		}
+		var body daemon.BookDownloadRequest
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.NyaaID <= 0 {
+			JSONError(w, http.StatusBadRequest, "INVALID_BODY", "The body must name the release: {\"nyaa_id\": <id>}")
+			return
+		}
+		configs, err := server.FileManager.LoadConfigs()
+		if err != nil {
+			JSONInternalError(w, err)
+			return
+		}
+		rec, err := daemon.DownloadBook(configs, server.Torrents, id, body)
+		if err != nil {
+			writeBookError(w, err)
+			return
+		}
+		JSONSuccess(w, http.StatusCreated, rec)
+	}
+}
+
 // writeBookError maps the books side's errors to their status and code.
 func writeBookError(w http.ResponseWriter, err error) {
 	switch {
@@ -184,7 +269,17 @@ func writeBookError(w http.ResponseWriter, err error) {
 		JSONError(w, http.StatusConflict, "ON_A_LIST", err.Error())
 	case errors.Is(err, daemon.ErrNotABooksFolder):
 		JSONError(w, http.StatusBadRequest, "NOT_A_BOOKS_FOLDER", err.Error())
-	case errors.Is(err, daemon.ErrNoBookStore):
+	case errors.Is(err, daemon.ErrNoBooksFolder):
+		JSONError(w, http.StatusConflict, "NO_BOOKS_FOLDER", err.Error())
+	case errors.Is(err, daemon.ErrBookTaken):
+		JSONError(w, http.StatusConflict, "ALREADY_TAKEN", err.Error())
+	case errors.Is(err, daemon.ErrNotABookRelease):
+		JSONError(w, http.StatusBadRequest, "NOT_A_BOOK_RELEASE", err.Error())
+	case errors.Is(err, daemon.ErrBookNoCandidate):
+		JSONError(w, http.StatusNotFound, "NO_CANDIDATE", err.Error())
+	case errors.Is(err, daemon.ErrInsufficientDiskSpace):
+		JSONDownloadError(w, err, "DOWNLOAD_FAILED")
+	case errors.Is(err, daemon.ErrNoBookStore), errors.Is(err, daemon.ErrNoBookDownloads):
 		JSONError(w, http.StatusServiceUnavailable, "BOOKS_UNAVAILABLE", err.Error())
 	case errors.Is(err, daemon.ErrBookSetting):
 		JSONError(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())

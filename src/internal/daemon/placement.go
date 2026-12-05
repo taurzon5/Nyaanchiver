@@ -362,8 +362,13 @@ func pruneOrphanPlacements(backend torrents.TorrentBackend, saved []files.Episod
 	if pending["*"] {
 		return
 	}
-	// An OP/ED torrent has no episode record: the op_ed table references it (decisions/211).
+	// An OP/ED torrent has no episode record: the op_ed table references it (decisions/211). A book
+	// torrent neither: book_downloads does (decisions/231).
 	oped, ok := opedReferencedHashes()
+	if !ok {
+		return
+	}
+	books, ok := bookReferencedHashes()
 	if !ok {
 		return
 	}
@@ -380,7 +385,7 @@ func pruneOrphanPlacements(backend torrents.TorrentBackend, saved []files.Episod
 			continue
 		}
 		// Unresolved paths (no session yet) would be relative to the process's working dir.
-		if inSession || referenced[p.Hash] || pending[strings.ToLower(p.Hash)] || oped[strings.ToLower(p.Hash)] || now.Sub(p.CreatedAt) < orphanPlacementGrace || !filepath.IsAbs(p.SeriesDir) {
+		if inSession || referenced[p.Hash] || pending[strings.ToLower(p.Hash)] || oped[strings.ToLower(p.Hash)] || books[strings.ToLower(p.Hash)] || now.Sub(p.CreatedAt) < orphanPlacementGrace || !filepath.IsAbs(p.SeriesDir) {
 			continue
 		}
 		if err := torrents.RemovePlacedFiles(p); err != nil {
