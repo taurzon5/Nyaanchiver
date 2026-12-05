@@ -46,3 +46,26 @@ func TestBooksList(t *testing.T) {
 		}
 	}
 }
+
+// `books --account alice --kind manga` keeps the manga on alice's list; the On column names where a
+// title is followed from.
+func TestBooksListFilters(t *testing.T) {
+	srv, _ := opedServer(t, map[string]any{"enabled": true, "titles": []map[string]any{
+		{"media_id": 1, "name": "On Alice", "kind": "manga", "lists": []map[string]any{{"account": "anilist:alice", "status": "CURRENT"}}, "auto_downloads": true},
+		{"media_id": 2, "name": "On Bob", "kind": "manga", "lists": []map[string]any{{"account": "mal:bob", "status": "CURRENT"}}, "auto_downloads": true},
+		{"media_id": 3, "name": "Alice Novel", "kind": "light_novel", "lists": []map[string]any{{"account": "anilist:alice", "status": "PLANNING"}}, "auto_downloads": true},
+	}})
+	stdout, _, err := runCLI(t, "--endpoint", srv.URL, "books", "--account", "alice", "--kind", "manga")
+	if err != nil {
+		t.Fatalf("books: %v", err)
+	}
+	if !strings.Contains(stdout, "On Alice") || strings.Contains(stdout, "On Bob") || strings.Contains(stdout, "Alice Novel") {
+		t.Errorf("filtered list:\n%s", stdout)
+	}
+	if !strings.Contains(stdout, "anilist:alice") {
+		t.Errorf("want the list named in the On column:\n%s", stdout)
+	}
+	if _, _, err := runCLI(t, "--endpoint", srv.URL, "books", "--kind", "comic"); err == nil {
+		t.Error("an unknown kind was accepted")
+	}
+}

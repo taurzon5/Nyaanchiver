@@ -304,6 +304,10 @@ type Config struct {
 	// checked and their volumes downloaded. Off by default. Titles can be added by hand either way;
 	// nothing downloads while it is off.
 	BooksEnabled bool `json:"books_enabled"`
+	// BookStatuses are the reading-list statuses whose titles are followed, on AniList's MANGA list
+	// and MAL's manga list, as download_statuses for anime. Empty reads no reading list: only the
+	// titles added by hand are followed.
+	BookStatuses []string `json:"book_statuses"`
 	// IncompleteMinFreeDiskGB is MinFreeDiskGB for the IncompletePath volume, in GiB. Only checked
 	// when that folder is on another filesystem than the library.
 	IncompleteMinFreeDiskGB int `json:"incomplete_min_free_disk_gb"`
@@ -916,6 +920,7 @@ func DefaultConfig() *Config {
 		ExcludedLists:           []string{},
 		DownloadCustomLists:     []CustomListSource{},
 		DownloadStatuses:        []string{"CURRENT", "REPEATING"},
+		BookStatuses:            []string{"CURRENT", "PLANNING"},
 		DownloadMediaStatuses:   []string{"RELEASING", "FINISHED"},
 		DeleteStatuses:          []string{},
 		Notifications:           NotificationsConfig{Webhooks: []WebhookPreset{}, BatchWindowSeconds: 60},

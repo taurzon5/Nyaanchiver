@@ -23,6 +23,10 @@ func booksCommand() *cli.Command {
 		Description: "Book titles are AniList manga, one-shots and light novels, followed apart from anime.\n" +
 			"Books are off until `config set books_enabled true`; titles can be added by hand either way.\n" +
 			"Their volumes go to the download folders of kind books (`config set download_roots …`).",
+		Flags: []cli.Flag{
+			&cli.StringSliceFlag{Name: "account", Usage: "Only titles on this account's reading list: `USER` or SOURCE:USER (anilist:alice, mal:alice); repeat for several"},
+			&cli.StringFlag{Name: "kind", Usage: "Only this kind: manga or light-novel"},
+		},
 		Action: handleBooks,
 		Commands: []*cli.Command{
 			{
@@ -72,33 +76,85 @@ func booksCommand() *cli.Command {
 	}
 }
 
-func handleBooks(_ context.Context, _ *cli.Command) error {
+func handleBooks(_ context.Context, c *cli.Command) error {
+	kind := ""
+	switch c.String("kind") {
+	case "":
+	case "manga":
+		kind = anilist.BookKindManga
+	case "light-novel", "light_novel", "ln":
+		kind = anilist.BookKindLightNovel
+	default:
+		return &cliError{exitCode: 2, code: "INVALID_ARGUMENT", message: "--kind must be manga or light-novel"}
+	}
 	st, err := getClient().Books()
 	if err != nil {
 		return mapClientError(err)
 	}
+	var titles []daemon.BookView
+	for _, b := range st.Titles {
+		if (kind == "" || b.Kind == kind) && onAccounts(b, c.StringSlice("account")) {
+			titles = append(titles, b)
+		}
+	}
 	if outputJSON {
+		st.Titles = titles
 		outputJSONResponse(st)
 		return nil
 	}
 	if !st.Enabled {
 		fmt.Println("Books are off: `config set books_enabled true` turns them on.")
 	}
+	if st.CheckError != "" {
+		fmt.Printf("The last book check couldn't read a reading list: %s\n", st.CheckError)
+	}
 	if st.MediaError != "" {
 		fmt.Printf("AniList couldn't be read (%s): saved names shown.\n", st.MediaError)
 	}
-	if len(st.Titles) == 0 {
-		fmt.Println("No book titles followed. Add one with `books search <term>` and `books add <id>`.")
+	if len(titles) == 0 {
+		fmt.Println("No book titles followed. Add one with `books search <term>` and `books add <id>`, or turn books on to read your reading lists.")
 		return nil
 	}
 	t := table.NewWriter()
 	t.SetOutputMirror(os.Stdout)
-	t.AppendHeader(table.Row{"ID", "Title", "Kind", "Volumes", "Auto-download", "Folder"})
-	for _, b := range st.Titles {
-		t.AppendRow(table.Row{b.MediaID, bookTitle(b), bookKindLabel(b.Kind), bookVolumes(b.Media), onOff(b.AutoDownloads), bookRoot(b)})
+	t.AppendHeader(table.Row{"ID", "Title", "Kind", "Volumes", "On", "Auto-download", "Folder"})
+	for _, b := range titles {
+		t.AppendRow(table.Row{b.MediaID, bookTitle(b), bookKindLabel(b.Kind), bookVolumes(b.Media), bookOn(b), onOff(b.AutoDownloads), bookRoot(b)})
 	}
 	t.Render()
+	if st.ListsReadAt != nil {
+		fmt.Printf("Reading lists read at %s\n", st.ListsReadAt.Local().Format("2006-01-02 15:04"))
+	}
 	return nil
+}
+
+// onAccounts says whether the title is on one of the accounts' reading lists (all when none named).
+// A bare USER matches it on either source.
+func onAccounts(b daemon.BookView, accounts []string) bool {
+	if len(accounts) == 0 {
+		return true
+	}
+	for _, want := range accounts {
+		for _, l := range b.Lists {
+			_, user, _ := strings.Cut(l.Account, ":")
+			if strings.EqualFold(l.Account, want) || strings.EqualFold(user, want) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// bookOn says where the title is followed from: by hand, and the reading lists it is on.
+func bookOn(b daemon.BookView) string {
+	var on []string
+	if b.ByHand {
+		on = append(on, "by hand")
+	}
+	for _, l := range b.Lists {
+		on = append(on, l.Account)
+	}
+	return strings.Join(on, ", ")
 }
 
 func handleBooksSearch(_ context.Context, c *cli.Command) error {
@@ -239,11 +295,12 @@ func printBook(b daemon.BookView) {
 		fmt.Printf("Status: %s\n", b.Media.Status)
 		fmt.Printf("Volumes: %s\n", bookVolumes(b.Media))
 	}
-	added := "from a reading list"
 	if b.ByHand {
-		added = "by hand, " + b.AddedAt.Local().Format("2006-01-02")
+		fmt.Printf("Added by hand: %s\n", b.AddedAt.Local().Format("2006-01-02"))
 	}
-	fmt.Printf("Added: %s\n", added)
+	for _, l := range b.Lists {
+		fmt.Printf("On %s: %s, %d volumes and %d chapters read\n", l.Account, strings.ToLower(l.Status), l.ProgressVolumes, l.Progress)
+	}
 	own := "default"
 	if b.AutoDownload != nil {
 		own = "its own"

@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/taurzon5/Nyaanchiver/src/internal/anilist"
 	"github.com/taurzon5/Nyaanchiver/src/internal/daemon"
 	"github.com/taurzon5/Nyaanchiver/src/internal/files"
 	"github.com/taurzon5/Nyaanchiver/src/internal/logger"
@@ -211,6 +212,21 @@ func handleUpdateConfig(server *Server) http.HandlerFunc {
 		if config.LogMaxSizeMB < 0 || config.LogMaxFiles < 0 || config.LogMaxAgeDays < 0 {
 			JSONError(w, http.StatusBadRequest, "VALIDATION_ERROR", "Log size, file count and age must be non-negative")
 			return
+		}
+
+		// A body without book_statuses (a tab older than the setting) keeps the saved ones; an empty
+		// list is "read no reading list".
+		if config.BookStatuses == nil {
+			config.BookStatuses = previous.BookStatuses
+		}
+		for _, s := range config.BookStatuses {
+			switch anilist.MediaListStatus(s) {
+			case anilist.MediaListStatusCurrent, anilist.MediaListStatusPlanning, anilist.MediaListStatusCompleted,
+				anilist.MediaListStatusDropped, anilist.MediaListStatusPaused, anilist.MediaListStatusRepeating:
+			default:
+				JSONError(w, http.StatusBadRequest, "VALIDATION_ERROR", fmt.Sprintf("Book status %q is not one of CURRENT, PLANNING, COMPLETED, DROPPED, PAUSED, REPEATING", s))
+				return
+			}
 		}
 
 		// Saved in the fallback order; a body without them (a tab older than the setting) saves

@@ -180,6 +180,8 @@ func writeBookError(w http.ResponseWriter, err error) {
 		JSONError(w, http.StatusNotFound, "NOT_FOUND", err.Error())
 	case errors.Is(err, daemon.ErrBookNotFollowed):
 		JSONError(w, http.StatusNotFound, "NOT_FOLLOWED", err.Error())
+	case errors.Is(err, daemon.ErrBookOnList):
+		JSONError(w, http.StatusConflict, "ON_A_LIST", err.Error())
 	case errors.Is(err, daemon.ErrNotABooksFolder):
 		JSONError(w, http.StatusBadRequest, "NOT_A_BOOKS_FOLDER", err.Error())
 	case errors.Is(err, daemon.ErrNoBookStore):

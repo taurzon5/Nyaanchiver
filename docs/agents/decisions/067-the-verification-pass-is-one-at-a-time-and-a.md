@@ -40,3 +40,8 @@ lets go (after it swapped the flag off) may still wait for the next tick, as for
 **Amendment (see [#215](215-a-file-already-on-disk-is-tied-to-its-nyaa.md)):** the search queue's worker also takes `verificationMu` (`holdCheckLock`, the
 same holder as a queued search) for each adoption of found files on disk, only while it writes the
 records, the placement and the add; a check refused meanwhile is kicked when it lets go.
+
+**Amendment (see [#230](230-the-book-check-runs-right-after-each-anime-check.md)):** the book check
+holds the same lock. It runs right after each anime check and takes the lock with `TryLock`; busy,
+it skips that round. It lets go through `releaseVerification`, so a check refused meanwhile still
+runs.

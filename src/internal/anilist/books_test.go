@@ -52,3 +52,85 @@ func TestBookMedia_KindAndName(t *testing.T) {
 		t.Error("a title with no names")
 	}
 }
+
+// fakeReadingLists answers AniList's MANGA list for user "reader" (one manga, 3 volumes read), MAL's
+// manga list for user "malreader" (MAL manga 1 and 2: reading and dropped) and the id mapping (MAL
+// manga 1 is AniList 30001; MAL manga 2 has none). Every request goes into sent.
+func fakeReadingLists(t *testing.T, sent *[]string) {
+	t.Helper()
+	restore := MockAniListDo(func(req *http.Request) (*http.Response, error) {
+		var payload string
+		if strings.Contains(req.URL.Host, "myanimelist") {
+			*sent = append(*sent, req.URL.String())
+			payload = `[{"manga_id":1,"status":1,"num_read_volumes":2,"num_read_chapters":15,"is_rereading":0},` +
+				`{"manga_id":2,"status":4,"num_read_volumes":0,"num_read_chapters":0,"is_rereading":0}]`
+		} else {
+			body, _ := io.ReadAll(req.Body)
+			*sent = append(*sent, string(body))
+			switch {
+			case strings.Contains(string(body), "GetReadingList"):
+				payload = `{"data":{"Page":{"pageInfo":{"hasNextPage":false},"mediaList":[{"status":"CURRENT","progress":20,"progressVolumes":3,` +
+					`"media":{"id":30013,"status":"RELEASING","format":"MANGA","title":{"romaji":"ONE PIECE"},"synonyms":[]}}]}}}`
+			case strings.Contains(string(body), "MapMALMangaIDs"):
+				payload = `{"data":{"Page":{"media":[{"id":30001,"idMal":1}]}}}`
+			default:
+				payload = `{"data":{"Page":{"media":[{"id":30001,"status":"FINISHED","format":"NOVEL","title":{"romaji":"Mapped Novel"},"synonyms":[],"volumes":5}]}}}`
+			}
+		}
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(payload))}, nil
+	})
+	t.Cleanup(restore)
+}
+
+// AniList's reading list is the MANGA list, with the volumes read, and it never touches the anime
+// list caches (decisions/229).
+func TestGetReadingList(t *testing.T) {
+	var sent []string
+	fakeReadingLists(t, &sent)
+	list, err := GetReadingList("reader", []string{"CURRENT", "PLANNING"})
+	if err != nil || len(list) != 1 {
+		t.Fatalf("list = %+v, %v", list, err)
+	}
+	if e := list[0]; e.Media.Id != 30013 || e.ProgressVolumes != 3 || e.Progress != 20 || e.Status != MediaListStatusCurrent {
+		t.Errorf("entry = %+v", e)
+	}
+	if !strings.Contains(sent[0], "type: MANGA") {
+		t.Errorf("the list query didn't ask for MANGA: %s", sent[0])
+	}
+	if _, ok := passListCache.getStale(readingListKey("anilist", "reader", []string{"CURRENT", "PLANNING"})); ok {
+		t.Error("the reading list landed in the anime list cache")
+	}
+	// The second read in the TTL is the cache's.
+	if _, err := GetReadingList("reader", []string{"CURRENT", "PLANNING"}); err != nil || len(sent) != 1 {
+		t.Errorf("second read: %v, %d requests", err, len(sent))
+	}
+	if list, err := GetReadingList("reader", nil); err != nil || list != nil {
+		t.Errorf("no statuses = %v %v, want nothing read", list, err)
+	}
+}
+
+// MAL's manga list keeps the statuses asked, maps MAL manga ids through their own cache (not the MAL
+// anime id map: the two namespaces overlap), and drops what AniList has no counterpart for.
+func TestGetMALReadingList(t *testing.T) {
+	var sent []string
+	fakeReadingLists(t, &sent)
+	list, err := GetMALReadingList("malreader", []string{"CURRENT"})
+	if err != nil || len(list) != 1 {
+		t.Fatalf("list = %+v, %v", list, err)
+	}
+	if e := list[0]; e.Media.Id != 30001 || e.Media.Kind() != BookKindLightNovel || e.ProgressVolumes != 2 || e.Progress != 15 {
+		t.Errorf("entry = %+v", e)
+	}
+	if !strings.Contains(sent[0], "/mangalist/malreader/load.json") {
+		t.Errorf("first request = %s, want MAL's manga list", sent[0])
+	}
+	if _, ok := malIDMapCache.getStale("1"); ok {
+		t.Error("a MAL manga id landed in the MAL anime id map")
+	}
+	// Dropped (MAL manga 2) wasn't asked for: no mapping request for it.
+	for _, s := range sent {
+		if strings.Contains(s, "MapMALMangaIDs") && strings.Contains(s, "2]") {
+			t.Errorf("mapped a title outside the statuses: %s", s)
+		}
+	}
+}

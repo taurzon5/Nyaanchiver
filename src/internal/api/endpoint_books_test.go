@@ -181,3 +181,85 @@ func TestBooks_Remove(t *testing.T) {
 		t.Fatalf("second remove = %d, want 404", rec.Code)
 	}
 }
+
+// A title on a reading list is followed with its lists; it can't be removed here (409 ON_A_LIST),
+// its settings give it a record, and back to the defaults the record goes. Added by hand too, removing
+// it by hand leaves it followed through the list.
+func TestBooks_ListTitles(t *testing.T) {
+	var sent []string
+	fakeBooksAniList(t, &sent)
+	cfg := files.DefaultConfig()
+	cfg.BooksEnabled = true
+	cfg.AnilistUsernames = []string{"reader"}
+	server := booksServer(t, cfg)
+	restore := anilist.MockAniListDo(func(req *http.Request) (*http.Response, error) {
+		body, _ := io.ReadAll(req.Body)
+		payload := `{"data":{"Page":{"media":[]}}}`
+		if strings.Contains(string(body), "GetReadingList") {
+			payload = `{"data":{"Page":{"pageInfo":{"hasNextPage":false},"mediaList":[{"status":"CURRENT","progress":5,"progressVolumes":1,` +
+				`"media":{"id":30013,"status":"RELEASING","format":"MANGA","title":{"english":"One Piece"},"synonyms":[]}}]}}}`
+		}
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(payload))}, nil
+	})
+	defer restore()
+	daemon.BookVerification(t.Context(), server.FileManager)
+	defer daemon.BookVerification(t.Context(), &mockFileManager{configs: files.DefaultConfig()}) // books off: clears the check
+
+	rec := booksRequest(t, handleBooks(server), http.MethodGet, "/api/v1/books", "", "")
+	var resp struct {
+		Data daemon.BooksStatus `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatal(err)
+	}
+	if len(resp.Data.Titles) != 1 || resp.Data.ListsReadAt == nil || len(resp.Data.Titles[0].Lists) != 1 || resp.Data.Titles[0].ByHand {
+		t.Fatalf("GET /books = %+v", resp.Data)
+	}
+	if rec := booksRequest(t, handleBook(server), http.MethodDelete, "/api/v1/books/30013", "", "30013"); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "ON_A_LIST") {
+		t.Fatalf("remove a list title = %d %s, want 409 ON_A_LIST", rec.Code, rec.Body.String())
+	}
+	h := handleBookSettings(server)
+	if rec := booksRequest(t, h, http.MethodPut, "/api/v1/books/30013/settings", `{"auto_download":"off"}`, "30013"); rec.Code != http.StatusOK {
+		t.Fatalf("settings of a list title = %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := booksRequest(t, h, http.MethodPut, "/api/v1/books/30013/settings", `{"auto_download":"default"}`, "30013"); rec.Code != http.StatusOK {
+		t.Fatalf("back to default = %d %s", rec.Code, rec.Body.String())
+	}
+	if ids, _ := daemon.FollowedBookIDs(); !ids[30013] {
+		t.Error("the list title stopped being followed")
+	}
+	// By hand too (its media comes from the list's read), then removed by hand: still followed.
+	if rec := booksRequest(t, handleBooks(server), http.MethodPost, "/api/v1/books", `{"media_id":30013}`, ""); rec.Code != http.StatusCreated {
+		t.Fatalf("add a list title by hand = %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := booksRequest(t, handleBook(server), http.MethodDelete, "/api/v1/books/30013", "", "30013"); rec.Code != http.StatusOK {
+		t.Fatalf("remove it by hand = %d %s", rec.Code, rec.Body.String())
+	}
+	if ids, _ := daemon.FollowedBookIDs(); !ids[30013] {
+		t.Error("removed by hand, the list title stopped being followed")
+	}
+}
+
+// book_statuses: AniList's list statuses only; a body without the field (a tab older than it) keeps
+// the saved ones, and an empty list is kept as "read no reading list".
+func TestUpdateConfig_BookStatuses(t *testing.T) {
+	saved := files.DefaultConfig()
+	saved.CompletedAnimePath = t.TempDir()
+	saved.BookStatuses = []string{"CURRENT"}
+	fm := &mockFileManager{configs: saved}
+	server := &Server{State: daemon.NewState(), FileManager: fm}
+
+	c := *saved
+	c.BookStatuses = []string{"READING"}
+	if w := putConfig(t, server, &c); w.Code != http.StatusBadRequest {
+		t.Fatalf("an unknown status = %d, want 400", w.Code)
+	}
+	c.BookStatuses = nil
+	if w := putConfig(t, server, &c); w.Code != http.StatusOK || len(fm.configs.BookStatuses) != 1 || fm.configs.BookStatuses[0] != "CURRENT" {
+		t.Fatalf("absent = %d %v, want the saved [CURRENT]", w.Code, fm.configs.BookStatuses)
+	}
+	c.BookStatuses = []string{}
+	if w := putConfig(t, server, &c); w.Code != http.StatusOK || fm.configs.BookStatuses == nil || len(fm.configs.BookStatuses) != 0 {
+		t.Fatalf("empty = %d %v, want kept empty", w.Code, fm.configs.BookStatuses)
+	}
+}

@@ -39,6 +39,7 @@ func (server *Server) startCheck() {
 
 		ctx := context.Background()
 		daemon.AnimeVerification(ctx, server.FileManager, server.State, server.JobQueue, server.Torrents, server.Librarian)
+		daemon.BookVerification(ctx, server.FileManager)
 
 		// Restore status after verification completes
 		// Only restore to running if it was running before, otherwise keep it as is

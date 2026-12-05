@@ -24,3 +24,6 @@ so a list costs `ceil(N/50)` per fetch. Cheap for watching lists; a big `COMPLET
 
 **Don't "fix" by:** returning the partial list on a failed page; asking for `perPage` above 50
 (AniList caps it at 50); dropping the cap to "trust hasNextPage".
+
+**Amendment (see [#230](230-the-book-check-runs-right-after-each-anime-check.md)):** `GetReadingList` (the books' AniList MANGA list) goes through
+`fetchMediaListPages` too, all or nothing, and falls back to its stale copy.

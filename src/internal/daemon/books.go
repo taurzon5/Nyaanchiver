@@ -1,14 +1,17 @@
 package daemon
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"sort"
+	"strings"
 	"sync/atomic"
 	"time"
 
 	"github.com/taurzon5/Nyaanchiver/src/internal/anilist"
 	"github.com/taurzon5/Nyaanchiver/src/internal/files"
+	"github.com/taurzon5/Nyaanchiver/src/internal/logger"
 )
 
 // The books side (the books spec, build step 3): titles and their records, kept apart from the
@@ -27,6 +30,7 @@ var (
 	ErrBookNotFound    = errors.New("AniList knows no manga or light novel with this id")
 	ErrBookFollowed    = errors.New("this title was already added by hand")
 	ErrBookNotFollowed = errors.New("this title is not followed")
+	ErrBookOnList      = errors.New("this title is on a reading list: take it off the list on AniList or MyAnimeList")
 	ErrNotABooksFolder = errors.New("no books download folder has this name")
 	ErrBookSetting     = errors.New("auto_download must be on, off or default")
 )
@@ -38,26 +42,152 @@ const (
 	BookSettingDefault = "default"
 )
 
-// BookView is a followed title as the API shows it: its record and what AniList says of it now.
+// ReadingSource is one reading list a title is on.
+type ReadingSource struct {
+	// Account is "anilist:<user>" or "mal:<user>".
+	Account string `json:"account"`
+	Status  string `json:"status"`
+	// ProgressVolumes is the volumes read on that list, Progress the chapters.
+	ProgressVolumes int `json:"progress_volumes"`
+	Progress        int `json:"progress"`
+}
+
+// BookView is a followed title as the API shows it: its record, the reading lists it is on, and
+// what AniList says of it now.
 type BookView struct {
 	files.BookTitle
 	// Media is the title on AniList; nil when AniList couldn't be read (the record's name stands).
 	Media *anilist.BookMedia `json:"media,omitempty"`
+	// Lists are the reading lists the title is on, as the last book check read them.
+	Lists []ReadingSource `json:"lists,omitempty"`
 	// AutoDownloads is the setting the title follows, its own or the default.
 	AutoDownloads bool `json:"auto_downloads"`
 }
 
-// BooksStatus is GET /books: whether books are on, and the followed titles.
+// BooksStatus is GET /books: whether books are on, the followed titles, and the last book check.
 type BooksStatus struct {
 	Enabled bool       `json:"enabled"`
 	Titles  []BookView `json:"titles"`
 	// MediaError says AniList couldn't be read for some titles: they show their saved name.
 	MediaError string `json:"media_error,omitempty"`
+	// ListsReadAt is when the last book check read the reading lists; nil before the first one (or
+	// with books off).
+	ListsReadAt *time.Time `json:"lists_read_at,omitempty"`
+	// CheckError is the last book check's error: its own, never the anime check's.
+	CheckError string `json:"check_error,omitempty"`
 }
 
-// followedBooks is every title the app follows: those added by hand. The reading lists join in the
-// book check (build step 3, slice 3).
-func followedBooks(all map[int]files.BookTitle) []files.BookTitle {
+// listedBook is one title of the reading lists as the last book check merged them.
+type listedBook struct {
+	Media anilist.BookMedia
+	Lists []ReadingSource
+}
+
+// bookCheckResult is the last book check: in memory only, read again every check (decisions/225).
+type bookCheckResult struct {
+	At     time.Time
+	Titles map[int]listedBook
+	Err    string
+}
+
+var lastBookCheck atomic.Pointer[bookCheckResult]
+
+// listedBooks is the last book check's titles; none before the first one or with books off.
+func listedBooks() map[int]listedBook {
+	if r := lastBookCheck.Load(); r != nil {
+		return r.Titles
+	}
+	return nil
+}
+
+// BookVerification is the book check (the books spec, section 11): run right after every anime
+// check, under the same lock, with its own error. It reads the reading lists of every AniList and
+// MAL account in book_statuses, each at most every 30 minutes, and keeps the merged titles in
+// memory. A book problem never fails the anime check. Off with books_enabled false.
+func BookVerification(ctx context.Context, fileManager FileManagerInterface) {
+	if ctx.Err() != nil {
+		return
+	}
+	configs, err := fileManager.LoadConfigs()
+	if err != nil {
+		return // the anime check reports a config it can't read
+	}
+	if !configs.BooksEnabled {
+		lastBookCheck.Store(nil)
+		return
+	}
+	if !verificationMu.TryLock() {
+		// A check or a queued search holds it: the next check reads the lists. Skipped, not waited
+		// for: a queued search can hold it for minutes (decisions/230).
+		logger.Logger.Debug().Msg("Book check skipped: another check or a queued search is running")
+		return
+	}
+	defer releaseVerification()
+
+	titles := map[int]listedBook{}
+	var errs []string
+	// failed are the accounts whose list wasn't read this time: their entries from the last check
+	// are kept, so a failed read never reads as "this title left the list" (decisions/230).
+	failed := map[string]bool{}
+	add := func(account string, list []anilist.ReadingEntry) {
+		for _, e := range list {
+			lb := titles[e.Media.Id]
+			lb.Media = e.Media
+			lb.Lists = append(lb.Lists, ReadingSource{Account: account, Status: string(e.Status), ProgressVolumes: e.ProgressVolumes, Progress: e.Progress})
+			titles[e.Media.Id] = lb
+		}
+	}
+	for _, user := range configs.AnilistUsernames {
+		list, err := anilist.GetReadingList(user, configs.BookStatuses)
+		if err != nil && !errors.Is(err, anilist.ErrFromCache) {
+			errs = append(errs, fmt.Sprintf("AniList %s: %v", user, err))
+			failed["anilist:"+user] = true
+			continue
+		}
+		add("anilist:"+user, list)
+	}
+	for _, user := range configs.MALUsernames {
+		list, err := anilist.GetMALReadingList(user, configs.BookStatuses)
+		switch {
+		case errors.Is(err, anilist.ErrMALEmpty):
+			// No manga on that MAL account, which many use for anime only: no titles and no error.
+			// A list that went private reads the same, so its last titles are kept.
+			failed["mal:"+user] = true
+			continue
+		case err != nil && !errors.Is(err, anilist.ErrFromCache):
+			errs = append(errs, fmt.Sprintf("MyAnimeList %s: %v", user, err))
+			failed["mal:"+user] = true
+			continue
+		}
+		add("mal:"+user, list)
+	}
+	if prev := lastBookCheck.Load(); prev != nil && len(failed) > 0 {
+		for id, lb := range prev.Titles {
+			for _, src := range lb.Lists {
+				if !failed[src.Account] {
+					continue
+				}
+				cur := titles[id]
+				if cur.Media.Id == 0 {
+					cur.Media = lb.Media
+				}
+				cur.Lists = append(cur.Lists, src)
+				titles[id] = cur
+			}
+		}
+	}
+	result := &bookCheckResult{At: time.Now(), Titles: titles, Err: strings.Join(errs, "; ")}
+	lastBookCheck.Store(result)
+	logger.Logger.Info().Int("count", len(titles)).Int("failed_lists", len(errs)).Msg("Book check read the reading lists")
+	if len(errs) > 0 {
+		logger.Logger.Warn().Str("error", result.Err).Msg("Book check: a reading list couldn't be read")
+	}
+}
+
+// followedBooks is every title the app follows: those added by hand and those on the reading lists,
+// each with its record when it has one. Titles by hand first, as added; then the lists' by name.
+func followedBooks(all map[int]files.BookTitle) ([]files.BookTitle, map[int]listedBook) {
+	listed := listedBooks()
 	var out []files.BookTitle
 	for _, t := range all {
 		if t.ByHand {
@@ -65,16 +195,32 @@ func followedBooks(all map[int]files.BookTitle) []files.BookTitle {
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].AddedAt.Before(out[j].AddedAt) })
-	return out
+	var fromLists []files.BookTitle
+	for id, lb := range listed {
+		if t, ok := all[id]; ok && t.ByHand {
+			continue
+		}
+		t, ok := all[id]
+		if !ok {
+			t = files.BookTitle{MediaID: id}
+		}
+		t.Name, t.Kind = lb.Media.Name(), lb.Media.Kind()
+		fromLists = append(fromLists, t)
+	}
+	sort.Slice(fromLists, func(i, j int) bool { return strings.ToLower(fromLists[i].Name) < strings.ToLower(fromLists[j].Name) })
+	return append(out, fromLists...), listed
 }
 
-// bookViews joins each title with what AniList says of it now; an AniList error leaves Media nil
-// and is returned as text. priority is Disposable for the list, which repeats on its own, and
-// Critical for one title someone is waiting on (decisions/072).
-func bookViews(titles []files.BookTitle, priority anilist.Priority) ([]BookView, string) {
-	ids := make([]int, len(titles))
-	for i, t := range titles {
-		ids[i] = t.MediaID
+// bookViews joins each title with its lists and with what AniList says of it now; an AniList error
+// leaves Media nil and is returned as text. A title on a list takes its media from the list: no
+// request. priority is Disposable for the list, which repeats on its own, and Critical for one title
+// someone is waiting on (decisions/072).
+func bookViews(titles []files.BookTitle, listed map[int]listedBook, priority anilist.Priority) ([]BookView, string) {
+	var ids []int
+	for _, t := range titles {
+		if _, ok := listed[t.MediaID]; !ok {
+			ids = append(ids, t.MediaID)
+		}
 	}
 	media, err := anilist.GetBooksByIDs(ids, priority)
 	mediaErr := ""
@@ -83,7 +229,12 @@ func bookViews(titles []files.BookTitle, priority anilist.Priority) ([]BookView,
 	}
 	out := make([]BookView, len(titles))
 	for i, t := range titles {
-		out[i] = BookView{BookTitle: t, Media: media[t.MediaID], AutoDownloads: t.AutoDownloads()}
+		v := BookView{BookTitle: t, Media: media[t.MediaID], AutoDownloads: t.AutoDownloads()}
+		if lb, ok := listed[t.MediaID]; ok {
+			m := lb.Media
+			v.Media, v.Lists = &m, lb.Lists
+		}
+		out[i] = v
 	}
 	return out, mediaErr
 }
@@ -98,11 +249,28 @@ func ListBooks(configs *files.Config) (BooksStatus, error) {
 	if err != nil {
 		return BooksStatus{}, err
 	}
-	views, mediaErr := bookViews(followedBooks(all), anilist.PriorityDisposable)
+	titles, listed := followedBooks(all)
+	views, mediaErr := bookViews(titles, listed, anilist.PriorityDisposable)
 	if views == nil {
 		views = []BookView{}
 	}
-	return BooksStatus{Enabled: configs != nil && configs.BooksEnabled, Titles: views, MediaError: mediaErr}, nil
+	st := BooksStatus{Enabled: configs != nil && configs.BooksEnabled, Titles: views, MediaError: mediaErr}
+	if r := lastBookCheck.Load(); r != nil {
+		at := r.At
+		st.ListsReadAt, st.CheckError = &at, r.Err
+	}
+	return st, nil
+}
+
+// followedBook is one followed title, with its lists: by hand, or on a reading list.
+func followedBook(all map[int]files.BookTitle, mediaID int) (files.BookTitle, map[int]listedBook, bool) {
+	titles, listed := followedBooks(all)
+	for _, t := range titles {
+		if t.MediaID == mediaID {
+			return t, listed, true
+		}
+	}
+	return files.BookTitle{}, listed, false
 }
 
 // GetBook is one followed title.
@@ -115,11 +283,11 @@ func GetBook(mediaID int) (BookView, error) {
 	if err != nil {
 		return BookView{}, err
 	}
-	t, ok := all[mediaID]
-	if !ok || !t.ByHand {
+	t, listed, ok := followedBook(all, mediaID)
+	if !ok {
 		return BookView{}, ErrBookNotFollowed
 	}
-	views, _ := bookViews([]files.BookTitle{t}, anilist.PriorityCritical)
+	views, _ := bookViews([]files.BookTitle{t}, listed, anilist.PriorityCritical)
 	return views[0], nil
 }
 
@@ -134,7 +302,8 @@ func FollowedBookIDs() (map[int]bool, error) {
 		return nil, err
 	}
 	out := map[int]bool{}
-	for _, t := range followedBooks(all) {
+	titles, _ := followedBooks(all)
+	for _, t := range titles {
 		out[t.MediaID] = true
 	}
 	return out, nil
@@ -171,22 +340,41 @@ func FollowBook(mediaID int) (BookView, error) {
 		return BookView{}, err
 	}
 	t := all[mediaID]
-	return BookView{BookTitle: t, Media: m, AutoDownloads: t.AutoDownloads()}, nil
+	v := BookView{BookTitle: t, Media: m, AutoDownloads: t.AutoDownloads()}
+	if lb, ok := listedBooks()[mediaID]; ok {
+		v.Lists = lb.Lists
+	}
+	return v, nil
 }
 
-// UnfollowBook takes away a title added by hand. Its downloaded volumes stay (build step 3 keeps
-// them by default; slice 5 reads book_left_list).
+// UnfollowBook takes away a title added by hand: its record goes, its own settings with it, unless
+// the title is on a reading list too, which keeps following it (and its settings). A title only on a
+// list is ErrBookOnList: the list decides. Its downloaded volumes stay.
 func UnfollowBook(mediaID int) error {
 	store := bookStore.Load()
 	if store == nil {
 		return ErrNoBookStore
 	}
+	_, onList := listedBooks()[mediaID]
 	_, err := store.Update(func(all map[int]files.BookTitle) error {
 		t, ok := all[mediaID]
 		if !ok || !t.ByHand {
+			if onList {
+				return ErrBookOnList
+			}
 			return ErrBookNotFollowed
 		}
-		delete(all, mediaID)
+		if !onList {
+			delete(all, mediaID)
+			return nil
+		}
+		// Still on a list: it keeps its settings, and loses the row only with none (decisions/230).
+		t.ByHand = false
+		if t.HasSettings() {
+			all[mediaID] = t
+		} else {
+			delete(all, mediaID)
+		}
 		return nil
 	})
 	return err
@@ -218,9 +406,18 @@ func SetBookSettings(configs *files.Config, mediaID int, s BookSettings) (BookVi
 			return BookView{}, ErrNotABooksFolder
 		}
 	}
+	lb, onList := listedBooks()[mediaID]
 	all, err := store.Update(func(all map[int]files.BookTitle) error {
 		t, ok := all[mediaID]
-		if !ok || !t.ByHand {
+		switch {
+		case ok && t.ByHand:
+		case onList:
+			// A title only on a list gets a record to hold its own settings.
+			if !ok {
+				t = files.BookTitle{MediaID: mediaID, AddedAt: time.Now().UTC()}
+			}
+			t.Name, t.Kind = lb.Media.Name(), lb.Media.Kind()
+		default:
 			return ErrBookNotFollowed
 		}
 		if s.AutoDownload != nil {
@@ -240,12 +437,18 @@ func SetBookSettings(configs *files.Config, mediaID int, s BookSettings) (BookVi
 				t.Root = &root
 			}
 		}
+		// Back to the defaults on a list title: nothing left to keep a row for (decisions/230).
+		if !t.HasSettings() {
+			delete(all, mediaID)
+			return nil
+		}
 		all[mediaID] = t
 		return nil
 	})
 	if err != nil {
 		return BookView{}, err
 	}
-	views, _ := bookViews([]files.BookTitle{all[mediaID]}, anilist.PriorityCritical)
+	t, listed, _ := followedBook(all, mediaID)
+	views, _ := bookViews([]files.BookTitle{t}, listed, anilist.PriorityCritical)
 	return views[0], nil
 }

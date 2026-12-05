@@ -223,3 +223,4 @@ do not edit by hand.
 - [**#227** — The rename to Nyaanchiver moves the old data folder once, keeps the AAD_ env names as aliases and keeps names stored outside the app](227-the-rename-to-nyaanchiver-moves-the-old-data.md)
 - [**#228** — A download folder has a kind: anime torrents go to anime folders only, and a list of books folders alone leaves the library to anime](228-a-download-folder-has-a-kind-anime-torrents-go-to.md)
 - [**#229** — Book titles are AniList MANGA media kept in tables and caches of their own, apart from the anime ones](229-book-titles-are-anilist-manga-media-kept-in-tables.md)
+- [**#230** — The book check runs right after each anime check under its lock with an error of its own, and reads the reading lists at most every 30 minutes](230-the-book-check-runs-right-after-each-anime-check.md)

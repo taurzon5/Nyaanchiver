@@ -56,6 +56,8 @@ func createStartFunc(p StartLoopPayload) func(d time.Duration, c context.Context
 				p.State.SetStatus(StatusChecking)
 
 				AnimeVerification(c, p.FileManager, p.State, p.JobQueue, p.Backend, p.Librarian)
+				// Right after, with its own error: a book problem never fails the anime check.
+				BookVerification(c, p.FileManager)
 
 				select {
 				case <-c.Done():

@@ -225,15 +225,18 @@ Download a new anime: `animes search` then `animes add <media_id>`.
 
 Manga, one-shots and light novels: AniList's MANGA media, followed apart from anime. Books are off
 until `config set books_enabled true`; titles can be added by hand either way, and nothing
-downloads while books are off. Their volumes go to the download folders of kind `books`.
+downloads while books are off. With books on, each check also reads the reading lists (AniList's
+MANGA list and MAL's manga list of the accounts in `anilist_usernames` and `mal_usernames`, in
+`book_statuses`), at most every 30 minutes. Their volumes go to the download folders of kind
+`books`.
 
 | Command | What |
 |---------|------|
-| `books` | The followed titles: kind, AniList's volume count, auto-download, books folder. Says when books are off |
+| `books` | The followed titles: kind, AniList's volume count, where each is followed from (by hand, the reading lists), auto-download, books folder. Says when books are off, and when the last book check couldn't read a list. `--account USER` (or `anilist:USER`, `mal:USER`; repeatable) and `--kind manga\|light-novel` filter |
 | `books search <term>` | AniList's manga, one-shots and light novels; marks the followed ones |
 | `books add <id>` | Follow a title by hand, by AniList id |
 | `books show <id>` | One followed title |
-| `books remove <id> --yes` | Stop following a title added by hand; its downloaded volumes stay |
+| `books remove <id> --yes` | Stop following a title added by hand; its downloaded volumes stay. A title also on a reading list stays followed; one only on a list is refused (`ON_A_LIST`): take it off the list |
 | `books settings auto-download <id> on\|off\|default` | Whether its volumes download on their own (default on) |
 | `books settings root <id> <name>\|none` | The books download folder it goes to, or `none` for the fill order |
 
