@@ -219,3 +219,4 @@ do not edit by hand.
 - [**#223** — An address typed without a scheme gets http:// when it is local and https:// when it is a public name](223-an-address-typed-without-a-scheme-gets-http-when.md)
 - [**#224** — The folder picker lists the daemon's whole file system without writing, and offers New folder only for the library](224-the-folder-picker-lists-the-daemons-whole-file.md)
 - [**#225** — The app writes to disk only what it needs to run: the console gets warnings only, and nothing is written that didn't change](225-the-app-writes-to-disk-only-what-it-needs-to-run.md)
+- [**#226** — A book release's bare number is left unmarked: the parser never guesses whether it is a volume or a chapter](226-a-book-releases-bare-number-is-left-unmarked-the.md)

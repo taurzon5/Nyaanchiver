@@ -831,6 +831,14 @@ cut at 1000 results. `ReadFeed` is the RSS feed of the right-away download. The 
 caches each name's tokens (`name_cache.go`): without it a check over a month of rows spends
 seconds per anime in regexes.
 
+**`book.go` reads Literature names and nothing calls it yet**: the books spec's step 2. The titles
+and library step will call it. It is a parser of its own, not `ParseRelease` with more fields: a
+book name has volumes and chapters, not episodes, and none of the anime readers (`ExtractEpisodeNumber`,
+`IsBatch`, `extractFansub`) are safe on it. A bare number comes out `Unmarked` rather than as a
+volume or a chapter
+([decisions/226](decisions/226-a-book-releases-bare-number-is-left-unmarked-the.md)). Its golden
+set is `testdata/book-names.json` (testing.md).
+
 **`oped.go` is the one search that reads `c=1_0`**, Nyaa's whole anime section, Anime Music Video
 included, and never `fetchSearchPages` (page 1 only, no scope, no offline rows): the standalone
 creditless releases live in `1_1`, which the episode searches leave out. Its file test

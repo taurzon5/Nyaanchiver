@@ -249,7 +249,8 @@ which gains the Literature categories, so the firehose costs no extra Nyaa reque
 1. **Measure** *(done 2026-12-04, above)*: the file-list kind reading on 200 Literature releases;
    MangaDex's volume-to-chapter mapping for 20 series (not taken); how Nyaa's Literature search
    pages.
-2. **The parser** and its golden set (section 4).
+2. **The parser** and its golden set (section 4) *(built 2026-12-05: `nyaa/book.go`, 300 measured
+   names in `nyaa/testdata/book-names.json`; not called yet)*.
 3. **Titles and the library**: AniList's MANGA list, the MAL manga list, by-hand titles; the
    `kind` on download folders; the Komga layout. Volumes only, picked by the fixed rule.
 4. **The Books section** in the UI, the section switcher, and the CLI.
