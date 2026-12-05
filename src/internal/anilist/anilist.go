@@ -65,8 +65,8 @@ func (c *ttlCache[T]) set(key string, value T, ttl time.Duration) {
 }
 
 // size is the number of stored keys, EXPIRED ONES INCLUDED — nothing here removes an entry, expiry
-// only hides it from get. Only the search cache uses it, the only one with a free-text key and
-// therefore no natural ceiling.
+// only hides it from get. Only the two search caches (anime's and books') use it, the only ones with
+// a free-text key and therefore no natural ceiling.
 func (c *ttlCache[T]) size() int {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -247,6 +247,8 @@ func clearCaches() {
 	seriesCache.clear()
 	franchiseCache.clear()
 	searchCache.clear()
+	bookByIDCache.clear()
+	bookSearchCache.clear()
 	malListCache.clear()
 	malIDMapCache.clear()
 	mediaFactsCache.clear()

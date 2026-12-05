@@ -300,6 +300,10 @@ type Config struct {
 	// spec, PR 2). Empty = one root, completed_anime_path, named "library". See Config.Roots and
 	// decisions/154.
 	DownloadRoots []DownloadRoot `json:"download_roots"`
+	// BooksEnabled turns books on (the books spec, section 11): the reading lists are read, the titles
+	// checked and their volumes downloaded. Off by default. Titles can be added by hand either way;
+	// nothing downloads while it is off.
+	BooksEnabled bool `json:"books_enabled"`
 	// IncompleteMinFreeDiskGB is MinFreeDiskGB for the IncompletePath volume, in GiB. Only checked
 	// when that folder is on another filesystem than the library.
 	IncompleteMinFreeDiskGB int `json:"incomplete_min_free_disk_gb"`

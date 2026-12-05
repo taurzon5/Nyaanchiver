@@ -50,7 +50,7 @@ var searchCache = newTTLCache[[]MediaSearchResult]()
 
 const (
 	searchTTL = 10 * time.Minute
-	// ponytail: cap by total flush, not LRU. This is the only cache with a free-text key —
+	// ponytail: cap by total flush, not LRU. This and bookSearchCache are the caches with a free-text key —
 	// nothing stops someone from typing a thousand different terms, and an expired entry
 	// never leaves the map. A thousand search results are a few MB; if that ever bothers,
 	// an insertion queue that drops the oldest swaps the flush for real eviction.

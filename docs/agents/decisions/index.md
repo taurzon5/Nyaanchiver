@@ -222,3 +222,4 @@ do not edit by hand.
 - [**#226** — A book release's bare number is left unmarked: the parser never guesses whether it is a volume or a chapter](226-a-book-releases-bare-number-is-left-unmarked-the.md)
 - [**#227** — The rename to Nyaanchiver moves the old data folder once, keeps the AAD_ env names as aliases and keeps names stored outside the app](227-the-rename-to-nyaanchiver-moves-the-old-data.md)
 - [**#228** — A download folder has a kind: anime torrents go to anime folders only, and a list of books folders alone leaves the library to anime](228-a-download-folder-has-a-kind-anime-torrents-go-to.md)
+- [**#229** — Book titles are AniList MANGA media kept in tables and caches of their own, apart from the anime ones](229-book-titles-are-anilist-manga-media-kept-in-tables.md)

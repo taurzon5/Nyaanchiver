@@ -221,6 +221,28 @@ a failed episode, lists the failures and exits non-zero.
 
 Download a new anime: `animes search` then `animes add <media_id>`.
 
+## Books
+
+Manga, one-shots and light novels: AniList's MANGA media, followed apart from anime. Books are off
+until `config set books_enabled true`; titles can be added by hand either way, and nothing
+downloads while books are off. Their volumes go to the download folders of kind `books`.
+
+| Command | What |
+|---------|------|
+| `books` | The followed titles: kind, AniList's volume count, auto-download, books folder. Says when books are off |
+| `books search <term>` | AniList's manga, one-shots and light novels; marks the followed ones |
+| `books add <id>` | Follow a title by hand, by AniList id |
+| `books show <id>` | One followed title |
+| `books remove <id> --yes` | Stop following a title added by hand; its downloaded volumes stay |
+| `books settings auto-download <id> on\|off\|default` | Whether its volumes download on their own (default on) |
+| `books settings root <id> <name>\|none` | The books download folder it goes to, or `none` for the fill order |
+
+```bash
+nyaanchiver books search "apothecary diaries"
+nyaanchiver books add 107136
+nyaanchiver books settings root 107136 manga
+```
+
 ## Queues
 
 ```bash
@@ -613,6 +635,7 @@ These require `--yes`. Optional flags map 1:1 onto API query params (the param n
 | `animes delete` | |
 | `animes replace` | `--magnet` (required) |
 | `animes replace-episode` | `--magnet` (required) |
+| `books remove` | |
 | `torrents delete` | `--keep-data` `--block` |
 
 ## Examples
