@@ -1,7 +1,9 @@
 # Download manga and light novels (CBZ, CBR and EPUB), from the watchlist and beyond it
 
 Found on 2026-11-25 while noting what to work on later. Not started. Delete this file when it is
-fixed or dropped.
+fixed or dropped. Designed on 2026-12-04:
+[books-and-audiobooks](../superpowers/specs/2026-12-04-books-and-audiobooks-design.md) answers the
+questions below.
 
 ## What the user asked
 
