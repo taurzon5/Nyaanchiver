@@ -379,6 +379,25 @@ func TestOrganizeTorrent_ReleasesAnOPEDTorrent(t *testing.T) {
 	if st, _ := store.Load(); !st.Records[0].Released {
 		t.Fatal("the record must say released")
 	}
+
+	// Flagged released, but the removal never happened (a crash in between): the next organize
+	// removes it all the same (decisions/119).
+	delete(backend.RemovedKeepData, "op1")
+	backend.AddCompleted("op1", "/d")
+	if !organizeTorrent("op1", backend, nil, &mockFileManagerForEpisodes{}, c, false) {
+		t.Fatal("the second organize must be done")
+	}
+	if keep, asked := backend.RemovedKeepData["op1"]; !asked || !keep {
+		t.Fatal("a flagged OP/ED torrent back in qBittorrent stayed there")
+	}
+	// Out of qBittorrent, nothing is removed again.
+	delete(backend.RemovedKeepData, "op1")
+	if !organizeTorrent("op1", backend, nil, &mockFileManagerForEpisodes{}, c, false) {
+		t.Fatal("organize of a released torrent must be done")
+	}
+	if _, asked := backend.RemovedKeepData["op1"]; asked {
+		t.Fatal("a torrent already out of qBittorrent was removed again")
+	}
 }
 
 func TestGetOPEDNow_Refusals(t *testing.T) {

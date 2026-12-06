@@ -740,26 +740,30 @@ func organizeOPED(hash string, backend torrents.TorrentBackend, configs *files.C
 		logger.Logger.Warn().Err(err).Str("hash", hash).Msg("Organize: failed to give the OP/ED files their final names")
 		return false
 	}
-	release := configs.DisableSeeding && !rec.Released
+	// Under disable_seeding a torrent still in qBittorrent is released even when its record already
+	// says so: a crash between the flag and the removal must not leave it seeding for good
+	// (decisions/119). The flags are written first, and only when one isn't set yet.
+	_, inSession := backend.Get(hash)
+	release := configs.DisableSeeding && inSession
+	mark := release && !rec.Released
 	hand := toShoko && !rec.HandedToShoko
-	if !release && !hand {
-		return true
-	}
-	store := opedStore.Load()
-	if store == nil {
-		return true
-	}
-	if _, err := store.Update(func(st *files.OPEDState) error {
-		for i := range st.Records {
-			if strings.EqualFold(st.Records[i].Hash, hash) {
-				st.Records[i].Released = st.Records[i].Released || release
-				st.Records[i].HandedToShoko = st.Records[i].HandedToShoko || hand
-			}
+	if mark || hand {
+		store := opedStore.Load()
+		if store == nil {
+			return true
 		}
-		return nil
-	}); err != nil {
-		logger.Logger.Warn().Err(err).Str("hash", hash).Msg("Organize: failed to save the OP/ED record; keeping the torrent")
-		return false
+		if _, err := store.Update(func(st *files.OPEDState) error {
+			for i := range st.Records {
+				if strings.EqualFold(st.Records[i].Hash, hash) {
+					st.Records[i].Released = st.Records[i].Released || mark
+					st.Records[i].HandedToShoko = st.Records[i].HandedToShoko || hand
+				}
+			}
+			return nil
+		}); err != nil {
+			logger.Logger.Warn().Err(err).Str("hash", hash).Msg("Organize: failed to save the OP/ED record; keeping the torrent")
+			return false
+		}
 	}
 	if !release {
 		return true

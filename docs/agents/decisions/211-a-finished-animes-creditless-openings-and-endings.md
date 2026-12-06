@@ -133,3 +133,9 @@ one (`animeConfig`), as everywhere else. The filters don't apply to the OP/ED se
 ranking: they judge a release of the anime's episodes, and a creditless file is taken from whatever
 torrent carries it. Don't "fix" by filtering it: a filter on group or resolution would refuse the
 very batches the creditless files hide in.
+
+**Amendment (see [#119](119-disable-seeding-means-no-upload-at-all-and-a.md)):** under disable_seeding,
+`organizeOPED` releases an OP/ED torrent that is still in qBittorrent even when its record already
+says `Released`. Before, a crash (or a failed removal) after the flag was written left the torrent
+seeding for good: every later organize read the flag and stopped. The flags are written first, and
+only when one isn't set yet. Book torrents do the same ([#231](231-a-book-torrent-follows-the-oped-pattern-and-lands.md)).
