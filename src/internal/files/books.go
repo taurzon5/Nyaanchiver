@@ -98,6 +98,25 @@ func (s *BookStore) loadLocked() (map[int]BookTitle, error) {
 // episode record (decisions/231).
 const BookDownloadsFileName = "book_downloads.json"
 
+// The values of book_left_list.
+const (
+	BookLeftKeep   = "keep"
+	BookLeftDelete = "delete"
+	BookLeftFollow = "follow"
+)
+
+// BookMaxPackGB is the ceiling for a kind, in GiB: book_max_pack_gb's, else the spec's default
+// (manga 60, light novel 2).
+func (c *Config) BookPackCeilingGB(kind string) float64 {
+	if v := c.BookMaxPackGB[kind]; v > 0 {
+		return v
+	}
+	if kind == nyaa.BookFileLightNovel {
+		return 2
+	}
+	return 60
+}
+
 // The ways a book torrent was taken.
 const (
 	BookOriginHand = "hand"

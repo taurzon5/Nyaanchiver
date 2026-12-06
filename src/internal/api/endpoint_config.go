@@ -7,6 +7,7 @@ import (
 	"github.com/taurzon5/Nyaanchiver/src/internal/daemon"
 	"github.com/taurzon5/Nyaanchiver/src/internal/files"
 	"github.com/taurzon5/Nyaanchiver/src/internal/logger"
+	"io"
 	"net/http"
 	"net/url"
 	"os"
@@ -44,12 +45,21 @@ func handleGetConfig(server *Server) http.HandlerFunc {
 
 func handleUpdateConfig(server *Server) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			JSONError(w, http.StatusBadRequest, "INVALID_JSON", "Invalid JSON format")
+			return
+		}
 		var config files.Config
-		if err := json.NewDecoder(r.Body).Decode(&config); err != nil {
+		if err := json.Unmarshal(body, &config); err != nil {
 			logger.Logger.Error().Err(err).Msg("Failed to decode config JSON")
 			JSONError(w, http.StatusBadRequest, "INVALID_JSON", "Invalid JSON format")
 			return
 		}
+		// The keys the body carries: a books setting it doesn't carry (a tab older than the setting)
+		// keeps its saved value instead of saving false or 0.
+		var sent map[string]json.RawMessage
+		_ = json.Unmarshal(body, &sent)
 
 		server.configMu.Lock()
 		defer server.configMu.Unlock()
@@ -214,6 +224,7 @@ func handleUpdateConfig(server *Server) http.HandlerFunc {
 			return
 		}
 
+		keepBookSettings(&config, previous, sent)
 		// A body without book_statuses (a tab older than the setting) keeps the saved ones; an empty
 		// list is "read no reading list".
 		if config.BookStatuses == nil {
@@ -225,6 +236,32 @@ func handleUpdateConfig(server *Server) http.HandlerFunc {
 				anilist.MediaListStatusDropped, anilist.MediaListStatusPaused, anilist.MediaListStatusRepeating:
 			default:
 				JSONError(w, http.StatusBadRequest, "VALIDATION_ERROR", fmt.Sprintf("Book status %q is not one of CURRENT, PLANNING, COMPLETED, DROPPED, PAUSED, REPEATING", s))
+				return
+			}
+		}
+
+		// book_left_list: a body without it (a tab older than the setting) keeps the saved value.
+		switch config.BookLeftList {
+		case "":
+			config.BookLeftList = previous.BookLeftList
+		case files.BookLeftKeep, files.BookLeftDelete, files.BookLeftFollow:
+		default:
+			JSONError(w, http.StatusBadRequest, "VALIDATION_ERROR", `book_left_list must be "keep", "delete" or "follow"`)
+			return
+		}
+		if config.BookSearchBudget < 0 {
+			JSONError(w, http.StatusBadRequest, "VALIDATION_ERROR", "book_search_budget must be 0 or more")
+			return
+		}
+		for kind, gb := range config.BookMaxPackGB {
+			if (kind != "manga" && kind != "light_novel") || gb <= 0 {
+				JSONError(w, http.StatusBadRequest, "VALIDATION_ERROR", "book_max_pack_gb takes manga and light_novel, each above 0 GiB")
+				return
+			}
+		}
+		for kind, formats := range config.BookFormats {
+			if (kind != "manga" && kind != "light_novel") || len(formats) == 0 {
+				JSONError(w, http.StatusBadRequest, "VALIDATION_ERROR", "book_formats takes manga and light_novel, each with at least one format")
 				return
 			}
 		}
@@ -445,6 +482,39 @@ func validateShokoPathMap(maps []files.ShokoPathMapping) string {
 		}
 	}
 	return ""
+}
+
+// keepBookSettings keeps the saved books settings the body doesn't carry: a page older than them
+// would otherwise save each as false, 0 or empty, books off among them (decisions/232).
+func keepBookSettings(config, previous *files.Config, sent map[string]json.RawMessage) {
+	if sent == nil {
+		return
+	}
+	absent := func(key string) bool { _, ok := sent[key]; return !ok }
+	if absent("books_enabled") {
+		config.BooksEnabled = previous.BooksEnabled
+	}
+	if absent("book_read_volumes") {
+		config.BookReadVolumes = previous.BookReadVolumes
+	}
+	if absent("book_count_existing") {
+		config.BookCountExisting = previous.BookCountExisting
+	}
+	if absent("book_search_queue") {
+		config.BookSearchQueue = previous.BookSearchQueue
+	}
+	if absent("book_sweep_literature") {
+		config.BookSweepLiterature = previous.BookSweepLiterature
+	}
+	if absent("book_search_budget") {
+		config.BookSearchBudget = previous.BookSearchBudget
+	}
+	if absent("book_formats") {
+		config.BookFormats = previous.BookFormats
+	}
+	if absent("book_max_pack_gb") {
+		config.BookMaxPackGB = previous.BookMaxPackGB
+	}
 }
 
 // validateDownloadRoots checks download_roots, direct mode's several download folders

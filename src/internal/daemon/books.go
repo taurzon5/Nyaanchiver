@@ -68,6 +68,42 @@ type BookView struct {
 	// view only (GET /books/{id}).
 	Downloads    []BookDownloadView `json:"downloads,omitempty"`
 	OwnedVolumes []nyaa.NumberRange `json:"owned_volumes,omitempty"`
+	// Missing are the volumes the last search left missing, and LastSearchAt when it ran; nil before
+	// the title's first search in this run (decisions/232).
+	Missing      []int      `json:"missing,omitempty"`
+	LastSearchAt *time.Time `json:"last_search_at,omitempty"`
+	SearchError  string     `json:"search_error,omitempty"`
+	// Queued says the title has a search-queue entry, and NextSearchAt when it is due.
+	Queued       bool       `json:"queued"`
+	NextSearchAt *time.Time `json:"next_search_at,omitempty"`
+}
+
+// withSearches adds each title's last search and its search-queue entry.
+func withSearches(views []BookView) {
+	entries := map[int]files.SearchQueueEntry{}
+	if s := searchQueueStore.Load(); s != nil {
+		if st, err := s.Load(); err == nil {
+			for _, e := range st.Entries {
+				if e.Reason == files.SearchReasonBook {
+					entries[e.MediaID] = e
+				}
+			}
+		}
+	}
+	for i := range views {
+		if r, ok := lastBookSearches.Load(views[i].MediaID); ok {
+			res := r.(bookSearchResult)
+			at := res.At
+			views[i].Missing, views[i].LastSearchAt, views[i].SearchError = res.Missing, &at, res.Err
+		}
+		if e, ok := entries[views[i].MediaID]; ok {
+			next := e.JoinedAt
+			if e.RetryAt.After(next) {
+				next = e.RetryAt
+			}
+			views[i].Queued, views[i].NextSearchAt = true, &next
+		}
+	}
 }
 
 // BooksStatus is GET /books: whether books are on, the followed titles, and the last book check.
@@ -110,7 +146,7 @@ func listedBooks() map[int]listedBook {
 // check, under the same lock, with its own error. It reads the reading lists of every AniList and
 // MAL account in book_statuses, each at most every 30 minutes, and keeps the merged titles in
 // memory. A book problem never fails the anime check. Off with books_enabled false.
-func BookVerification(ctx context.Context, fileManager FileManagerInterface) {
+func BookVerification(ctx context.Context, fileManager FileManagerInterface, backend torrents.TorrentBackend) {
 	if ctx.Err() != nil {
 		return
 	}
@@ -183,7 +219,16 @@ func BookVerification(ctx context.Context, fileManager FileManagerInterface) {
 		}
 	}
 	result := &bookCheckResult{At: time.Now(), Titles: titles, Err: strings.Join(errs, "; ")}
+	prev := lastBookCheck.Load()
 	lastBookCheck.Store(result)
+	if prev != nil {
+		leftBookTitles(configs, backend, prev.Titles, titles)
+	}
+	// The automatic volumes (decisions/232): the followed titles' search-queue entries, and the
+	// daily sweep's Literature uploads matched offline.
+	states := followedBookStates()
+	observeBooks(configs, backend, states, result.At)
+	matchSweptBooks(configs, backend, states, result.At)
 	logger.Logger.Info().Int("count", len(titles)).Int("failed_lists", len(errs)).Msg("Book check read the reading lists")
 	if len(errs) > 0 {
 		logger.Logger.Warn().Str("error", result.Err).Msg("Book check: a reading list couldn't be read")
@@ -260,6 +305,7 @@ func ListBooks(configs *files.Config) (BooksStatus, error) {
 	if views == nil {
 		views = []BookView{}
 	}
+	withSearches(views)
 	st := BooksStatus{Enabled: configs != nil && configs.BooksEnabled, Titles: views, MediaError: mediaErr}
 	if r := lastBookCheck.Load(); r != nil {
 		at := r.At
@@ -295,6 +341,7 @@ func GetBook(backend torrents.TorrentBackend, mediaID int) (BookView, error) {
 	}
 	views, _ := bookViews([]files.BookTitle{t}, listed, anilist.PriorityCritical)
 	views[0].Downloads, views[0].OwnedVolumes = bookDownloadsOf(backend, mediaID)
+	withSearches(views)
 	return views[0], nil
 }
 

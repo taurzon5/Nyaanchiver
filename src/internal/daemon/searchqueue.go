@@ -156,10 +156,11 @@ func observeQueue(configs *files.Config, observed []queueObservation, complete b
 	}
 	after := time.Duration(configs.SearchQueueAfterHours) * time.Hour
 	_, err := s.Update(func(st *files.SearchQueueState) {
-		// The OP/ED entries are observeOPED's (decisions/211).
+		// The OP/ED entries are observeOPED's (decisions/211), the book entries observeBooks'
+		// (decisions/232).
 		byID := map[int]int{}
 		for i, e := range st.Entries {
-			if e.Reason != files.SearchReasonOPED {
+			if e.Reason != files.SearchReasonOPED && e.Reason != files.SearchReasonBook {
 				byID[e.MediaID] = i
 			}
 		}
@@ -197,6 +198,9 @@ func observeQueue(configs *files.Config, observed []queueObservation, complete b
 			}
 		}
 		st.Entries = slices.DeleteFunc(st.Entries, func(e files.SearchQueueEntry) bool {
+			if e.Reason == files.SearchReasonBook {
+				return false
+			}
 			return (drop[e.MediaID] && e.Reason != files.SearchReasonOPED) || (complete && !seen[e.MediaID])
 		})
 		st.Known = st.Known[:0]
@@ -318,12 +322,20 @@ func later(a, b time.Time) time.Time {
 func dueEntry(st files.SearchQueueState, queues []files.DownloadQueue, now time.Time) (*files.SearchQueueEntry, time.Time) {
 	entries := slices.Clone(st.Entries)
 	pos := func(id int) int { p, _ := files.QueueOf(queues, id); return p }
+	// The anime entries first, then the book titles' (decisions/232), then the OP/ED ones.
+	rank := func(e files.SearchQueueEntry) int {
+		switch e.Reason {
+		case files.SearchReasonBook:
+			return 1
+		case files.SearchReasonOPED:
+			return 2
+		}
+		return 0
+	}
+	followedBooks, _ := FollowedBookIDs()
 	slices.SortStableFunc(entries, func(a, b files.SearchQueueEntry) int {
-		if oa, ob := a.Reason == files.SearchReasonOPED, b.Reason == files.SearchReasonOPED; oa != ob {
-			if oa {
-				return 1
-			}
-			return -1
+		if ra, rb := rank(a), rank(b); ra != rb {
+			return ra - rb
 		}
 		if pa, pb := pos(a.MediaID), pos(b.MediaID); pa != pb {
 			return pa - pb
@@ -333,7 +345,11 @@ func dueEntry(st files.SearchQueueState, queues []files.DownloadQueue, now time.
 	var soonest time.Time
 	for i := range entries {
 		e := entries[i]
-		if _, ok := snapshotOf(e.MediaID); !ok {
+		if e.Reason == files.SearchReasonBook {
+			if !followedBooks[e.MediaID] {
+				continue
+			}
+		} else if _, ok := snapshotOf(e.MediaID); !ok {
 			continue
 		}
 		if e.RetryAt.After(now) {
@@ -477,6 +493,10 @@ func searchQueueStep(ctx context.Context, p StartLoopPayload, now time.Time) tim
 	if slot.After(now) {
 		return min(slot.Sub(now), time.Hour)
 	}
+	// The book entries are the shared queue's with books on and book_search_queue (decisions/232).
+	if !configs.BooksEnabled || !configs.BookSearchQueue {
+		st.Entries = slices.DeleteFunc(slices.Clone(st.Entries), func(e files.SearchQueueEntry) bool { return e.Reason == files.SearchReasonBook })
+	}
 	entry, soonest := dueEntry(st, loadQueues(), now)
 	if entry == nil {
 		// No episode's search is due: the slot is the found files' (decisions/215).
@@ -499,6 +519,10 @@ func searchQueueStep(ctx context.Context, p StartLoopPayload, now time.Time) tim
 // check did before the sweep, under verificationMu so it never overlaps a check. It counts against
 // the budget whatever it finds.
 func runQueuedSearch(ctx context.Context, p StartLoopPayload, configs *files.Config, entry files.SearchQueueEntry) {
+	if entry.Reason == files.SearchReasonBook {
+		runQueuedBookSearch(ctx, p, configs, entry, true)
+		return
+	}
 	anime, ok := snapshotOf(entry.MediaID)
 	if !ok {
 		return

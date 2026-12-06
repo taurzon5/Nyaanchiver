@@ -228,7 +228,10 @@ until `config set books_enabled true`; titles can be added by hand either way, a
 downloads while books are off. With books on, each check also reads the reading lists (AniList's
 MANGA list and MAL's manga list of the accounts in `anilist_usernames` and `mal_usernames`, in
 `book_statuses`), at most every 30 minutes. Their volumes go to the download folders of kind
-`books`.
+`books`. A followed title with auto-download on gets its missing volumes on its own: searched in the
+search queue (`book_search_queue`), by a books worker of its own (`book_search_budget`), and from the
+daily sweep's Literature uploads (`book_sweep_literature`); `books` shows each title's missing volumes
+and next search.
 
 | Command | What |
 |---------|------|
@@ -240,6 +243,7 @@ MANGA list and MAL's manga list of the accounts in `anilist_usernames` and `mal_
 | `books candidates <id> [--query TEXT]` | The title's releases on Nyaa's Literature (English-translated), biggest first, with their volumes and chapters (`?` marks a bare number) |
 | `books candidate <id> <nyaa-id>` | The release's files: kind, format, volumes, and which a download takes (one format per volume) |
 | `books download <id> <nyaa-id> [--skip-file F]… [--magnet M --name N]` | Download the release into the title's books folder (`<folder>/Manga/<Series>/` or `Light Novels/<Series>/`, every file flat). Takes the files `books candidate` ticks; any `--skip-file` replaces that choice. Needs a download folder of kind `books`; follows the title by hand if it wasn't followed |
+| `books get-now <id>` | Search the title now, outside the search queue, and download its missing volumes by the fixed rule: the most missing volumes covered first, then the most bytes per volume. Says what it added and what is still missing |
 | `books settings auto-download <id> on\|off\|default` | Whether its volumes download on their own (default on) |
 | `books settings root <id> <name>\|none` | The books download folder it goes to, or `none` for the fill order |
 

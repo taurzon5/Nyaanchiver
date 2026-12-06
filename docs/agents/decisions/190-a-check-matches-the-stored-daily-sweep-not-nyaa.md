@@ -94,3 +94,10 @@ scrapers would judge differently costs one `.torrent` read at most and never a w
 **Amendment (2026-12-02, see [#218](218-app-state-lives-in-one-sqlite-database-one-row-per.md)):** the sweeps are rows of the `sweeps` table of
 `state.db`, keyed by their unix seconds, no longer files in `sweeps/`; the first start imports the
 folder's files and renames each `<seconds>.json.migrated`. Still kept `sweep_keep_days`.
+
+**Amendment (see [#232](232-a-book-titles-missing-volumes-are-picked-by-the.md)):** with books on
+and `book_sweep_literature`, the sweep also reads English Literature (`literature-english`, `3_1`).
+Its rows are stored with that category. The anime side never reads them: `sweepRows`,
+`allSweepRows` and the found files' `sweepCandidates` keep the anime categories only (`animeRows`),
+so they neither match nor move a pool's `from`. The book check matches them for the followed
+titles, through the same `nyaa.ParseBookRows`/`MatchBookCandidates` as the online search.

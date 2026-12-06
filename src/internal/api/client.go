@@ -836,6 +836,15 @@ func (c *Client) DownloadBook(mediaID int, req daemon.BookDownloadRequest) (*fil
 	return &out, nil
 }
 
+// GetBookNow searches a title now, outside the queue, and downloads its missing volumes.
+func (c *Client) GetBookNow(mediaID int) (*daemon.BookNowResult, error) {
+	var out daemon.BookNowResult
+	if err := c.sendSlow(http.MethodPost, "/api/v1/books/"+strconv.Itoa(mediaID)+"/get-now", nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 // GetSweep is the daily sweep's state (decisions/190).
 func (c *Client) GetSweep() (*daemon.SweepStatus, error) {
 	var out daemon.SweepStatus

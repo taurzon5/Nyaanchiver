@@ -105,34 +105,54 @@ func searchLiterature(category, query string) ([]Row, error) {
 // matches one of titles. Bundles, video releases filed there by mistake and audiobooks (build step
 // 9) are left out. Biggest first, each release once.
 func SearchBookReleases(queries, titles []string) ([]BookCandidate, error) {
-	seen := map[string]bool{}
-	var out []BookCandidate
+	var rows []Row
 	var firstErr error
 	for _, q := range queries {
 		if strings.TrimSpace(q) == "" {
 			continue
 		}
-		rows, err := searchLiterature(LiteratureEnglish, q)
+		got, err := searchLiterature(LiteratureEnglish, q)
 		if err != nil {
 			if firstErr == nil {
 				firstErr = err
 			}
 			continue
 		}
-		for _, r := range rows {
-			if seen[r.Magnet] {
-				continue
-			}
-			rel := ParseBookRelease(r.Name)
-			if rel.Bundle || rel.Video || rel.Audiobook || !BookReleaseMatches(rel, titles) {
-				continue
-			}
-			seen[r.Magnet] = true
-			out = append(out, BookCandidate{Row: r, NyaaID: ParseNyaaID(r.DetailURL), Release: rel})
-		}
+		rows = append(rows, got...)
 	}
+	out := MatchBookCandidates(ParseBookRows(rows), titles)
 	if len(out) == 0 && firstErr != nil {
 		return nil, firstErr
+	}
+	return out, nil
+}
+
+// ParseBookRows reads each Literature row's name once, leaving out bundles, video releases filed
+// there by mistake and audiobooks (build step 9). The online search and the daily sweep's offline
+// matching share it, so the two can't drift (decisions/190's one matcher).
+func ParseBookRows(rows []Row) []BookCandidate {
+	out := make([]BookCandidate, 0, len(rows))
+	for _, r := range rows {
+		rel := ParseBookRelease(r.Name)
+		if rel.Bundle || rel.Video || rel.Audiobook {
+			continue
+		}
+		out = append(out, BookCandidate{Row: r, NyaaID: ParseNyaaID(r.DetailURL), Release: rel})
+	}
+	return out
+}
+
+// MatchBookCandidates keeps the parsed rows whose release matches one of titles: each release once
+// (by magnet), biggest first.
+func MatchBookCandidates(parsed []BookCandidate, titles []string) []BookCandidate {
+	seen := map[string]bool{}
+	var out []BookCandidate
+	for _, c := range parsed {
+		if seen[c.Magnet] || !BookReleaseMatches(c.Release, titles) {
+			continue
+		}
+		seen[c.Magnet] = true
+		out = append(out, c)
 	}
 	slices.SortStableFunc(out, func(a, b BookCandidate) int {
 		switch {
@@ -143,7 +163,14 @@ func SearchBookReleases(queries, titles []string) ([]BookCandidate, error) {
 		}
 		return 0
 	})
-	return out, nil
+	return out
+}
+
+// IsLiteratureCategory says whether a row's category is one of the Literature ones: the anime side
+// never judges those rows (decisions/232).
+func IsLiteratureCategory(category string) bool {
+	_, ok := literatureCodes[category]
+	return ok
 }
 
 // BookReleaseMatches says whether a release's titles match one of the title's names, with the anime

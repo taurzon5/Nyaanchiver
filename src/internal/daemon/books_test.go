@@ -45,13 +45,13 @@ func TestBookVerification(t *testing.T) {
 	cfg.AnilistUsernames = []string{"reader"}
 	fm := &configOnlyFileManager{cfg: cfg}
 
-	BookVerification(context.Background(), fm)
+	BookVerification(context.Background(), fm, nil)
 	if calls != 0 || lastBookCheck.Load() != nil {
 		t.Fatalf("books off: %d requests, check %+v; want none", calls, lastBookCheck.Load())
 	}
 
 	cfg.BooksEnabled = true
-	BookVerification(context.Background(), fm)
+	BookVerification(context.Background(), fm, nil)
 	r := lastBookCheck.Load()
 	if r == nil || r.Err != "" || len(r.Titles) != 1 || r.Titles[30013].Lists[0].Account != "anilist:reader" || r.Titles[30013].Lists[0].ProgressVolumes != 3 {
 		t.Fatalf("check = %+v", r)
@@ -59,7 +59,7 @@ func TestBookVerification(t *testing.T) {
 
 	// The cached list serves within its 30 minutes: the next check asks nothing.
 	before := calls
-	BookVerification(context.Background(), fm)
+	BookVerification(context.Background(), fm, nil)
 	if calls != before {
 		t.Errorf("a check within the list's TTL made %d requests", calls-before)
 	}
@@ -68,7 +68,7 @@ func TestBookVerification(t *testing.T) {
 	anilist.MockAniListDo(nil)()
 	fail = true
 	fakeBookLists(t, &fail, &calls)
-	BookVerification(context.Background(), fm)
+	BookVerification(context.Background(), fm, nil)
 	r = lastBookCheck.Load()
 	if r == nil || r.Err == "" || len(r.Titles) != 1 {
 		t.Fatalf("after a failed read: %+v, want the last titles and an error", r)
@@ -102,7 +102,7 @@ func TestBookVerification_CarriesOverOnlyTheFailedAccount(t *testing.T) {
 	cfg.AnilistUsernames = []string{"alice", "bob"}
 	fm := &configOnlyFileManager{cfg: cfg}
 
-	BookVerification(context.Background(), fm)
+	BookVerification(context.Background(), fm, nil)
 	if r := lastBookCheck.Load(); len(r.Titles) != 2 {
 		t.Fatalf("first check = %+v", r.Titles)
 	}
@@ -110,7 +110,7 @@ func TestBookVerification_CarriesOverOnlyTheFailedAccount(t *testing.T) {
 	round = 2
 	restore2 := anilist.MockAniListDo(nil)
 	defer restore2()
-	BookVerification(context.Background(), fm)
+	BookVerification(context.Background(), fm, nil)
 	r := lastBookCheck.Load()
 	if _, ok := r.Titles[1]; ok {
 		t.Error("alice took her title off her list, and it stayed because bob's list failed")

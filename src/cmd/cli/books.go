@@ -83,6 +83,12 @@ func booksCommand() *cli.Command {
 				Action: handleBooksDownload,
 			},
 			{
+				Name:      "get-now",
+				Usage:     "Search a title now and download its missing volumes by the fixed rule (outside the search queue)",
+				ArgsUsage: "<id>",
+				Action:    handleBooksGetNow,
+			},
+			{
 				Name:  "settings",
 				Usage: "Change a title's own settings",
 				Commands: []*cli.Command{
@@ -145,9 +151,13 @@ func handleBooks(_ context.Context, c *cli.Command) error {
 	}
 	t := table.NewWriter()
 	t.SetOutputMirror(os.Stdout)
-	t.AppendHeader(table.Row{"ID", "Title", "Kind", "Volumes", "On", "Auto-download", "Folder"})
+	t.AppendHeader(table.Row{"ID", "Title", "Kind", "Volumes", "Missing", "On", "Auto-download", "Folder", "Next search"})
 	for _, b := range titles {
-		t.AppendRow(table.Row{b.MediaID, bookTitle(b), bookKindLabel(b.Kind), bookVolumes(b.Media), bookOn(b), onOff(b.AutoDownloads), bookRoot(b)})
+		next := ""
+		if b.NextSearchAt != nil {
+			next = b.NextSearchAt.Local().Format("2006-01-02 15:04")
+		}
+		t.AppendRow(table.Row{b.MediaID, bookTitle(b), bookKindLabel(b.Kind), bookVolumes(b.Media), volumeList(b.Missing), bookOn(b), onOff(b.AutoDownloads), bookRoot(b), next})
 	}
 	t.Render()
 	if st.ListsReadAt != nil {
@@ -384,6 +394,55 @@ func ranges(marked, unmarked []nyaa.NumberRange) string {
 	}
 	for _, r := range unmarked {
 		parts = append(parts, r.String()+"?")
+	}
+	return strings.Join(parts, ", ")
+}
+
+func handleBooksGetNow(_ context.Context, c *cli.Command) error {
+	if err := requireArgs(c, 1, "books get-now <id>"); err != nil {
+		return err
+	}
+	id, err := parsePositiveInt(c.Args().Get(0), "id")
+	if err != nil {
+		return err
+	}
+	out, err := getClient().GetBookNow(id)
+	if err != nil {
+		return mapClientError(err)
+	}
+	if outputJSON {
+		outputJSONResponse(out)
+		return nil
+	}
+	for _, r := range out.Added {
+		fmt.Printf("Added: %s\n", r)
+	}
+	if len(out.Added) == 0 {
+		fmt.Println("Nothing new to download.")
+	}
+	if len(out.Missing) > 0 {
+		fmt.Printf("Still missing: volumes %s\n", volumeList(out.Missing))
+	}
+	if out.Error != "" {
+		fmt.Printf("Stopped early: %s\n", out.Error)
+	}
+	return nil
+}
+
+// volumeList writes volume numbers as ranges: 1-3, 5.
+func volumeList(vols []int) string {
+	var parts []string
+	for i := 0; i < len(vols); {
+		j := i
+		for j+1 < len(vols) && vols[j+1] == vols[j]+1 {
+			j++
+		}
+		if j > i {
+			parts = append(parts, fmt.Sprintf("%d-%d", vols[i], vols[j]))
+		} else {
+			parts = append(parts, strconv.Itoa(vols[i]))
+		}
+		i = j + 1
 	}
 	return strings.Join(parts, ", ")
 }

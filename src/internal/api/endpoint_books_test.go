@@ -203,8 +203,8 @@ func TestBooks_ListTitles(t *testing.T) {
 		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(payload))}, nil
 	})
 	defer restore()
-	daemon.BookVerification(t.Context(), server.FileManager)
-	defer daemon.BookVerification(t.Context(), &mockFileManager{configs: files.DefaultConfig()}) // books off: clears the check
+	daemon.BookVerification(t.Context(), server.FileManager, nil)
+	defer daemon.BookVerification(t.Context(), &mockFileManager{configs: files.DefaultConfig()}, nil) // books off: clears the check
 
 	rec := booksRequest(t, handleBooks(server), http.MethodGet, "/api/v1/books", "", "")
 	var resp struct {
@@ -280,5 +280,33 @@ func TestBooks_DownloadNeedsABooksFolder(t *testing.T) {
 	}
 	if rec := booksRequest(t, handleBookDownload(server), http.MethodPost, "/api/v1/books/30013/download", `{}`, "30013"); rec.Code != http.StatusBadRequest {
 		t.Fatalf("no nyaa_id = %d, want 400", rec.Code)
+	}
+}
+
+// A body from a page older than the books settings keeps them as saved: books stay on.
+func TestUpdateConfig_KeepsBookSettingsAnOldPageDoesNotSend(t *testing.T) {
+	saved := files.DefaultConfig()
+	saved.CompletedAnimePath = t.TempDir()
+	saved.BooksEnabled, saved.BookSearchBudget = true, 20
+	fm := &mockFileManager{configs: saved}
+	server := &Server{State: daemon.NewState(), FileManager: fm}
+
+	body, _ := json.Marshal(saved)
+	var m map[string]any
+	_ = json.Unmarshal(body, &m)
+	for k := range m {
+		if strings.HasPrefix(k, "book") {
+			delete(m, k)
+		}
+	}
+	old, _ := json.Marshal(m)
+	req := httptest.NewRequest(http.MethodPut, "/api/v1/config", strings.NewReader(string(old)))
+	rec := httptest.NewRecorder()
+	handleUpdateConfig(server)(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("PUT = %d %s", rec.Code, rec.Body.String())
+	}
+	if c := fm.configs; !c.BooksEnabled || c.BookSearchBudget != 20 || !c.BookSearchQueue || !c.BookSweepLiterature || !c.BookReadVolumes || c.BookLeftList != files.BookLeftKeep {
+		t.Fatalf("saved = %+v", c)
 	}
 }

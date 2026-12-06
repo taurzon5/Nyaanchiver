@@ -312,6 +312,28 @@ type Config struct {
 	// with a volume in several formats takes the first one listed (the books spec, section 2). Empty
 	// is nyaa.DefaultBookFormats.
 	BookFormats map[string][]string `json:"book_formats,omitempty"`
+	// BookReadVolumes downloads the volumes already read too (the default: it's a library); false
+	// takes only those past the reading progress (the lowest across the lists the title is on).
+	BookReadVolumes bool `json:"book_read_volumes"`
+	// BookLeftList is what happens to a title that leaves the reading lists while the app runs:
+	// BookLeftKeep (its files stay, it isn't followed), BookLeftDelete (its book torrents and files
+	// go) or BookLeftFollow (it stays followed, as if added by hand).
+	BookLeftList string `json:"book_left_list"`
+	// BookCountExisting counts the volumes already in a title's series folder as owned, read from the
+	// file names: an existing Komga library isn't downloaded again.
+	BookCountExisting bool `json:"book_count_existing"`
+	// BookMaxPackGB is the size ceiling of a book release per kind ("manga", "light_novel"), in GiB:
+	// the only size gate books have (no ask-first). Missing kinds take the defaults (60, 2).
+	BookMaxPackGB map[string]float64 `json:"book_max_pack_gb,omitempty"`
+	// BookSearchQueue puts the book titles' searches in the shared search queue, after the anime
+	// entries and from its budget.
+	BookSearchQueue bool `json:"book_search_queue"`
+	// BookSearchBudget is a books worker's own searches per day, apart from the shared queue's; 0
+	// runs no books worker.
+	BookSearchBudget int `json:"book_search_budget"`
+	// BookSweepLiterature makes the daily sweep read English Literature too, which each book check
+	// matches offline: new volumes arrive with no search.
+	BookSweepLiterature bool `json:"book_sweep_literature"`
 	// IncompleteMinFreeDiskGB is MinFreeDiskGB for the IncompletePath volume, in GiB. Only checked
 	// when that folder is on another filesystem than the library.
 	IncompleteMinFreeDiskGB int `json:"incomplete_min_free_disk_gb"`
@@ -925,6 +947,11 @@ func DefaultConfig() *Config {
 		DownloadCustomLists:     []CustomListSource{},
 		DownloadStatuses:        []string{"CURRENT", "REPEATING"},
 		BookStatuses:            []string{"CURRENT", "PLANNING"},
+		BookReadVolumes:         true,
+		BookLeftList:            BookLeftKeep,
+		BookCountExisting:       true,
+		BookSearchQueue:         true,
+		BookSweepLiterature:     true,
 		DownloadMediaStatuses:   []string{"RELEASING", "FINISHED"},
 		DeleteStatuses:          []string{},
 		Notifications:           NotificationsConfig{Webhooks: []WebhookPreset{}, BatchWindowSeconds: 60},

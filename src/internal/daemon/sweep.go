@@ -126,6 +126,10 @@ func sweepCategories(configs *files.Config, queues []files.DownloadQueue) []stri
 			out = append(out, c)
 		}
 	}
+	// English Literature for the books, matched offline by the book check (decisions/232).
+	if configs != nil && configs.BooksEnabled && configs.BookSweepLiterature {
+		out = append(out, nyaa.LiteratureEnglish)
+	}
 	return out
 }
 
@@ -331,7 +335,7 @@ func sweepRows(now time.Time) pool {
 		logger.Logger.Warn().Err(err).Msg("Failed to read the stored sweeps; this check matches nothing offline")
 		return pool{offline: nyaa.NewOffline(nil)}
 	}
-	return newPool(rows, readAt)
+	return newPool(animeRows(rows), readAt)
 }
 
 // allSweepRows is every stored sweep's rows, for the local look of an anime just added
@@ -346,5 +350,18 @@ func allSweepRows() pool {
 		logger.Logger.Warn().Err(err).Msg("Failed to read the stored sweeps for a new anime's local look")
 		return pool{offline: nyaa.NewOffline(nil)}
 	}
-	return newPool(rows, readAt)
+	return newPool(animeRows(rows), readAt)
+}
+
+// animeRows are the stored sweeps' rows of the anime categories: the Literature ones are the book
+// check's (decisions/232). Left in, their older first read would move a pool's from (the window an
+// anime's local look trusts, decisions/194) before the anime rows reach.
+func animeRows(rows []nyaa.Row) []nyaa.Row {
+	out := make([]nyaa.Row, 0, len(rows))
+	for _, r := range rows {
+		if !nyaa.IsLiteratureCategory(r.Category) {
+			out = append(out, r)
+		}
+	}
+	return out
 }

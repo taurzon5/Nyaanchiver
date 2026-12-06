@@ -256,6 +256,33 @@ func handleBookDownload(server *Server) http.HandlerFunc {
 	}
 }
 
+// handleBookGetNow is POST /books/{id}/get-now: the title's search now, outside the search queue and
+// its budgets, and the fixed rule over what it finds (decisions/232): what it added and what is still
+// missing. 404 NOT_FOLLOWED, 409 NO_BOOKS_FOLDER. CLI `books get-now`.
+func handleBookGetNow(server *Server) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			JSONError(w, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "Only POST method is allowed")
+			return
+		}
+		id, ok := bookID(w, r)
+		if !ok {
+			return
+		}
+		configs, err := server.FileManager.LoadConfigs()
+		if err != nil {
+			JSONInternalError(w, err)
+			return
+		}
+		out, err := daemon.GetBookNow(r.Context(), configs, server.Torrents, id)
+		if err != nil {
+			writeBookError(w, err)
+			return
+		}
+		JSONSuccess(w, http.StatusOK, out)
+	}
+}
+
 // writeBookError maps the books side's errors to their status and code.
 func writeBookError(w http.ResponseWriter, err error) {
 	switch {

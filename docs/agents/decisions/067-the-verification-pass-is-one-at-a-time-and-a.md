@@ -45,3 +45,10 @@ records, the placement and the add; a check refused meanwhile is kicked when it 
 holds the same lock. It runs right after each anime check and takes the lock with `TryLock`; busy,
 it skips that round. It lets go through `releaseVerification`, so a check refused meanwhile still
 runs.
+
+**Amendment (see [#232](232-a-book-titles-missing-volumes-are-picked-by-the.md)):** two more holders take the lock through `holdCheckLock`, waiting as
+the search queue's worker does: the books worker (`runBookSearchWorker`) and a title's search now
+(`POST /books/{id}/get-now`, which waits on the request's context). The lock still has one holder at
+a time. The refusal flags are set and cleared around the unlock. If a second holder takes the lock in
+the instant between the first's unlock and its flag reset, a check refused then is not kicked at
+once: it runs at the loop's next check. That is accepted rather than more locking.

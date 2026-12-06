@@ -154,6 +154,7 @@ func (s *Server) SetupRoutes() *http.ServeMux {
 	apiMux.HandleFunc("/api/v1/books/{id}/candidates", handleBookCandidates(s))
 	apiMux.HandleFunc("/api/v1/books/{id}/candidates/{nyaaId}", handleBookCandidateFiles(s))
 	apiMux.HandleFunc("/api/v1/books/{id}/download", handleBookDownload(s))
+	apiMux.HandleFunc("/api/v1/books/{id}/get-now", handleBookGetNow(s))
 	apiMux.HandleFunc("/api/v1/animes/{id}", handleAnimeDelete(s))
 	apiMux.HandleFunc("/api/v1/blacklist", handleBlacklist(s))
 	apiMux.HandleFunc("/api/v1/blacklist/{id}", handleBlacklistRemove(s))

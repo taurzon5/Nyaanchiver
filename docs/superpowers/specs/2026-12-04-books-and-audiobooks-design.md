@@ -306,7 +306,8 @@ engineering calls in the plan.
    names in `nyaa/testdata/book-names.json`; not called yet)*.
 3. **Titles and the library**: AniList's MANGA list, the MAL manga list, by-hand titles; the
    `kind` on download folders; the Komga layout. Volumes only, picked by the fixed rule. Its
-   endpoints ship with their CLI commands (section 11). In five slices on `books/step-3`:
+   endpoints ship with their CLI commands (section 11). *(Built 2026-12-05, decisions/228–232.)*
+   In five slices on `books/step-3`:
    1. the `kind` on download folders;
    2. titles added by hand;
    3. the reading lists and the book check;
