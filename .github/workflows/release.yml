@@ -167,12 +167,39 @@ jobs:
           pattern: '*-package'
           path: release-artifacts
 
+      # The notes list the commits since the previous tag, by type. GitHub's generated notes list
+      # merged pull requests only, and this repo commits straight to master: they held the compare
+      # link alone. The release skill replaces these with written notes once the release is out.
+      - name: Write release notes
+        run: |
+          TAG="$GITHUB_REF_NAME"
+          PREV=$(git describe --tags --abbrev=0 "${TAG}^" 2>/dev/null || true)
+          RANGE="${PREV:+$PREV..}$TAG"
+          git log --no-merges --format='%s' "$RANGE" | grep -v '^chore: update download links' > subjects.txt || true
+          section() {
+            lines=$(grep -E "$2" subjects.txt | sed -E 's/^[a-z]+(\([^)]*\))?!?: */- /') || true
+            if [ -n "$lines" ]; then
+              printf '## %s\n\n%s\n\n' "$1" "$lines"
+            fi
+          }
+          {
+            section "Breaking changes" '^[a-z]+(\([^)]*\))?!:'
+            section "Features" '^feat(\([^)]*\))?:'
+            section "Fixes" '^fix(\([^)]*\))?:'
+            section "Other changes" '^(docs|refactor|test|chore|perf|build|ci)(\([^)]*\))?:'
+            if [ -n "$PREV" ]; then
+              printf '**Full Changelog**: %s/%s/compare/%s...%s\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$PREV" "$TAG"
+            fi
+          } > release-notes.md
+          cat release-notes.md
+
       - name: Create Release
         uses: softprops/action-gh-release@v3
         with:
           files: |
             release-artifacts/**/*
-          generate_release_notes: true
+          body_path: release-notes.md
+          generate_release_notes: false
           draft: false
           prerelease: ${{ needs.build-frontend.outputs.prerelease == 'true' }}
         env:

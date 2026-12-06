@@ -51,11 +51,33 @@ Commit, subject line only (CLAUDE.md commit style):
 docs: stamp vX.Y.Z and drop what it shipped from the todo
 ```
 
-## 2. Confirmation — then tag and push
+## 2. Draft the notes
+
+The workflow writes notes from the commit subjects since the previous tag, grouped by type
+(`release.yml`, "Write release notes"). Those are a fallback. Before the confirmation, draft the
+notes a user reads, from what goes out since the last tag:
+
+```bash
+PREV=$(git describe --tags --abbrev=0)
+git log --no-merges --format='%s' "$PREV"..HEAD                          # what changed
+git diff --name-status "$PREV"..HEAD -- docs/agents/decisions/ | grep '^A'  # the rules added
+```
+
+Write `notes.md` in the scratchpad, plain words, in this order:
+- **A one- or two-sentence summary** of the release.
+- **Upgrading**, whenever an existing install changes. Say what moves, what is renamed, what must
+  be run once, and what still works the old way. A rename, a data move, a new service name or a
+  changed default each get a line. Leave the section out when nothing changes.
+- **New** and **Fixed**: what a user sees, not the code. A step that only lays groundwork says so
+  ("not used yet").
+- **Known limits**: what isn't done or wasn't tried on a real install.
+- The `**Full Changelog**: …/compare/PREV...TAG` link, as the workflow writes it.
+
+## 3. Confirmation — then tag and push
 
 Show the user: the stamp commit (`git show --stat HEAD`), the commits going out
-(`git log --oneline origin/master..HEAD`) and the tag name. Ask: *"Push master and tag vX.Y.Z?"*
-Wait for an explicit yes. On yes:
+(`git log --oneline origin/master..HEAD`), the tag name and the notes draft. Ask: *"Push master and
+tag vX.Y.Z, with these notes?"* Wait for an explicit yes. On yes:
 
 ```bash
 git tag vX.Y.Z                 # lightweight, on the stamp commit
@@ -67,7 +89,7 @@ Pushing a `v*` tag is what starts `.github/workflows/release.yml`; there is noth
 GitHub. A wrong stamp commit is fixed with a new commit and a new tag — never move or delete a
 pushed tag without the user asking.
 
-## 3. Wait for GitHub Actions
+## 4. Wait for GitHub Actions
 
 ```bash
 gh run list --workflow=release.yml --limit 1          # find the run for vX.Y.Z
@@ -76,8 +98,9 @@ gh run watch <run-id> --exit-status                   # run_in_background: true
 
 The workflow builds Linux amd64, Linux arm64 and Windows; commits
 `chore: update download links to vX.Y.Z` on `master` when the README asset names change; publishes
-the Release with the zips, the Windows exe, their `.sha256` files and generated notes. Failed →
-stop, show the failing job's log (`gh run view <run-id> --log-failed | tail -50`), and ask.
+the Release with the zips, the Windows exe, their `.sha256` files and the notes it writes from the
+commit subjects. Failed → stop, show the failing job's log
+(`gh run view <run-id> --log-failed | tail -50`), and ask.
 
 Then `git pull --ff-only origin master` (the workflow may have committed) and check that the
 Linux checksums were published:
@@ -91,6 +114,12 @@ done
 
 Both must be `200`. Anything else → the Release is missing assets: stop and report.
 
+Then put the approved notes on the Release, in place of the workflow's:
+
+```bash
+gh release edit vX.Y.Z --repo taurzon5/Nyaanchiver --notes-file notes.md
+```
+
 ## Pre-release
 
 Asked for a pre-release, a release candidate or an `-rc` tag: the tag is `vX.Y.Z-rc.N`, where
@@ -103,13 +132,16 @@ one). The flow above changes like this ([decisions/221](../../../docs/agents/dec
   `docs/TODO.md` changes, no commit. The tag goes on `master` as it is, which must already be on
   `origin` (`git status -sb` not ahead); if it is ahead, show those commits and ask before pushing
   them.
-- **Same confirmation** as step 2: show the commits since the last tag and the tag name, ask *"Push
-  tag vX.Y.Z-rc.N?"*, wait for an explicit yes, then `git tag vX.Y.Z-rc.N` and `git push origin
-  vX.Y.Z-rc.N`.
+- **Same notes** as step 2, drafted from the commits since the last tag, the last rc included: an rc
+  lists what it adds over the one before.
+- **Same confirmation** as step 3: show the commits since the last tag, the tag name and the notes
+  draft, ask *"Push tag vX.Y.Z-rc.N, with these notes?"*, wait for an explicit yes, then `git tag
+  vX.Y.Z-rc.N` and `git push origin vX.Y.Z-rc.N`.
 - **The workflow** sees the `-` in the tag: it publishes a GitHub **pre-release** (not "Latest") and
   skips the README download-link commit, so there is nothing to pull afterwards.
-- **Checksum check** as in step 3, with the rc tag in both places:
-  `.../releases/download/vX.Y.Z-rc.N/Nyaanchiver_${a}_vX.Y.Z-rc.N.zip.sha256`.
+- **Checksum check** as in step 4, with the rc tag in both places:
+  `.../releases/download/vX.Y.Z-rc.N/Nyaanchiver_${a}_vX.Y.Z-rc.N.zip.sha256`. Then the notes, as
+  in step 4: `gh release edit vX.Y.Z-rc.N --notes-file notes.md`.
 
 Installing it: `install.sh` and `install-lxc.sh` take `--version vX.Y.Z-rc.N` (or `--pre-release`,
 the newest release counting pre-releases); without either they keep installing the latest stable.
@@ -128,5 +160,5 @@ built in CI and never pushed — see `docs/distribution.md`), the Windows instal
 
 ## Report
 
-The tag, the Release URL (`gh release view vX.Y.Z --json url -q .url`), and whether the workflow
-committed the README links.
+The tag, the Release URL (`gh release view vX.Y.Z --json url -q .url`), whether the written notes
+replaced the workflow's, and whether the workflow committed the README links.
