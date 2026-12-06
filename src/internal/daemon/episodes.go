@@ -1362,7 +1362,12 @@ func RemoveTorrentWithEpisodes(
 				return fmt.Errorf("failed to keep the torrent's files: %w", err)
 			}
 		}
-		return backend.Remove(hash, opts.KeepData)
+		if err := backend.Remove(hash, opts.KeepData); err != nil {
+			return err
+		}
+		// A book torrent removed from Downloads: its record goes with it (decisions/231).
+		dropBookDownload(hash, "removed")
+		return nil
 	}
 
 	// Same for the group, and before Block: a failure must change nothing and reach the caller,

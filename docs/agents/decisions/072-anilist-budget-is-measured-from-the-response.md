@@ -110,3 +110,8 @@ HTTP handler; refusing *every* caller when the budget is low, without the 60s va
 `Priority` a default (wrapper, a "safe" zero value, or deriving it from the query —
 `GetAllCurrentAnime` and `GetFrontendAnimeList` can be the same query with opposite
 criticalities); using `getStale` outside the gate's fallback.
+
+**Amendment (see [#229](229-book-titles-are-anilist-manga-media-kept-in-tables.md)):** the books side adds `GetBooksByIDs`, a sixth mixed-caller function. It is
+Disposable for `GET /books` (the list, which repeats) and Critical for one title someone is waiting
+on: adding it, opening it (`books show`), changing its settings. `SearchBooks` is Disposable, as
+`SearchMedia` is.

@@ -104,6 +104,7 @@ func newApp() *cli.Command {
 			foldersCommand(),
 			reportCommand(),
 			animesCommand(),
+			booksCommand(),
 			blacklistCommand(),
 			reviewsCommand(),
 			foundCommand(),

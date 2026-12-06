@@ -19,8 +19,9 @@
   `endpoint_shoko.go` (`import_folders` with `app_path`, `download_roots` with `in_shoko`,
   `last_import_request`, `import_error`); `endpoint_anime_episodes.go` (`handed_to_shoko`); the
   CLI's `shoko status`.
-- The settings page: each download folder (the library, when none is listed) says **In Shoko** or
-  **Not in Shoko**, Download Folders offers Shoko's import folders to add (`addShokoFolder`), and
+- The settings page: each anime download folder (the library, when no anime folder is listed,
+  [#228](228-a-download-folder-has-a-kind-anime-torrents-go-to.md)) says **In Shoko** or
+  **Not in Shoko** (a books folder says nothing: Shoko is anime only), Download Folders offers Shoko's import folders to add (`addShokoFolder`), and
   the Shoko group lists them and edits the path map.
 
 Pinned by:

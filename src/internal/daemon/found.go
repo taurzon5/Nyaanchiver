@@ -602,7 +602,7 @@ func sweepCandidates(ml anilist.MediaList) []foundCandidate {
 	}
 	set := animeNames(ml.Media, nil).titleSet(ml.Media.Title)
 	var out []foundCandidate
-	for _, r := range rows {
+	for _, r := range animeRows(rows) {
 		if set.Verdict(r.Name) == nyaa.MatchNone {
 			continue
 		}

@@ -71,8 +71,8 @@ NVMe and moving the finished files turns all of that into one sequential write p
   would skip the cleanup that frees space ([#48](048-max-episodes-per-anime-never-limited-batches-the.md)),
   and `checkRootBudgetSpace` already refuses the downloads. The `disk_low` alert follows whichever
   drive has less room above its floor (`diskAlertVolume`), comparing the incomplete folder with the
-  download root that has the most room (`roomiestRoot`), or with the library when no roots are
-  listed.
+  download root that has the most room (`roomiestRoot`), or with the library when no anime folders are
+  listed ([#228](228-a-download-folder-has-a-kind-anime-torrents-go-to.md)).
 - **qBittorrent must see it.** It writes there itself, so with a path map `incomplete_path` must be
   under an `app` folder of the map (#145). A download folder in Shoko's import folders can't use
   it at all ([#152](152-a-library-that-is-a-shoko-drop-folder-releases.md)).

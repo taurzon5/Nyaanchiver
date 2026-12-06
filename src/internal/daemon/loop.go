@@ -43,6 +43,8 @@ func createStartFunc(p StartLoopPayload) func(d time.Duration, c context.Context
 			// (decisions/190, decisions/191).
 			go runSweepScheduler(c, p.FileManager)
 			go runSearchQueueWorker(c, p)
+			// The books worker's own budget (book_search_budget); idle while it is 0 (decisions/232).
+			go runBookSearchWorker(c, p)
 
 			for {
 				select {
@@ -56,6 +58,8 @@ func createStartFunc(p StartLoopPayload) func(d time.Duration, c context.Context
 				p.State.SetStatus(StatusChecking)
 
 				AnimeVerification(c, p.FileManager, p.State, p.JobQueue, p.Backend, p.Librarian)
+				// Right after, with its own error: a book problem never fails the anime check.
+				BookVerification(c, p.FileManager, p.Backend)
 
 				select {
 				case <-c.Done():

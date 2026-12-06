@@ -115,3 +115,7 @@ file, its Nyaa page from the matched id, and the episodes it was adopted for.
 **Amendment (2026-12-02, see [#218](218-app-state-lives-in-one-sqlite-database-one-row-per.md)):** the store is the `releases` table of `state.db`,
 one row per info hash, imported once from `releases.json`. Still its own store beside the episode
 records; "the history file is unwritable" now reads "the releases table can't be written".
+
+**Amendment (see [#231](231-a-book-torrent-follows-the-oped-pattern-and-lands.md)):** the book add records nothing in `releases`. A book torrent's
+`book_downloads` record holds what it was: the release, its Nyaa id, the files taken and the
+volumes they hold.

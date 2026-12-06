@@ -270,7 +270,7 @@ func diskAlertVolume(cfg *files.Config) (path string, minFreeGB int, total, free
 func roomiestRoot(cfg *files.Config) (path string, minFreeGB int, total, free uint64, err error) {
 	path, minFreeGB = cfg.CompletedAnimePath, cfg.MinFreeDiskGB
 	total, free, err = diskSpace(path)
-	if len(cfg.DownloadRoots) == 0 {
+	if !cfg.HasAnimeRoots() {
 		return path, minFreeGB, total, free, err
 	}
 	found := false

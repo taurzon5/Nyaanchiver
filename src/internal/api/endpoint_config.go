@@ -3,9 +3,11 @@ package api
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/taurzon5/Nyaanchiver/src/internal/anilist"
 	"github.com/taurzon5/Nyaanchiver/src/internal/daemon"
 	"github.com/taurzon5/Nyaanchiver/src/internal/files"
 	"github.com/taurzon5/Nyaanchiver/src/internal/logger"
+	"io"
 	"net/http"
 	"net/url"
 	"os"
@@ -43,12 +45,21 @@ func handleGetConfig(server *Server) http.HandlerFunc {
 
 func handleUpdateConfig(server *Server) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			JSONError(w, http.StatusBadRequest, "INVALID_JSON", "Invalid JSON format")
+			return
+		}
 		var config files.Config
-		if err := json.NewDecoder(r.Body).Decode(&config); err != nil {
+		if err := json.Unmarshal(body, &config); err != nil {
 			logger.Logger.Error().Err(err).Msg("Failed to decode config JSON")
 			JSONError(w, http.StatusBadRequest, "INVALID_JSON", "Invalid JSON format")
 			return
 		}
+		// The keys the body carries: a books setting it doesn't carry (a tab older than the setting)
+		// keeps its saved value instead of saving false or 0.
+		var sent map[string]json.RawMessage
+		_ = json.Unmarshal(body, &sent)
 
 		server.configMu.Lock()
 		defer server.configMu.Unlock()
@@ -117,12 +128,12 @@ func handleUpdateConfig(server *Server) http.HandlerFunc {
 			JSONError(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
 			return
 		}
-		if msg := validateDownloadRoots(config.DownloadRoots); msg != "" {
+		if msg := validateDownloadRoots(config.DownloadRoots, config.CompletedAnimePath); msg != "" {
 			JSONError(w, http.StatusBadRequest, "VALIDATION_ERROR", msg)
 			return
 		}
 		if config.IncompletePath != "" {
-			for _, root := range config.Roots() {
+			for _, root := range config.AllRoots() {
 				if err := files.ProbeIncompleteFolder(config.IncompletePath, root.Path); err != nil {
 					JSONError(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
 					return
@@ -211,6 +222,48 @@ func handleUpdateConfig(server *Server) http.HandlerFunc {
 		if config.LogMaxSizeMB < 0 || config.LogMaxFiles < 0 || config.LogMaxAgeDays < 0 {
 			JSONError(w, http.StatusBadRequest, "VALIDATION_ERROR", "Log size, file count and age must be non-negative")
 			return
+		}
+
+		keepBookSettings(&config, previous, sent)
+		// A body without book_statuses (a tab older than the setting) keeps the saved ones; an empty
+		// list is "read no reading list".
+		if config.BookStatuses == nil {
+			config.BookStatuses = previous.BookStatuses
+		}
+		for _, s := range config.BookStatuses {
+			switch anilist.MediaListStatus(s) {
+			case anilist.MediaListStatusCurrent, anilist.MediaListStatusPlanning, anilist.MediaListStatusCompleted,
+				anilist.MediaListStatusDropped, anilist.MediaListStatusPaused, anilist.MediaListStatusRepeating:
+			default:
+				JSONError(w, http.StatusBadRequest, "VALIDATION_ERROR", fmt.Sprintf("Book status %q is not one of CURRENT, PLANNING, COMPLETED, DROPPED, PAUSED, REPEATING", s))
+				return
+			}
+		}
+
+		// book_left_list: a body without it (a tab older than the setting) keeps the saved value.
+		switch config.BookLeftList {
+		case "":
+			config.BookLeftList = previous.BookLeftList
+		case files.BookLeftKeep, files.BookLeftDelete, files.BookLeftFollow:
+		default:
+			JSONError(w, http.StatusBadRequest, "VALIDATION_ERROR", `book_left_list must be "keep", "delete" or "follow"`)
+			return
+		}
+		if config.BookSearchBudget < 0 {
+			JSONError(w, http.StatusBadRequest, "VALIDATION_ERROR", "book_search_budget must be 0 or more")
+			return
+		}
+		for kind, gb := range config.BookMaxPackGB {
+			if (kind != "manga" && kind != "light_novel") || gb <= 0 {
+				JSONError(w, http.StatusBadRequest, "VALIDATION_ERROR", "book_max_pack_gb takes manga and light_novel, each above 0 GiB")
+				return
+			}
+		}
+		for kind, formats := range config.BookFormats {
+			if (kind != "manga" && kind != "light_novel") || len(formats) == 0 {
+				JSONError(w, http.StatusBadRequest, "VALIDATION_ERROR", "book_formats takes manga and light_novel, each with at least one format")
+				return
+			}
 		}
 
 		// Saved in the fallback order; a body without them (a tab older than the setting) saves
@@ -431,15 +484,62 @@ func validateShokoPathMap(maps []files.ShokoPathMapping) string {
 	return ""
 }
 
+// keepBookSettings keeps the saved books settings the body doesn't carry: a page older than them
+// would otherwise save each as false, 0 or empty, books off among them (decisions/232).
+func keepBookSettings(config, previous *files.Config, sent map[string]json.RawMessage) {
+	if sent == nil {
+		return
+	}
+	absent := func(key string) bool { _, ok := sent[key]; return !ok }
+	if absent("books_enabled") {
+		config.BooksEnabled = previous.BooksEnabled
+	}
+	if absent("book_read_volumes") {
+		config.BookReadVolumes = previous.BookReadVolumes
+	}
+	if absent("book_count_existing") {
+		config.BookCountExisting = previous.BookCountExisting
+	}
+	if absent("book_search_queue") {
+		config.BookSearchQueue = previous.BookSearchQueue
+	}
+	if absent("book_sweep_literature") {
+		config.BookSweepLiterature = previous.BookSweepLiterature
+	}
+	if absent("book_search_budget") {
+		config.BookSearchBudget = previous.BookSearchBudget
+	}
+	if absent("book_formats") {
+		config.BookFormats = previous.BookFormats
+	}
+	if absent("book_max_pack_gb") {
+		config.BookMaxPackGB = previous.BookMaxPackGB
+	}
+}
+
 // validateDownloadRoots checks download_roots, direct mode's several download folders
 // (decisions/154): names unique and not empty, paths absolute, distinct, not inside one another,
-// existing and writable. Empty is one root, the library. "" when valid.
-func validateDownloadRoots(roots []files.DownloadRoot) string {
+// existing and writable. A kind is anime or books, and a books folder is neither the library nor
+// inside it nor around it: a media server scanning the library would read Manga/ as a show
+// (decisions/228). Empty is one root, the library. "" when valid.
+func validateDownloadRoots(roots []files.DownloadRoot, library string) string {
 	names := map[string]bool{}
 	for i, r := range roots {
 		name := strings.TrimSpace(r.Name)
 		if name == "" {
 			return "Every download folder needs a name"
+		}
+		if r.Kind != "" && r.Kind != files.RootKindAnime && r.Kind != files.RootKindBooks {
+			return fmt.Sprintf("Download folder %q: the kind must be anime or books", name)
+		}
+		if r.IsBooks() && strings.TrimSpace(library) != "" && filepath.IsAbs(r.Path) {
+			lib, clean := filepath.Clean(library), filepath.Clean(r.Path)
+			if rel, err := filepath.Rel(lib, clean); err == nil && !strings.HasPrefix(rel, "..") {
+				return fmt.Sprintf("Books folder %q is the library or inside it: give books a folder of their own", name)
+			}
+			if rel, err := filepath.Rel(clean, lib); err == nil && !strings.HasPrefix(rel, "..") {
+				return fmt.Sprintf("Books folder %q holds the library: give books a folder of their own", name)
+			}
 		}
 		if names[name] {
 			return fmt.Sprintf("Two download folders are named %q", name)
@@ -496,7 +596,7 @@ func validateQBittorrent(c *files.Config) string {
 	}
 	// Each download folder is a torrent's save path in qBittorrent (decisions/154).
 	if len(c.QBittorrentPathMap) > 0 {
-		for _, r := range c.Roots() {
+		for _, r := range c.AllRoots() {
 			if !underAnyMapping(r.Path, c.QBittorrentPathMap) {
 				return fmt.Sprintf("Download folder %q is not under any app folder of the qBittorrent path map", r.Name)
 			}

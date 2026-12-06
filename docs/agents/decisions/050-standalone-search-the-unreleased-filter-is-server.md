@@ -29,3 +29,8 @@
 - Extending the filter to `CANCELLED`/`HIATUS` — those have downloadable episodes (see (c)).
 - Putting `block_reason` back inside a `tooltip` "to keep the card cleaner": the reason vanishes on all of mobile.
 - Making the whole card an `<a>`: the Add button inside the anchor would need `stopPropagation` and would break keyboard navigation.
+
+**Amendment (see [#229](229-book-titles-are-anilist-manga-media-kept-in-tables.md)):** the books search (`SearchBooks`) has a cache of its own,
+`bookSearchCache`, also keyed by a lowercased free-text term. So there are two caches with a
+free-text key, and both get the ceiling (`bookSearchMaxEntries`, the same total drop). What (g)
+says of `searchCache` holds for both.

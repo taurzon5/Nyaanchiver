@@ -178,9 +178,12 @@
 
   // Download folders (decisions/154): the first add also lists the library, which stops being a
   // folder of its own once the list has one.
+  // Whether the list names an anime folder: until it does, the library is anime's one folder, books
+  // folders or not (decisions/228).
+  const hasAnimeRows = (roots: DownloadRoot[] | undefined) => (roots ?? []).some((r) => r.kind !== "books");
   function addDownloadRoot() {
     const roots = [...(config.download_roots ?? [])];
-    if (roots.length === 0 && config.completed_anime_path?.trim()) {
+    if (!hasAnimeRows(roots) && config.completed_anime_path?.trim()) {
       roots.push({ name: "library", path: config.completed_anime_path.trim() });
       libraryRow = 0;
     }
@@ -383,9 +386,10 @@
   // Shoko's folders offered under Download Folders: not one a download folder already is, holds or
   // lies inside (download folders can't nest). With none listed, the library is the one download
   // folder, and it stays one after Shoko's.
-  $: rootPaths = ((config.download_roots ?? []).length
-    ? (config.download_roots ?? []).map((r) => trimSlash(r.path.trim()))
-    : [trimSlash(config.completed_anime_path?.trim() ?? "")]).filter(Boolean);
+  $: rootPaths = [
+    ...(config.download_roots ?? []).map((r) => trimSlash(r.path.trim())),
+    ...(hasAnimeRows(config.download_roots) ? [] : [trimSlash(config.completed_anime_path?.trim() ?? "")]),
+  ].filter(Boolean);
   const inside = (a: string, b: string) => a === b || a.startsWith(b + "/") || a.startsWith(b + "\\");
   $: shokoAddable = shokoOn
     ? (shokoStatus?.import_folders ?? []).filter((f) => {
@@ -393,13 +397,13 @@
         return !!p && !rootPaths.some((r) => inside(p, r) || inside(r, p));
       })
     : [];
-  // With no download folders listed, the library is the one, and the server answers for it too.
-  $: libraryShokoShown = shokoOn && !(config.download_roots ?? []).length;
+  // With no anime folders listed, the library is anime's one, and the server answers for it too.
+  $: libraryShokoShown = shokoOn && !hasAnimeRows(config.download_roots);
   $: libraryInShoko = libraryShokoShown ? rootInShoko(shokoRoots, { name: "library", path: config.completed_anime_path ?? "" }) : undefined;
   function addShokoFolder(folder: ShokoImportFolder) {
     const roots = [...(config.download_roots ?? [])];
-    // An empty list is the library alone: it stays a download folder, after Shoko's.
-    const keepLibrary = roots.length === 0 && !!config.completed_anime_path?.trim();
+    // A list with no anime folder is the library alone for anime: it stays one, after Shoko's.
+    const keepLibrary = !hasAnimeRows(roots) && !!config.completed_anime_path?.trim();
     let name = folder.name.trim() || "shoko";
     for (let n = 2; roots.some((r) => r.name === name) || (keepLibrary && name === "library"); n++) name = `${folder.name.trim() || "shoko"} ${n}`;
     roots.push({ name, path: folder.app_path });
@@ -1095,7 +1099,7 @@
               <Input
                 id="completed_anime_path"
                 label={T && T.labelCompletedPath || ""}
-                subtitle={(T && ((config.download_roots ?? []).length ? m.config_hint_completed_path_unlisted() : T.hintCompletedPathDirect)) || ""}
+                subtitle={(T && (hasAnimeRows(config.download_roots) ? m.config_hint_completed_path_unlisted() : T.hintCompletedPathDirect)) || ""}
                 type="text"
                 bind:value={config.completed_anime_path}
                 placeholder="/path/to/completed"
@@ -1288,6 +1292,24 @@
                         </Button>
                       </div>
                     </div>
+                    <div class="space-y-1.5 sm:w-36">
+                      <label for={`download_root_kind_${i}`} class="text-label text-subtle">{$locale && m.config_label_root_kind()}</label>
+                      <select
+                        id={`download_root_kind_${i}`}
+                        class="w-full rounded-field border border-default bg-control px-3 py-2 text-copy text-body"
+                        data-testid={`download_root_kind_${i}`}
+                        value={config.download_roots[i].kind === "books" ? "books" : "anime"}
+                        on:change={(e) => {
+                          // Absent stays the anime kind, so an untouched folder saves as it was.
+                          const kind = e.currentTarget.value;
+                          const { kind: _drop, ...rest } = config.download_roots[i];
+                          config.download_roots[i] = kind === "books" ? { ...rest, kind: "books" } : rest;
+                        }}
+                      >
+                        <option value="anime">{$locale && m.config_root_kind_anime()}</option>
+                        <option value="books">{$locale && m.config_root_kind_books()}</option>
+                      </select>
+                    </div>
                     <div class="sm:w-32">
                       <Input
                         id={`download_root_min_free_${i}`}
@@ -1298,7 +1320,7 @@
                         placeholder={String(config.min_free_disk_gb ?? 0)}
                       />
                     </div>
-                    {#if shokoOn}
+                    {#if shokoOn && config.download_roots[i].kind !== "books"}
                       {@const inShoko = rootInShoko(shokoRoots, config.download_roots[i])}
                       <p class="text-caption sm:pb-2.5 {inShoko?.in_shoko ? 'text-accent' : 'text-subtle'}" data-testid={`download_root_shoko_${i}`}>
                         {$locale && (inShoko ? (inShoko.in_shoko ? m.config_root_in_shoko({ folder: inShoko.folder_name ?? "" }) : m.config_root_not_in_shoko()) : m.config_root_shoko_after_save())}

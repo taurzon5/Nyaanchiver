@@ -221,6 +221,41 @@ a failed episode, lists the failures and exits non-zero.
 
 Download a new anime: `animes search` then `animes add <media_id>`.
 
+## Books
+
+Manga, one-shots and light novels: AniList's MANGA media, followed apart from anime. Books are off
+until `config set books_enabled true`; titles can be added by hand either way, and nothing
+downloads while books are off. With books on, each check also reads the reading lists (AniList's
+MANGA list and MAL's manga list of the accounts in `anilist_usernames` and `mal_usernames`, in
+`book_statuses`), at most every 30 minutes. Their volumes go to the download folders of kind
+`books`. A followed title with auto-download on gets its missing volumes on its own: searched in the
+search queue (`book_search_queue`), by a books worker of its own (`book_search_budget`), and from the
+daily sweep's Literature uploads (`book_sweep_literature`); `books` shows each title's missing volumes
+and next search.
+
+| Command | What |
+|---------|------|
+| `books` | The followed titles: kind, AniList's volume count, where each is followed from (by hand, the reading lists), auto-download, books folder. Says when books are off, and when the last book check couldn't read a list. `--account USER` (or `anilist:USER`, `mal:USER`; repeatable) and `--kind manga\|light-novel` filter |
+| `books search <term>` | AniList's manga, one-shots and light novels; marks the followed ones |
+| `books add <id>` | Follow a title by hand, by AniList id |
+| `books show <id>` | One followed title |
+| `books remove <id> --yes` | Stop following a title added by hand; its downloaded volumes stay. A title also on a reading list stays followed; one only on a list is refused (`ON_A_LIST`): take it off the list |
+| `books candidates <id> [--query TEXT]` | The title's releases on Nyaa's Literature (English-translated), biggest first, with their volumes and chapters (`?` marks a bare number) |
+| `books candidate <id> <nyaa-id>` | The release's files: kind, format, volumes, and which a download takes (one format per volume) |
+| `books download <id> <nyaa-id> [--skip-file F]… [--magnet M --name N]` | Download the release into the title's books folder (`<folder>/Manga/<Series>/` or `Light Novels/<Series>/`, every file flat). Takes the files `books candidate` ticks; any `--skip-file` replaces that choice. Needs a download folder of kind `books`; follows the title by hand if it wasn't followed |
+| `books get-now <id>` | Search the title now, outside the search queue, and download its missing volumes by the fixed rule: the most missing volumes covered first, then the most bytes per volume. Says what it added and what is still missing |
+| `books settings auto-download <id> on\|off\|default` | Whether its volumes download on their own (default on) |
+| `books settings root <id> <name>\|none` | The books download folder it goes to, or `none` for the fill order |
+
+```bash
+nyaanchiver books search "apothecary diaries"
+nyaanchiver books add 107136
+nyaanchiver books settings root 107136 manga
+nyaanchiver books candidates 107136
+nyaanchiver books candidate 107136 1890123
+nyaanchiver books download 107136 1890123
+```
+
 ## Queues
 
 ```bash
@@ -613,6 +648,7 @@ These require `--yes`. Optional flags map 1:1 onto API query params (the param n
 | `animes delete` | |
 | `animes replace` | `--magnet` (required) |
 | `animes replace-episode` | `--magnet` (required) |
+| `books remove` | |
 | `torrents delete` | `--keep-data` `--block` |
 
 ## Examples

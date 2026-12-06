@@ -91,7 +91,7 @@ func handleTorrentClientTest(server *Server) http.HandlerFunc {
 // download roots, where qBittorrent saves torrents too (decisions/154).
 func qbitTestFolders(c *files.Config) []torrents.QBitFolder {
 	var out []torrents.QBitFolder
-	for _, r := range c.Roots() {
+	for _, r := range c.AllRoots() {
 		out = append(out, torrents.QBitFolder{Name: r.Name, Path: r.Path})
 	}
 	return out

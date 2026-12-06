@@ -85,3 +85,8 @@ matches the files found on disk to their torrents. What costs no search (a torre
 the stored sweeps, candidates already searched) runs on any step; an anime's online search for its
 found files takes a slot only when no entry is due, and counts against the budget and the spacing
 like a queued search (`spendSearchSlot`). It holds `verificationMu` only while it adopts.
+
+**Amendment (see [#232](232-a-book-titles-missing-volumes-are-picked-by-the.md)):** the queue
+also holds book titles' entries (`SearchReasonBook`), after the anime entries and before the OP/ED
+ones. The shared worker runs them only with `book_search_queue`, and a books worker can run them from
+a daily budget of its own (`book_search_budget`).

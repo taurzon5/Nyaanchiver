@@ -321,6 +321,8 @@ func main() {
 	daemon.SetSweepStore(files.NewSweepStore(filepath.Join(dataDir, files.SweepsDirName)))
 	daemon.SetSearchQueueStore(files.NewSearchQueueStore(filepath.Join(dataDir, files.SearchQueueFileName)))
 	daemon.SetOPEDStore(files.NewOPEDStore(filepath.Join(dataDir, files.OPEDFileName)))
+	daemon.SetBookStore(files.NewBookStore(filepath.Join(dataDir, files.BookTitlesFileName)))
+	daemon.SetBookDownloadStore(files.NewBookDownloadStore(filepath.Join(dataDir, files.BookDownloadsFileName)))
 	// Find again's pending replacements: an old release stays until the new one is in the library
 	// (decisions/208).
 	daemon.SetReplacementStore(files.NewReplacementStore(filepath.Join(dataDir, files.ReplacementsFileName)))

@@ -88,6 +88,19 @@ search.
 | 4 | File names | **A setting**, off by default: rename for Komga (`Series v01.cbz`) through qBittorrent, seeding on |
 | 4 | Where in the web UI | **A section switcher at the top right**: Anime, Books, Audiobooks, Live action |
 
+**Build step 3, decided 2026-12-05** (the questions the code raised; see section 11):
+
+| Question | Answer |
+|---|---|
+| Where step 3 lands | **A branch** (`books/step-3`), merged once step 3 is complete |
+| When books start after the upgrade | **An on/off setting**, off by default |
+| Volumes already read | **A setting**: every volume by default, or only those past the reading progress |
+| A title that leaves the list (or turns Completed or Dropped) | **A setting**: keep its files and stop following it by default; or delete them; or keep following it |
+| Volumes already in the books folder | **A setting**: counted as owned by default (read from the file names), or ignored |
+| Large downloads | **The pack ceilings only**: books never wait for "ask first above N GB" |
+| A bare number (`Liar Liar 01 (LN)`) | **A volume when it fits**: within the title's volume count and volume-sized; skipped otherwise |
+| Searching Nyaa until the firehose | **All three, usable together, each a setting**: the shared search queue, a books worker with its own budget, and English Literature in the daily sweep |
+
 Defaults the user left to the design are marked *(chosen)* below; change any of them.
 
 ## Design
@@ -244,6 +257,46 @@ which gains the Literature categories, so the firehose costs no extra Nyaa reque
   ([decisions/225](../../agents/decisions/225-the-app-writes-to-disk-only-what-it-needs-to-run.md)):
   no per-check timestamp in stored records, and the sweep stays once a day.
 
+### 11. Build step 3: titles, library and the fixed rule
+
+What the code needed that the sections above don't say, decided with the user on 2026-12-05 or as
+engineering calls in the plan.
+
+**Settings** (`config.json`, through `config set` until step 4's settings group):
+
+| Field | Default | What |
+|---|---|---|
+| `books_enabled` | `false` | Books on: the reading lists are read, titles checked and volumes downloaded |
+| `book_statuses` | `["CURRENT","PLANNING"]` | The AniList and MAL reading-list statuses followed (section 3) |
+| `book_read_volumes` | `true` | Download the volumes already read; `false` takes only those past the reading progress |
+| `book_left_list` | `keep` | A title that leaves the list: `keep` its files and stop following it, `delete` them, or `follow` it still |
+| `book_count_existing` | `true` | Volumes already in the series folder count as owned, read from their file names |
+| `book_formats` | manga `cbz`, `cbr`; light novels `epub`, `pdf`, then `mobi`, `azw3` | Section 2's wanted formats, in order |
+| `book_max_pack_gb` | manga 60, light novel 2 | Section 8's ceilings; the only size gate (no ask-first) |
+| `book_search_queue` | `true` | Book titles enter the shared search queue, after the anime entries |
+| `book_search_budget` | `0` | A books worker's own searches per day; 0 runs none |
+| `book_sweep_literature` | `true` | The daily sweep also reads English Literature (`3_1`), which the check matches offline |
+
+**Engineering calls:**
+- Book titles and downloads have **their own tables** (`book_titles`, `book_downloads`) and their own
+  AniList and MAL caches: the anime cleanups delete anything in the anime tables the anime check
+  didn't see, and the caches would collide on keys.
+- A book torrent follows the **creditless OP/ED pattern**
+  ([decisions/211](../../agents/decisions/211-a-finished-animes-creditless-openings-and-endings.md)):
+  its record is written before the add, and organize, the orphan sweep, the failure path and the
+  removal each read it.
+- **A separate book check** runs right after each anime check, under the same lock, with its own
+  error: a book problem never fails the anime check.
+- **Literature is a section of its own** in the category code: the anime category settings never
+  accept its names, and the anime ignore list and ranking never judge its rows.
+- **Every kept file goes flat into the series folder**: Komga reads each subfolder as a series.
+- **A books folder can't sit inside the anime library** (or the other way round): Jellyfin would scan
+  `Manga/` as a show.
+- **The same qBittorrent category**, with a `books` tag. *(Built without the tag: the backend has no
+  tagging yet; decisions/231.)*
+- A **bare number** is the caller's half of
+  [decisions/226](../../agents/decisions/226-a-book-releases-bare-number-is-left-unmarked-the.md).
+
 ## Build order
 
 1. **Measure** *(done 2026-12-04, above)*: the file-list kind reading on 200 Literature releases;
@@ -252,8 +305,15 @@ which gains the Literature categories, so the firehose costs no extra Nyaa reque
 2. **The parser** and its golden set (section 4) *(built 2026-12-05: `nyaa/book.go`, 300 measured
    names in `nyaa/testdata/book-names.json`; not called yet)*.
 3. **Titles and the library**: AniList's MANGA list, the MAL manga list, by-hand titles; the
-   `kind` on download folders; the Komga layout. Volumes only, picked by the fixed rule.
-4. **The Books section** in the UI, the section switcher, and the CLI.
+   `kind` on download folders; the Komga layout. Volumes only, picked by the fixed rule. Its
+   endpoints ship with their CLI commands (section 11). *(Built 2026-12-05, decisions/228–232.)*
+   In five slices on `books/step-3`:
+   1. the `kind` on download folders;
+   2. titles added by hand;
+   3. the reading lists and the book check;
+   4. downloading a chosen release into the Komga layout;
+   5. the automatic volumes, by the fixed rule, and the three ways of searching.
+4. **The Books section** in the UI and the section switcher.
 5. **Chapters**, and the covered-chapters setting.
 6. **Ranking lists** on Priorities, and the ranking mode.
 7. **Languages**, and the per-title categories.

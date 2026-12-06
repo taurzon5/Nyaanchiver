@@ -1,0 +1,177 @@
+package daemon
+
+import (
+	"errors"
+	"io"
+	"net/http"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/taurzon5/Nyaanchiver/src/internal/anilist"
+	"github.com/taurzon5/Nyaanchiver/src/internal/files"
+	"github.com/taurzon5/Nyaanchiver/src/internal/nyaa"
+	"github.com/taurzon5/Nyaanchiver/src/internal/torrents"
+)
+
+const bookMagnet = "magnet:?xt=urn:btih:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+
+// withBookStores opens both books tables in a temp folder for the test.
+func withBookStores(t *testing.T) *files.BookDownloadStore {
+	t.Helper()
+	dir := t.TempDir()
+	SetBookStore(files.NewBookStore(filepath.Join(dir, files.BookTitlesFileName)))
+	downloads := files.NewBookDownloadStore(filepath.Join(dir, files.BookDownloadsFileName))
+	SetBookDownloadStore(downloads)
+	t.Cleanup(func() { SetBookStore(nil); SetBookDownloadStore(nil) })
+	return downloads
+}
+
+// fakeOnePieceManga answers every AniList books read with the manga One Piece, id 30013.
+func fakeOnePieceManga(t *testing.T) {
+	t.Helper()
+	restore := anilist.MockAniListDo(func(*http.Request) (*http.Response, error) {
+		payload := `{"data":{"Page":{"media":[{"id":30013,"status":"RELEASING","format":"MANGA","title":{"english":"One Piece"},"synonyms":[]}]}}}`
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(payload))}, nil
+	})
+	t.Cleanup(restore)
+}
+
+func booksConfig(t *testing.T) (*files.Config, string) {
+	t.Helper()
+	cfg := directConfig(t.TempDir())
+	books := t.TempDir()
+	cfg.DownloadRoots = []files.DownloadRoot{{Name: "books", Path: books, Kind: files.RootKindBooks}}
+	return cfg, books
+}
+
+// A release picked by hand goes to the books folder in the Komga layout, its cover unticked; the
+// title becomes followed; the record is written, and a second add of the same release is refused
+// (decisions/231).
+func TestDownloadBook_KomgaLayout(t *testing.T) {
+	downloads := withBookStores(t)
+	fakeOnePieceManga(t)
+	cacheFileList(t, 555, []nyaa.TorrentFile{
+		{Name: "One Piece v01-02/One Piece v01 (Digital).cbz", SizeBytes: 150 << 20},
+		{Name: "One Piece v01-02/One Piece v02 (Digital).cbz", SizeBytes: 150 << 20},
+		{Name: "One Piece v01-02/cover.jpg", SizeBytes: 1 << 20},
+	})
+	cfg, books := booksConfig(t)
+	backend := torrents.NewFakeBackend()
+	backend.LibraryRoot = cfg.CompletedAnimePath
+
+	req := BookDownloadRequest{NyaaID: 555, Magnet: bookMagnet, Name: "One Piece v01-02 (Digital)", SizeBytes: 301 << 20}
+	rec, err := DownloadBook(cfg, backend, 30013, req)
+	if err != nil {
+		t.Fatalf("DownloadBook: %v", err)
+	}
+	if rec.Kind != nyaa.BookFileManga || len(rec.Files) != 2 || len(rec.Volumes) != 1 || rec.Volumes[0] != (nyaa.NumberRange{From: 1, To: 2}) {
+		t.Fatalf("record = %+v", rec)
+	}
+	p, ok := backend.Placement(rec.Hash)
+	if !ok || p.Kind != torrents.PlacementBook || p.RootPath != books || p.SeriesDir != filepath.Join(books, "Manga", "One Piece") {
+		t.Fatalf("placement = %+v", p.PlacementRequest)
+	}
+	if len(p.Skip) != 1 || p.Skip[0] != "One Piece v01-02/cover.jpg" {
+		t.Errorf("skip = %v, want the cover only", p.Skip)
+	}
+	if ids, _ := FollowedBookIDs(); !ids[30013] {
+		t.Error("the title wasn't followed")
+	}
+	if calls := backend.PrioritizeCalls(); len(calls) != 1 || calls[0] != rec.Hash {
+		t.Errorf("prioritized %v, want the hand-picked release", calls)
+	}
+	if all, _ := downloads.All(); all[rec.Hash].MediaID != 30013 {
+		t.Errorf("record not saved: %+v", all)
+	}
+	if _, err := DownloadBook(cfg, backend, 30013, req); !errors.Is(err, ErrBookTaken) {
+		t.Errorf("second add = %v, want ErrBookTaken", err)
+	}
+
+	// The next release of the title joins its folder, wherever that is (the pin).
+	cacheFileList(t, 556, []nyaa.TorrentFile{{Name: "One Piece v03 (Digital).cbz", SizeBytes: 150 << 20}})
+	next := BookDownloadRequest{NyaaID: 556, Magnet: "magnet:?xt=urn:btih:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", Name: "One Piece v03 (Digital)", SizeBytes: 150 << 20}
+	rec2, err := DownloadBook(cfg, backend, 30013, next)
+	if err != nil {
+		t.Fatalf("next release: %v", err)
+	}
+	if p2, _ := backend.Placement(rec2.Hash); p2.SeriesDir != p.SeriesDir {
+		t.Errorf("the next release went to %q, not the series' %q", p2.SeriesDir, p.SeriesDir)
+	}
+}
+
+// Without a books folder, nothing is added: anime folders never take books (decisions/228).
+func TestDownloadBook_NeedsABooksFolder(t *testing.T) {
+	withBookStores(t)
+	fakeOnePieceManga(t)
+	cfg := directConfig(t.TempDir())
+	backend := torrents.NewFakeBackend()
+	if _, err := DownloadBook(cfg, backend, 30013, BookDownloadRequest{NyaaID: 1, Magnet: bookMagnet}); !errors.Is(err, ErrNoBooksFolder) {
+		t.Fatalf("err = %v, want ErrNoBooksFolder", err)
+	}
+	if len(backend.Placements()) != 0 {
+		t.Error("a placement was registered")
+	}
+}
+
+// The hooks: the orphan sweep keeps a recorded book torrent's files once it left qBittorrent, and
+// sweeps one nothing records; organize under disable_seeding releases it with its files kept; a
+// removal from Downloads forgets its record.
+func TestBookDownload_Hooks(t *testing.T) {
+	downloads := withBookStores(t)
+	backend := torrents.NewFakeBackend()
+	lib := t.TempDir()
+	backend.LibraryRoot = lib
+	for _, h := range []string{"book1", "stray"} {
+		if err := backend.SetPlacement(torrents.PlacementRequest{Hash: h, SeriesDir: filepath.Join("Manga", h), Kind: torrents.PlacementBook}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := downloads.Update(func(all map[string]files.BookDownload) error {
+		all["book1"] = files.BookDownload{Hash: "book1", MediaID: 30013, Name: "One Piece"}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	pruneOrphanPlacements(backend, nil, time.Now().Add(24*time.Hour))
+	if _, ok := backend.Placement("book1"); !ok {
+		t.Error("the orphan sweep took a recorded book torrent")
+	}
+	if _, ok := backend.Placement("stray"); ok {
+		t.Error("an unrecorded placement survived the sweep (the test proves nothing)")
+	}
+
+	backend.AddCompleted("book1", lib)
+	cfg := directConfig(lib)
+	cfg.DisableSeeding = true
+	rec, _ := bookDownloadByHash("book1")
+	if !organizeBook("book1", backend, cfg, rec) {
+		t.Fatal("organize failed")
+	}
+	if _, in := backend.Get("book1"); in {
+		t.Error("disable_seeding: the book torrent is still in qBittorrent")
+	}
+	if rec, _ := bookDownloadByHash("book1"); !rec.Released {
+		t.Error("the released book torrent wasn't marked")
+	}
+
+	// Marked released, but the removal never happened (a crash in between): the next organize
+	// removes it all the same (decisions/119).
+	backend.AddCompleted("book1", lib)
+	rec, _ = bookDownloadByHash("book1")
+	if !organizeBook("book1", backend, cfg, rec) {
+		t.Fatal("second organize failed")
+	}
+	if _, in := backend.Get("book1"); in {
+		t.Error("a released book torrent back in qBittorrent stayed there")
+	}
+
+	backend.AddCompleted("book1", lib)
+	if err := RemoveTorrentWithEpisodes(&mockFileManagerForEpisodes{}, backend, nil, "book1", RemoveTorrentOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := bookDownloadByHash("book1"); ok {
+		t.Error("a removed book torrent kept its record")
+	}
+}

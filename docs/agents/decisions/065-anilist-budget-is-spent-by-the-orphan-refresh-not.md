@@ -45,3 +45,8 @@ That is why `mergeFailed` skips the refresh (`handleAnimes`, `endpoint_animes.go
 - Copying AniList's current limit here as a constant — it is temporary and changes without notice.
 - Estimating consumption with a counter of ours instead of reading `X-RateLimit-Remaining` from the response — see #72, which measures the bucket and shows why an error also costs quota.
 - Going back to one request per id where a list fits — `Page(media(id_in: [...]))` for loose media, `mediaList(userName:, mediaId_in: [...])` for a list entry. One query costs 1 unit independent of the number of ids (#72). Both paths are already batched: `GetMediaByIDs` and `GetAnimeInfoByIDs`.
+
+**Amendment (see [#230](230-the-book-check-runs-right-after-each-anime-check.md)):** with books on, the book check adds per AniList account ceil(N/50)
+requests for its MANGA list, and per MAL account the id mapping (ceil(N/50), kept 24 h) and the
+titles' reads (ceil(N/50), kept an hour), at most every 30 minutes (`bookListTTL`). A list of 50
+titles per account is about one request every 30 minutes. Books are off by default.

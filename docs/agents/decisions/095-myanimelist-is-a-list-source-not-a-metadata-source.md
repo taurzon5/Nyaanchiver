@@ -50,3 +50,8 @@ so an AniList and a MAL account with the same name don't overwrite each other. A
 duplicated); putting the MAL code in its own package (it needs `ttlCache`, the snapshot,
 `sendAnilistRequest` and `GetMediaByIDs`, all internal to `anilist`); treating `ErrMALEmpty` as an
 empty list; or hydrating before filtering.
+
+**Amendment (see [#230](230-the-book-check-runs-right-after-each-anime-check.md)):** MAL is also the
+source of a manga reading list (`mangalist/<user>/load.json`). MAL's manga ids are a namespace of
+their own, so the manga list and its id map keep caches apart from the anime ones. A manga list that
+maps to nothing is `ErrMALEmpty`, a failed read, as for anime.

@@ -221,3 +221,8 @@ do not edit by hand.
 - [**#225** — The app writes to disk only what it needs to run: the console gets warnings only, and nothing is written that didn't change](225-the-app-writes-to-disk-only-what-it-needs-to-run.md)
 - [**#226** — A book release's bare number is left unmarked: the parser never guesses whether it is a volume or a chapter](226-a-book-releases-bare-number-is-left-unmarked-the.md)
 - [**#227** — The rename to Nyaanchiver moves the old data folder once, keeps the AAD_ env names as aliases and keeps names stored outside the app](227-the-rename-to-nyaanchiver-moves-the-old-data.md)
+- [**#228** — A download folder has a kind: anime torrents go to anime folders only, and a list of books folders alone leaves the library to anime](228-a-download-folder-has-a-kind-anime-torrents-go-to.md)
+- [**#229** — Book titles are AniList MANGA media kept in tables and caches of their own, apart from the anime ones](229-book-titles-are-anilist-manga-media-kept-in-tables.md)
+- [**#230** — The book check runs right after each anime check under its lock with an error of its own, and reads the reading lists at most every 30 minutes](230-the-book-check-runs-right-after-each-anime-check.md)
+- [**#231** — A book torrent follows the OP/ED pattern and lands flat in the Komga layout of a books folder](231-a-book-torrent-follows-the-oped-pattern-and-lands.md)
+- [**#232** — A book title's missing volumes are picked by the fixed rule from a search queue entry of its own, a books worker's budget and the daily sweep's Literature uploads](232-a-book-titles-missing-volumes-are-picked-by-the.md)

@@ -1,0 +1,743 @@
+package daemon
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"math"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/taurzon5/Nyaanchiver/src/internal/anilist"
+	"github.com/taurzon5/Nyaanchiver/src/internal/files"
+	"github.com/taurzon5/Nyaanchiver/src/internal/logger"
+	"github.com/taurzon5/Nyaanchiver/src/internal/nyaa"
+	"github.com/taurzon5/Nyaanchiver/src/internal/torrents"
+)
+
+// The automatic volumes (the books spec, build step 3, slice 5): a followed title's missing volumes
+// are picked by the fixed rule from its releases, found by an online search (the shared search
+// queue, a books worker of its own) or offline in the daily sweep's English Literature rows
+// (decisions/232).
+
+// bookSearchEvery is how long a title waits for its next online search: volumes come out every few
+// months, and the daily sweep brings the new ones in between.
+const bookSearchEvery = 7 * 24 * time.Hour
+
+// maxBookListReads caps the file lists one search of a title reads from Nyaa (each list is kept
+// once read, decisions/163).
+const maxBookListReads = 6
+
+// bookSearchResult is a title's last search, in memory: what GET /books says of it.
+type bookSearchResult struct {
+	At      time.Time
+	Missing []int
+	Added   []string
+	Err     string
+}
+
+var lastBookSearches sync.Map // media id → bookSearchResult
+
+// ownedBookVolumes are the volumes a title has: those its book torrents hold (still in qBittorrent
+// or released into the folder) and, with book_count_existing, those whose files are in its series
+// folders already, read from the file names.
+func ownedBookVolumes(configs *files.Config, backend torrents.TorrentBackend, mediaID int, kind, name string) map[int]bool {
+	owned := map[int]bool{}
+	_, vols := bookDownloadsOf(backend, mediaID)
+	addRanges(owned, vols)
+	if !configs.BookCountExisting {
+		return owned
+	}
+	var dirs []string
+	for _, r := range configs.BookRoots() {
+		dirs = append(dirs, filepath.Join(r.Path, bookSeriesDir(kind, name)))
+	}
+	if p, dir, ok := bookPlacementOf(backend, mediaID, kind); ok && p.RootPath != "" {
+		dirs = append(dirs, filepath.Join(p.RootPath, dir))
+	}
+	for _, d := range dirs {
+		entries, err := os.ReadDir(d)
+		if err != nil {
+			continue
+		}
+		for _, e := range entries {
+			if !e.IsDir() && !strings.HasSuffix(e.Name(), ".part") {
+				addRanges(owned, nyaa.ParseBookRelease(e.Name()).Volumes)
+			}
+		}
+	}
+	return owned
+}
+
+// addRanges adds every whole volume of the ranges to set (a range of more than 1000 is no volume
+// range and is left out).
+func addRanges(set map[int]bool, ranges []nyaa.NumberRange) {
+	for _, r := range ranges {
+		if r.To-r.From > 1000 {
+			continue
+		}
+		for v := int(math.Ceil(r.From)); float64(v) <= r.To; v++ {
+			set[v] = true
+		}
+	}
+}
+
+// readProgress is the volumes read on the title's lists: the lowest, so no reader misses one.
+func readProgress(lists []ReadingSource) int {
+	if len(lists) == 0 {
+		return 0
+	}
+	low := lists[0].ProgressVolumes
+	for _, l := range lists[1:] {
+		low = min(low, l.ProgressVolumes)
+	}
+	return low
+}
+
+// wantedBookVolumes are the volumes a title should have and doesn't: 1 to AniList's count for a
+// finished title, else every volume its releases offer; less those owned and, without
+// book_read_volumes, those read.
+func wantedBookVolumes(configs *files.Config, media anilist.BookMedia, lists []ReadingSource, owned map[int]bool, offered map[int]bool) map[int]bool {
+	want := map[int]bool{}
+	if media.Volumes != nil && *media.Volumes > 0 {
+		for v := 1; v <= *media.Volumes; v++ {
+			want[v] = true
+		}
+	} else {
+		for v := range offered {
+			want[v] = true
+		}
+	}
+	read := 0
+	if !configs.BookReadVolumes {
+		read = readProgress(lists)
+	}
+	for v := range want {
+		if owned[v] || v <= read {
+			delete(want, v)
+		}
+	}
+	return want
+}
+
+// volumeFits says whether a bare number is a volume of the title (the caller's half of
+// decisions/226, the user's choice of 2026-12-05): within AniList's volume count and volume-sized,
+// a manga volume being at least 20 MiB and a light novel's at most 60.
+func volumeFits(media anilist.BookMedia, n nyaa.NumberRange, count int, sizeBytes int64) bool {
+	if media.Volumes == nil || *media.Volumes == 0 || n.To > float64(*media.Volumes) || n.From < 0 || count == 0 {
+		return false
+	}
+	per := sizeBytes / int64(count)
+	if media.Kind() == anilist.BookKindLightNovel {
+		return per <= 60<<20
+	}
+	return per >= 20<<20
+}
+
+// candidateVolumes are the volumes a release's name says it holds: its marked volumes, or its bare
+// numbers when they fit as volumes. A chapter release holds none (step 3 takes volumes only).
+func candidateVolumes(media anilist.BookMedia, c nyaa.BookCandidate) map[int]bool {
+	vols := map[int]bool{}
+	addRanges(vols, c.Release.Volumes)
+	if len(vols) > 0 || len(c.Release.Unmarked) == 0 {
+		return vols
+	}
+	bare := map[int]bool{}
+	addRanges(bare, c.Release.Unmarked)
+	for _, n := range c.Release.Unmarked {
+		if !volumeFits(media, n, len(bare), c.Size) {
+			return map[int]bool{}
+		}
+	}
+	return bare
+}
+
+// bookKindHint is what a release's name says its kind is, "" when it doesn't: the file list decides.
+func bookKindHint(rel nyaa.BookRelease) string {
+	for _, f := range rel.Formats {
+		switch f {
+		case "epub", "pdf", "mobi", "azw3":
+			return nyaa.BookFileLightNovel
+		case "cbz", "cbr":
+			return nyaa.BookFileManga
+		}
+	}
+	if rel.LightNovel {
+		return nyaa.BookFileLightNovel
+	}
+	return ""
+}
+
+// bookPick is one release the fixed rule took, with the files to skip.
+type bookPick struct {
+	cand    nyaa.BookCandidate
+	kind    string
+	covers  []int
+	skip    []string
+	files   []nyaa.BookFile
+	taken   []string
+	volumes []nyaa.NumberRange
+	size    int64
+	format  string
+}
+
+// pickBookReleases is the fixed rule (the books spec, section 6, "rule"): of the releases that pass
+// (the title's kind, a wanted volume, seeders, the pack ceiling), the one covering the most wanted
+// volumes, then the most bytes per volume; then again for what is still wanted, until nothing covers
+// a wanted volume. filesOf reads a release's file list (at most maxBookListReads of them); a file
+// holding only volumes not wanted is skipped. Pure but for filesOf: the tests drive it.
+func pickBookReleases(configs *files.Config, media anilist.BookMedia, cands []nyaa.BookCandidate, want map[int]bool,
+	filesOf func(nyaaID int) ([]nyaa.TorrentFile, error)) []bookPick {
+	kind := nyaa.BookFileManga
+	if media.Kind() == anilist.BookKindLightNovel {
+		kind = nyaa.BookFileLightNovel
+	}
+	type cand struct {
+		c    nyaa.BookCandidate
+		vols map[int]bool
+		bad  bool
+	}
+	var pool []*cand
+	ceiling := int64(configs.BookPackCeilingGB(kind) * (1 << 30))
+	for _, c := range cands {
+		if h := bookKindHint(c.Release); h != "" && h != kind {
+			continue
+		}
+		if seeders, _ := strconv.Atoi(c.Seeders); seeders < configs.MinSeeders || (c.Size > 0 && c.Size > ceiling) || c.NyaaID == 0 {
+			continue
+		}
+		if vols := candidateVolumes(media, c); len(vols) > 0 {
+			pool = append(pool, &cand{c: c, vols: vols})
+		}
+	}
+	covered := func(c *cand) int {
+		n := 0
+		for v := range c.vols {
+			if want[v] {
+				n++
+			}
+		}
+		return n
+	}
+	var picks []bookPick
+	reads := 0
+	for len(want) > 0 {
+		var best *cand
+		for _, c := range pool {
+			if c.bad || covered(c) == 0 {
+				continue
+			}
+			if best == nil {
+				best = c
+				continue
+			}
+			cn, bn := covered(c), covered(best)
+			cp, bp := c.c.Size/int64(len(c.vols)), best.c.Size/int64(len(best.vols))
+			if cn > bn || (cn == bn && cp > bp) {
+				best = c
+			}
+		}
+		if best == nil || reads >= maxBookListReads {
+			break
+		}
+		reads++
+		best.bad = true // taken or refused: never twice
+		list, err := filesOf(best.c.NyaaID)
+		if err != nil {
+			continue
+		}
+		bookFiles, fileKind := nyaa.BookFiles(list, bookFormats(configs))
+		if fileKind != kind {
+			continue
+		}
+		p := bookPick{cand: best.c, kind: kind, files: bookFiles}
+		var vols []nyaa.NumberRange
+		for _, f := range bookFiles {
+			take := f.Ticked
+			if take && len(f.Volumes) > 0 {
+				fv := map[int]bool{}
+				addRanges(fv, f.Volumes)
+				take = slices.ContainsFunc(sortedKeys(fv), func(v int) bool { return want[v] })
+			}
+			if !take {
+				p.skip = append(p.skip, f.Name)
+				continue
+			}
+			p.taken = append(p.taken, f.Name)
+			p.size += f.SizeBytes
+			vols = append(vols, f.Volumes...)
+			if p.format == "" {
+				p.format = f.Format
+			}
+		}
+		if len(p.taken) == 0 {
+			continue
+		}
+		p.volumes = nyaa.MergeNumberRanges(vols)
+		if len(p.volumes) == 0 {
+			// The files don't name their volumes: the release's name says them.
+			for v := range best.vols {
+				p.volumes = append(p.volumes, nyaa.NumberRange{From: float64(v), To: float64(v)})
+			}
+			p.volumes = nyaa.MergeNumberRanges(p.volumes)
+		}
+		for v := range best.vols {
+			if want[v] {
+				p.covers = append(p.covers, v)
+				delete(want, v)
+			}
+		}
+		slices.Sort(p.covers)
+		picks = append(picks, p)
+	}
+	return picks
+}
+
+func sortedKeys(m map[int]bool) []int {
+	out := make([]int, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	slices.Sort(out)
+	return out
+}
+
+// bookTitleState is a followed title as the automatic volumes read it.
+type bookTitleState struct {
+	title files.BookTitle
+	media anilist.BookMedia
+	lists []ReadingSource
+}
+
+// followedBookStates is every followed title with its AniList media: the lists' from the last book
+// check, the hand-added ones read by id.
+func followedBookStates() []bookTitleState {
+	store := bookStore.Load()
+	if store == nil {
+		return nil
+	}
+	all, err := store.All()
+	if err != nil {
+		return nil
+	}
+	titles, listed := followedBooks(all)
+	views, _ := bookViews(titles, listed, anilist.PriorityCritical)
+	var out []bookTitleState
+	for _, v := range views {
+		if v.Media != nil {
+			out = append(out, bookTitleState{title: v.BookTitle, media: *v.Media, lists: v.Lists})
+		}
+	}
+	return out
+}
+
+// applyBookRule picks a title's releases from cands by the fixed rule and adds them (origin auto,
+// not prioritized), unless the title's auto-download is off: then it only says what is missing.
+// It returns the volumes still missing and the releases added.
+func applyBookRule(configs *files.Config, backend torrents.TorrentBackend, t bookTitleState, cands []nyaa.BookCandidate) ([]int, []string, error) {
+	kind := nyaa.BookFileManga
+	if t.media.Kind() == anilist.BookKindLightNovel {
+		kind = nyaa.BookFileLightNovel
+	}
+	owned := ownedBookVolumes(configs, backend, t.media.Id, kind, t.media.Name())
+	offered := map[int]bool{}
+	for _, c := range cands {
+		for v := range candidateVolumes(t.media, c) {
+			offered[v] = true
+		}
+	}
+	want := wantedBookVolumes(configs, t.media, t.lists, owned, offered)
+	if !t.title.AutoDownloads() || len(configs.BookRoots()) == 0 {
+		return sortedKeys(want), nil, nil
+	}
+	var added []string
+	var failed error
+	picks := pickBookReleases(configs, t.media, cands, want, nyaa.TorrentFileList)
+	for _, p := range picks {
+		rec := files.BookDownload{MediaID: t.media.Id, Name: t.media.Name(), Kind: p.kind, Release: p.cand.Name, NyaaID: p.cand.NyaaID,
+			Files: p.taken, Volumes: p.volumes, Format: p.format, SizeBytes: p.size, Origin: files.BookOriginAuto, AddedAt: time.Now().UTC()}
+		err := addBook(configs, backend, rec, p.cand.Magnet, p.skip, t.title.Root)
+		switch {
+		case err == nil:
+			added = append(added, p.cand.Name)
+		case errors.Is(err, ErrBookTaken):
+		case errors.Is(err, ErrInsufficientDiskSpace), errors.Is(err, ErrNoBooksFolder):
+			// The rest wouldn't fit either: the volumes stay missing.
+			for _, v := range p.covers {
+				want[v] = true
+			}
+			return sortedKeys(want), added, err
+		default:
+			logger.Logger.Warn().Err(err).Str("title", t.media.Name()).Str("release", p.cand.Name).Msg("Books: failed to add a release")
+			for _, v := range p.covers {
+				want[v] = true
+			}
+			failed = err
+		}
+	}
+	return sortedKeys(want), added, failed
+}
+
+// searchOneBook is a title's online search and the fixed rule over what it found.
+func searchOneBook(configs *files.Config, backend torrents.TorrentBackend, t bookTitleState) ([]int, []string, error) {
+	queries, names := bookTitles(t.media)
+	cands, err := nyaa.SearchBookReleases(queries, names)
+	if err != nil {
+		return nil, nil, err
+	}
+	missing, added, err := applyBookRule(configs, backend, t, cands)
+	lastBookSearches.Store(t.media.Id, bookSearchResult{At: time.Now(), Missing: missing, Added: added, Err: errText(err)})
+	return missing, added, err
+}
+
+func errText(err error) string {
+	if err == nil {
+		return ""
+	}
+	return err.Error()
+}
+
+// matchSweptBooks is the offline half: every followed title against the daily sweep's English
+// Literature rows (book_sweep_literature), with no request but the file lists of what it picks.
+func matchSweptBooks(configs *files.Config, backend torrents.TorrentBackend, titles []bookTitleState, now time.Time) {
+	s := sweepStore.Load()
+	if s == nil || !configs.BookSweepLiterature {
+		return
+	}
+	rows, _, err := s.Recent(now.Add(-sweepRematchWindow))
+	if err != nil {
+		return
+	}
+	var lit []nyaa.Row
+	for _, r := range rows {
+		if r.Category == nyaa.LiteratureEnglish {
+			lit = append(lit, r)
+		}
+	}
+	if len(lit) == 0 {
+		return
+	}
+	// Each row's name is read once per check, then matched against every title.
+	parsed := nyaa.ParseBookRows(lit)
+	for _, t := range titles {
+		_, names := bookTitles(t.media)
+		cands := nyaa.MatchBookCandidates(parsed, names)
+		if len(cands) == 0 {
+			continue
+		}
+		if _, added, err := applyBookRule(configs, backend, t, cands); len(added) > 0 || err != nil {
+			logger.Logger.Info().Str("title", t.media.Name()).Int("count", len(added)).Err(err).Msg("Books: matched the daily sweep's Literature uploads")
+		}
+	}
+}
+
+// observeBooks keeps one search-queue entry per followed title with auto-download on, and drops the
+// entries of titles no longer followed. A new title's entry is due at once; a finished title that
+// has every volume needs no search and has none.
+func observeBooks(configs *files.Config, backend torrents.TorrentBackend, titles []bookTitleState, now time.Time) {
+	s := searchQueueStore.Load()
+	if s == nil {
+		return
+	}
+	wantEntry := map[int]bookTitleState{}
+	for _, t := range titles {
+		if !t.title.AutoDownloads() {
+			continue
+		}
+		if t.media.Volumes != nil && *t.media.Volumes > 0 {
+			kind := nyaa.BookFileManga
+			if t.media.Kind() == anilist.BookKindLightNovel {
+				kind = nyaa.BookFileLightNovel
+			}
+			owned := ownedBookVolumes(configs, backend, t.media.Id, kind, t.media.Name())
+			if len(wantedBookVolumes(configs, t.media, t.lists, owned, nil)) == 0 {
+				continue
+			}
+		}
+		wantEntry[t.media.Id] = t
+	}
+	if _, err := s.Update(func(st *files.SearchQueueState) {
+		have := map[int]bool{}
+		st.Entries = slices.DeleteFunc(st.Entries, func(e files.SearchQueueEntry) bool {
+			if e.Reason != files.SearchReasonBook {
+				return false
+			}
+			have[e.MediaID] = true
+			_, keep := wantEntry[e.MediaID]
+			return !keep
+		})
+		for id, t := range wantEntry {
+			if !have[id] {
+				st.Entries = append(st.Entries, files.SearchQueueEntry{MediaID: id, Name: t.media.Name(), JoinedAt: now, Reason: files.SearchReasonBook})
+			}
+		}
+	}); err != nil {
+		logger.Logger.Warn().Err(err).Msg("Failed to save the search queue's book entries")
+		return
+	}
+	WakeSearchQueue()
+}
+
+// bookStateOf is a followed title's state for a queued search; false when it isn't followed now.
+func bookStateOf(mediaID int) (bookTitleState, bool) {
+	for _, t := range followedBookStates() {
+		if t.media.Id == mediaID {
+			return t, true
+		}
+	}
+	return bookTitleState{}, false
+}
+
+// runQueuedBookSearch runs a book entry's search under verificationMu, as runQueuedSearch does for
+// anime, then reschedules the entry: bookSearchEvery later, or a shorter wait after an error.
+// shared says which budget pays: the shared queue's, or the books worker's own.
+func runQueuedBookSearch(ctx context.Context, p StartLoopPayload, configs *files.Config, entry files.SearchQueueEntry, shared bool) {
+	t, ok := bookStateOf(entry.MediaID)
+	if !ok {
+		dropBookEntry(entry.MediaID)
+		return
+	}
+	unlock, ok := holdCheckLock(ctx)
+	if !ok {
+		return
+	}
+	defer unlock()
+	// qBittorrent down stops the search before any Nyaa request: it costs no budget and the entry
+	// waits queueErrorWait, as an anime entry's (decisions/191).
+	ran := true
+	var err error
+	if p.Backend == nil {
+		ran, err = false, fmt.Errorf("%w: not initialized", errCauseTorrent)
+	} else if _, ensureErr := p.Backend.Ensure(configs.CompletedAnimePath); ensureErr != nil {
+		ran, err = false, ensureErr
+	}
+	if ran {
+		logger.Logger.Info().Str("title", entry.Name).Bool("shared", shared).Msg("Search queue: searching Nyaa's Literature for a book title")
+		_, _, err = searchOneBook(configs, p.Backend, t)
+	}
+	if err != nil && !errors.Is(err, ErrInsufficientDiskSpace) {
+		logger.Logger.Warn().Err(err).Str("title", entry.Name).Msg("Search queue: the book search failed; it waits")
+	}
+	s := searchQueueStore.Load()
+	if s == nil {
+		return
+	}
+	done := time.Now()
+	if _, saveErr := s.Update(func(st *files.SearchQueueState) {
+		switch {
+		case !ran:
+		case shared:
+			spendSearchSlot(st, configs, done)
+		default:
+			day := files.PeriodStart(files.SearchPeriodDay, done)
+			if !st.BookDay.Equal(day) {
+				st.BookDay, st.BookUsed = day, 0
+			}
+			st.BookUsed++
+			st.BookLastSearchAt = done
+		}
+		for i := range st.Entries {
+			if st.Entries[i].MediaID == entry.MediaID && st.Entries[i].Reason == files.SearchReasonBook {
+				st.Entries[i].LastSearchAt = done
+				st.Entries[i].RetryAt = done.Add(bookSearchEvery)
+				if err != nil && !errors.Is(err, ErrInsufficientDiskSpace) {
+					st.Entries[i].RetryAt = done.Add(queueErrorWait)
+				}
+			}
+		}
+	}); saveErr != nil {
+		logger.Logger.Warn().Err(saveErr).Msg("Failed to save the search queue")
+	}
+}
+
+// dropBookEntry takes a title's book entry out of the search queue.
+func dropBookEntry(mediaID int) {
+	s := searchQueueStore.Load()
+	if s == nil {
+		return
+	}
+	if _, err := s.Update(func(st *files.SearchQueueState) {
+		st.Entries = slices.DeleteFunc(st.Entries, func(e files.SearchQueueEntry) bool {
+			return e.MediaID == mediaID && e.Reason == files.SearchReasonBook
+		})
+	}); err != nil {
+		logger.Logger.Warn().Err(err).Msg("Failed to save the search queue")
+	}
+}
+
+// dueBookEntry is the book entry the books worker runs next: the oldest due one.
+func dueBookEntry(st files.SearchQueueState, now time.Time) (*files.SearchQueueEntry, time.Time) {
+	var best *files.SearchQueueEntry
+	var soonest time.Time
+	for i := range st.Entries {
+		e := st.Entries[i]
+		if e.Reason != files.SearchReasonBook {
+			continue
+		}
+		if e.RetryAt.After(now) {
+			if soonest.IsZero() || e.RetryAt.Before(soonest) {
+				soonest = e.RetryAt
+			}
+			continue
+		}
+		if best == nil || e.JoinedAt.Before(best.JoinedAt) {
+			best = &e
+		}
+	}
+	return best, soonest
+}
+
+// runBookSearchWorker is the books worker: book_search_budget searches a day, spread evenly, from
+// the book entries of the search queue (decisions/232). With the budget 0 or books off it idles.
+func runBookSearchWorker(ctx context.Context, p StartLoopPayload) {
+	for {
+		wait := bookSearchStep(ctx, p, time.Now())
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(wait):
+		}
+	}
+}
+
+func bookSearchStep(ctx context.Context, p StartLoopPayload, now time.Time) time.Duration {
+	const idle = 10 * time.Minute
+	s := searchQueueStore.Load()
+	if s == nil {
+		return time.Hour
+	}
+	configs, err := p.FileManager.LoadConfigs()
+	if err != nil || !configs.BooksEnabled || configs.BookSearchBudget <= 0 {
+		return idle
+	}
+	st, err := s.Load()
+	if err != nil {
+		return idle
+	}
+	day := files.PeriodStart(files.SearchPeriodDay, now)
+	used := st.BookUsed
+	if !st.BookDay.Equal(day) {
+		used = 0
+	}
+	if used >= configs.BookSearchBudget {
+		return min(day.Add(24*time.Hour).Sub(now), time.Hour)
+	}
+	spacing := 24 * time.Hour / time.Duration(configs.BookSearchBudget)
+	if next := st.BookLastSearchAt.Add(spacing); next.After(now) {
+		return min(next.Sub(now), time.Hour)
+	}
+	entry, soonest := dueBookEntry(st, now)
+	if entry == nil {
+		if !soonest.IsZero() {
+			return min(max(soonest.Sub(now), time.Second), time.Hour)
+		}
+		return idle
+	}
+	runQueuedBookSearch(ctx, p, configs, *entry, false)
+	return time.Second
+}
+
+// leftBookTitles acts on the titles that left the reading lists since the last book check
+// (book_left_list): keep does nothing (they stop being followed, their files stay), follow marks
+// them by hand, delete removes their book torrents and files. Only titles seen leaving while the app
+// runs: a title that left while it was off stays kept (decisions/232).
+func leftBookTitles(configs *files.Config, backend torrents.TorrentBackend, prev, cur map[int]listedBook) {
+	store := bookStore.Load()
+	if store == nil || configs.BookLeftList == files.BookLeftKeep || configs.BookLeftList == "" {
+		return
+	}
+	all, err := store.All()
+	if err != nil {
+		return
+	}
+	for id, lb := range prev {
+		if _, still := cur[id]; still || all[id].ByHand {
+			continue
+		}
+		switch configs.BookLeftList {
+		case files.BookLeftFollow:
+			if _, err := store.Update(func(all map[int]files.BookTitle) error {
+				t := all[id]
+				t.MediaID, t.Name, t.Kind, t.ByHand = id, lb.Media.Name(), lb.Media.Kind(), true
+				if t.AddedAt.IsZero() {
+					t.AddedAt = time.Now().UTC()
+				}
+				all[id] = t
+				return nil
+			}); err == nil {
+				logger.Logger.Info().Str("title", lb.Media.Name()).Msg("Books: a title left the reading lists; still followed (book_left_list follow)")
+			}
+		case files.BookLeftDelete:
+			// Keep forever (auto_delete_downloads off) deletes nothing on its own (decisions/137).
+			if configs.AutoDeleteDownloads {
+				removeBookTitleTorrents(backend, id, lb.Media.Name())
+			}
+		}
+	}
+}
+
+// removeBookTitleTorrents removes a title's book torrents and their files, and forgets their
+// records: through the torrent while it is in qBittorrent, through its placement once released.
+// A Kept placement (removed by hand with keep_data) keeps its files (decisions/137).
+func removeBookTitleTorrents(backend torrents.TorrentBackend, mediaID int, name string) {
+	all, ok := loadBookDownloads()
+	if !ok || backend == nil {
+		return
+	}
+	for h, rec := range all {
+		// A release picked by hand is the user's: no automatic path removes it (decisions/121).
+		if rec.MediaID != mediaID || rec.Origin == files.BookOriginHand {
+			continue
+		}
+		var err error
+		if _, in := backend.Get(h); in {
+			err = backend.Remove(h, false)
+		} else if p, ok := backend.Placement(h); ok && !p.Kept {
+			// Released: its files and placement go, as a released OP/ED torrent's (removeOPEDTorrent).
+			if err = torrents.RemovePlacedFiles(p); err == nil {
+				err = backend.ForgetPlacement(h)
+			}
+		}
+		if err != nil {
+			logger.Logger.Warn().Err(err).Str("hash", h).Msg("Books: failed to remove a book torrent of a title that left the lists")
+			continue
+		}
+		dropBookDownload(h, "left the reading lists")
+	}
+	logger.Logger.Info().Str("title", name).Msg("Books: a title left the reading lists; its book torrents removed (book_left_list delete)")
+}
+
+// GetBookNow is a title's search now, outside the queue and its budgets: POST /books/{id}/get-now.
+func GetBookNow(ctx context.Context, configs *files.Config, backend torrents.TorrentBackend, mediaID int) (BookNowResult, error) {
+	t, ok := bookStateOf(mediaID)
+	if !ok {
+		return BookNowResult{}, ErrBookNotFollowed
+	}
+	if len(configs.BookRoots()) == 0 {
+		return BookNowResult{}, ErrNoBooksFolder
+	}
+	// Waits for a running check or queued search, as long as the request lives.
+	unlock, ok := holdCheckLock(ctx)
+	if !ok {
+		return BookNowResult{}, ctx.Err()
+	}
+	defer unlock()
+	missing, added, err := searchOneBook(configs, backend, t)
+	if err != nil && !errors.Is(err, ErrInsufficientDiskSpace) {
+		return BookNowResult{}, err
+	}
+	return BookNowResult{Added: added, Missing: missing, Error: errText(err)}, nil
+}
+
+// BookNowResult is what a search now added and what it left missing.
+type BookNowResult struct {
+	Added   []string `json:"added"`
+	Missing []int    `json:"missing"`
+	// Error says why it stopped early: no room on the books folders.
+	Error string `json:"error,omitempty"`
+}

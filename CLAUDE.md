@@ -58,7 +58,8 @@ The default is to commit straight to `master` — don't create a branch on your 
 feature that will take several commits, **ask first** whether the user wants a branch.
 
 The rename to Nyaanchiver (v1.0.0) is the exception the user chose on 2026-12-05: it lands on
-`rename/nyaanchiver`, merged into `master` once the whole rename passes the tests.
+`rename/nyaanchiver`, merged into `master` once the whole rename passes the tests. So is step 3 of
+the books spec (same day): its slices land on `books/step-3`, merged once step 3 is complete.
 
 ## Important — Bad code in the way
 

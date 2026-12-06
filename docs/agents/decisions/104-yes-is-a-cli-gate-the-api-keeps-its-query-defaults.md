@@ -29,3 +29,7 @@ again and needs no `--yes`.
 
 **Amendment (see [#208](208-find-again-keeps-the-old-release-until-the-new-one.md)):** `animes find-again` needs `--yes` too: it removes the old release
 and its files once the new one is in the library. The web UI asks the same in a confirm dialog.
+
+**Amendment (see [#229](229-book-titles-are-anilist-manga-media-kept-in-tables.md)):** `books remove` needs `--yes`, as `animes remove` does without its flags: it
+deletes no file (a title's downloaded volumes stay), but it drops the title's record, and its own
+settings (auto-download, books folder) go with it.

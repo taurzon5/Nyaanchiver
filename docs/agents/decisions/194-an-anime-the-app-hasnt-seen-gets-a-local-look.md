@@ -57,3 +57,8 @@ unless user clicks on download now".
 - searching an anime added in the app at once without "now": the user chose the queue;
 - matching every anime against every stored sweep on every check: a month is about 10 000 rows;
 - giving a new anime the 1-day wait, or dropping its entry before its first search.
+
+**Amendment (see [#232](232-a-book-titles-missing-volumes-are-picked-by-the.md)):** the stored sweeps may hold English Literature rows (with books on).
+A pool's `from` is computed from the anime rows only (`animeRows`): Literature's first read goes
+back the whole catch-up window, and left in, it would start the window earlier than the anime rows
+reach.

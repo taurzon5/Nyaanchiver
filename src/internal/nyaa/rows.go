@@ -167,10 +167,18 @@ func CategoryCode(category string) string { return Scope{Category: category}.cod
 // listingURL is a category's plain listing, newest upload first: every uploader (trusted is a
 // row's class), no query. Unlike a search, it isn't cut at 1000 results (measured 2026-11-29: page
 // 100 answered with uploads from 39 days back).
+// listingCode is a category's c= value: a Literature one's (decisions/231), else the anime one's.
+func listingCode(category string) string {
+	if code, ok := literatureCodes[category]; ok {
+		return code
+	}
+	return CategoryCode(category)
+}
+
 func listingURL(category string, page int) string {
 	params := url.Values{}
 	params.Set("f", filterNone)
-	params.Set("c", CategoryCode(category))
+	params.Set("c", listingCode(category))
 	params.Set("q", "")
 	params.Set("s", "id")
 	params.Set("o", "desc")

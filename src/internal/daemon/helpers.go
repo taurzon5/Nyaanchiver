@@ -58,7 +58,9 @@ func DiskLow(configs *files.Config, backend torrents.TorrentBackend, session []t
 // RootDisk is one download root's volume for GET /status: Low when it can't take a new torrent of
 // size 0 now, counting what the session still writes there (decisions/154).
 type RootDisk struct {
-	Name, Path  string
+	Name, Path string
+	// Kind is the folder's kind, RootKindAnime or RootKindBooks (decisions/228).
+	Kind        string
 	Total, Free uint64
 	Low         bool
 	// Drive is the index of the first root on the same filesystem: roots on one drive share one
@@ -66,16 +68,21 @@ type RootDisk struct {
 	Drive int
 }
 
-// RootDisks reports every download root's volume. A root whose volume doesn't answer reports zeros.
+// RootDisks reports every download root's volume, of both kinds. A root whose volume doesn't
+// answer reports zeros.
 func RootDisks(configs *files.Config, backend torrents.TorrentBackend, session []torrents.TorrentInfo, saved []files.EpisodeStruct) []RootDisk {
 	if configs == nil {
 		return nil
 	}
 	budget := newDiskBudget(session, saved).withRoots(configs, backend, nil)
 	var out []RootDisk
-	roots := configs.Roots()
+	roots := configs.AllRoots()
 	for i, r := range roots {
-		d := RootDisk{Name: r.Name, Path: r.Path, Drive: i}
+		kind := files.RootKindAnime
+		if r.IsBooks() {
+			kind = files.RootKindBooks
+		}
+		d := RootDisk{Name: r.Name, Path: r.Path, Kind: kind, Drive: i}
 		d.Total, d.Free, _ = files.DiskSpace(r.Path)
 		d.Low = budget.checkOn(configs, r.Path, 0) != nil
 		for j := range i {
@@ -225,6 +232,9 @@ func HandleTorrentFailure(hash string, cause error, backend torrents.TorrentBack
 			failed.AnimeID = records[0].AnimeID
 			failed.AnimeName = records[0].AnimeName
 			failed.Number = records[0].EpisodeNumber
+		} else if rec, ok := bookDownloadByHash(hash); ok {
+			// A book torrent: the notification names the title (decisions/231).
+			failed.AnimeID, failed.AnimeName = rec.MediaID, rec.Name
 		}
 		// The add → stall → drop loop never shows up in a pass's problems (every add succeeds): the
 		// drop itself is what keeps episode_stuck's clock running.
@@ -253,6 +263,8 @@ func HandleTorrentFailure(hash string, cause error, backend torrents.TorrentBack
 	// A failed OP/ED torrent loses its record, and its anime's OP/ED search waits a week
 	// (decisions/211).
 	forgetFailedOPED(hash, time.Now())
+	// A failed book torrent loses its record: its volumes count as missing again.
+	dropBookDownload(hash, "failed")
 
 	if backend == nil {
 		return

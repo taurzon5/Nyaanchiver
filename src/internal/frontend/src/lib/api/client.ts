@@ -403,6 +403,8 @@ export interface DownloadRoot {
   path: string
   /** GiB this folder's drive keeps free before the next folder takes over; absent = min_free_disk_gb. */
   min_free_gb?: number
+  /** What the folder takes: anime (absent on every folder from before the field) or books (decisions/228). */
+  kind?: "anime" | "books"
 }
 
 /** One download folder's drive in GET /status; low = it can't take a new torrent now. */
@@ -412,6 +414,8 @@ export interface StatusDisk {
   total: number
   free: number
   low: boolean
+  /** The folder's kind (decisions/228). */
+  kind?: "anime" | "books"
   /** Index of the first entry on the same filesystem: entries sharing it share one free space. */
   drive?: number
 }

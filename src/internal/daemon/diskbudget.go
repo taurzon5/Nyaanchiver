@@ -63,6 +63,14 @@ func newDiskBudget(session []torrents.TorrentInfo, saved []files.EpisodeStruct) 
 			recorded[ep.EpisodeHash] = ep.TorrentSize
 		}
 	}
+	// A book torrent waiting for its metadata is sized from its record (decisions/231).
+	if books, ok := loadBookDownloads(); ok {
+		for h, r := range books {
+			if r.SizeBytes > 0 {
+				recorded[h] = r.SizeBytes
+			}
+		}
+	}
 
 	b := &diskBudget{counted: make(map[string]bool, len(session)), pending: map[string]int64{}, pendingStaged: map[string]int64{}, pendingStagedDL: map[string]int64{}}
 	for _, t := range session {

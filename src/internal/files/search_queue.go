@@ -43,6 +43,10 @@ const (
 	// episodes are downloaded (decisions/211). Episodes is empty; a search that finds none waits a
 	// week.
 	SearchReasonOPED = "op_ed"
+	// SearchReasonBook: a book title's search (the books spec, section 11): the shared worker runs it
+	// after the anime entries with book_search_queue, and the books worker from book_search_budget.
+	// Episodes is empty. MediaID is the title's AniList MANGA id (decisions/232).
+	SearchReasonBook = "book"
 )
 
 // SearchQueueState is the search_queue table's one row.
@@ -55,6 +59,11 @@ type SearchQueueState struct {
 	PeriodStart  time.Time `json:"period_start,omitzero"`
 	Used         int       `json:"used"`
 	LastSearchAt time.Time `json:"last_search_at,omitzero"`
+	// BookDay, BookUsed and BookLastSearchAt are the books worker's own budget (book_search_budget a
+	// day), apart from the shared one (decisions/232).
+	BookDay          time.Time `json:"book_day,omitzero"`
+	BookUsed         int       `json:"book_used,omitempty"`
+	BookLastSearchAt time.Time `json:"book_last_search_at,omitzero"`
 }
 
 // SearchQueueStore is the search_queue table: the whole SearchQueueState in one row

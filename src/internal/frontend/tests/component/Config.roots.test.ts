@@ -154,4 +154,35 @@ describe('Config — the library among the download folders', () => {
     expect(document.getElementById('completed_anime_path')).not.toBeNull()
     expect(document.body.textContent).toMatch(/Not one of your download folders/)
   })
+  it('marks a folder as taking books, and an untouched folder saves without a kind (decisions/228)', async () => {
+    vi.mocked(client.getConfig).mockResolvedValue(structuredClone({
+      ...saved,
+      download_roots: [{ name: 'ssd', path: '/mnt/ssd' }, { name: 'old', path: '/mnt/old' }],
+    }) as never)
+    render(Config)
+    await flush()
+    const kind = screen.getByTestId('download_root_kind_1') as HTMLSelectElement
+    expect(kind.value).toBe('anime')
+    await fireEvent.change(kind, { target: { value: 'books' } })
+    await fireEvent.input(document.getElementById('download_root_path_1') as HTMLInputElement, { target: { value: '/mnt/books' } })
+    await fireEvent.submit(document.querySelector('form') as HTMLFormElement)
+    await flush()
+    expect(client.updateConfig).toHaveBeenCalledWith(expect.objectContaining({
+      download_roots: [{ name: 'ssd', path: '/mnt/ssd' }, { name: 'old', path: '/mnt/books', kind: 'books' }],
+    }))
+  })
+  it('keeps the library as anime\'s folder while only books folders are listed (decisions/228)', async () => {
+    vi.mocked(client.getConfig).mockResolvedValue(structuredClone({
+      ...saved,
+      download_roots: [{ name: 'manga', path: '/mnt/books', kind: 'books' }],
+    }) as never)
+    render(Config)
+    await flush()
+    expect(document.body.textContent).not.toMatch(/Not one of your download folders/)
+    await fireEvent.click(screen.getByRole('button', { name: 'Add Folder' }))
+    await flush()
+    // The first anime folder brings the library row with it, as on an empty list.
+    expect(screen.getAllByTestId('download-root')).toHaveLength(3)
+    expect((document.getElementById('download_root_path_1') as HTMLInputElement).value).toBe('/mnt/anime')
+  })
 })

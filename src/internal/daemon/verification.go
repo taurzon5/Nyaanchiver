@@ -292,6 +292,7 @@ func AnimeVerification(ctx context.Context, fileManager FileManagerInterface, st
 	reconcileLibrary(downloadedTorrents, savedEpisodes, jobQueue, configs.DisableSeeding)
 	// The OP/ED torrents have no episode record (decisions/211).
 	reconcileOPED(downloadedTorrents, backend, jobQueue, configs.DisableSeeding)
+	reconcileBooks(downloadedTorrents, backend, jobQueue, configs.DisableSeeding)
 
 	blockedMap := make(map[files.EpisodeKey]bool, len(blockedEpisodes))
 	for _, k := range blockedEpisodes {

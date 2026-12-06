@@ -755,6 +755,96 @@ func (c *Client) GetOPEDNow(id int) (*daemon.OPEDResult, error) {
 	return &out, nil
 }
 
+// Books is GET /books: whether books are on, and the followed titles (decisions/229).
+func (c *Client) Books() (*daemon.BooksStatus, error) {
+	var out daemon.BooksStatus
+	if err := c.get("/api/v1/books", &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// SearchBooks searches AniList's manga, one-shots and light novels.
+func (c *Client) SearchBooks(term string) ([]BookSearchResult, error) {
+	var out []BookSearchResult
+	if err := c.get("/api/v1/books/search?q="+url.QueryEscape(term), &out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// AddBook follows a title by hand.
+func (c *Client) AddBook(mediaID int) (*daemon.BookView, error) {
+	var out daemon.BookView
+	if err := c.send(http.MethodPost, "/api/v1/books", map[string]int{"media_id": mediaID}, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// Book is one followed title.
+func (c *Client) Book(mediaID int) (*daemon.BookView, error) {
+	var out daemon.BookView
+	if err := c.get("/api/v1/books/"+strconv.Itoa(mediaID), &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// RemoveBook stops following a title added by hand; its downloaded volumes stay.
+func (c *Client) RemoveBook(mediaID int) error {
+	return c.send(http.MethodDelete, "/api/v1/books/"+strconv.Itoa(mediaID), nil, nil)
+}
+
+// UpdateBookSettings changes a title's own settings; a nil field is left as it is.
+func (c *Client) UpdateBookSettings(mediaID int, s daemon.BookSettings) (*daemon.BookView, error) {
+	var out daemon.BookView
+	if err := c.send(http.MethodPut, "/api/v1/books/"+strconv.Itoa(mediaID)+"/settings", s, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// BookCandidates is a title's releases on Nyaa's Literature; query, when set, searches that instead.
+func (c *Client) BookCandidates(mediaID int, query string) ([]nyaa.BookCandidate, error) {
+	path := "/api/v1/books/" + strconv.Itoa(mediaID) + "/candidates"
+	if query != "" {
+		path += "?q=" + url.QueryEscape(query)
+	}
+	var out []nyaa.BookCandidate
+	if err := c.sendSlow(http.MethodGet, path, nil, &out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// BookCandidateFiles is a release's files, with what a download takes by default.
+func (c *Client) BookCandidateFiles(mediaID, nyaaID int) (*daemon.BookCandidateFiles, error) {
+	var out daemon.BookCandidateFiles
+	if err := c.sendSlow(http.MethodGet, "/api/v1/books/"+strconv.Itoa(mediaID)+"/candidates/"+strconv.Itoa(nyaaID), nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// DownloadBook adds a release of a title into its books folder.
+func (c *Client) DownloadBook(mediaID int, req daemon.BookDownloadRequest) (*files.BookDownload, error) {
+	var out files.BookDownload
+	if err := c.sendSlow(http.MethodPost, "/api/v1/books/"+strconv.Itoa(mediaID)+"/download", req, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// GetBookNow searches a title now, outside the queue, and downloads its missing volumes.
+func (c *Client) GetBookNow(mediaID int) (*daemon.BookNowResult, error) {
+	var out daemon.BookNowResult
+	if err := c.sendSlow(http.MethodPost, "/api/v1/books/"+strconv.Itoa(mediaID)+"/get-now", nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 // GetSweep is the daily sweep's state (decisions/190).
 func (c *Client) GetSweep() (*daemon.SweepStatus, error) {
 	var out daemon.SweepStatus

@@ -141,3 +141,7 @@ data and forgets the placement (a Kept one stays: it is never forgotten; with `k
 changes from above), the orphan sweep skips it, and the record loop of
 `removeEpisodesAndLinks` skips a `Found` record. Everything above still holds for every other
 placement, and for a found one once the setting is off.
+
+**Amendment (see [#231](231-a-book-torrent-follows-the-oped-pattern-and-lands.md)):** a `book_downloads` record references its torrent for the orphan sweep,
+as an `op_ed` record does. A book torrent released under disable_seeding keeps its files and its
+placement, and an unreadable table sweeps nothing that pass.

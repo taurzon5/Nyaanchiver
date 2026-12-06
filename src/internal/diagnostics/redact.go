@@ -52,7 +52,7 @@ var keyClasses = map[string]keyClass{
 
 	"absolute_episode": keep, "addr": keep, "animes_checked": keep, "animes_found": keep,
 	"attempt": keep, "shoko_location": keep, "attempts": keep, "avg_time_per_episode": keep, "body": keep, "body_size": keep,
-	"clients": keep, "category": keep, "webapi": keep, "max_active_downloads": keep, "full": keep, "completed_anime_path": keep, "incomplete_path": keep, "bytes": keep, "direct": keep, "kind": keep, "table": keep, "count": keep, "debug-anime": keep, "paused": keep, "resumed": keep,
+	"clients": keep, "category": keep, "webapi": keep, "max_active_downloads": keep, "full": keep, "completed_anime_path": keep, "incomplete_path": keep, "bytes": keep, "direct": keep, "kind": keep, "table": keep, "count": keep, "failed_lists": keep, "origin": keep, "why": keep, "shared": keep, "debug-anime": keep, "paused": keep, "resumed": keep,
 	"categories": keep, "pages": keep, "requests": keep, "uploads": keep,
 	"field": keep, "priority": keep,
 	"debug_dir": keep, "disable_seeding": keep, "download_path": keep, "downloaded_episodes": keep, "duration": keep,

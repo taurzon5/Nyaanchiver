@@ -300,6 +300,40 @@ type Config struct {
 	// spec, PR 2). Empty = one root, completed_anime_path, named "library". See Config.Roots and
 	// decisions/154.
 	DownloadRoots []DownloadRoot `json:"download_roots"`
+	// BooksEnabled turns books on (the books spec, section 11): the reading lists are read, the titles
+	// checked and their volumes downloaded. Off by default. Titles can be added by hand either way;
+	// nothing downloads while it is off.
+	BooksEnabled bool `json:"books_enabled"`
+	// BookStatuses are the reading-list statuses whose titles are followed, on AniList's MANGA list
+	// and MAL's manga list, as download_statuses for anime. Empty reads no reading list: only the
+	// titles added by hand are followed.
+	BookStatuses []string `json:"book_statuses"`
+	// BookFormats are the formats wanted per kind ("manga", "light_novel"), preferred first: a release
+	// with a volume in several formats takes the first one listed (the books spec, section 2). Empty
+	// is nyaa.DefaultBookFormats.
+	BookFormats map[string][]string `json:"book_formats,omitempty"`
+	// BookReadVolumes downloads the volumes already read too (the default: it's a library); false
+	// takes only those past the reading progress (the lowest across the lists the title is on).
+	BookReadVolumes bool `json:"book_read_volumes"`
+	// BookLeftList is what happens to a title that leaves the reading lists while the app runs:
+	// BookLeftKeep (its files stay, it isn't followed), BookLeftDelete (its book torrents and files
+	// go) or BookLeftFollow (it stays followed, as if added by hand).
+	BookLeftList string `json:"book_left_list"`
+	// BookCountExisting counts the volumes already in a title's series folder as owned, read from the
+	// file names: an existing Komga library isn't downloaded again.
+	BookCountExisting bool `json:"book_count_existing"`
+	// BookMaxPackGB is the size ceiling of a book release per kind ("manga", "light_novel"), in GiB:
+	// the only size gate books have (no ask-first). Missing kinds take the defaults (60, 2).
+	BookMaxPackGB map[string]float64 `json:"book_max_pack_gb,omitempty"`
+	// BookSearchQueue puts the book titles' searches in the shared search queue, after the anime
+	// entries and from its budget.
+	BookSearchQueue bool `json:"book_search_queue"`
+	// BookSearchBudget is a books worker's own searches per day, apart from the shared queue's; 0
+	// runs no books worker.
+	BookSearchBudget int `json:"book_search_budget"`
+	// BookSweepLiterature makes the daily sweep read English Literature too, which each book check
+	// matches offline: new volumes arrive with no search.
+	BookSweepLiterature bool `json:"book_sweep_literature"`
 	// IncompleteMinFreeDiskGB is MinFreeDiskGB for the IncompletePath volume, in GiB. Only checked
 	// when that folder is on another filesystem than the library.
 	IncompleteMinFreeDiskGB int `json:"incomplete_min_free_disk_gb"`
@@ -460,23 +494,74 @@ type DownloadRoot struct {
 	// torrent would leave less, then the next folder in the list does. nil = min_free_disk_gb
 	// (decisions/154).
 	MinFreeGB *int `json:"min_free_gb,omitempty"`
+	// Kind is what the folder takes: RootKindAnime ("" for every folder from before the field) or
+	// RootKindBooks, manga and light novels in the Komga layout. A torrent never goes to a folder of
+	// the other kind (decisions/228).
+	Kind string `json:"kind,omitempty"`
 }
+
+// The kinds of download folder (the books spec, section 8).
+const (
+	RootKindAnime = "anime"
+	RootKindBooks = "books"
+)
+
+// IsBooks says whether the folder takes books.
+func (r DownloadRoot) IsBooks() bool { return r.Kind == RootKindBooks }
 
 // LibraryRootName is the name of the one root a config without download_roots has.
 const LibraryRootName = "library"
 
-// Roots returns the folders new torrents can go to, in fill order: download_roots, else the library (completed_anime_path) alone, named LibraryRootName (decisions/154).
+// Roots returns the folders new ANIME torrents can go to, in fill order: download_roots of kind
+// anime, else the library (completed_anime_path) alone, named LibraryRootName (decisions/154). A
+// list holding only books folders leaves the library to anime, as an empty list does
+// (decisions/228).
 func (c *Config) Roots() []DownloadRoot {
-	if len(c.DownloadRoots) > 0 {
-		return c.DownloadRoots
+	var out []DownloadRoot
+	for _, r := range c.DownloadRoots {
+		if !r.IsBooks() {
+			out = append(out, r)
+		}
+	}
+	if len(out) > 0 {
+		return out
 	}
 	return []DownloadRoot{{Name: LibraryRootName, Path: c.CompletedAnimePath}}
+}
+
+// HasAnimeRoots says whether download_roots lists anime folders, so the library is no root by
+// itself.
+func (c *Config) HasAnimeRoots() bool {
+	for _, r := range c.DownloadRoots {
+		if !r.IsBooks() {
+			return true
+		}
+	}
+	return false
+}
+
+// BookRoots returns the folders new book torrents can go to, in fill order: download_roots of kind
+// books. None means books have nowhere to go (decisions/228).
+func (c *Config) BookRoots() []DownloadRoot {
+	var out []DownloadRoot
+	for _, r := range c.DownloadRoots {
+		if r.IsBooks() {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// AllRoots is Roots then BookRoots: every folder the app downloads into, for what must see them all
+// (the disk status, qBittorrent's folder test and path map, the incomplete folder's probe).
+func (c *Config) AllRoots() []DownloadRoot {
+	return append(c.Roots(), c.BookRoots()...)
 }
 
 // RootMinFreeGB is how many GiB the root at path keeps free: its own min_free_gb, else
 // min_free_disk_gb (the library's, and any path that is no root).
 func (c *Config) RootMinFreeGB(path string) int {
-	for _, r := range c.Roots() {
+	for _, r := range c.AllRoots() {
 		if r.Path == path && r.MinFreeGB != nil {
 			return *r.MinFreeGB
 		}
@@ -484,9 +569,9 @@ func (c *Config) RootMinFreeGB(path string) int {
 	return c.MinFreeDiskGB
 }
 
-// RootNamed is the root called name, if there is one.
+// RootNamed is the root called name, of either kind, if there is one.
 func (c *Config) RootNamed(name string) (DownloadRoot, bool) {
-	for _, r := range c.Roots() {
+	for _, r := range c.AllRoots() {
 		if r.Name == name {
 			return r, true
 		}
@@ -861,6 +946,12 @@ func DefaultConfig() *Config {
 		ExcludedLists:           []string{},
 		DownloadCustomLists:     []CustomListSource{},
 		DownloadStatuses:        []string{"CURRENT", "REPEATING"},
+		BookStatuses:            []string{"CURRENT", "PLANNING"},
+		BookReadVolumes:         true,
+		BookLeftList:            BookLeftKeep,
+		BookCountExisting:       true,
+		BookSearchQueue:         true,
+		BookSweepLiterature:     true,
 		DownloadMediaStatuses:   []string{"RELEASING", "FINISHED"},
 		DeleteStatuses:          []string{},
 		Notifications:           NotificationsConfig{Webhooks: []WebhookPreset{}, BatchWindowSeconds: 60},

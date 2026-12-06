@@ -482,8 +482,11 @@ func bookRange(s string, idx []int) NumberRange {
 	return r
 }
 
-// mergeBookRanges sorts the ranges and joins those that overlap or touch: "V1" and "v000-v105" are
-// 0-105.
+// MergeNumberRanges sorts the ranges and joins those that overlap or touch: "V1" and "v000-v105"
+// are 0-105.
+func MergeNumberRanges(in []NumberRange) []NumberRange { return mergeBookRanges(slices.Clone(in)) }
+
+// mergeBookRanges sorts the ranges in place and joins those that overlap or touch.
 func mergeBookRanges(in []NumberRange) []NumberRange {
 	if len(in) == 0 {
 		return nil
