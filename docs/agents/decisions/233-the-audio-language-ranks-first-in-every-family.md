@@ -6,7 +6,7 @@
 - `ReleaseLanguage`, which reads `audioLanguages` in `release.go` (with `audioTagLanguages` and
   `reAudioTag` there), and `subtitleLanguageList` in `subtitle_languages.go`, whose names and
   codes give a tag's other languages;
-- `UpgradeLanguage`;
+- `UpgradeLanguage` and `storedKey`;
 - each family's order in `DefaultPriorities`.
 
 Where the upgrade runs:
@@ -21,7 +21,8 @@ The golden-set harness takes the criterion out of every family (`runGoldenPass` 
 `daemon/golden_test.go`).
 
 Tests:
-- `TestReleaseLanguage`, `TestLanguageCriterion`, `TestUpgradeLanguage`, `TestDefaultFamilyOrders`;
+- `TestReleaseLanguage`, `TestLanguageCriterion`, `TestUpgradeLanguage`,
+  `TestUpgradeLanguageMatchesKeysAsTheDecoderDoes`, `TestDefaultFamilyOrders`;
 - `TestAudioLanguageTags` (`nyaa/release_test.go`);
 - `TestLoadConfigsAddsTheLanguageCriterionOnce`, `TestQueueStore_AddsTheLanguageCriterion`;
 - the Priorities component test "orders the audio languages as a closed list".
@@ -85,6 +86,8 @@ How a saved ranking is recognized, by shape ([#90](090-there-is-no-configjson-ve
 - A family whose stored object has no `languages` list was saved before the criterion. A `null`
   list counts too: the one-time `queues.json` import decodes and re-encodes each queue, which
   writes `"languages": null`.
+- Keys are read the way the decoder reads them (`storedKey`): the exact key, else one in other
+  capitals. A hand-edited `"BD"` or `"Languages"` fills the ranking, so it counts as stored too.
 - Every save after that writes the list, so the next load leaves the family alone. A family that
   had the criterion unticked keeps it unticked.
 - **One exception: a PUT body that sends `"languages": null`.** It saves the list as null, so the
