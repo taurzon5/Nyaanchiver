@@ -335,16 +335,21 @@ func resCompare(p *Priorities, a, b TorrentResult) int {
 	}
 }
 
-// sizeCompare reproduces the current rule: smaller is better, but only breaks ties when
-// the resolutions are equal (both non-nil and equal); otherwise a tie.
+// sizeCompare: smaller is better. It needs no resolution check of its own: resolution compares
+// first (compareReleases), so two releases reaching size rank the same there. Checking the
+// resolution strings again made the criterion intransitive between resolutions the list ranks
+// alike (an unread "" and an unlisted "540p"), and the pick then hung on input order. A size that
+// couldn't be read (0) comes after every read one: it can't be shown smaller, and calling it a tie
+// would break the order again (decisions/252).
 func sizeCompare(a, b TorrentResult) int {
-	if a.Resolution != nil && b.Resolution != nil && *a.Resolution == *b.Resolution {
-		switch {
-		case a.Size < b.Size:
-			return -1
-		case a.Size > b.Size:
-			return 1
-		}
+	if aRead, bRead := a.Size > 0, b.Size > 0; !aRead || !bRead {
+		return boolBetter(aRead, bRead)
+	}
+	switch {
+	case a.Size < b.Size:
+		return -1
+	case a.Size > b.Size:
+		return 1
 	}
 	return 0
 }

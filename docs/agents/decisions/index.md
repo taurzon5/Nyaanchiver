@@ -229,3 +229,4 @@ do not edit by hand.
 - [**#233** — The audio language ranks first in every family, dual then en then ja, and a ranking stored before it gets it once, told by its missing languages list](233-the-audio-language-ranks-first-in-every-family.md)
 - [**#250** — A title made only of numbers is matched on its numbers, and a title with nothing to match matches no release](250-a-title-made-only-of-numbers-is-matched-on-its.md)
 - [**#251** — A number the title owns before the episode is never its season, and a number pair is a batch only when it goes up](251-a-number-the-title-owns-before-the-episode-is.md)
+- [**#252** — Size ranks every pair the resolution criterion ties, whatever their resolution strings](252-size-ranks-every-pair-the-resolution-criterion.md)

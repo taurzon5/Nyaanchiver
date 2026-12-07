@@ -488,3 +488,41 @@ func TestUpgradeLanguage(t *testing.T) {
 		t.Error("nothing stored must change nothing")
 	}
 }
+
+// Size ranks every pair the resolution criterion ties, so the pick doesn't depend on the order the
+// releases came in. It used to compare sizes only between two equal resolution strings: an unread
+// resolution ("") and an unlisted one ("540p") tie on resolution, the "" pair compared sizes and the
+// mixed pairs tied, and the stable sort settled that circle by input order (decisions/252).
+func TestSize_RanksEveryPairTheResolutionTies(t *testing.T) {
+	unread, unlisted := "", "540p"
+	const gib = int64(1) << 30
+	releases := []nyaa.TorrentResult{
+		{Name: "[SubsPlease] Anime - 01 [A1B2C3D4].mkv", Resolution: &unread, Seeders: "100", Size: 1 * gib},
+		{Name: "[SubsPlease] Anime - 01 (540p) [A1B2C3D4].mkv", Resolution: &unlisted, Seeders: "100", Size: 3 * gib},
+		{Name: "[SubsPlease] Anime - 01 [E5F6A7B8].mkv", Resolution: &unread, Seeders: "100", Size: 2 * gib},
+	}
+	orders := [][]int{{0, 1, 2}, {0, 2, 1}, {1, 0, 2}, {1, 2, 0}, {2, 0, 1}, {2, 1, 0}}
+	for _, order := range orders {
+		in := make([]nyaa.TorrentResult, 0, len(order))
+		for _, i := range order {
+			in = append(in, releases[i])
+		}
+		sorted := nyaa.SortTorrentResults(in)
+		var sizes []int64
+		for _, r := range sorted {
+			sizes = append(sizes, r.Size/gib)
+		}
+		if !slices.Equal(sizes, []int64{1, 2, 3}) {
+			t.Errorf("input order %v sorted by size to %v GiB, want [1 2 3]", order, sizes)
+		}
+	}
+
+	// A size that couldn't be read (0) comes after every read one instead of passing for the
+	// smallest.
+	unreadSize := nyaa.TorrentResult{Name: "[SubsPlease] Anime - 01 [C9D0E1F2].mkv", Resolution: &unread, Seeders: "100"}
+	for _, in := range [][]nyaa.TorrentResult{{unreadSize, releases[2]}, {releases[2], unreadSize}} {
+		if sorted := nyaa.SortTorrentResults(in); sorted[0].Size != 2*gib {
+			t.Errorf("an unread size must rank after a read one, got %q first", sorted[0].Name)
+		}
+	}
+}
