@@ -3,7 +3,7 @@ import type { TorrentInfo } from '../api/client.js'
 export type SortKey = 'default' | 'name' | 'progress' | 'download_speed' | 'eta' | 'size' | 'peers'
 export type SortDir = 'asc' | 'desc'
 /**
- * `problems` and `closed` are Fase 5 additions (spec §9.3):
+ * `problems` and `closed` are Phase 5 additions (spec §9.3):
  *
  * - `problems` backs the "Problems" filter pill. It is NOT a status slug set — see
  *   `isProblemTorrent` for the definition — so it needs its own dimension instead of riding on

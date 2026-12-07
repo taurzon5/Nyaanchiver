@@ -30,8 +30,8 @@ async function renderWith(webhooks: WebhookPreset[]) {
 }
 
 async function saved(): Promise<WebhookPreset> {
-  await fireEvent.click(screen.getByRole('button', { name: /Confirmar|Confirm/ }))
-  await fireEvent.click(screen.getByRole('button', { name: /^(Salvar|Save)$/ }))
+  await fireEvent.click(screen.getByRole('button', { name: /Confirm/ }))
+  await fireEvent.click(screen.getByRole('button', { name: /^Save$/ }))
   await waitFor(() => expect(updateNotifications).toHaveBeenCalled())
   return (updateNotifications.mock.calls[0][0] as Config['notifications']).webhooks[0]
 }

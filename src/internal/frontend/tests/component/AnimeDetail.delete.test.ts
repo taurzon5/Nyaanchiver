@@ -49,7 +49,7 @@ async function openDialog(anime: AnimeInfo) {
   vi.mocked(client.getAnimes).mockResolvedValue([anime])
   const view = render(AnimeDetail, { props: { params: { id: '42' } } })
   await tick(); await tick()
-  await fireEvent.click(view.getByRole('button', { name: /^(delete|excluir)$/i }))
+  await fireEvent.click(view.getByRole('button', { name: /^delete$/i }))
   await tick()
   return { view, dialog: view.getByRole('dialog') }
 }
@@ -60,7 +60,7 @@ describe('AnimeDetail — Delete (decisions/155)', () => {
     const boxes = within(dialog).getAllByRole('checkbox') as HTMLInputElement[]
     expect(boxes.map((b) => b.checked)).toEqual([true, false])
 
-    await fireEvent.click(within(dialog).getByRole('button', { name: /^(delete|excluir)$/i }))
+    await fireEvent.click(within(dialog).getByRole('button', { name: /^delete$/i }))
     expect(client.deleteAnime).toHaveBeenCalledWith(42, { deleteFiles: true, blacklist: false })
   })
 
@@ -94,7 +94,7 @@ describe('AnimeDetail — Delete (decisions/155)', () => {
     await fireEvent.click(view.getByRole('button', { name: /remove from blacklist|tirar da lista negra/i }))
     expect(client.unblacklistAnime).toHaveBeenCalledWith(42)
 
-    await fireEvent.click(view.getByRole('button', { name: /^(delete|excluir)$/i }))
+    await fireEvent.click(view.getByRole('button', { name: /^delete$/i }))
     await tick()
     expect(within(view.getByRole('dialog')).getAllByRole('checkbox')).toHaveLength(1)
   })
