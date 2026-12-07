@@ -1,6 +1,7 @@
 package anilist
 
 import (
+	"errors"
 	"io"
 	"net/http"
 	"strconv"
@@ -132,5 +133,27 @@ func TestGetMALReadingList(t *testing.T) {
 		if strings.Contains(s, "MapMALMangaIDs") && strings.Contains(s, "2]") {
 			t.Errorf("mapped a title outside the statuses: %s", s)
 		}
+	}
+}
+
+// A MAL account with no manga (one kept for anime only) is read every bookListTTL like any list,
+// not on every check: its empty list is kept too (decisions/230).
+func TestGetMALReadingList_KeepsAnEmptyList(t *testing.T) {
+	malReads := 0
+	restore := MockAniListDo(func(req *http.Request) (*http.Response, error) {
+		if !strings.Contains(req.URL.Host, "myanimelist") {
+			t.Errorf("an empty MAL list asked AniList: %s", req.URL)
+		}
+		malReads++
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`[]`))}, nil
+	})
+	t.Cleanup(restore)
+	for range 2 {
+		if list, err := GetMALReadingList("animeonly", []string{"CURRENT"}); !errors.Is(err, ErrMALEmpty) || list != nil {
+			t.Fatalf("empty MAL list = %v, %v; want ErrMALEmpty", list, err)
+		}
+	}
+	if malReads != 1 {
+		t.Errorf("MAL's manga list was fetched %d times in the TTL, want 1", malReads)
 	}
 }

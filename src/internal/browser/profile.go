@@ -113,16 +113,16 @@ var httpClient = &http.Client{Timeout: 60 * time.Second}
 var addonFS embed.FS
 
 // writeProfile prepares the profile folder for a start: user.js, the gathering add-on pointed at
-// appURL, and uBlock Origin when it isn't there yet. A failed uBlock download doesn't stop the
+// appURL with its token, and uBlock Origin when it isn't there yet. A failed uBlock download doesn't stop the
 // start: it is returned for the status, and the next start tries again.
-func writeProfile(ctx context.Context, profile, appURL string, scale float64) (ublockErr error, err error) {
+func writeProfile(ctx context.Context, profile, appURL, token string, scale float64) (ublockErr error, err error) {
 	if err := os.MkdirAll(filepath.Join(profile, "extensions"), 0o700); err != nil {
 		return nil, err
 	}
 	if err := writeUserJS(profile, scale); err != nil {
 		return nil, err
 	}
-	xpi, err := buildGatherAddon(appURL)
+	xpi, err := buildGatherAddon(appURL, token)
 	if err != nil {
 		return nil, err
 	}
@@ -145,9 +145,10 @@ func writeIfChanged(path string, data []byte) error {
 	return os.Rename(tmp, path)
 }
 
-// buildGatherAddon zips the embedded add-on with a config.js that tells it where the app listens.
-// The zip's timestamps are fixed, so the same app address gives the same bytes.
-func buildGatherAddon(appURL string) ([]byte, error) {
+// buildGatherAddon zips the embedded add-on with a config.js that tells it where the app listens
+// and the token it sends (decisions/234). The zip's timestamps are fixed, so the same address and
+// token give the same bytes.
+func buildGatherAddon(appURL, token string) ([]byte, error) {
 	var buf bytes.Buffer
 	zw := zip.NewWriter(&buf)
 	stamp := time.Date(2026, 11, 27, 0, 0, 0, 0, time.UTC)
@@ -173,7 +174,8 @@ func buildGatherAddon(appURL string) ([]byte, error) {
 		return nil, err
 	}
 	cfg, _ := json.Marshal(appURL)
-	if err := add("config.js", []byte("const APP_URL = "+string(cfg)+";\n")); err != nil {
+	tok, _ := json.Marshal(token)
+	if err := add("config.js", []byte("const APP_URL = "+string(cfg)+";\nconst APP_TOKEN = "+string(tok)+";\n")); err != nil {
 		return nil, err
 	}
 	if err := zw.Close(); err != nil {

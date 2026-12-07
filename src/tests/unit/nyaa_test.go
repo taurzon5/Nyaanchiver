@@ -952,6 +952,38 @@ func TestIsBatch_DetectsBatchTorrents(t *testing.T) {
 			torrent:  "[Group] Anime - 05 [1080p]",
 			expected: false,
 		},
+		// A title's number before the episode is no range: it doesn't go up (decisions/251).
+		{
+			name:     "Title number of three digits before the episode",
+			torrent:  "[Erai-raws] Mob Psycho 100 - 05 [1080p]",
+			expected: false,
+		},
+		{
+			name:     "Title number of two digits before the episode",
+			torrent:  "[SubsPlease] Akuyaku Reijou Level 99 - 05 (1080p)",
+			expected: false,
+		},
+		{
+			name:     "Range after a season number",
+			torrent:  "[Erai-raws] Hibike! Euphonium 2 - 01 ~ 13 [1080p]",
+			expected: true,
+		},
+		// The title's pair goes down, and the range starts at its second number.
+		{
+			name:     "Range after a title number of three digits",
+			torrent:  "[Erai-raws] Mob Psycho 100 - 01 ~ 12 [1080p][Multiple Subtitle]",
+			expected: true,
+		},
+		{
+			name:     "Range after a title number of two digits",
+			torrent:  "[Erai-raws] 86 - 01 ~ 11 [1080p][Multiple Subtitle]",
+			expected: true,
+		},
+		{
+			name:     "Range after a title number, no spaces",
+			torrent:  "[Group] Akuyaku Reijou Level 99 - 01-12 [1080p]",
+			expected: true,
+		},
 		{
 			name:     "Fansub at end with hyphen",
 			torrent:  "Apocalypse.Hotel.S01.1080p.BluRay.Remux.FLAC.2.0.H.264-LaCroiX",
@@ -2014,6 +2046,45 @@ func TestSortTorrentResults_MovieBDBeatsWEBAtTheSameResolution(t *testing.T) {
 	}
 }
 
+// A title made only of numbers is matched on its numbers, and a title with neither words nor
+// numbers matches nothing: both used to match every release (decisions/250).
+func TestTitleMatchesQuery_TitleMadeOfNumbers(t *testing.T) {
+	cases := []struct {
+		name, query string
+		want        bool
+	}{
+		{"[SubsPlease] 22-7 - 05 (1080p) [A1B2C3D4].mkv", "22/7", true},
+		{"[Group] 22-7 (2020) [BD 1080p] (Batch)", "22/7", true}, // a number the title lacks stays ignored
+		{"[Group] 009-1 - 05 (1080p)", "009-1", true},
+		{"[Erai-raws] 86 - 05 [1080p]", "86", true},
+		{"[SubsPlease] Sousou no Frieren - 05 (1080p) [A1B2C3D4].mkv", "22/7", false},
+		{"[SubsPlease] Sousou no Frieren - 05 (1080p) [A1B2C3D4].mkv", "86", false},
+		{"[SubsPlease] 22-7 - 05 (1080p) [A1B2C3D4].mkv", "86", false},
+		{"[Group] 009-1 - 05 (1080p)", "22/7", false},
+		// The title's numbers are all of it: "86 - Eighty Six" is the English title's release.
+		{"[SubsPlease] 86 - Eighty Six - 05 (1080p)", "86", false},
+		{"[SubsPlease] 86 - Eighty Six - 05 (1080p)", "86 EIGHTY-SIX", true},
+		{"[SubsPlease] Sousou no Frieren - 05 (1080p) [A1B2C3D4].mkv", "!!!", false},
+		// A title with letters is no number title, even when the matcher reads none of its words.
+		{"[Group] 100 - 05 [1080p]", "Зом 100: Список дел", false},
+		{"[Group] 2 - 05 [1080p]", "Movie 2 Special", false},
+		// A title with words still leaves the name's numbers out.
+		{"[Erai-raws] Mob Psycho 100 - 05 [1080p]", "Mob Psycho 100", true},
+	}
+	for _, c := range cases {
+		if got := nyaa.TitleMatchesQuery(c.name, c.query); got != c.want {
+			t.Errorf("TitleMatchesQuery(%q, %q) = %v, want %v", c.name, c.query, got, c.want)
+		}
+	}
+	// A title made of numbers is a title of the set, not skipped as wordless.
+	if got := (nyaa.TitleSet{Titles: []string{"22/7"}}).Verdict("[SubsPlease] 22-7 - 05 (1080p)"); got != nyaa.MatchSure {
+		t.Errorf("TitleSet{22/7}.Verdict = %v, want MatchSure", got)
+	}
+	if got := nyaa.TitleKey("22/7"); got != "22 7" {
+		t.Errorf("TitleKey(22/7) = %q, want %q", got, "22 7")
+	}
+}
+
 func TestTitleMatchesQuery_AcceptsCorrectTorrents(t *testing.T) {
 	tests := []struct {
 		torrent string
@@ -2226,11 +2297,14 @@ func TestNyaaModule_NieRCour2_CourTreatedAsPart(t *testing.T) {
 		season:    &season2,
 		part:      &part2,
 		correct: []string{
-			"[SubsPlease] NieR Automata Ver1.1a Cour 2 - 05 (1080p)",
+			"[Erai-raws] NieR Automata Ver1.1a 2nd Season Cour 2 - 05 [1080p]",
 		},
 		incorrect: []string{
 			"[SubsPlease] NieR Automata Ver1.1a Cour 1 - 05 (1080p)",
 			"[SubsPlease] NieR Automata Ver1.1a - 05 (1080p)",
+			// The 2 of "Cour 2" is the part, never the season (decisions/010, decisions/251): a name
+			// with no season is not a season 2 episode.
+			"[SubsPlease] NieR Automata Ver1.1a Cour 2 - 05 (1080p)",
 		},
 	}
 	runEpisodeNameTest(options, t)
@@ -2265,10 +2339,13 @@ func TestNyaaModule_HatarakuS2P2_PartHardFilter(t *testing.T) {
 
 	// Hard filter: with requestedPart=2, torrents without a part marker OR with part=1 are rejected
 	html := mockHtml([]string{
-		"[SubsPlease] Hataraku Maou-sama S2 - 01 (1080p)",        // ep=1, part=nil → rejeitado
-		"[EMBER] Hataraku Maou-sama! (Season 2 | Part 01) Batch", // part=1 → rejeitado (isBatch)
-		"[EMBER] Hataraku Maou-sama! (Season 2 | Part 02) Batch", // part=2 → rejeitado (isBatch)
-		"[Erai-raws] Hataraku Maou-sama Part 2 - 01 [1080p]",     // part=2, ep=1 → aceito
+		"[SubsPlease] Hataraku Maou-sama S2 - 01 (1080p)",        // ep=1, part=nil → rejected
+		"[EMBER] Hataraku Maou-sama! (Season 2 | Part 01) Batch", // part=1 → rejected (isBatch)
+		"[EMBER] Hataraku Maou-sama! (Season 2 | Part 02) Batch", // part=2 → rejected (isBatch)
+		// part=2 and no season: the 2 of "Part 2" is the part, never the season (decisions/251), and a
+		// name with no season is not a season 2 episode → rejected
+		"[Erai-raws] Hataraku Maou-sama Part 2 - 01 [1080p]",
+		"[Erai-raws] Hataraku Maou-sama!! 2nd Season Part 2 - 01 [1080p]", // season=2, part=2, ep=1 → accepted
 	})
 	restore := mockHttpGet(html)
 	defer restore()
@@ -2291,12 +2368,86 @@ func TestNyaaModule_HatarakuS2P2_PartHardFilter(t *testing.T) {
 
 	found := false
 	for _, r := range results {
-		if r.Name == "[Erai-raws] Hataraku Maou-sama Part 2 - 01 [1080p]" {
+		if r.Name == "[Erai-raws] Hataraku Maou-sama!! 2nd Season Part 2 - 01 [1080p]" {
 			found = true
+		}
+		if r.Name == "[Erai-raws] Hataraku Maou-sama Part 2 - 01 [1080p]" {
+			t.Errorf("a name with no season marker must not pass a season 2 request: %s", r.Name)
 		}
 	}
 	if !found {
 		t.Fatalf("expected Part 2 torrent to be found, got %d results", len(results))
+	}
+}
+
+// A number right before " - NN" that belongs to the title is neither its season nor a batch range
+// (decisions/251): "Kaiju No. 8", "Level 99", "Mob Psycho 100", the part of "Part 2", a title made
+// of numbers. Read as season 8, 99 or 2, or as the range 100-05, every episode was dropped.
+func TestNyaaModule_TitleNumberBeforeTheEpisodeIsNotASeason(t *testing.T) {
+	cases := []testOptions{
+		{
+			animeName: "Kaiju No. 8",
+			episode:   5,
+			correct:   []string{"[SubsPlease] Kaiju No. 8 - 05 (1080p) [A1B2C3D4].mkv"},
+			incorrect: []string{"[SubsPlease] Kaiju No. 8 - 06 (1080p) [A1B2C3D4].mkv"},
+		},
+		{
+			animeName: "Akuyaku Reijou Level 99",
+			episode:   5,
+			correct:   []string{"[SubsPlease] Akuyaku Reijou Level 99 - 05 (1080p) [A1B2C3D4].mkv"},
+			incorrect: []string{"[SubsPlease] Akuyaku Reijou Level 99 - 06 (1080p) [A1B2C3D4].mkv"},
+		},
+		{
+			animeName: "Mob Psycho 100",
+			episode:   5,
+			correct:   []string{"[Erai-raws] Mob Psycho 100 - 05 [1080p][Multiple Subtitle]"},
+			incorrect: []string{"[Erai-raws] Mob Psycho 100 III - 05 [1080p][Multiple Subtitle]"},
+		},
+		{
+			// The first season's second cour: season nil, part 2.
+			animeName: "Mushoku Tensei Isekai Ittara Honki Dasu Part 2",
+			episode:   1,
+			part:      intPtr(2),
+			correct:   []string{"[Erai-raws] Mushoku Tensei - Isekai Ittara Honki Dasu Part 2 - 01 [1080p][Multiple Subtitle]"},
+			incorrect: []string{"[Erai-raws] Mushoku Tensei - Isekai Ittara Honki Dasu Part 1 - 01 [1080p][Multiple Subtitle]"},
+		},
+		{
+			animeName: "22/7",
+			episode:   5,
+			correct:   []string{"[SubsPlease] 22-7 - 05 (1080p) [A1B2C3D4].mkv"},
+			incorrect: []string{"[SubsPlease] 22-7 - 06 (1080p) [A1B2C3D4].mkv"},
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.animeName, func(t *testing.T) { runEpisodeNameTest(c, t) })
+	}
+}
+
+func TestExtractSeason_TitleNumberBeforeTheEpisode(t *testing.T) {
+	cases := []struct {
+		name string
+		want int // 0 = no season
+	}{
+		{"[SubsPlease] Kaiju No. 8 - 05 (1080p)", 0},
+		{"[SubsPlease] Akuyaku Reijou Level 99 - 05 (1080p)", 0},
+		{"[Erai-raws] Kusuriya no Hitorigoto Part 2 - 01 [1080p]", 0},
+		{"[Group] NieR Automata Ver1.1a Cour 2 - 05 [1080p]", 0},
+		{"[SubsPlease] 22-7 - 05 (1080p)", 0},
+		{"[Group] 009-1 - 05 (1080p)", 0},
+		{"[Erai-raws] 86 - 05 [1080p]", 0},
+		// A bare number that isn't the title's is still the season.
+		{"Machikado Mazoku 2 - 07", 2},
+		{"[Erai-raws] Hibike! Euphonium 2 - 01 ~ 13 [1080p]", 2},
+		{"Machikado Mazoku 2 EP07", 2},
+	}
+	for _, c := range cases {
+		got := 0
+		if s := nyaa.ExtractSeason(c.name); s != nil {
+			got = *s
+		}
+		if got != c.want {
+			t.Errorf("ExtractSeason(%q) = %d, want %d", c.name, got, c.want)
+		}
 	}
 }
 

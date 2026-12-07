@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Cover — spec §6 (Fase 2). AniList `cover_image`, with a hatched fallback (repeating-linear
+  // Cover — spec §6 (Phase 2). AniList `cover_image`, with a hatched fallback (repeating-linear
   // -gradient) for animes that don't have one — replaces the "no cover, just blank space" gap
   // in the pre-redesign screens (AnimeDetail.svelte only renders an <img> when `cover_image`
   // is present, nothing otherwise).

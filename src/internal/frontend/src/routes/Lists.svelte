@@ -22,6 +22,7 @@
   import { toast } from "../lib/stores/toast.js";
   import { locale } from "../lib/stores/locale.js";
   import * as m from "../lib/i18n/messages.js";
+  import PageHeader from "../components/shell/PageHeader.svelte";
 
   let lists: AnimeList[] = [];
   let config: Config | null = null;
@@ -190,10 +191,7 @@
 </script>
 
 <div class="flex flex-col gap-4">
-  <div>
-    <h1 class="text-screen-title text-heading">{$locale && m.lists_title()}</h1>
-    <p class="mt-0.5 max-w-[70ch] text-caption text-subtle">{$locale && m.lists_intro()}</p>
-  </div>
+  <PageHeader title={($locale && m.lists_title()) || ""} subtitle={($locale && m.lists_intro()) || ""} />
 
   <datalist id="lists-anime-names">
     {#each animes as a (a.anime_id)}<option value={a.name}></option>{/each}

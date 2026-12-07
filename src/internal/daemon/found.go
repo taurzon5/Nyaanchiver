@@ -62,6 +62,22 @@ const (
 	foundSearchFresh = 12 * time.Hour
 )
 
+// foundNyaaDownUntil is when the found files' work may ask Nyaa again, in Unix nanoseconds, after
+// Nyaa failed one of its requests: the work waits queueErrorWait, as a queued search that could not
+// run, and the worker's next steps go to the queue's searches. Asked again a second later it would
+// take every step and starve them, and an outage is no answer about the files (decisions/215). In
+// memory: a restart costs one more try.
+var foundNyaaDownUntil atomic.Int64
+
+// foundNyaaDown reports whether the found files' work is waiting out a Nyaa outage.
+func foundNyaaDown(now time.Time) bool { return now.UnixNano() < foundNyaaDownUntil.Load() }
+
+// waitOutNyaaOutage holds the found files' work back for queueErrorWait.
+func waitOutNyaaOutage(now time.Time) {
+	foundNyaaDownUntil.Store(now.Add(queueErrorWait).UnixNano())
+	logger.Logger.Warn().Dur("retry_in", queueErrorWait).Msg("Found files: Nyaa didn't answer; the found files wait and the search queue goes first")
+}
+
 // FoundScanStatus is the running or last scan.
 type FoundScanStatus struct {
 	Running    bool      `json:"running"`
@@ -473,7 +489,7 @@ func pairFoundFiles(meta torrents.Metainfo, targets []files.FoundFile) []foundPa
 // search queue's next slot being this one.
 func foundStep(ctx context.Context, p StartLoopPayload, configs *files.Config, slot bool) bool {
 	store := foundStore.Load()
-	if store == nil || p.Backend == nil {
+	if store == nil || p.Backend == nil || foundNyaaDown(time.Now()) {
 		return false
 	}
 	list, err := store.All()
@@ -500,7 +516,10 @@ func foundStep(ctx context.Context, p StartLoopPayload, configs *files.Config, s
 		if !ok {
 			return true
 		}
-		left := matchFoundCandidates(ctx, p, configs, ml, waiting(f.AnimeID), []foundCandidate{{nyaaID: f.NyaaID}}, map[int]bool{}, 1)
+		left, nyaaDown := matchFoundCandidates(ctx, p, configs, ml, waiting(f.AnimeID), []foundCandidate{{nyaaID: f.NyaaID}}, map[int]bool{}, 1)
+		if nyaaDown {
+			return false
+		}
 		if slices.ContainsFunc(left, func(l files.FoundFile) bool { return l.ID == f.ID }) {
 			setFoundState(store, []files.FoundFile{f}, files.FoundUnmatched,
 				fmt.Sprintf("Nyaa upload %d holds no file of exactly this size and content", f.NyaaID))
@@ -525,17 +544,17 @@ func foundStep(ctx context.Context, p StartLoopPayload, configs *files.Config, s
 				return true
 			}
 			cands.add(sweepCandidates(ml))
-			left := matchFoundCandidates(ctx, p, configs, ml, targets, cands.list, cands.tried, foundFetchesPerStep)
+			left, nyaaDown := matchFoundCandidates(ctx, p, configs, ml, targets, cands.list, cands.tried, foundFetchesPerStep)
 			markOfflineTried(store, left)
-			return true
+			return !nyaaDown
 		}
 		if untried(cands, targets) {
 			ml, ok := foundMedia(store, animeID, targets)
 			if !ok {
 				return true
 			}
-			matchFoundCandidates(ctx, p, configs, ml, targets, cands.list, cands.tried, foundFetchesPerStep)
-			return true
+			_, nyaaDown := matchFoundCandidates(ctx, p, configs, ml, targets, cands.list, cands.tried, foundFetchesPerStep)
+			return !nyaaDown
 		}
 		if cands.online {
 			setFoundState(store, targets, files.FoundUnmatched, "no torrent of this anime on Nyaa holds a file of exactly this size and content")
@@ -548,18 +567,24 @@ func foundStep(ctx context.Context, p StartLoopPayload, configs *files.Config, s
 		if !ok {
 			return true
 		}
-		results := searchFoundAnime(configs, ml)
+		results, answered := searchFoundAnime(configs, ml)
 		if s := searchQueueStore.Load(); s != nil {
 			if _, err := s.Update(func(st *files.SearchQueueState) { spendSearchSlot(st, configs, time.Now()) }); err != nil {
 				logger.Logger.Warn().Err(err).Msg("Failed to save the search queue")
 			}
 		}
 		cands.add(results)
+		if !answered {
+			// What Nyaa didn't answer is unknown, not "no torrent holds the files": the search runs
+			// again after the wait.
+			waitOutNyaaOutage(time.Now())
+			return false
+		}
 		cands.online = true
 		logger.Logger.Info().Str("anime", getAnimeTitleSafe(ml)).Int("candidates", len(results)).Int("files", len(targets)).
 			Msg("Found files: searched Nyaa for the anime's torrents")
-		matchFoundCandidates(ctx, p, configs, ml, targets, cands.list, cands.tried, foundFetchesPerStep)
-		return true
+		_, nyaaDown := matchFoundCandidates(ctx, p, configs, ml, targets, cands.list, cands.tried, foundFetchesPerStep)
+		return !nyaaDown
 	}
 	return false
 }
@@ -611,9 +636,14 @@ func sweepCandidates(ml anilist.MediaList) []foundCandidate {
 	return out
 }
 
-// searchFoundAnime is the anime's online search, as its download queue searches it.
-func searchFoundAnime(configs *files.Config, ml anilist.MediaList) []foundCandidate {
-	searcher := animeSearcher(configs, ml)
+// searchFoundAnime is the anime's online search, as its download queue searches it, and whether Nyaa
+// answered every category it walked.
+func searchFoundAnime(configs *files.Config, ml anilist.MediaList) ([]foundCandidate, bool) {
+	_, queue := files.QueueOf(loadQueues(), ml.Media.Id)
+	fallback := queueFallbackFor(configs, queue, filtersFor(configs, ml.Media.Id, isAnimeMovie(ml)))
+	unanswered := false
+	fallback.unanswered = &unanswered
+	searcher := defaultNyaaSearcherFor(fallback, nil)
 	var results []nyaa.TorrentResult
 	if isAnimeMovie(ml) {
 		results = searcher.searchMovie(ml.Media.Title, ml.Media.Format == anilist.MediaFormatMovie)
@@ -626,12 +656,14 @@ func searchFoundAnime(configs *files.Config, ml anilist.MediaList) []foundCandid
 			out = append(out, foundCandidate{nyaaID: id, name: r.Name, size: r.Size})
 		}
 	}
-	return out
+	return out, !unanswered
 }
 
 // matchFoundCandidates reads up to limit of the candidates not tried yet, best first, and adopts
-// each torrent that holds some of targets. It returns the targets still unmatched.
-func matchFoundCandidates(ctx context.Context, p StartLoopPayload, configs *files.Config, ml anilist.MediaList, targets []files.FoundFile, cands []foundCandidate, tried map[int]bool, limit int) []files.FoundFile {
+// each torrent that holds some of targets. It returns the targets still unmatched, and nyaaDown when
+// it stopped because Nyaa didn't answer a .torrent file: the found files' work then waits
+// (waitOutNyaaOutage), and the candidates not read stay untried.
+func matchFoundCandidates(ctx context.Context, p StartLoopPayload, configs *files.Config, ml anilist.MediaList, targets []files.FoundFile, cands []foundCandidate, tried map[int]bool, limit int) (left []files.FoundFile, nyaaDown bool) {
 	store := foundStore.Load()
 	type scored struct {
 		c     foundCandidate
@@ -647,13 +679,14 @@ func matchFoundCandidates(ctx context.Context, p StartLoopPayload, configs *file
 		}
 	}
 	slices.SortStableFunc(order, func(a, b scored) int { return cmp.Compare(a.score, b.score) })
-	left := slices.Clone(targets)
+	left = slices.Clone(targets)
 	for i := 0; i < len(order) && i < limit && len(left) > 0; i++ {
 		c := order[i].c
 		data, err := nyaa.FetchTorrentMetafile(c.nyaaID)
 		if errors.Is(err, nyaa.ErrNyaaUnavailable) {
-			logger.Logger.Warn().Err(err).Msg("Found files: Nyaa is unavailable; trying again later")
-			break
+			logger.Logger.Debug().Err(err).Int("nyaa_id", c.nyaaID).Msg("Found files: no answer from Nyaa for a torrent file")
+			waitOutNyaaOutage(time.Now())
+			return left, true
 		}
 		tried[c.nyaaID] = true
 		if err != nil {
@@ -679,7 +712,7 @@ func matchFoundCandidates(ctx context.Context, p StartLoopPayload, configs *file
 			return slices.ContainsFunc(matched, func(m files.FoundFile) bool { return m.ID == f.ID })
 		})
 	}
-	return left
+	return left, false
 }
 
 // errAlreadyHave is a matched torrent whose episodes the app has from another download.

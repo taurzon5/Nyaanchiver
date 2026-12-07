@@ -64,3 +64,8 @@ be recorded as English-translated for good (decisions/150).
 **Amendment (see [#216](216-a-name-that-doesnt-say-its-subtitle-languages-is.md)):** inside a release description's subtitle segment, and only
 there, a language named alone and a short code in capitals (`FR`, `PT(BR)`, `ES(LA)`) are read in
 every category: the segment's label already says they are subtitles. A name is still read as above.
+
+**Amendment (see [#233](233-the-audio-language-ranks-first-in-every-family.md)):** "dubs" counts as a
+dub word too, so a language named right before it is audio. The list's names and capital codes
+also give the languages of an audio tag (`audioTagLanguages`), which decide the language ranking:
+adding a name or a code to `subtitleLanguageList` changes how a `[DUAL GER]` tag ranks.

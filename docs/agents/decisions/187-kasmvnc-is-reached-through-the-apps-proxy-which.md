@@ -56,3 +56,8 @@ scale only at a fresh start (a second screen with another ratio gets the wrong s
 `TestStart_Scale` (`internal/browser/manager_test.go`) and the browserFrame assertions in
 `frontend/tests/unit/gathered.test.ts`. A restart for a new scale doesn't count toward the watcher's
 "five closes within a minute" (`instance.rescaling`), and the page's automatic restart is silent.
+
+**Amendment (see [#234](234-the-app-has-one-login-account-in-authjson-signed.md)):** the proxy sits
+behind the app's guard: the login, and a WebSocket opened by another site's page refused. It no
+longer strips KasmVNC's frame headers: it sets `X-Frame-Options: SAMEORIGIN` and
+`frame-ancestors 'self'`, so only the app's own page frames the client.

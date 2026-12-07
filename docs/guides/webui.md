@@ -6,9 +6,30 @@ This guide covers the Nyaanchiver web interface.
 
 The WebUI is a Svelte single-page app embedded directly in the daemon binary — no separate installation or server needed. It uses hash-based routing, so URLs look like `http://localhost:8091/#/status`.
 
+Each page's buttons (Save, Check now, Download this, …) sit in a bar pinned to the top of the page,
+so they stay in reach however far down you scroll. Leaving Configuration, Priorities or
+Notifications with unsaved changes asks first: **Save** saves them and goes on (if the save fails,
+you stay to fix it), **Exit anyway** leaves without them, and Escape stays on the page.
+
 ## Accessing the WebUI
 
 After starting the daemon, open **http://localhost:8091** in your browser.
+
+### Signing in
+
+The app has a login. The first visit asks you to **create the account**: a username and a password
+(at least 8 characters). From another machine, or with the app in Docker, it also asks for the
+**setup code** printed in the daemon's log, on the line that starts with "No login account yet"
+(`docker logs <container>`, `journalctl -u nyaanchiver`), so nobody else on the network can make the
+account first. After that, every visit signs in; a sign-in lasts 30 days.
+
+The **Account** page (`/account`, under More) shows who is signed in and signs out, changes the
+password (which signs every other browser out), shows and replaces the **API key** the CLI and
+scripts send, and sets **who must sign in**: everyone (the default), or everyone but a browser on
+the daemon's own machine opened at `localhost` or `127.0.0.1`.
+
+Forgot the password? On the daemon's machine, run `nyaanchiver auth password` as the daemon's user
+or root: the CLI reads the API key there and needs no password.
 
 ## Pages
 
@@ -19,7 +40,7 @@ The main dashboard:
 - **Daemon card** — current status (stopped/running/checking), last check time, next check countdown, and Start/Stop/Force-check controls
 - **Library card** — total anime and episode counts
 - **Disk card** — with several download folders, one line per folder: its name and free space, red when it can't take a new torrent. Otherwise free/total space on the library's filesystem (`completed_anime_path`, where torrents also download), with a warning color when space is low
-- **Nyaa sweep & search queue** — when the app last read Nyaa's uploads (how many, in how many requests) and when it reads them next, with **Sweep now**; how many anime wait for an online search, how much of the search budget is left this day (or week, month, year), when the next search runs (and whether it is outside the search hours), and the first five anime waiting, each opening its page. See [Torrent Search](options.md#when-to-look)
+- **Nyaa sweep & search queue** — when the app last read Nyaa's uploads (how many, in how many requests) and when it reads them next, with **Sweep now**; how many anime wait for an online search, how much of the search budget is left this day (or week, month, year), when the next search runs (and whether it is outside the search hours), and the first five waiting, each with what it searches for (an episode count, new, openings and endings, or a book): an anime opens its page, a book title has no page yet. See [Torrent Search](options.md#when-to-look)
 - **Recently downloaded** — a horizontal shelf of the animes with episodes downloaded in the last `recent_shelf_days` (3 by default, Downloads settings; 0 turns it off) that you haven't watched yet, newest first, at most 12. Each card shows the cover, a NEW badge, the title, the episodes ("Episode 5", "Episodes 1–3, 5", "1–12 · pack") and how long ago, and opens the anime. Watching the episodes takes the card off; opening it doesn't. With the user filter on, it follows the picked accounts' progress, like the table. Absent when there is nothing
 - **Last check** — the problems and limits of the last check pass; each row opens its anime
 - **Monitored animes** — searchable table of tracked anime (progress, last download, blacklist status). Type is a radio (Airing / Finished / Standalone / Blacklist, or All); Unwatched is an independent toggle so Finished+Unwatched is the binge queue. Counts follow search + Unwatched. With two or more list accounts there is also a **user** filter: a multi-select; an anime counts for an account when that account has it in one of the download statuses; several accounts are OR, and the progress, Unwatched and every count then follow the selected accounts' own progress instead of the slowest account's. Active filters persist in the querystring (`q`, `unwatched=1`, `type`, `account=<anilist|mal>:<user>`; an account no longer configured is dropped from it with a notice, and the username's case doesn't matter). When an account's list couldn't be fetched, picking it shows a notice saying so instead of an empty list; the X next to `N of M` clears them all. With two download queues or more, each row says which queue the anime searches in (**Queue Default**, **Queue <name>**). Click a row to open its detail page
@@ -256,6 +277,11 @@ Real-time daemon logs over WebSocket:
   last 7 days) to hand over when looking for a bug. Debug lines come from Config → General → Log
   Level, which applies without a restart
 
+### Account (`/account`)
+
+The login's settings: sign out, the password, the API key, who must sign in. See
+[Signing in](#signing-in).
+
 ### Report (`/report`)
 
 Builds a redacted diagnostics bundle (environment, config, log, optional crash file) to attach to
@@ -271,7 +297,8 @@ the crash banner on Status also land here. See [decisions/102](../agents/decisio
 
 **Status/logs not updating live**
 - Check the WebSocket connection isn't blocked by a firewall or proxy
-- Refresh the page to reconnect
+- The app reconnects on its own, trying at least every 30 seconds; **Reconnect** on the Downloads
+  banner, opening Status, Downloads or the in-app browser, or refreshing the page tries at once
 
 ## See Also
 

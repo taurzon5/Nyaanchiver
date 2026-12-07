@@ -19,6 +19,7 @@ entries; `internal/daemon/placement.go` — `torrentTarget.extras`, `pruneOrphan
 `TestOrganizeTorrent_ReleasesAnOPEDTorrent`, `TestGetOPEDNow_Refusals`,
 `TestUnfinishedTorrentsOnlyOf_IncludesTheOPEDTorrent`, `TestHandleTorrentFailure_ForgetsAFailedOPEDTorrent`, `TestPruneOPED_KeepsTheFilesHandedToShoko`, `TestOrganizeOPED_RecordsTheHandOffToShoko`, `TestSearchOPED_TheButtonsAddIsTheUsers`, `TestForgetReleasedOPED`, `TestIsCreditlessOPED`,
 `TestOPEDFiles_KeepsTheAnimesSeason`, `TestScrapNyaaForOPED_QueriesAndFilters`,
+`TestScrapNyaaForOPED_TitleWithAnOPEDWord`,
 `TestPlanFiles_ExtrasGoToTheExtrasFolder`, `AnimeOPEDPanel.test.ts`.
 
 **What it looks like:** a second way to download a torrent beside the pass, which ignores the
@@ -36,8 +37,10 @@ organize handles anyway. Search queue entries for an anime that has nothing miss
   (NCOP|NCED|creditless|textless|NC)` and `<title> (BD|Blu-ray|BluRay|BDRip)`: Nyaa reads `a (b|c)`
   as a and (b or c), measured 2026-12-01 (`sarazanmai (creditless|NCOP)` found the one creditless
   release; `kaguya NCOP|creditless` instead read as `(kaguya NCOP) | creditless`). The release
-  name is matched against the title with the creditless words taken out first: "Show - Creditless
-  OP & ED" otherwise fails the title match's word overlap.
+  name is matched against the title with the creditless words taken out of both first: "Show -
+  Creditless OP & ED" otherwise fails the title match's word overlap, and a title that holds one
+  of those words ("Spice and Wolf", "takt op.Destiny") failed every release while they were taken
+  out of the name only.
 - **The file list decides, within a budget.** A candidate counts only through its Nyaa file list.
   The named creditless releases are read first, then by seeders; at most four lists are fetched
   per search (one `/view` request each, a quarter of a search page), and lists already kept are
@@ -105,8 +108,9 @@ organize handles anyway. Search queue entries for an anime that has nothing miss
   anime is due again. Only placements in the library (another download root is still there) and
   not Kept, and each placement is forgotten first, deleting nothing: a placement no record points
   at is the orphan sweep's.
-- **A failed torrent** (stalled, rejected): `HandleTorrentFailure` drops it from qBittorrent as any
-  other, and `forgetFailedOPED` drops its record and gives the anime an OP/ED entry that waits a
+- **A failed torrent** (stalled, rejected; not one that had finished, which keeps its record and
+  files, [#247](247-a-torrent-that-errors-after-it-finished-is-left.md)): `HandleTorrentFailure`
+  drops it from qBittorrent as any other, and `forgetFailedOPED` drops its record and gives the anime an OP/ED entry that waits a
   week. Keeping the record would leave the anime never searched again and the kept partial data
   never swept (the partial data the failure handler kept is the orphan sweep's an hour later:
   nothing re-adds it sooner); searching again at once would re-pick a dead release every pass. A torrent the user

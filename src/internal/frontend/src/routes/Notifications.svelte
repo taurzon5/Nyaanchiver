@@ -11,11 +11,13 @@
     type WebhookPreset,
   } from "../lib/api/client.js";
   import Loading from "../components/Loading.svelte";
+  import Button from "../components/ui/Button.svelte";
   import Input from "../components/Input.svelte";
   import { toast } from "../lib/stores/toast.js";
   import * as m from "../lib/i18n/messages.js";
   import { locale } from "../lib/stores/locale.js";
   import { setUnsaved, snapshot } from "../lib/stores/unsavedChanges.js";
+  import PageHeader from "../components/shell/PageHeader.svelte";
   import { sourceOptions, toggleSource, type SourceOption } from "../lib/domain/webhookSources.js";
   import { accountLabel } from "../lib/utils/status.js";
   import { EVENT_GROUPS, MESSAGE_PRESET_EVENTS, eventLabel, groupLabel } from "../lib/domain/notificationEvents.js";
@@ -108,6 +110,9 @@
     savedWebhookJSON = new Map(hooks.map(h => [h.name, snapshot(h)]));
   };
   let loading = true;
+  // The form's starting values are empty placeholders, not the saved webhooks: showing it after a
+  // failed load let a Save replace every webhook with nothing, so the page offers a retry instead.
+  let loadFailed = false;
   let saving = false;
 
   let showWebhookForm = false;
@@ -143,7 +148,9 @@
 
   $: listDirty = baseline !== "" && snapshot(notifications) !== baseline;
   $: formDirty = showWebhookForm && formSnapshot(newWebhook, headerRows) !== formBaseline;
-  $: setUnsaved("notifications", listDirty || formDirty);
+  // The leave dialog's Save saves the list only: with a webhook form open (unconfirmed edits), it
+  // couldn't keep them, so it offers only Exit anyway (decisions/129).
+  $: setUnsaved("notifications", listDirty || formDirty, formDirty ? undefined : saveNotifications);
   onDestroy(() => setUnsaved("notifications", false));
 
   function resetForm() {
@@ -232,11 +239,15 @@
 
   async function loadNotifications() {
     loading = true;
+    loadFailed = false;
     try {
       fullConfig = await getConfig();
       notifications = fullConfig.notifications ?? { webhooks: [], batch_window_seconds: 0 };
       rememberSaved(notifications.webhooks);
       baseline = snapshot(notifications);
+    } catch {
+      // The client already toasted the error.
+      loadFailed = true;
     } finally {
       loading = false;
     }
@@ -262,14 +273,28 @@
   onMount(loadNotifications);
 </script>
 
-<div class="max-w-2xl mx-auto">
-  <div class="mb-6">
-    <h1 class="text-2xl font-bold text-heading">{T && T.title}</h1>
-    <p class="text-subtle text-sm mt-1">{T && T.subtitle}</p>
-  </div>
+<div class="max-w-2xl mx-auto space-y-6">
+  <!-- Save sits in the pinned header, in reach below a long list of webhooks. -->
+  <PageHeader title={(T && T.title) || ""} subtitle={(T && T.subtitle) || ""}>
+    {#if !loading && !loadFailed}
+      <button
+        type="button"
+        on:click={saveNotifications}
+        disabled={saving}
+        class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-accent text-on-accent hover:opacity-90 font-medium text-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+      >
+        {saving ? (T && T.btnSaving) : (T && T.btnSave)}
+      </button>
+    {/if}
+  </PageHeader>
 
   {#if loading}
     <Loading />
+  {:else if loadFailed}
+    <div class="flex flex-wrap items-center gap-3 rounded-card border border-default bg-card p-4.5" role="alert">
+      <p class="text-copy text-body">{$locale && m.config_error_load()}</p>
+      <Button variant="ghost" on:click={loadNotifications}>{$locale && m.config_btn_retry_load()}</Button>
+    </div>
   {:else}
     <div class="flex flex-col gap-6">
       <div class="flex flex-col rounded-card border border-default bg-sunken">
@@ -543,17 +568,6 @@
             </div>
           {/if}
         </div>
-      </div>
-
-      <div class="flex justify-end pt-2">
-        <button
-          type="button"
-          on:click={saveNotifications}
-          disabled={saving}
-          class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-accent text-on-accent hover:opacity-90 font-medium text-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-        >
-          {saving ? (T && T.btnSaving) : (T && T.btnSave)}
-        </button>
       </div>
     </div>
   {/if}

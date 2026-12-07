@@ -21,8 +21,8 @@ const config = (webhooks: WebhookPreset[] = []) =>
 /** Buttons and labels change with the jsdom locale; placeholders are literals in the markup. */
 const btn = (re: RegExp) => screen.getByRole('button', { name: re })
 const ADD = /Adicionar webhook|Add webhook/
-const CONFIRM = /Confirmar|Confirm/
-const SAVE = /^(Salvar|Save)$/
+const CONFIRM = /Confirm/
+const SAVE = /^Save$/
 
 async function renderWith(webhooks: WebhookPreset[] = []) {
   getConfig.mockResolvedValue(config(webhooks))
@@ -108,7 +108,7 @@ describe('Notifications — preview', () => {
     await fireEvent.input(screen.getByPlaceholderText('Header'), { target: { value: 'Title' } })
     await fireEvent.input(screen.getByPlaceholderText('Value'), { target: { value: '{{title}}' } })
 
-    await fireEvent.click(btn(/Pré-visualizar|Preview/))
+    await fireEvent.click(btn(/Preview/))
 
     expect(previewWebhook).toHaveBeenCalledWith(expect.objectContaining({
       url: 'http://hook/{{anime_id}}',

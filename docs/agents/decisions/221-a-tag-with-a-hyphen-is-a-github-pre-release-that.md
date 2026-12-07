@@ -42,3 +42,10 @@ Someone on an rc is not told about a later rc.
 - Remembering the channel in the installers: an option given once would silently stick.
 - Taking the first `tag_name` of the list and then looking for its zip: a release still missing an
   architecture's zip would fail the install instead of falling back to the one before.
+
+**Amendment (2026-12-07):** the release notes follow the same split. "Write release notes" in
+`release.yml`, and step 2 of the release skill, count a stable tag's commits from the last **stable**
+tag (`git describe --exclude='*-*'`), so `v0.2.2` after its rcs lists all that went out since
+`v0.2.1`, not only what the last rc added; an rc still counts from the tag before it, rc or not.
+Don't "fix" by dropping the exclude for stable tags: their notes would shrink to the last rc's
+leftovers and their compare link would start at that rc.

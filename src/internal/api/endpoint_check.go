@@ -31,8 +31,8 @@ func (server *Server) startCheck() {
 	go func() {
 		defer server.checks.Done()
 
-		// Save current status to restore it after verification
-		currentStatus := server.State.GetStatus()
+		// A check already running when this one began sets the status when it ends.
+		otherCheckRunning := server.State.GetStatus() == daemon.StatusChecking
 
 		// Set status to checking before starting verification
 		server.State.SetStatus(daemon.StatusChecking)
@@ -41,16 +41,23 @@ func (server *Server) startCheck() {
 		daemon.AnimeVerification(ctx, server.FileManager, server.State, server.JobQueue, server.Torrents, server.Librarian)
 		daemon.BookVerification(ctx, server.FileManager, server.Torrents)
 
-		// Restore status after verification completes
-		// Only restore to running if it was running before, otherwise keep it as is
-		switch currentStatus {
-		case daemon.StatusRunning:
-			server.State.SetStatus(daemon.StatusRunning)
-		case daemon.StatusStopped:
-			server.State.SetStatus(daemon.StatusStopped)
-		case daemon.StatusChecking:
-			// If it was checking, it means another check started, so leave it as checking
-			server.State.SetStatus(daemon.StatusChecking)
+		if otherCheckRunning {
+			return
 		}
+		// The loop as it is now, not the status the check began with: a Stop during the check left
+		// no loop, and writing "running" back made Start answer "already running" with nothing to
+		// run the checks until a restart.
+		server.State.SetStatus(server.idleStatus())
 	}()
+}
+
+// idleStatus is the status with no check running: running while the loop is started, stopped
+// otherwise.
+func (server *Server) idleStatus() daemon.Status {
+	server.mu.Lock()
+	defer server.mu.Unlock()
+	if server.currentLoopControl != nil {
+		return daemon.StatusRunning
+	}
+	return daemon.StatusStopped
 }

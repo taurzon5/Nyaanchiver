@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Sparkline — spec §6+§8 (Fase 2). 20 bars, 7px wide, 3px gap, 64px max height. Reads
+  // Sparkline — spec §6+§8 (Phase 2). 20 bars, 7px wide, 3px gap, 64px max height. Reads
   // straight off `lib/stores/speedHistory.ts` (`$speedHistory`, up to 20 samples, oldest
   // first) — pass that array in as `values`; when a poll fails the store simply isn't pushed
   // to, so the same array (and therefore the same bars) is what re-renders. Nothing here

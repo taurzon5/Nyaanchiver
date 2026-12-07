@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Page } from './fixtures'
 import { baseConfig, setupStatusPageMocks } from './helpers'
 
 // The Priorities page with two download queues (decisions/164): the queues come first, a click

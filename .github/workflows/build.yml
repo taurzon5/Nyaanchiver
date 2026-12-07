@@ -62,7 +62,7 @@ jobs:
           echo "<html></html>" > src/internal/frontend/dist/index.html
 
       - name: Run unit tests
-        run: go test -v ./src/tests/unit/... ./src/internal/...
+        run: go test -v ./src/tests/unit/... ./src/internal/... ./src/cmd/...
 
   # Confirms the Windows cross-device (ERROR_NOT_SAME_DEVICE) errno mapping and hardlink
   # behavior, which can only be verified by actually running on Windows.
@@ -127,7 +127,7 @@ jobs:
         run: docker compose -f docker/docker-compose.test.yml up -d --no-build daemon
 
       - name: Wait for daemon
-        run: timeout 60 sh -c 'until curl -sf http://localhost:8091/api/v1/status; do sleep 1; done'
+        run: timeout 60 sh -c 'until curl -sf http://localhost:8091/api/v1/health; do sleep 1; done'
 
       - name: Run integration tests
         env:
@@ -140,6 +140,9 @@ jobs:
           # The mock qBittorrent, as the daemon container reaches it on the compose network.
           TEST_QBITTORRENT_URL: http://mock-qbittorrent:8080
           TEST_QBITTORRENT_PASSWORD: integration
+          # The API key of src/tests/integration/testdata/auth.json, which docker-compose.test.yml
+          # mounts into the daemon: without it the suite skips (decisions/234).
+          DAEMON_API_KEY: integration-test-api-key-0000000000000000000000000000000000000000
         run: go test -v ./src/tests/integration/...
 
       - name: Cleanup

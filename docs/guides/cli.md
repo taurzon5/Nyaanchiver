@@ -9,6 +9,7 @@ The CLI (`nyaanchiver`) drives the daemon over the REST API. A bare
 | Flag | Env | Behavior |
 |---|---|---|
 | `--endpoint` / `--url` | `NYAANCHIVER_API_ENDPOINT` (or `AAD_API_ENDPOINT`, its name before the rename) | API URL (default `http://localhost:8091`) |
+| `--api-key` | `NYAANCHIVER_API_KEY` (or `AAD_API_KEY`) | the key for the daemon's login. Unset and the endpoint is this machine (`localhost`, `127.0.0.1`, `[::1]`), the CLI reads it from the daemon's `auth.json` in the data folder (`NYAANCHIVER_DATA_DIR`, or the system service's when run as root). A remote endpoint never gets this machine's key. See [Login](#login) |
 | `--json` | | stdout is the API `data` value (no `{success,data,error}` envelope). stderr is empty on success |
 | `--verbose` / `-v` | | verbose output. Version is `--version` |
 
@@ -21,6 +22,7 @@ Default output (no `--json`) is a human table or a one-line message.
 | success | 0 | table / message; with `--json`, the API data |
 | API / daemon error | 1 | stderr text; with `--json`, stdout `{"error":{"code":"…","message":"…"}}` using the API's `code` |
 | destructive without `--yes` | 2 | code `CONFIRMATION_REQUIRED`, message lists the flags. No stdin, no prompt |
+| not signed in | 1 | code `AUTH_REQUIRED` (no API key, or a wrong one) or `SETUP_REQUIRED` (no account yet), with how to sign in |
 | daemon unreachable | 1 | code `DAEMON_UNREACHABLE`. `report` and `report crash-ack` never take this path |
 
 ## Process
@@ -31,7 +33,7 @@ nyaanchiver stop
 nyaanchiver open
 ```
 
-`start` / `stop` manage the daemon process (systemd user unit or PID file). `open` opens the web UI.
+`start` / `stop` manage the daemon process (systemd user unit or PID file). Without the systemd unit they trust `daemon.pid` only while a daemon holds the data folder's `daemon.lock`: a PID file a crashed daemon left is reported, never signalled. `open` opens the web UI.
 
 ## Loop
 
@@ -137,6 +139,10 @@ nyaanchiver animes replace 154587 --magnet "magnet:?xt=…" --yes
 nyaanchiver animes replace-episode 154587 3 --magnet "magnet:?xt=…" --yes
 ```
 
+`download`, `redownload`, `replace`, `replace-episode`, `find-again`, `get-now` and `add --now` wait
+for a check that is running and then act on what it left: a check started meanwhile runs right
+after. They wait up to 10 minutes before the command gives up.
+
 `find-again` searches Nyaa now (the whole anime in one search, or one episode with `--episode`) and
 takes each episode's best release by the anime's queue ranking, filters and limits, like a check. An episode
 already on that release is left alone (`same`); one on another release gets it (`replaced`): the old
@@ -225,7 +231,7 @@ Download a new anime: `animes search` then `animes add <media_id>`.
 
 Manga, one-shots and light novels: AniList's MANGA media, followed apart from anime. Books are off
 until `config set books_enabled true`; titles can be added by hand either way, and nothing
-downloads while books are off. With books on, each check also reads the reading lists (AniList's
+downloads on its own while books are off (`books download` and `books get-now` still do). With books on, each check also reads the reading lists (AniList's
 MANGA list and MAL's manga list of the accounts in `anilist_usernames` and `mal_usernames`, in
 `book_statuses`), at most every 30 minutes. Their volumes go to the download folders of kind
 `books`. A followed title with auto-download on gets its missing volumes on its own: searched in the
@@ -345,8 +351,9 @@ What the sweeps leave missing waits in the **search queue**: an episode `search_
 The queue's worker searches Nyaa one anime at a time, `search_queue_budget` (200) searches per
 `search_queue_period` (`day`), spread evenly over `search_queue_windows` (any time by default); a
 release it finds downloads at once. An anime whose search leaves an episode missing waits 1 h,
-then 2 h, 4 h … up to 24 h. `search-queue` shows the budget left, the next search and the anime
-waiting, oldest first. Hand actions skip the queue: the picker, `replace-episode`, `animes debug`,
+then 2 h, 4 h … up to 24 h. `search-queue` shows the budget left, the next search and the titles
+waiting, oldest first, each with what it searches for: a new anime, a missing episode, a finished
+anime's openings and endings, or a book title's volumes (its id is then an AniList manga id). Hand actions skip the queue: the picker, `replace-episode`, `animes debug`,
 and `animes add --now`. An `animes add` without `--magnet` or `--now` follows the queue: the stored
 sweeps are checked at once and the rest waits its turn. The search queue is not the download queues
 (`queues`), which order and rank the searches.
@@ -568,6 +575,41 @@ paths (Docker), map it: `config set shoko_path_map '[{"app":"/mnt/shoko-drop","s
 Each download that finishes in a folder in Shoko keeps seeding, and Shoko is asked to import it;
 any other folder takes what you download outside Shoko.
 
+## Login
+
+The web UI and the API need a sign-in ([decisions/234](../agents/decisions/234-the-app-has-one-login-account-in-authjson-signed.md)).
+The CLI is signed in by the API key (`--api-key`, above), so it has no `login` or `logout`.
+
+```bash
+nyaanchiver auth status
+echo -n "$PASSWORD" | nyaanchiver auth setup --username owner
+echo -n "$PASSWORD" | nyaanchiver auth setup --username owner --setup-code ABCD-EFGH
+echo -n "$NEW_PASSWORD" | nyaanchiver auth password
+nyaanchiver auth mode
+nyaanchiver auth mode disabled_for_local
+nyaanchiver auth api-key
+nyaanchiver auth api-key --regenerate --yes
+```
+
+- `status` (`GET /auth/status`): whether the account exists, how this CLI is signed in
+  (`api_key`, `local`) and who must sign in.
+- `setup` (`POST /auth/setup`) makes the account, once. It reads the password from standard
+  input (piped, or typed after the prompt, where it shows as you type). On the daemon's machine
+  nothing else is needed. From another one, or into a Docker container, pass `--setup-code` with
+  the code in the daemon's log, on the line that starts with "No login account yet"
+  (`docker logs <container>`). Or run the CLI inside the container: `docker exec <container>
+  nyaanchiver auth setup …` counts as the same machine.
+- `password` (`PUT /auth/password`) sets a new password from standard input and signs every
+  browser out. With the API key the current password isn't asked, which is how a forgotten one is
+  reset: run it on the daemon's machine as the daemon's user or root.
+- `mode` (`GET/PUT /auth/settings`) shows or sets who must sign in: `enabled` (everyone, the
+  default) or `disabled_for_local` (a browser or the CLI on the daemon's own machine, at
+  `localhost` or `127.0.0.1`, skips it; a request through a reverse proxy still signs in).
+- `api-key` (`GET/POST /auth/api-key`) prints the key; `--regenerate --yes` makes a new one, and
+  the old one stops working at once.
+
+An `AUTH_REQUIRED` error means the CLI sent no key or a wrong one.
+
 ## Folders
 
 ```bash
@@ -649,6 +691,7 @@ These require `--yes`. Optional flags map 1:1 onto API query params (the param n
 | `animes replace` | `--magnet` (required) |
 | `animes replace-episode` | `--magnet` (required) |
 | `books remove` | |
+| `auth api-key --regenerate` | |
 | `torrents delete` | `--keep-data` `--block` |
 
 ## Examples

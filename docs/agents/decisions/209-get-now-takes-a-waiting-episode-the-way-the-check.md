@@ -71,3 +71,8 @@ its next check reads the feed sooner, and the button works the same. Without the
 **Amendment (see [#196](196-a-download-over-the-ask-first-size-waits-for-the.md), [#200](200-a-release-is-taken-by-the-highest-priority-filter.md)):** "the way the check would" includes the filters, the queue's
 own limits, the skipped releases and the ask-first gate: over `ask_first_above_gb` Get now
 downloads nothing, answers `ask` and holds the release in To review at once ([#196](196-a-download-over-the-ask-first-size-waits-for-the.md)).
+
+**Amendment (2026-12-07, see [#243](243-a-users-download-action-waits-for-a-running-check.md)):** Get now waits for a running check
+(and a running Download, Find again or queued search) on the check lock before it reads anything,
+so a Download clicked meanwhile runs before or after it, never during. The re-read before the
+upsert stays for the writers outside that lock ([#27](027-saveepisodestofile-merges-by-hand-it-uses-neither.md)).

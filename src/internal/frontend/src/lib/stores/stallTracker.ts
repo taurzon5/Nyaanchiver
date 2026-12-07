@@ -1,7 +1,7 @@
 import { writable } from 'svelte/store'
 
 /**
- * `stallTracker` (spec §8, Fase 2) — per torrent hash, the timestamp since which
+ * `stallTracker` (spec §8, Phase 2) — per torrent hash, the timestamp since which
  * `peers_total === 0`. In-memory only; resets on page reload, which the spec explicitly
  * accepts (a fresh page load re-observes stalls from scratch within the next poll or two —
  * cheap enough that persisting this across reloads isn't worth the complexity).

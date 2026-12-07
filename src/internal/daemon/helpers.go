@@ -11,6 +11,7 @@ import (
 	"github.com/taurzon5/Nyaanchiver/src/internal/torrents"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"testing"
 	"time"
@@ -22,6 +23,8 @@ type FileManagerInterface interface {
 	LoadSavedEpisodes() ([]files.EpisodeStruct, error)
 	SaveEpisodesToFile(episodes []files.EpisodeStruct) error
 	UpsertEpisodes(episodes []files.EpisodeStruct) error
+	// RekeyEpisodes moves records to another anime id in one save (MigrateAnimeIDsToMedia).
+	RekeyEpisodes(newIDs map[int]int) (int, error)
 	DeleteEpisodesFromFile(keys []files.EpisodeKey) error
 	DeleteEmptyFolders(completedAnimeSaveFolder string) error
 	LoadBlockedEpisodes() ([]files.EpisodeKey, error)
@@ -31,6 +34,7 @@ type FileManagerInterface interface {
 	LoadAllAnimeSettings() (map[int]files.AnimeSettings, error)
 	LoadAnimeSettings(animeID int) (*files.AnimeSettings, error)
 	SaveAnimeSettings(animeID int, settings files.AnimeSettings) error
+	UpdateAnimeSettings(animeID int, change func(*files.AnimeSettings) bool) (files.AnimeSettings, error)
 	LoadStandaloneAnimes() ([]int, error)
 	AddStandaloneAnime(mediaID int) error
 	RemoveStandaloneAnime(mediaID int) error
@@ -216,6 +220,16 @@ func HandleTorrentFailure(hash string, cause error, backend torrents.TorrentBack
 				Msg("A library file of this torrent was deleted outside the app; it stays stopped until the user picks Redownload missing files")
 			return
 		}
+		// A torrent that errors after it finished is not a failed download: its files are whole in
+		// the library. Dropping it would forget an OP/ED's or a book's record (and the orphan sweep
+		// would delete the files), and a re-add qBittorrent can't see the files of (a path map that
+		// disagrees) would recheck to nothing and delete them on the next drop. It stays stopped
+		// with its error, its files and its records (decisions/247).
+		if finishedTorrent(backend, hash) {
+			logger.Logger.Warn().Err(cause).Str("hash", hash).
+				Msg("A finished torrent stopped with an error; its files and records stay, and it waits stopped in qBittorrent until it is started again")
+			return
+		}
 	}
 
 	failed := notifications.Episode{TorrentHash: hash}
@@ -277,15 +291,65 @@ func HandleTorrentFailure(hash string, cause error, backend torrents.TorrentBack
 	// Zero progress -> keepData=false: there's nothing to recover, and keeping the files would only
 	// leave garbage on disk when the retry lands on another infohash. (A partial download kept and
 	// then never re-added is what the orphan sweep deletes, pruneOrphanPlacements.)
+	//
+	// Zero pieces counts only once qBittorrent has the metadata. Before it (a re-added magnet still
+	// fetching it, or a torrent already gone from the list) qBittorrent can't tell, and the files a
+	// first drop kept are on disk: a second stall would delete the 90% the first one kept. Then the
+	// disk answers (decisions/024).
 	keepData := false
-	if info, ok := backend.Get(hash); ok && info.PiecesHave > 0 {
+	info, listed := backend.Get(hash)
+	switch {
+	case listed && info.PiecesHave > 0:
 		keepData = true
 		logger.Logger.Info().Str("hash", hash).Uint32("pieces_have", info.PiecesHave).Uint32("pieces_total", info.PiecesTotal).
 			Msg("Torrent failure: keeping partial data for the re-add to resume from")
+	case (!listed || info.PiecesTotal == 0) && placedDataOnDisk(backend, hash):
+		keepData = true
+		logger.Logger.Info().Str("hash", hash).
+			Msg("Torrent failure: no metadata yet, keeping the files an earlier attempt left for the re-add to resume from")
 	}
 	if err := backend.Remove(hash, keepData); err != nil {
 		logger.Logger.Warn().Err(err).Str("hash", hash).Msg("Torrent failure: failed to remove the failed torrent from the session")
 	}
+}
+
+// finishedTorrent reports whether the torrent finished downloading: qBittorrent counts it complete,
+// or its placement was finalized and qBittorrent is not fetching it. qBittorrent stops counting a
+// finished torrent complete when it can't see its files, and the placement still says it finished.
+// A re-add of the same hash keeps its placement, Completed included (decisions/136): while
+// qBittorrent downloads it again it is trying, and a stall there is a stall (decisions/094,
+// decisions/247).
+func finishedTorrent(backend torrents.TorrentBackend, hash string) bool {
+	info, listed := backend.Get(hash)
+	if listed && info.Completed {
+		return true
+	}
+	p, placed := backend.Placement(hash)
+	if !placed || !p.Completed {
+		return false
+	}
+	return !listed || info.Status == torrents.StatusStopped
+}
+
+// placedDataOnDisk reports whether any wanted file of the torrent's placement is on disk, under any
+// name it can have (final, .part, staging, qBittorrent's .!qB): data an earlier attempt of the same
+// hash left for a re-add to resume into (decisions/024).
+func placedDataOnDisk(backend torrents.TorrentBackend, hash string) bool {
+	p, ok := backend.Placement(hash)
+	if !ok || !filepath.IsAbs(p.SeriesDir) {
+		return false
+	}
+	for _, f := range p.Files {
+		if f.Skipped {
+			continue
+		}
+		for _, name := range p.DiskNames(f) {
+			if st, err := os.Stat(name); err == nil && st.Mode().IsRegular() && st.Size() > 0 {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func getWebUiURL() string {

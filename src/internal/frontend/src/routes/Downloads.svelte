@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PageHeader from "../components/shell/PageHeader.svelte";
   // Downloads — spec §9.3 (Phase 5). The flat table becomes an accordion per anime: a group
   // header with aggregate progress and bulk actions, torrent rows indented inside it.
   //
@@ -27,6 +28,7 @@
     filterTorrents,
     sortTorrents,
     groupTorrents,
+    wholeAnimeId,
     isProblemTorrent,
     prioritizeOrder,
     selectionPrioritizeOrder,
@@ -111,7 +113,7 @@
   let deleteDialogOpen = false;
   let pendingDeleteHashes: string[] = [];
   let pendingDeleteName = "";
-  // Filled in only when deleting the whole group (the anime header's button).
+  // Filled in only when deleting every torrent of the anime, not just what a filter shows of it.
   let pendingDeleteAnimeId: number | undefined;
   // Ids of the standalone animes, from the same GET /animes as the covers: for a standalone anime
   // the dialog's 2nd checkbox stops tracking the anime instead of only blocking the episodes.
@@ -494,8 +496,8 @@
 
   let pollInterval: ReturnType<typeof setInterval> | null = null;
   // The "no connection" banner (spec §9.3) reads the app-wide connection (lib/websocket/shared.ts).
-  // ensureWsConnected() revives it if the client had given up; Downloads doesn't show daemon
-  // state, it only needs to know whether the channel is up.
+  // ensureWsConnected() retries at once when the client reports it disconnected (decisions/258);
+  // Downloads doesn't show daemon state, it only needs to know whether the channel is up.
 
   onMount(() => {
     viewState = decodeViewState($querystring ?? "");
@@ -538,20 +540,8 @@
 />
 
 <div class="space-y-4.5">
-  <!-- Header: title + bandwidth summary bar.
-       `min-w-[240px]` on the title block, not `min-w-0`: `flex-1` is flex-basis 0%, and a
-       `flex-wrap` container decides line breaks by each item's HYPOTHETICAL main size — with
-       basis 0 and min-width 0 the title contributed ~0, the speed box (433px max-content) never
-       went to the next line and the title got the leftovers, breaking the subtitle into one word
-       per line (measured: 7 lines at 500px, 4 at 768px). The min-width IS part of that
-       hypothetical size, so it's what pushes the box to the next line — at any width, with no
-       breakpoint (an `sm:flex-col` would fix 375px and leave the 500–768px range the same). -->
-  <div class="flex flex-wrap items-center gap-3">
-    <div class="min-w-[240px] flex-1">
-      <h1 class="text-screen-title text-heading">{T && T.title}</h1>
-      <p class="mt-0.5 text-caption text-subtle">{T && T.subtitle}</p>
-    </div>
-
+  <!-- Header: title + bandwidth summary bar. The title's width floor is PageHeader's (decisions/038). -->
+  <PageHeader title={(T && T.title) || ""} subtitle={(T && T.subtitle) || ""}>
     <!-- `flex-wrap` in here too: at 375px the box's content measures ~337px against ~343px
          available, so a wider speed value would overflow the line. -->
     <div class="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-[10px] border border-default bg-control px-3 py-2">
@@ -571,7 +561,7 @@
       <span class="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-neutral" aria-hidden="true"></span>
       {T && T.pollingNote}
     </p>
-  </div>
+  </PageHeader>
 
   <!-- WebSocket down banner — only when disconnected (spec §9.3/§8) -->
   {#if $wsConnectionState === "disconnected"}
@@ -760,8 +750,9 @@
                    An open group with a single torrent (a batch, or an anime with one episode)
                    gets no bulk bar: it would repeat pause/delete an inch away from the row's own
                    buttons. The row's actions are a superset (they have announce and respect the
-                   state), and its delete already uses the anime scope when the row is the whole
-                   group. Collapsed, the bar comes back — otherwise the group would have no action. -->
+                   state), and its delete already uses the anime scope when the row is the
+                   anime's only torrent. Collapsed, the bar comes back — otherwise the group would
+                   have no action. -->
               {#if group.torrents.length > 1 || closed}
               <div class="flex shrink-0 items-center gap-1">
                 <div class="tooltip tooltip-left" data-tip={T && T.bulkPrioritize}>
@@ -803,7 +794,7 @@
                     class="flex h-8 w-8 items-center justify-center rounded-control border border-danger-tint/32 text-danger transition-colors hover:bg-danger-tint/12"
                     aria-label="{T && T.delete} — {group.name}"
                     disabled={bulkBusy}
-                    on:click={() => handleBulkDeleteRequest(group.torrents, group.name, group.animeId)}
+                    on:click={() => handleBulkDeleteRequest(group.torrents, group.name, wholeAnimeId(group, torrents))}
                   >
                     <Trash2 size={15} strokeWidth={2} />
                   </button>
@@ -976,7 +967,7 @@
                         class="flex h-7 w-7 items-center justify-center rounded-control border border-danger-tint/32 text-danger transition-colors hover:bg-danger-tint/12 disabled:opacity-50"
                         aria-label="{T && T.delete} — {t.name}"
                         disabled={busy.has(t.hash)}
-                        on:click={() => handleDeleteRow(t, group.torrents.length === 1 ? group.animeId : undefined)}
+                        on:click={() => handleDeleteRow(t, group.torrents.length === 1 ? wholeAnimeId(group, torrents) : undefined)}
                       >
                         <Trash2 size={14} strokeWidth={2} />
                       </button>

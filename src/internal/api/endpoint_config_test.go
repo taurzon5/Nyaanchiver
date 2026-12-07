@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -104,6 +105,17 @@ func (m *mockFileManager) UpsertEpisodes(episodes []files.EpisodeStruct) error {
 	return nil
 }
 
+func (m *mockFileManager) RekeyEpisodes(newIDs map[int]int) (int, error) {
+	moved := 0
+	for i, ep := range m.episodes {
+		if id, ok := newIDs[ep.AnimeID]; ok && id != ep.AnimeID {
+			m.episodes[i].AnimeID = id
+			moved++
+		}
+	}
+	return moved, nil
+}
+
 func (m *mockFileManager) DeleteEpisodesFromFile(keys []files.EpisodeKey) error {
 	if m.deleteEpisodesErr != nil {
 		return m.deleteEpisodesErr
@@ -181,6 +193,14 @@ func (m *mockFileManager) SaveAnimeSettings(animeID int, settings files.AnimeSet
 	}
 	m.animeSettings[animeID] = settings
 	return nil
+}
+
+func (m *mockFileManager) UpdateAnimeSettings(animeID int, change func(*files.AnimeSettings) bool) (files.AnimeSettings, error) {
+	settings := m.animeSettings[animeID]
+	if change(&settings) {
+		return settings, m.SaveAnimeSettings(animeID, settings)
+	}
+	return settings, nil
 }
 
 func (m *mockFileManager) LoadStandaloneAnimes() ([]int, error) {
@@ -739,6 +759,63 @@ func TestSaveConfig_EmptyQBittorrentURLSavesTheDefault(t *testing.T) {
 	if mockFM.configs == nil || mockFM.configs.QBittorrentURL != files.DefaultQBittorrentURL {
 		t.Fatalf("saved qbittorrent_url = %+v, want the default", mockFM.configs)
 	}
+}
+
+// A full PUT's ranking is decoded over the saved one: a family that leaves its languages out keeps
+// the saved list, so the next load doesn't put the criterion back first. Only an explicit null saves
+// null (decisions/233).
+func TestSaveConfig_KeepsTheSavedRankingABodyLeavesOut(t *testing.T) {
+	library := t.TempDir()
+	saved := func() *files.Config {
+		return &files.Config{CompletedAnimePath: library, CheckInterval: 10, EpisodeRetryLimit: 5,
+			Priorities: nyaa.Priorities{
+				Web: nyaa.FamilyRanking{CriteriaOrder: []string{"fansub"}, Fansubs: []string{"erai-raws"}, Languages: []string{"ja", "en"}},
+				BD:  nyaa.FamilyRanking{CriteriaOrder: []string{"language", "health"}, Languages: []string{"dual"}},
+			}}
+	}
+	put := func(t *testing.T, priorities string) *files.Config {
+		t.Helper()
+		body := map[string]any{"completed_anime_path": library, "check_interval": 10, "episode_retry_limit": 5}
+		if priorities != "" {
+			body["priorities"] = json.RawMessage(priorities)
+		}
+		jsonData, _ := json.Marshal(body)
+		mockFM := &mockFileManager{configs: saved()}
+		w := httptest.NewRecorder()
+		handleUpdateConfig(&Server{State: daemon.NewState(), FileManager: mockFM})(w, httptest.NewRequest(http.MethodPut, "/api/v1/config", bytes.NewBuffer(jsonData)))
+		if w.Code != http.StatusOK {
+			t.Fatalf("got %d: %s", w.Code, w.Body.String())
+		}
+		return mockFM.configs
+	}
+	t.Run("a family without languages keeps the saved list", func(t *testing.T) {
+		got := put(t, `{"web": {"criteria_order": ["fansub"], "fansubs": ["subsplease"]}, "bd": {"languages": null}}`)
+		if web := got.Priorities.Web; !slices.Equal(web.Languages, []string{"ja", "en"}) || !slices.Equal(web.Fansubs, []string{"subsplease"}) {
+			t.Errorf("web = %+v, want the saved languages and the sent fansubs", web)
+		}
+		if got.Priorities.BD.Languages != nil {
+			t.Errorf("bd languages = %v, want the null the body sent", got.Priorities.BD.Languages)
+		}
+	})
+	t.Run("a ranking under a key in other capitals is read, as the decoder reads it", func(t *testing.T) {
+		body, _ := json.Marshal(map[string]any{"completed_anime_path": library, "check_interval": 10, "episode_retry_limit": 5,
+			"Priorities": json.RawMessage(`{"web": {"fansubs": ["subsplease"]}}`)})
+		mockFM := &mockFileManager{configs: saved()}
+		w := httptest.NewRecorder()
+		handleUpdateConfig(&Server{State: daemon.NewState(), FileManager: mockFM})(w, httptest.NewRequest(http.MethodPut, "/api/v1/config", bytes.NewBuffer(body)))
+		if w.Code != http.StatusOK {
+			t.Fatalf("got %d: %s", w.Code, w.Body.String())
+		}
+		if web := mockFM.configs.Priorities.Web; !slices.Equal(web.Fansubs, []string{"subsplease"}) || !slices.Equal(web.Languages, []string{"ja", "en"}) {
+			t.Errorf("web = %+v, want the sent fansubs over the saved ranking", web)
+		}
+	})
+	t.Run("a body without priorities keeps the saved ranking", func(t *testing.T) {
+		got := put(t, "")
+		if !slices.Equal(got.Priorities.Web.Languages, []string{"ja", "en"}) || !slices.Equal(got.Priorities.BD.CriteriaOrder, []string{"language", "health"}) {
+			t.Errorf("priorities = %+v, want the saved ones", got.Priorities)
+		}
+	})
 }
 
 // The partial PUTs write their part and nothing else, and skip the full PUT's checks: a library

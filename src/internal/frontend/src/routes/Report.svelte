@@ -13,6 +13,7 @@
   import { downloadText, issueUrl, reportFileContent, reportFileName, type ReportContext } from "../lib/report.js";
   import * as m from "../lib/i18n/messages.js";
   import { locale } from "../lib/stores/locale.js";
+  import PageHeader from "../components/shell/PageHeader.svelte";
 
   $: T = $locale && {
     title: m.report_title(),
@@ -124,10 +125,20 @@
 </script>
 
 <div class="flex flex-col gap-4">
-  <div>
-    <h1 class="text-screen-title text-heading">{T && T.title}</h1>
-    <p class="mt-0.5 text-caption text-subtle">{T && T.subtitle}</p>
-  </div>
+  <!-- The report's actions sit in the pinned header, in reach above the long preview. -->
+  <PageHeader title={(T && T.title) || ""} subtitle={(T && T.subtitle) || ""}>
+    <Button variant="solid" disabled={!report} on:click={openIssue}>
+      <ExternalLink size={16} strokeWidth={2} />
+      {T && T.openIssue}
+    </Button>
+    <Button disabled={!report} on:click={downloadOnly}>
+      <Download size={16} strokeWidth={2} />
+      {T && T.download}
+    </Button>
+    {#if isCrash}
+      <Button on:click={handled}>{T && T.dismiss}</Button>
+    {/if}
+  </PageHeader>
 
   <div class="flex flex-col gap-4 rounded-card border border-default bg-card p-4">
     <div class="flex flex-col gap-1.5">
@@ -178,20 +189,6 @@
       <AlertTriangle class="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
       {T && T.publicNotice}
     </p>
-
-    <div class="flex flex-wrap items-center gap-2">
-      <Button variant="solid" disabled={!report} on:click={openIssue}>
-        <ExternalLink size={16} strokeWidth={2} />
-        {T && T.openIssue}
-      </Button>
-      <Button disabled={!report} on:click={downloadOnly}>
-        <Download size={16} strokeWidth={2} />
-        {T && T.download}
-      </Button>
-      {#if isCrash}
-        <Button on:click={handled}>{T && T.dismiss}</Button>
-      {/if}
-    </div>
 
     {#if downloadedFile}
       <p class="text-copy font-semibold text-ok" role="status">

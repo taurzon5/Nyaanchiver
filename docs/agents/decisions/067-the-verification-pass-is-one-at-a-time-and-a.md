@@ -8,7 +8,7 @@ Dropping, not queueing, is deliberate: the dropped pass would read exactly the s
 
 **Amended 2026-11-29:** the search queue's worker
 ([#191](191-the-search-queue-runs-the-online-searches-on-its.md)) takes the same mutex and **waits**
-for it (`TryLock` every 5 s) before each queued search. That is no queue of passes: a queued search
+for it (`TryLock` every second; every 5 s until 2026-12-07) before each queued search. That is no queue of passes: a queued search
 reads `episodes.json` inside the lock and writes only its own new records, so the stale read above
 doesn't apply. The other way round still drops: a check triggered while a queued search holds the
 lock (the loop's tick, `KickCheck` after a sweep, the check an add starts for its local look) is
@@ -52,3 +52,8 @@ the search queue's worker does: the books worker (`runBookSearchWorker`) and a t
 a time. The refusal flags are set and cleared around the unlock. If a second holder takes the lock in
 the instant between the first's unlock and its flag reset, a check refused then is not kicked at
 once: it runs at the loop's next check. That is accepted rather than more locking.
+
+**Amendment (2026-12-07, see [#243](243-a-users-download-action-waits-for-a-running-check.md)):** the user's download actions are holders too
+(Download, Redownload, Replace, the batch redownload, Find again, Get now, Download now), each
+waiting on its request's context; the poll went from 5 s to a second so a click waits little past
+the check's end.

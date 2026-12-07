@@ -34,6 +34,7 @@
   import * as m from "../lib/i18n/messages.js";
   import { locale } from "../lib/stores/locale.js";
   import { setUnsaved, snapshot } from "../lib/stores/unsavedChanges.js";
+  import PageHeader from "../components/shell/PageHeader.svelte";
 
   $: T = $locale && {
     title: m.priorities_title(),
@@ -162,7 +163,7 @@
     }
     sections = sections;
   }
-  $: setUnsaved("priorities", changed.length > 0);
+  $: setUnsaved("priorities", changed.length > 0, save);
   onDestroy(() => setUnsaved("priorities", false));
 
   const clone = (p: Priorities): Priorities => JSON.parse(JSON.stringify(p));
@@ -388,10 +389,29 @@
 </script>
 
 <div class="space-y-6">
-  <div>
-    <h1 class="text-2xl font-semibold text-heading">{T && T.title}</h1>
-    <p class="text-sm text-subtle mt-0.5">{T && T.subtitle}</p>
-  </div>
+  <!-- Reset and Save sit in the pinned header, in reach from anywhere in the lists. -->
+  <PageHeader title={(T && T.title) || ""} subtitle={(T && T.subtitle) || ""}>
+    {#if !loading && config && rankings[DEFAULT_QUEUE_ID] && T}
+      {#if current}
+        <button
+          type="button"
+          on:click={resetAll}
+          disabled={saving}
+          class="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-default text-body hover:bg-control font-medium text-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+        >
+          {T.resetAll}
+        </button>
+      {/if}
+      <button
+        type="button"
+        on:click={save}
+        disabled={saving}
+        class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-accent text-on-accent hover:opacity-90 font-medium text-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+      >
+        {saving ? T.saving : T.save}
+      </button>
+    {/if}
+  </PageHeader>
 
   {#if loading}
     <Loading message={(T && T.loading) || ""} />
@@ -655,26 +675,5 @@
       cancelLabel={$locale && m.common_cancel()}
       on:confirm={confirmDelete}
     />
-
-    <div class="flex justify-end gap-3 pt-2">
-      {#if current}
-        <button
-          type="button"
-          on:click={resetAll}
-          disabled={saving}
-          class="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-default text-body hover:bg-control font-medium text-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-        >
-          {T.resetAll}
-        </button>
-      {/if}
-      <button
-        type="button"
-        on:click={save}
-        disabled={saving}
-        class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-accent text-on-accent hover:opacity-90 font-medium text-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-      >
-        {saving ? T.saving : T.save}
-      </button>
-    </div>
   {/if}
 </div>

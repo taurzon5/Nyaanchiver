@@ -446,6 +446,18 @@ func escapeVarsForJSON(vars map[string]string) map[string]string {
 	return escaped
 }
 
+// escapeVarsForURL percent-encodes every value for the preset's URL, the URL's own escaping rules
+// (decisions/047): raw, "Re:Zero & Friends" split a query in two, a "#" cut it, and a grouped
+// message's newline made the request fail to build. Every reserved character is encoded and a
+// space is %20, so a value is one piece wherever it sits, path or query.
+func escapeVarsForURL(vars map[string]string) map[string]string {
+	escaped := make(map[string]string, len(vars))
+	for k, v := range vars {
+		escaped[k] = strings.ReplaceAll(url.QueryEscape(v), "+", "%20")
+	}
+	return escaped
+}
+
 func presetIsJSON(preset files.WebhookPreset) bool {
 	for k, v := range preset.Headers {
 		if strings.EqualFold(k, "Content-Type") && strings.Contains(strings.ToLower(v), "json") {
@@ -477,7 +489,7 @@ func renderWebhook(preset files.WebhookPreset, vars map[string]string) RenderedW
 	}
 	return RenderedWebhook{
 		Method:  preset.Method,
-		URL:     interpolate(preset.URL, vars),
+		URL:     interpolate(preset.URL, escapeVarsForURL(vars)),
 		Headers: headers,
 		Body:    interpolate(preset.Body, bodyVars),
 	}

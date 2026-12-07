@@ -98,6 +98,8 @@ if [ ! -f "$CONFIG_FILE" ] || [ -n "$FORCE_CONFIG_UPDATE" ]; then
   "excluded_lists": $(csv_to_json_array "$EXCLUDED_LISTS")$QBITTORRENT_JSON
 }
 EOF
+    # The qBittorrent password is in it: readable by the daemon's user only, as the daemon writes it.
+    chmod 600 "$CONFIG_FILE"
     echo "Config file created/updated at $CONFIG_FILE"
 elif [ -n "$QBITTORRENT_URL" ] && ! grep -q '"qbittorrent_url": "[^"]' "$CONFIG_FILE"; then
     # A config from before qBittorrent was required (the built-in client) has no qbittorrent_url,

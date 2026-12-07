@@ -480,3 +480,26 @@ func init() {
 		Init(true)
 	}
 }
+
+// A log line far over bufio.Scanner's 64 KiB (a stack trace, a response body) is read whole: it
+// used to fail the Logs page and `logs` until the log rotated.
+func TestTailLinesReadsLinesOfAnyLength(t *testing.T) {
+	long := strings.Repeat("x", 200*1024)
+	log := "first\r\n" + long + "\n\nfourth\nfifth"
+	lines, total, err := TailLines(strings.NewReader(log), 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if total != 5 {
+		t.Errorf("total = %d, want 5", total)
+	}
+	if len(lines) != 4 || lines[0] != long || lines[1] != "" || lines[2] != "fourth" || lines[3] != "fifth" {
+		t.Errorf("got %d lines, want the last 4 with the long one whole", len(lines))
+	}
+	if all, _, _ := TailLines(strings.NewReader(log), 10); len(all) != 5 || all[0] != "first" {
+		t.Errorf("all lines = %q…, want 5 starting with first (no \\r)", all[0])
+	}
+	if none, total, _ := TailLines(strings.NewReader(log), 0); len(none) != 0 || total != 5 {
+		t.Errorf("n = 0: %d lines of %d, want none of 5", len(none), total)
+	}
+}

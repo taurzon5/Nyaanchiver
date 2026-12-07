@@ -28,3 +28,9 @@ record meanwhile (a Download clicked while Get now was adding its torrent), so i
 a record and its flag. The window left is the time between that read and the write; the torrent
 Get now added then stays in the client with no record. Pinned by
 `TestGetNowDoesNotOverwriteARecordSavedMeanwhile`.
+
+**Amendment (2026-12-07, see [#243](243-a-users-download-action-waits-for-a-running-check.md)):** Get now, Download, Redownload,
+Replace and Find again now take turns on the check lock, so a Download can no longer land while
+Get now adds its torrent, and the window above is closed for them. The re-read before Get now's
+upsert stays: it still covers the writers outside the lock (a review accepted, `AcceptHeld`, and a
+standalone added with a magnet).

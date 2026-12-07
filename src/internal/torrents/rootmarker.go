@@ -31,19 +31,41 @@ func newRootID() (string, error) {
 // error is returned: treating an unreadable marker as "missing" would report a swap that
 // did not happen and wipe the library records for a permissions glitch.
 func readRootID(path string) (string, error) {
+	id, _, err := readRootMarker(path)
+	return id, err
+}
+
+// readRootMarker is readRootID plus whether the file is there at all: an empty marker that is
+// there is a write cut short, not a folder that lost its marker (checkRootMarkers).
+func readRootMarker(path string) (id string, present bool, err error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return "", nil
+			return "", false, nil
 		}
-		return "", err
+		return "", false, err
 	}
-	return strings.TrimSpace(string(data)), nil
+	return strings.TrimSpace(string(data)), true, nil
 }
 
+// writeRootID writes id to path only when the file doesn't hold it already, and through a temp file
+// and a rename: rewritten in place on every connect, a crash between the truncate and the write
+// left an empty marker (decisions/034, decisions/225).
 func writeRootID(path, id string) error {
+	if cur, err := readRootID(path); err == nil && cur == id {
+		return nil
+	}
 	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
 		return err
 	}
-	return os.WriteFile(path, []byte(id), 0644)
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, []byte(id), 0644); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	return nil
 }

@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte'
 import Browser from '../../src/routes/Browser.svelte'
 import * as client from '../../src/lib/api/client.js'
+import { ensureWsConnected } from '../../src/lib/websocket/shared.js'
 import type { BrowserStatus, GatheredRelease } from '../../src/lib/api/client.js'
 
 vi.mock('../../src/lib/api/client.js', () => ({
@@ -16,6 +17,7 @@ vi.mock('../../src/lib/api/client.js', () => ({
 // The page subscribes to the browser's pushes; the test fires them by hand.
 const listeners = new Map<string, (data: unknown) => void>()
 vi.mock('../../src/lib/websocket/shared.js', () => ({
+  ensureWsConnected: vi.fn(),
   onWsMessage: vi.fn((type: string, l: (data: unknown) => void) => {
     listeners.set(type, l)
     return () => listeners.delete(type)
@@ -42,6 +44,14 @@ beforeEach(() => {
 })
 
 describe('Browser page (the in-app browser spec)', () => {
+  // The status follows the pushes: opening the page retries a connection that kept failing
+  // (decisions/258).
+  it('revives the WebSocket when it opens', async () => {
+    vi.mocked(client.getBrowserStatus).mockResolvedValue(status())
+    render(Browser)
+    expect(ensureWsConnected).toHaveBeenCalled()
+  })
+
   it('says what to install when KasmVNC is missing, and not the optional window manager', async () => {
     vi.mocked(client.getBrowserStatus).mockResolvedValue(status({ installed: false, missing: ['kasmvnc', 'window_manager'] }))
     render(Browser)

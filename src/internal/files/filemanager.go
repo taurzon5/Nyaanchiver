@@ -301,16 +301,17 @@ type Config struct {
 	// decisions/154.
 	DownloadRoots []DownloadRoot `json:"download_roots"`
 	// BooksEnabled turns books on (the books spec, section 11): the reading lists are read, the titles
-	// checked and their volumes downloaded. Off by default. Titles can be added by hand either way;
-	// nothing downloads while it is off.
+	// checked and their volumes downloaded. Off by default. Titles can be added by hand either way, and
+	// nothing downloads on its own while it is off; a release picked by hand or a title's search now
+	// still does (decisions/240).
 	BooksEnabled bool `json:"books_enabled"`
 	// BookStatuses are the reading-list statuses whose titles are followed, on AniList's MANGA list
 	// and MAL's manga list, as download_statuses for anime. Empty reads no reading list: only the
 	// titles added by hand are followed.
 	BookStatuses []string `json:"book_statuses"`
 	// BookFormats are the formats wanted per kind ("manga", "light_novel"), preferred first: a release
-	// with a volume in several formats takes the first one listed (the books spec, section 2). Empty
-	// is nyaa.DefaultBookFormats.
+	// with a volume in several formats takes the first one listed (the books spec, section 2). A kind
+	// it doesn't list takes nyaa.DefaultBookFormats'; case doesn't matter.
 	BookFormats map[string][]string `json:"book_formats,omitempty"`
 	// BookReadVolumes downloads the volumes already read too (the default: it's a library); false
 	// takes only those past the reading progress (the lowest across the lists the title is on).
@@ -704,7 +705,8 @@ func mapShokoPath(path string, maps []ShokoPathMapping, toShoko bool) string {
 	if !toShoko {
 		from, to = to, from
 	}
-	return strings.TrimRight(to, `/\`) + strings.TrimRight(path, `/\`)[len(strings.TrimRight(from, `/\`)):]
+	// The rest of the path takes to's separators: Shoko may run on Windows (decisions/248).
+	return torrents.SwapPathPrefix(path, from, to)
 }
 
 // UnderFolder reports whether path is folder or lies inside it. Either separator counts (Shoko may
@@ -849,6 +851,9 @@ type FileManager struct {
 	standaloneAnimes *state.Table
 	anilistCache     *state.Table
 	mu               sync.Mutex
+	// readOnly is a manager made in a run that promised to write nothing to the data folder
+	// (state.SetReadOnly, the --debug-anime run): config.json is read and never written.
+	readOnly bool
 }
 
 // ApplyNyaaSettings pushes to the nyaa package the config fields it consumes, and to torrents
@@ -999,6 +1004,7 @@ func NewManager(fs FileSystem, configPath, episodesPath, blockedEpisodesPath, an
 		// Derived, not one more parameter: no caller needs to choose where the AniList cache lives, and
 		// the constructor already has six positional ones.
 		anilistCache: table(filepath.Join(filepath.Dir(configPath), anilistCacheFileName), state.Doc, parseAnilistCacheRow),
+		readOnly:     state.ReadOnly(),
 	}
 }
 
@@ -1096,8 +1102,10 @@ func (m *FileManager) LoadConfigs() (*Config, error) {
 
 	_, err := m.fs.Stat(m.configPath)
 	if os.IsNotExist(err) {
-		if err := m.saveConfigsLocked(config); err != nil {
-			return nil, fmt.Errorf("failed to save default config: %w", err)
+		if !m.readOnly {
+			if err := m.saveConfigsLocked(config); err != nil {
+				return nil, fmt.Errorf("failed to save default config: %w", err)
+			}
 		}
 		applyPushed(config)
 		return config, nil
@@ -1110,24 +1118,14 @@ func (m *FileManager) LoadConfigs() (*Config, error) {
 		return nil, fmt.Errorf("failed to read config file: %w", err)
 	}
 
-	trimmed := strings.TrimSpace(string(file))
-	if len(trimmed) == 0 {
-		logger.Logger.Warn().Msg("Config file is empty, recreating with default values")
-		if err := m.saveConfigsLocked(config); err != nil {
-			return nil, fmt.Errorf("failed to save default config: %w", err)
-		}
-		applyPushed(config)
-		return config, nil
+	// An unreadable config.json is the user's settings, refused and left as it is: the defaults
+	// written over it would lose them, and their library path would wipe every record's library
+	// paths (decisions/254, decisions/034). An empty one is most likely a save cut short.
+	if len(strings.TrimSpace(string(file))) == 0 {
+		return nil, fmt.Errorf("%s is empty: restore it from a backup, or delete it to start over with the default settings", m.configPath)
 	}
-
 	if err := json.Unmarshal(file, config); err != nil {
-		logger.Logger.Warn().Err(err).Msg("Failed to parse config JSON, recreating with default values")
-		config = DefaultConfig()
-		if err := m.saveConfigsLocked(config); err != nil {
-			return nil, fmt.Errorf("failed to save default config after parse error: %w", err)
-		}
-		applyPushed(config)
-		return config, nil
+		return nil, configParseError(m.configPath, file, err)
 	}
 
 	// Migrate deprecated excluded_list (string) → excluded_lists ([]string)
@@ -1139,9 +1137,7 @@ func (m *FileManager) LoadConfigs() (*Config, error) {
 			}
 		}
 		config.ExcludedList = ""
-		if err := m.saveConfigsLocked(config); err != nil {
-			logger.Logger.Warn().Err(err).Msg("Failed to save migrated config")
-		}
+		m.saveMigratedLocked(config)
 	}
 
 	if config.DownloadCustomLists == nil {
@@ -1155,9 +1151,7 @@ func (m *FileManager) LoadConfigs() (*Config, error) {
 	if config.AnilistUsername != "" && len(config.AnilistUsernames) == 0 {
 		config.AnilistUsernames = []string{config.AnilistUsername}
 		config.AnilistUsername = ""
-		if err := m.saveConfigsLocked(config); err != nil {
-			logger.Logger.Warn().Err(err).Msg("Failed to save migrated config")
-		}
+		m.saveMigratedLocked(config)
 	}
 
 	if config.AnilistUsernames == nil {
@@ -1172,9 +1166,7 @@ func (m *FileManager) LoadConfigs() (*Config, error) {
 	// becomes 1, the nearest value that downloads (decisions/090).
 	if config.EpisodeRetryLimit < 1 {
 		config.EpisodeRetryLimit = 1
-		if err := m.saveConfigsLocked(config); err != nil {
-			logger.Logger.Warn().Err(err).Msg("Failed to save migrated config")
-		}
+		m.saveMigratedLocked(config)
 	}
 	// library_mode is gone: direct is the only mode (decisions/159). A hardlink install had the usual
 	// deletions and the per-anime episode limit, which in direct mode is auto_delete_downloads on
@@ -1185,9 +1177,7 @@ func (m *FileManager) LoadConfigs() (*Config, error) {
 	}
 	if json.Unmarshal(file, &legacy) == nil && legacy.LibraryMode == "hardlink" {
 		config.AutoDeleteDownloads = true
-		if err := m.saveConfigsLocked(config); err != nil {
-			logger.Logger.Warn().Err(err).Msg("Failed to save migrated config")
-		}
+		m.saveMigratedLocked(config)
 	}
 	// A ranking saved before the audio-language criterion gets it at the front of each family, once:
 	// the save writes "languages", which tells the next load it's done (decisions/233).
@@ -1195,9 +1185,7 @@ func (m *FileManager) LoadConfigs() (*Config, error) {
 		Priorities json.RawMessage `json:"priorities"`
 	}
 	if json.Unmarshal(file, &stored) == nil && nyaa.UpgradeLanguage(&config.Priorities, stored.Priorities) {
-		if err := m.saveConfigsLocked(config); err != nil {
-			logger.Logger.Warn().Err(err).Msg("Failed to save migrated config")
-		}
+		m.saveMigratedLocked(config)
 	}
 	if strings.TrimSpace(config.QBittorrentURL) == "" {
 		config.QBittorrentURL = DefaultQBittorrentURL
@@ -1210,6 +1198,39 @@ func (m *FileManager) LoadConfigs() (*Config, error) {
 	return config, nil
 }
 
+// configParseError names the file and, when the decoder says where, the line and column: the user
+// fixes config.json in an editor.
+func configParseError(path string, data []byte, err error) error {
+	var syntaxErr *json.SyntaxError
+	var typeErr *json.UnmarshalTypeError
+	offset := int64(-1)
+	switch {
+	case errors.As(err, &syntaxErr):
+		offset = syntaxErr.Offset
+	case errors.As(err, &typeErr):
+		offset = typeErr.Offset
+	}
+	if offset < 1 || offset > int64(len(data)) {
+		return fmt.Errorf("%s can't be read, fix or restore it: %w", path, err)
+	}
+	// Offset counts the bytes read up to and including the one in error.
+	before := data[:offset-1]
+	line := 1 + strings.Count(string(before), "\n")
+	column := len(before) - strings.LastIndex(string(before), "\n")
+	return fmt.Errorf("%s can't be read at line %d, column %d, fix or restore it: %w", path, line, column, err)
+}
+
+// saveMigratedLocked writes a config LoadConfigs migrated, once. A read-only run keeps the migration
+// in memory: config.json may belong to a daemon of another version (decisions/218).
+func (m *FileManager) saveMigratedLocked(config *Config) {
+	if m.readOnly {
+		return
+	}
+	if err := m.saveConfigsLocked(config); err != nil {
+		logger.Logger.Warn().Err(err).Msg("Failed to save migrated config")
+	}
+}
+
 func (m *FileManager) SaveConfigs(config *Config) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -1219,9 +1240,20 @@ func (m *FileManager) SaveConfigs(config *Config) error {
 // writeAtomic writes through a temp file + rename, so a reader (or a power loss mid-write) never
 // sees the file truncated. config.json is rewritten whole on every save, so a direct WriteFile
 // leaves a window where the file is half-written — that's how the old episodes file got corrupted.
+// 0600: config.json holds the qBittorrent password and API keys, and other accounts on the machine
+// have no business reading it (decisions/234); the rename keeps the temp file's mode. The temp file
+// is flushed to the disk before the rename, and the folder after it: without that a power loss can
+// leave the new name on an empty file (decisions/254).
 func (m *FileManager) writeAtomic(path string, data []byte) error {
 	tmpPath := path + ".tmp"
-	if err := m.fs.WriteFile(tmpPath, data, 0644); err != nil {
+	_ = m.fs.Remove(tmpPath) // a leftover from a crash keeps its old mode: WriteFile sets it only on create
+	durable, flushes := m.fs.(durableFS)
+	write := m.fs.WriteFile
+	if flushes {
+		write = durable.WriteFileSynced
+	}
+	if err := write(tmpPath, data, 0600); err != nil {
+		_ = m.fs.Remove(tmpPath)
 		return fmt.Errorf("failed to write temp file %s: %w", tmpPath, err)
 	}
 
@@ -1230,6 +1262,11 @@ func (m *FileManager) writeAtomic(path string, data []byte) error {
 		return fmt.Errorf("failed to rename temp file %s: %w", tmpPath, err)
 	}
 
+	if flushes {
+		// The file is in place either way; a folder that can't be flushed (Windows, some network
+		// file systems) only leaves the rename to the file system's own journal.
+		_ = durable.SyncDir(filepath.Dir(path))
+	}
 	return nil
 }
 
@@ -1237,6 +1274,9 @@ func (m *FileManager) writeAtomic(path string, data []byte) error {
 func (m *FileManager) saveConfigsLocked(config *Config) error {
 	if config == nil {
 		return fmt.Errorf("config cannot be nil")
+	}
+	if m.readOnly {
+		return fmt.Errorf("%s is read-only in this run", m.configPath)
 	}
 
 	data, err := json.MarshalIndent(config, "", "  ")
@@ -1367,6 +1407,35 @@ func (m *FileManager) UpsertEpisodes(episodes []EpisodeStruct) error {
 	}
 
 	return m.saveEpisodesLocked(result)
+}
+
+// RekeyEpisodes moves every record whose AnimeID is a key of newIDs to the id it maps to, in one
+// save, and returns how many moved. A moved record keeps every other field and no copy stays under
+// the old id: the id is part of a record's key, so UpsertEpisodes would add the moved record beside
+// the old one (daemon.MigrateAnimeIDsToMedia, decisions/043).
+func (m *FileManager) RekeyEpisodes(newIDs map[int]int) (int, error) {
+	if len(newIDs) == 0 {
+		return 0, nil
+	}
+
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	episodes, err := m.loadSavedEpisodesLocked()
+	if err != nil {
+		return 0, fmt.Errorf("failed to load existing episodes: %w", err)
+	}
+	moved := 0
+	for i := range episodes {
+		if id, ok := newIDs[episodes[i].AnimeID]; ok && id != episodes[i].AnimeID {
+			episodes[i].AnimeID = id
+			moved++
+		}
+	}
+	if moved == 0 {
+		return 0, nil
+	}
+	return moved, m.saveEpisodesLocked(episodes)
 }
 
 // saveEpisodesLocked saves episodes, one row each. Must be called with m.mu held.
@@ -1616,6 +1685,29 @@ func (m *FileManager) SaveAnimeSettings(animeID int, settings AnimeSettings) err
 
 	all[animeID] = settings
 	return m.saveAllAnimeSettings(all)
+}
+
+// UpdateAnimeSettings changes one anime's settings in a single read-modify-write under the lock, so
+// two changes to the same anime (a blacklist and an alias, a settings save) never undo each other,
+// as a LoadAnimeSettings then SaveAnimeSettings could. change returns false to write nothing (no
+// change, or a refusal); the settings come back as they are after.
+func (m *FileManager) UpdateAnimeSettings(animeID int, change func(*AnimeSettings) bool) (AnimeSettings, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	all, err := m.loadAllAnimeSettings()
+	if err != nil {
+		return AnimeSettings{}, err
+	}
+	settings := all[animeID]
+	if !change(&settings) {
+		return settings, nil
+	}
+	all[animeID] = settings
+	if err := m.saveAllAnimeSettings(all); err != nil {
+		return AnimeSettings{}, err
+	}
+	return settings, nil
 }
 
 func (m *FileManager) LoadAllAnimeSettings() (map[int]AnimeSettings, error) {

@@ -1,8 +1,9 @@
 import { writable } from 'svelte/store'
+import { readStored, removeStored, writeStored } from '../utils/browserStorage.js'
 
 /**
  * The first-steps card: dismissal and the steps the user marked as done. Same shape as
- * `theme.ts` and `locale.ts`: `localStorage` with the `isBrowser` guard.
+ * `theme.ts`: `localStorage` through `browserStorage.ts`, which never throws (decisions/260).
  *
  * Per BROWSER on purpose, not fields in `config.json` (decisions/063). A config field
  * would follow the user, but would put a UI preference into a schema the daemon reads and
@@ -15,26 +16,21 @@ const DONE_KEY = 'onboarding-done'
 export const ONBOARDING_STEP_IDS = ['library', 'source', 'check'] as const
 export type OnboardingStepId = (typeof ONBOARDING_STEP_IDS)[number]
 
-const isBrowser = typeof window !== 'undefined'
-
 function createOnboardingDismissed() {
-  const { subscribe, set } = writable<boolean>(
-    isBrowser && localStorage.getItem(DISMISSED_KEY) === 'true',
-  )
+  const { subscribe, set } = writable<boolean>(readStored(DISMISSED_KEY) === 'true')
 
   return {
     subscribe,
     set: (value: boolean) => {
-      if (isBrowser) localStorage.setItem(DISMISSED_KEY, String(value))
+      writeStored(DISMISSED_KEY, String(value))
       set(value)
     },
   }
 }
 
 function readDone(): OnboardingStepId[] {
-  if (!isBrowser) return []
   try {
-    const parsed = JSON.parse(localStorage.getItem(DONE_KEY) ?? '[]')
+    const parsed = JSON.parse(readStored(DONE_KEY) ?? '[]')
     // Storage is hand-editable and survives versions: filtering by known ids keeps junk in
     // there from counting as a completed step (and making the card vanish on its own).
     return Array.isArray(parsed) ? parsed.filter((id) => ONBOARDING_STEP_IDS.includes(id)) : []
@@ -56,11 +52,11 @@ function createOnboardingDone() {
     toggle: (id: OnboardingStepId) =>
       update((done) => {
         const next = done.includes(id) ? done.filter((d) => d !== id) : [...done, id]
-        if (isBrowser) localStorage.setItem(DONE_KEY, JSON.stringify(next))
+        writeStored(DONE_KEY, JSON.stringify(next))
         return next
       }),
     reset: () => {
-      if (isBrowser) localStorage.removeItem(DONE_KEY)
+      removeStored(DONE_KEY)
       update(() => [])
     },
   }

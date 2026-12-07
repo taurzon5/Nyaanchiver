@@ -161,7 +161,10 @@ same reason ("No permissions to create a new namespace"). In an LXC it depends o
 
 - **Sites and the app's API: nothing extra for now** (the user may revisit it). The add-on posts to
   the app's own API; banning the app's and qBittorrent's ports in Firefox, and a per-start token on
-  a separate gather port, were offered and not taken.
+  a separate gather port, were offered and not taken. **Revisited on 2026-12-07:** the app now
+  refuses changes and WebSockets sent from another site's page, and has a login; the add-on posts
+  with a token of its own
+  ([decisions/234](../../agents/decisions/234-the-app-has-one-login-account-in-authjson-signed.md)).
 - **Firefox runs inside bubblewrap where it works**: it sees its profile, `/usr` and the display
   socket, not the data folder (config with the qBittorrent password) or the library. Where user
   namespaces are refused (default Docker, an LXC without nesting) it runs without it, and the
@@ -173,8 +176,9 @@ same reason ("No permissions to create a new namespace"). In an LXC it depends o
   full-screen from another device without the app; that switch requires the user's own password
   (a random one can't be typed, and no password would be open to the whole LAN).
 - **Clipboard both ways**, KasmVNC's default.
-- **Whoever reaches the app reaches the browser**, as with the rest of the app. A login for the app
-  is separate work: [app-login.md](../../backlog/app-login.md).
+- **Whoever reaches the app reaches the browser**, as with the rest of the app: the login of
+  [decisions/234](../../agents/decisions/234-the-app-has-one-login-account-in-authjson-signed.md)
+  covers both.
 
 ## Step 6. CLI parity — decided 2026-11-27
 

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // ProgressBar — spec §6+§8 (Fase 2). Single-segment progress bar, `transition: width .9s
+  // ProgressBar — spec §6+§8 (Phase 2). Single-segment progress bar, `transition: width .9s
   // linear`. `stale` is how §6 and §8 connect: the WebSocket doesn't carry torrent progress
   // (only daemon status), so progress only ever moves on the next successful HTTP poll of
   // GET /api/v1/torrents. When a poll fails, the screen knows — it has the try/catch — and

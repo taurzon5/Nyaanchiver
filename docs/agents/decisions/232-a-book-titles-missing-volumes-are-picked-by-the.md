@@ -32,7 +32,9 @@ Tests: `TestPickBookReleases_FixedRule`, `TestPickBookReleases_Filters`, `TestWa
   - **`book_search_budget`** (0 = off): the books worker runs the same entries, spaced over the day,
     from a budget of its own (`BookDay`, `BookUsed`). Both on, whichever reaches a due entry first
     runs it, and its next search moves a week on, so the other skips it. Both take
-    `verificationMu`, so they never overlap a check or each other.
+    `verificationMu`, so they never overlap a check or each other, and each reads the entry again
+    once it holds the lock (`bookEntryDue`): both may have picked it while it was due, and the one
+    that waited searches nothing (`TestRunQueuedBookSearch_SkipsAnEntryTheOtherWorkerRan`).
   - **`book_sweep_literature`** (on): the daily sweep also reads English Literature (`3_1`). Each
     book check matches its rows offline, so a running title's new volume needs no search.
 - **One entry per followed title with auto-download.** It is due at once when new, then a week
@@ -57,7 +59,10 @@ Tests: `TestPickBookReleases_FixedRule`, `TestPickBookReleases_Filters`, `TestWa
     half of [#226](226-a-book-releases-bare-number-is-left-unmarked-the.md).
   - **The order:** the most wanted volumes covered, then the most bytes per volume, repeated for what
     is still wanted. The pack wins over three singles because it covers more of what is missing.
-    Its files of owned volumes are skipped, so only what is missing is downloaded.
+    Its files of owned volumes are skipped, so only what is missing is downloaded: a file is
+    judged by its marked volumes, or by its bare number when that lies within the pack's volumes,
+    and a side volume (0, a decimal) comes along unless owned
+    ([#241](241-a-picked-book-pack-takes-its-files-by-volume-a.md)).
   - **At most `maxBookListReads` file lists per search**, each kept once read
     ([#163](163-a-megapack-is-a-torrent-whose-files-map-onto-two.md)).
   - **The automatic adds are not prioritized**; a title's auto-download off computes what is missing
@@ -71,7 +76,9 @@ Tests: `TestPickBookReleases_FixedRule`, `TestPickBookReleases_Filters`, `TestWa
 
   A title that left while the app was off is not seen leaving and stays kept, the safe side. A list
   that failed to read keeps its titles ([#230](230-the-book-check-runs-right-after-each-anime-check.md)),
-  so a failure is never a departure. delete never removes a release picked by hand
+  so a failure is never a departure. Nor is a settings change: a title gone only from lists the app
+  stopped reading (a status or a username removed) left nothing
+  ([#238](238-a-title-leaves-the-reading-lists-only-when-taken.md)). delete never removes a release picked by hand
   ([#121](121-the-blacklist-deletes-what-the-daemon-downloaded.md)), and removes nothing at all under
   keep forever (`auto_delete_downloads` off, [#137](137-direct-mode-deletes-through-the-torrent-and-keep.md)).
 - **A queued book search that can't run costs nothing** ([#191](191-the-search-queue-runs-the-online-searches-on-its.md)):
@@ -98,3 +105,17 @@ Tests: `TestPickBookReleases_FixedRule`, `TestPickBookReleases_Filters`, `TestWa
 - **Acting on `book_left_list` from the record alone** (a title with downloads and no list): a title
   removed by hand, or one that left while the app was off, would be deleted.
 - **Prioritizing the automatic adds.**
+
+**Amendment (see [#241](241-a-picked-book-pack-takes-its-files-by-volume-a.md)):** a picked pack's
+files are read by volume: a bare number within the pack's volumes is that volume, so a pack named
+`Title 01.cbz`… no longer brings the owned volumes again, and its side volumes (0, decimals) come
+along unless owned.
+
+**Amendment (see [#239](239-a-book-titles-search-queue-entry-outlives-an.md)):** a title's entry
+is dropped only for what is known: a followed title that needs no search, or a title not followed
+after a book check that read every list. A followed title AniList can't read now keeps its entry,
+and its queued search waits `queueErrorWait`, charged nothing.
+
+**Amendment (see [#238](238-a-title-leaves-the-reading-lists-only-when-taken.md)):** `book_left_list`
+acts only on a title taken off a list the app still reads. A title gone because `book_statuses` or
+a username changed is let go as under `keep`. Everything else above holds.

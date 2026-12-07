@@ -27,6 +27,8 @@ type subtitleLanguage struct {
 }
 
 // subtitleLanguageList is every language read, in the order a release's languages are listed.
+// Its names and capital codes also give the other languages of an audio tag, which rank releases
+// (audioTagLanguages, decisions/233).
 var subtitleLanguageList = []subtitleLanguage{
 	{lang: "pt-br", markers: []string{"pt-br", "ptbr", "pt_br", "legendado", "portuguese", "português", "portugues"}},
 	{lang: "es-la", markers: []string{"es-la", "esla", "castellano", "español", "espanol", "spanish", "subtitulado"}, codes: []string{"esp", "spa"}},
@@ -82,7 +84,7 @@ var (
 	reBeforeSub = regexp.MustCompile(`(?i)\bsub(?:s|bed|titles?)?[-_ ]*$`)
 	reAfterSub  = regexp.MustCompile(`(?i)^[-_ ]*sub(?:s|bed|titles?)?\b`)
 	// reAfterAudio is "dub" or "audio" right after a language name: the name is the audio's.
-	reAfterAudio = regexp.MustCompile(`(?i)^[-_ ]*(?:dub(?:bed)?|audio)\b`)
+	reAfterAudio = regexp.MustCompile(`(?i)^[-_ ]*(?:dub(?:bed|s)?|audio)\b`)
 
 	subtitleLanguageMatchers = compileSubtitleLanguages(subtitleLanguageList)
 )

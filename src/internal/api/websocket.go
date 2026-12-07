@@ -18,6 +18,10 @@ type WebSocketManager struct {
 	clients     map[*websocket.Conn]struct{}
 	broadcast   chan StateUpdateMessage
 	stateGetter func() (daemon.Status, time.Time, bool)
+	// done stops the broadcast loop at shutdown. The broadcast channel itself is never closed: a
+	// send racing the shutdown (a status change, the browser's) would panic on a closed channel.
+	done      chan struct{}
+	closeOnce sync.Once
 }
 
 // StateUpdateMessage represents a WebSocket message for state updates
@@ -38,6 +42,7 @@ func NewWebSocketManager() *WebSocketManager {
 	manager := &WebSocketManager{
 		clients:   make(map[*websocket.Conn]struct{}),
 		broadcast: make(chan StateUpdateMessage, 256),
+		done:      make(chan struct{}),
 	}
 
 	// Start broadcast goroutine
@@ -57,11 +62,21 @@ func (wsm *WebSocketManager) NotifyStateChange(status daemon.Status, lastCheck t
 		},
 	}
 
-	// Non-blocking send
+	wsm.send(message)
+}
+
+// send queues message without blocking: dropped when the channel is full, or after Close.
+func (wsm *WebSocketManager) send(message StateUpdateMessage) {
+	select {
+	case <-wsm.done:
+		return
+	default:
+	}
 	select {
 	case wsm.broadcast <- message:
+	case <-wsm.done:
 	default:
-		logger.Logger.Warn().Msg("WebSocket broadcast channel full, dropping message")
+		logger.Logger.Warn().Str("type", message.Type).Msg("WebSocket broadcast channel full, dropping message")
 	}
 }
 
@@ -69,16 +84,18 @@ func (wsm *WebSocketManager) NotifyStateChange(status daemon.Status, lastCheck t
 // The in-app browser's status ("browser_status") and gathered pages ("browser_gathered") go out
 // this way.
 func (wsm *WebSocketManager) Broadcast(msgType string, data interface{}) {
-	select {
-	case wsm.broadcast <- StateUpdateMessage{Type: msgType, Data: data}:
-	default:
-		logger.Logger.Warn().Str("type", msgType).Msg("WebSocket broadcast channel full, dropping message")
-	}
+	wsm.send(StateUpdateMessage{Type: msgType, Data: data})
 }
 
 // broadcastLoop continuously broadcasts messages to all connected clients
 func (wsm *WebSocketManager) broadcastLoop() {
-	for message := range wsm.broadcast {
+	for {
+		var message StateUpdateMessage
+		select {
+		case message = <-wsm.broadcast:
+		case <-wsm.done:
+			return
+		}
 		wsm.mu.RLock()
 		clients := make([]*websocket.Conn, 0, len(wsm.clients))
 		for conn := range wsm.clients {
@@ -120,8 +137,11 @@ func (wsm *WebSocketManager) removeClient(conn *websocket.Conn) {
 // HandleWebSocket handles WebSocket connections
 func (wsm *WebSocketManager) HandleWebSocket(w http.ResponseWriter, r *http.Request) {
 	// Upgrade connection to WebSocket
+	// The server's guard has already refused a WebSocket opened by another site's page, comparing
+	// the Origin with the Host or a reverse proxy's X-Forwarded-Host (decisions/234). The library's
+	// own check knows only the Host, so it would refuse the app behind such a proxy.
 	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{
-		OriginPatterns: []string{"*"}, // Allow all origins in development
+		InsecureSkipVerify: true,
 	})
 	if err != nil {
 		logger.Logger.Error().Err(err).Msg("Failed to upgrade connection to WebSocket")
@@ -224,7 +244,7 @@ func (wsm *WebSocketManager) Close() {
 	wsm.mu.Lock()
 	defer wsm.mu.Unlock()
 
-	close(wsm.broadcast)
+	wsm.closeOnce.Do(func() { close(wsm.done) })
 
 	for conn := range wsm.clients {
 		conn.Close(websocket.StatusGoingAway, "Server shutting down")

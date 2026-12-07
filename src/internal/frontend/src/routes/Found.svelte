@@ -25,6 +25,7 @@
   import { locale } from "../lib/stores/locale.js";
   import { formatBytes, type FormatLocale } from "../lib/domain/format.js";
   import * as m from "../lib/i18n/messages.js";
+  import PageHeader from "../components/shell/PageHeader.svelte";
 
   let files: FoundFile[] = [];
   let scan: FoundScanStatus = { running: false, added: 0 };
@@ -171,10 +172,7 @@
 </script>
 
 <div class="flex flex-col gap-4">
-  <div>
-    <h1 class="text-screen-title text-heading">{$locale && m.found_page_title()}</h1>
-    <p class="mt-0.5 max-w-[70ch] text-caption text-subtle">{$locale && m.found_intro()}</p>
-  </div>
+  <PageHeader title={($locale && m.found_page_title()) || ""} subtitle={($locale && m.found_intro()) || ""} />
 
   <form class="flex flex-col gap-2 rounded-card border border-default bg-card p-4" on:submit|preventDefault={startScan}>
     <Input

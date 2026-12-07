@@ -423,6 +423,9 @@ func TestReleaseLanguage(t *testing.T) {
 		"[SubsPlease] Anime - 01 (1080p) [ABCD1234].mkv":                            nyaa.LanguageJA,
 		"[Erai-raws] Anime - 01 [1080p CR WEB-DL AVC AAC][MultiSub][559D3649]":      nyaa.LanguageJA,
 		"[Group] Anime - 01 [1080p][JPN]":                                           nyaa.LanguageJA,
+		// A dub tag that lists Japanese is dual; a DUAL tag that lists Portuguese isn't English.
+		"[TekkenQ8] Your Name. (2016) [BD 1080p] [Dub - Japanese , English , Arabic]": nyaa.LanguageDual,
+		"[Anitsu] Dungeon Meshi S01E01 [BD 1080p] [DUAL JPN PT-BR] [SUB PT-BR ENG]":   nyaa.LanguageJA,
 	}
 	for name, want := range cases {
 		if got := nyaa.ReleaseLanguage(name); got != want {
@@ -483,5 +486,60 @@ func TestUpgradeLanguage(t *testing.T) {
 	d := nyaa.DefaultPriorities()
 	if nyaa.UpgradeLanguage(&d, nil) || nyaa.UpgradeLanguage(&d, []byte("null")) || nyaa.UpgradeLanguage(nil, []byte(stored)) {
 		t.Error("nothing stored must change nothing")
+	}
+}
+
+// A hand-edited config.json with its keys in other capitals decodes them all the same (Go matches
+// keys case-insensitively), so the upgrade reads them the same way: a family saved with its
+// languages keeps its criteria (decisions/233).
+func TestUpgradeLanguageMatchesKeysAsTheDecoderDoes(t *testing.T) {
+	stored := `{"BD":{"Criteria_Order":["health"],"Languages":["ja"]},"Web":{"criteria_order":["fansub"],"LANGUAGES":["en"]},"dvd_tv":{"criteria_order":["size"],"languages":["dual"]}}`
+	var p nyaa.Priorities
+	if err := json.Unmarshal([]byte(stored), &p); err != nil {
+		t.Fatal(err)
+	}
+	if nyaa.UpgradeLanguage(&p, []byte(stored)) {
+		t.Errorf("families saved with their languages were upgraded: bd %v, web %v", p.BD.CriteriaOrder, p.Web.CriteriaOrder)
+	}
+	if !slices.Equal(p.BD.CriteriaOrder, []string{"health"}) || !slices.Equal(p.Web.CriteriaOrder, []string{"fansub"}) {
+		t.Errorf("bd %v, web %v: want them as saved", p.BD.CriteriaOrder, p.Web.CriteriaOrder)
+	}
+}
+
+// Size ranks every pair the resolution criterion ties, so the pick doesn't depend on the order the
+// releases came in. It used to compare sizes only between two equal resolution strings: an unread
+// resolution ("") and an unlisted one ("540p") tie on resolution, the "" pair compared sizes and the
+// mixed pairs tied, and the stable sort settled that circle by input order (decisions/252).
+func TestSize_RanksEveryPairTheResolutionTies(t *testing.T) {
+	unread, unlisted := "", "540p"
+	const gib = int64(1) << 30
+	releases := []nyaa.TorrentResult{
+		{Name: "[SubsPlease] Anime - 01 [A1B2C3D4].mkv", Resolution: &unread, Seeders: "100", Size: 1 * gib},
+		{Name: "[SubsPlease] Anime - 01 (540p) [A1B2C3D4].mkv", Resolution: &unlisted, Seeders: "100", Size: 3 * gib},
+		{Name: "[SubsPlease] Anime - 01 [E5F6A7B8].mkv", Resolution: &unread, Seeders: "100", Size: 2 * gib},
+	}
+	orders := [][]int{{0, 1, 2}, {0, 2, 1}, {1, 0, 2}, {1, 2, 0}, {2, 0, 1}, {2, 1, 0}}
+	for _, order := range orders {
+		in := make([]nyaa.TorrentResult, 0, len(order))
+		for _, i := range order {
+			in = append(in, releases[i])
+		}
+		sorted := nyaa.SortTorrentResults(in)
+		var sizes []int64
+		for _, r := range sorted {
+			sizes = append(sizes, r.Size/gib)
+		}
+		if !slices.Equal(sizes, []int64{1, 2, 3}) {
+			t.Errorf("input order %v sorted by size to %v GiB, want [1 2 3]", order, sizes)
+		}
+	}
+
+	// A size that couldn't be read (0) comes after every read one instead of passing for the
+	// smallest.
+	unreadSize := nyaa.TorrentResult{Name: "[SubsPlease] Anime - 01 [C9D0E1F2].mkv", Resolution: &unread, Seeders: "100"}
+	for _, in := range [][]nyaa.TorrentResult{{unreadSize, releases[2]}, {releases[2], unreadSize}} {
+		if sorted := nyaa.SortTorrentResults(in); sorted[0].Size != 2*gib {
+			t.Errorf("an unread size must rank after a read one, got %q first", sorted[0].Name)
+		}
 	}
 }

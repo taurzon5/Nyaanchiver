@@ -47,7 +47,8 @@
 
   onMount(async () => {
     try {
-      const status = await getStatus()
+      // Silent: with the daemon down the banner already says so, and a toast on top repeats it.
+      const status = await getStatus({ silent: true })
       appVersion = status.version
       latestVersion = status.latest_version ?? ''
       latestVersionURL = status.latest_version_url ?? ''

@@ -69,6 +69,9 @@ services:
       # A named volume, not a host folder: the image keeps the whole data dir here (HOME=/app/data),
       # and `down -v` removes the volume, so every run starts from an empty state.
       - daemon-data:/app/data
+      # The login's account and a fixed API key (decisions/234), so the suite can sign in: the
+      # tests send DAEMON_API_KEY. Read-only: the suite never changes the account.
+      - ../src/tests/integration/testdata/auth.json:/app/data/.nyaanchiver/auth.json:ro
     environment:
       - ENVIRONMENT=prod
       - PORT=:8091
@@ -81,7 +84,7 @@ services:
     networks:
       - test-network
     healthcheck:
-      test: ["CMD", "wget", "--quiet", "--tries=1", "-O", "/dev/null", "http://localhost:8091/api/v1/status"]
+      test: ["CMD", "wget", "--quiet", "--tries=1", "-O", "/dev/null", "http://localhost:8091/api/v1/health"]
       interval: 2s
       timeout: 5s
       retries: 30
@@ -96,6 +99,8 @@ services:
     environment:
       - CGO_ENABLED=0
       - DAEMON_URL=http://daemon:8091
+      # The API key in src/tests/integration/testdata/auth.json, mounted into the daemon.
+      - DAEMON_API_KEY=integration-test-api-key-0000000000000000000000000000000000000000
       # The library the daemon container writes to, under /app/data: the volume the mock
       # qBittorrent shares, at the same path.
       - TEST_COMPLETED_PATH=/app/data/aad-test/library
@@ -105,7 +110,7 @@ services:
       sh -c "
         apk add --no-cache wget &&
         echo 'Waiting for daemon to be ready...' &&
-        timeout 60 sh -c 'until wget --quiet --tries=1 -O /dev/null http://daemon:8091/api/v1/status; do sleep 1; done' &&
+        timeout 60 sh -c 'until wget --quiet --tries=1 -O /dev/null http://daemon:8091/api/v1/health; do sleep 1; done' &&
         echo 'Daemon is ready! Running integration tests...' &&
         cd src/tests/integration &&
         go test -v ./...

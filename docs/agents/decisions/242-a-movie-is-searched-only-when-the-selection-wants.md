@@ -1,0 +1,48 @@
+# 242. A movie is searched only when the selection wants its episode 1, and a movie AniList lists no episode for gets one
+
+**Location:** `internal/daemon/episodes.go` — `episodeList` (the movie branch), the
+`len(sel.toDownload) > 0` guard before `resolveMovie` in `processAnimeEpisodes`, and `resolveMovie`
+(no made-up episode any more); `internal/daemon/debug.go` — `RunAnimeDebug` uses `episodeList` too
+(decisions/058). Tests: `TestMovie_InQBittorrentGetsNoNewTorrent`,
+`TestMovie_ReleasedGetsNoNewTorrent`, `TestMovie_WatchedIsNotDownloaded`,
+`TestMovie_WithNoEpisodeOnAniListDownloadsOnce`.
+
+**What it looks like:**
+- the episode list gets an episode 1 AniList never listed, "aired", for a movie in theaters;
+- a movie on the list is not searched on Nyaa every pass any more, even though a better upload may
+  be out.
+
+**Why it's right:** a movie used to skip the selection. `resolveMovie` searched every pass, and when
+the selection left nothing to download it made up an episode 1 and downloaded the movie's best
+upload, with no check that episode 1 was saved, in qBittorrent, released or watched. Found in the
+2026-12-07 review and reproduced: a movie already in qBittorrent got a second multi-GB torrent when a
+new upload appeared, and its record moved to the new hash, orphaning the first; a watched movie
+(progress 1) whose file was gone was downloaded again. A movie AniList lists no episode for
+(RELEASING, no total, no airing node) had a second fault: its record was never in the pass's checked
+episodes, so with `delete_watched_episodes` on the off-list cleanup deleted it the pass after it
+downloaded, and the next pass downloaded it again.
+
+So the movie's one episode goes through the same selection as every episode: `episodeList` gives the
+movie an aired episode 1 when AniList lists none and the list starts at 1 (a watched movie's list
+starts past it), and `resolveMovie` runs only when the selection wants that episode. Saved and in
+qBittorrent, released (decisions/119) or watched: nothing is searched. Saved but gone from
+qBittorrent: redownloaded, the same rule as any episode (`handleAlreadySavedEpisode`).
+
+A re-upload was never an upgrade path: the old torrent was orphaned, not replaced. Replacing a
+downloaded release with a better one is Find again's job (decisions/208), and the automatic upgrade
+the `upgrade` airing pick names is step 7's, not built yet (decisions/192).
+
+**Not covered:** Find again (`FindAgainAnimeNow`) still takes episode 1 for any movie whose list is
+empty, a watched one included: the user's click asks for it. Two readers still use
+`anilist.EpisodeList` and so don't see the made-up episode: the anime page's episode list
+(`api/endpoint_anime_episodes.go`) and a new anime's local look (`withinStoredWindow`, which for
+such a movie takes the stored sweep's movie rows instead of leaving it to the online search, against
+[#194](194-an-anime-the-app-hasnt-seen-gets-a-local-look.md)); both are older than this entry and were left for a decision.
+
+**Don't "fix" by:**
+- searching a movie every pass "to catch a better release": without the selection it downloads
+  again what the user has or watched, and orphans the first torrent;
+- making up episode 1 inside `resolveMovie` again: the episode then skips the saved, in-client and
+  watched checks, and is never checked, so the off-list cleanup deletes it;
+- giving a watched movie its episode 1: `shouldSkipEpisode` would skip it, but a list that starts
+  past it is the rule for every anime (`firstEpisodeToConsider`).

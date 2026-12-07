@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect } from './fixtures'
 
 /**
  * Phase 7 (spec §9.5). The Logs screen had no smoke; it got one here because the phase's

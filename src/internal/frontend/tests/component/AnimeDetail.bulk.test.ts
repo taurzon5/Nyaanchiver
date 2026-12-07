@@ -58,7 +58,7 @@ async function selectAllAndConfirm(action: RegExp) {
 describe('AnimeDetail — bulk actions go through the batch endpoints', () => {
   it('deletes the downloaded episodes of the selection in one request', async () => {
     vi.mocked(client.batchDeleteEpisodes).mockResolvedValue()
-    await selectAllAndConfirm(/^(deletar selecionados|delete selected)$/i)
+    await selectAllAndConfirm(/^delete selected$/i)
 
     await waitFor(() => expect(client.batchDeleteEpisodes).toHaveBeenCalledWith(42, [1, 2]))
     expect(client.deleteEpisode).not.toHaveBeenCalled()
@@ -66,7 +66,7 @@ describe('AnimeDetail — bulk actions go through the batch endpoints', () => {
 
   it('redownloads the downloaded episodes of the selection in one request', async () => {
     vi.mocked(client.batchRedownloadEpisodes).mockResolvedValue({ redownloaded: [1], failed: [{ episode: 2, error: 'x' }] })
-    await selectAllAndConfirm(/^(rebaixar selecionados|redownload selected)$/i)
+    await selectAllAndConfirm(/^redownload selected$/i)
 
     await waitFor(() => expect(client.batchRedownloadEpisodes).toHaveBeenCalledWith(42, [1, 2]))
     expect(client.redownloadEpisode).not.toHaveBeenCalled()

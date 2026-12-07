@@ -146,7 +146,7 @@ func AnimeVerification(ctx context.Context, fileManager FileManagerInterface, st
 	// every one of them as a lost download and fetch the whole library again. Before Ensure, whose
 	// folder-swap handling would clear their library paths and make the retry drop them instead of
 	// releasing them.
-	if err := retryRainRetirement(); err != nil {
+	if err := retryRainRetirement(backend); err != nil {
 		logger.Logger.Error().Err(err).Msg("Failed to retire the built-in torrent client's records; skipping verification")
 		state.SetLastCheckError(fmt.Errorf("%w: %w", errCauseStorage, err))
 		return
@@ -173,7 +173,7 @@ func AnimeVerification(ctx context.Context, fileManager FileManagerInterface, st
 	// Latched by Ensure, here or in an earlier manual-download call: the folder the backend
 	// was bound to is gone, so the records pointing into it must go too.
 	if backend.ConsumeRootSwap() {
-		refetched := clearLibraryPathsAfterRootSwap(fileManager, configs.CompletedAnimePath)
+		refetched := clearLibraryPathsAfterRootSwap(fileManager, configs.CompletedAnimePath, untouchedRoots(configs))
 		// A released OP/ED torrent's files were in that library too (decisions/211).
 		forgetReleasedOPED(backend)
 		// Even with nothing cleared: an empty library that vanished is still a folder that vanished,
@@ -293,6 +293,8 @@ func AnimeVerification(ctx context.Context, fileManager FileManagerInterface, st
 	// The OP/ED torrents have no episode record (decisions/211).
 	reconcileOPED(downloadedTorrents, backend, jobQueue, configs.DisableSeeding)
 	reconcileBooks(downloadedTorrents, backend, jobQueue, configs.DisableSeeding)
+	// A placed torrent with no record at all still gets its final file names.
+	reconcileUnfinalized(downloadedTorrents, savedEpisodes, backend, jobQueue)
 
 	blockedMap := make(map[files.EpisodeKey]bool, len(blockedEpisodes))
 	for _, k := range blockedEpisodes {
@@ -444,6 +446,9 @@ outer:
 
 	deleteEpisodesByStatus(configs, deletableMedia, fileManager, backend, librarian, savedEpisodes, newEpisodes, watching)
 
+	// false when some account's list failed this pass (nothing fresh, nothing cached): its anime
+	// are missing from watching, not off the lists (decisions/043).
+	listsComplete := passLists.allRecordedSince(listDownload, configuredAccounts(configs), passStarted)
 	handleSavedEpisodes(fileManager, configs, backend, librarian, handleEpisodesData{
 		savedEpisodes:   savedEpisodes,
 		keysToDelete:    keysToDelete,
@@ -453,6 +458,7 @@ outer:
 		blacklisted:     blacklisted,
 		customListed:    customListed,
 		customListsGone: !customListsKnown,
+		listsIncomplete: !listsComplete,
 	})
 
 	state.SetLastCheck(time.Now())
@@ -497,7 +503,7 @@ outer:
 		}
 	}
 	alertsAfterPass(configs, passAlerts{problems: problems, waiting: waiting, limits: limits, watching: watching, animes: animes, saved: afterPass,
-		listsComplete: passLists.allRecordedSince(listDownload, configuredAccounts(configs), passStarted),
+		listsComplete: listsComplete,
 		now:           time.Now(),
 	})
 
@@ -531,9 +537,13 @@ outer:
 // edge-triggered — Ensure reports the swap once, then rewrites the marker, so this runs a
 // single time per swap and can never become the resurrection loop #29 guards against.
 //
+// The swap is the library's alone: a record whose files all lie in one of the untouched download
+// roots (untouchedRoots) keeps its paths and flags, or the pass would search it again while its
+// files sit where they were (decisions/154).
+//
 // Returns how many of the cleared records are from hardlink mode: the episodes that will be
 // downloaded again.
-func clearLibraryPathsAfterRootSwap(fileManager FileManagerInterface, completedPath string) int {
+func clearLibraryPathsAfterRootSwap(fileManager FileManagerInterface, completedPath string, untouched []string) int {
 	saved, err := fileManager.LoadSavedEpisodes()
 	if err != nil {
 		logger.Logger.Warn().Err(err).Msg("Root swap: failed to load saved episodes; library records left untouched")
@@ -544,6 +554,9 @@ func clearLibraryPathsAfterRootSwap(fileManager FileManagerInterface, completedP
 	var stale []files.EpisodeStruct
 	for _, ep := range saved {
 		if len(ep.LibraryPaths) == 0 && !ep.TorrentReleased {
+			continue
+		}
+		if inUntouchedRoot(ep.LibraryPaths, untouched, completedPath) {
 			continue
 		}
 		ep.LibraryPaths = nil
@@ -570,6 +583,34 @@ func clearLibraryPathsAfterRootSwap(fileManager FileManagerInterface, completedP
 		Str("completed_anime_path", completedPath).
 		Msg("Root swap: the library folder is gone, cleared the stale library paths; its torrents stop with their files missing, and the episodes from hardlink mode (count) will be downloaded again")
 	return refetched
+}
+
+// untouchedRoots are the download roots of both kinds a library swap leaves alone: every one but
+// the library and the folders inside it, which moved with it (decisions/154).
+func untouchedRoots(configs *files.Config) []string {
+	var out []string
+	for _, r := range configs.AllRoots() {
+		if r.Path == "" || files.UnderFolder(r.Path, configs.CompletedAnimePath) {
+			continue
+		}
+		out = append(out, r.Path)
+	}
+	return out
+}
+
+// inUntouchedRoot reports whether every one of paths lies in one of roots and outside library. No
+// paths: no. A root may hold the library (an anime root /data, the library /data/anime): a path in
+// the library is the swap's whatever root holds it.
+func inUntouchedRoot(paths, roots []string, library string) bool {
+	if len(paths) == 0 {
+		return false
+	}
+	for _, p := range paths {
+		if files.UnderFolder(p, library) || !slices.ContainsFunc(roots, func(r string) bool { return files.UnderFolder(p, r) }) {
+			return false
+		}
+	}
+	return true
 }
 
 // libraryMissingItem words the library_missing alert. The files lived in the library itself, and
@@ -620,6 +661,47 @@ func reconcileLibrary(downloaded []torrents.TorrentInfo, savedEpisodes []files.E
 			jobQueue.EnqueueOrganize(t.Hash)
 		}
 	}
+}
+
+// reconcileUnfinalized enqueues JobOrganize for completed placed torrents with no record of any
+// kind whose placement is not finalized yet: a standalone pack whose range stayed unknown writes no
+// episode record (decisions/084), and reconcileLibrary skips a torrent without one. Organize gives
+// its files their final names even so; without this a pack whose organize job ran out of retries
+// (or was lost) stayed ".part" forever. OP/ED and book torrents have their own reconcile, and
+// nothing is sent while their tables can't be read (finalizableWithoutRecord).
+func reconcileUnfinalized(downloaded []torrents.TorrentInfo, savedEpisodes []files.EpisodeStruct, backend torrents.TorrentBackend, jobQueue *JobQueue) {
+	if jobQueue == nil || backend == nil {
+		return
+	}
+	recorded := make(map[string]bool, len(savedEpisodes))
+	for _, ep := range savedEpisodes {
+		if ep.EpisodeHash != "" {
+			recorded[ep.EpisodeHash] = true
+		}
+	}
+	for _, t := range downloaded {
+		if !t.Completed || recorded[t.Hash] {
+			continue
+		}
+		if p, ok := backend.Placement(t.Hash); ok && !p.Completed && finalizableWithoutRecord(t.Hash) {
+			jobQueue.EnqueueOrganize(t.Hash)
+		}
+	}
+}
+
+// finalizableWithoutRecord reports whether a torrent with no episode record is no OP/ED and no book
+// torrent either, as far as both tables tell: false while one can't be read. An OP/ED or book
+// torrent is organized through its own record, which also marks what it hands to Shoko; finalized
+// without it, an unreadable table would leave Shoko's files unmarked for a later removal to delete
+// (decisions/211, decisions/231).
+func finalizableWithoutRecord(hash string) bool {
+	h := strings.ToLower(hash)
+	oped, ok := opedReferencedHashes()
+	if !ok || oped[h] {
+		return false
+	}
+	books, ok := bookReferencedHashes()
+	return ok && !books[h]
 }
 
 // onDiskMediaIDs is every anime with an episode on disk that status deletion may touch — the

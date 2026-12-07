@@ -360,6 +360,30 @@ func TestQBitMapPath(t *testing.T) {
 	}
 }
 
+// The rest of a mapped path takes the separators of the side it goes to: a Windows app with a
+// Linux qBittorrent sent "/data\inc\<hash>", a folder qBittorrent then created under that name
+// (decisions/248). Two sides with the same separator change nothing, a backslash in a Linux file
+// name included.
+func TestQBitMapPath_TakesTheTargetSidesSeparators(t *testing.T) {
+	cases := []struct {
+		maps   []QBitPathMapping
+		path   string
+		toQBit bool
+		want   string
+	}{
+		{[]QBitPathMapping{{App: `C:\Anime`, QBittorrent: "/data"}}, `C:\Anime\inc\abc`, true, "/data/inc/abc"},
+		{[]QBitPathMapping{{App: `C:\Anime`, QBittorrent: "/data"}}, "/data/Show/ep.mkv", false, `C:\Anime\Show\ep.mkv`},
+		{[]QBitPathMapping{{App: "/mnt/anime", QBittorrent: `D:\Anime\`}}, "/mnt/anime/Show/ep.mkv", true, `D:\Anime\Show\ep.mkv`},
+		{[]QBitPathMapping{{App: "/mnt/anime", QBittorrent: `D:\Anime`}}, `D:\Anime\Show\ep.mkv`, false, "/mnt/anime/Show/ep.mkv"},
+		{[]QBitPathMapping{{App: "/mnt/anime", QBittorrent: "/data"}}, `/mnt/anime/a\b.mkv`, true, `/data/a\b.mkv`},
+	}
+	for _, c := range cases {
+		if got := qbitMapPath(c.path, c.maps, c.toQBit); got != c.want {
+			t.Errorf("qbitMapPath(%q, toQBit=%v) = %q, want %q", c.path, c.toQBit, got, c.want)
+		}
+	}
+}
+
 func TestQBitStatusSlug(t *testing.T) {
 	cases := map[string]string{
 		"metaDL": StatusDownloadingMetadata, "forcedMetaDL": StatusDownloadingMetadata,
@@ -1060,6 +1084,39 @@ func TestQBit_StagedTorrentDownloadsInTheIncompleteFolderAndMovesIn(t *testing.T
 	}
 }
 
+// Finishing waits for qBittorrent to move the files in; a "keep files" chosen meanwhile (the Kept
+// mark) must survive it. Finishing used to write back the copy it read before the wait, and the
+// orphan sweep then deleted the files the user kept (decisions/246).
+func TestQBit_FinishingKeepsAKeptMarkSetWhileItWaited(t *testing.T) {
+	q := newQBitTest(t)
+	b := q.backend
+	q.stagedPlacement(t, qbHashA)
+	if _, err := b.Add(qbMagnet(qbHashA)); err != nil {
+		t.Fatal(err)
+	}
+	q.fake.deliverMetadata(qbHashA, qbitFile{Index: 0, Name: "[Group] Frieren - 05.mkv", Size: 8})
+	b.poll()
+	q.fake.finish(qbHashA)
+	// Reported finished before qBittorrent moved the files in: finishing waits for them.
+	q.fake.setState(qbHashA, "stalledUP")
+	b.poll()
+	b.moveWait = 5 * time.Second
+	done := make(chan error, 1)
+	go func() { done <- b.FinalizePlacement(qbHashA) }()
+	time.Sleep(300 * time.Millisecond)
+	if err := b.SetPlacementKept(qbHashA, true); err != nil {
+		t.Fatal(err)
+	}
+	q.fake.moveIn(qbHashA)
+	if err := <-done; err != nil {
+		t.Fatalf("FinalizePlacement: %v", err)
+	}
+	p, _ := b.Placement(qbHashA)
+	if !p.Completed || !p.Kept {
+		t.Fatalf("after finishing: completed %v, kept %v; want both", p.Completed, p.Kept)
+	}
+}
+
 // A moved incomplete folder (the user moved it and changed incomplete_path) is followed: the
 // placement and qBittorrent's download path point at the new folder, and a recheck finds the data.
 func TestQBit_MovedIncompleteFolderIsFollowed(t *testing.T) {
@@ -1237,6 +1294,57 @@ func TestQBit_TorrentWaitsForItsDownloadRootAndRestarts(t *testing.T) {
 	b.poll()
 	if got := q.callsSince(n); !reflect.DeepEqual(got, []string{"recheck " + qbHashA, "start " + qbHashA}) {
 		t.Fatalf("calls once the root is back = %v, want a recheck and a start", got)
+	}
+}
+
+// A download folder on a network share that hangs must not freeze the backend: the poll looks at
+// the folders outside the client lock, and List and Get never touch the disk for a stop error, so
+// the API's torrent list and the pass answer meanwhile.
+func TestQBit_AHungFolderDoesNotHoldTheClientLock(t *testing.T) {
+	q := newQBitTest(t)
+	b := q.backend
+	root := filepath.Join(t.TempDir(), "nas")
+	if err := os.MkdirAll(root, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.SetPlacement(PlacementRequest{Hash: qbHashA, SeriesDir: "Show", Kind: PlacementEpisode, Season: 1, RootPath: root, RootName: "nas"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Add(qbMagnet(qbHashA)); err != nil {
+		t.Fatal(err)
+	}
+	q.fake.deliverMetadata(qbHashA, qbitFile{Index: 0, Name: "a.mkv", Size: 4})
+	b.poll()
+	q.fake.setState(qbHashA, "error")
+
+	release := make(chan struct{})
+	prev := statDir
+	statDir = func(p string) (os.FileInfo, error) {
+		if p == root {
+			<-release
+		}
+		return prev(p)
+	}
+	done := make(chan struct{})
+	go func() { b.poll(); close(done) }()
+	time.Sleep(200 * time.Millisecond) // the poll is stuck on the share now
+	answered := make(chan struct{})
+	go func() { b.List(); b.Get(qbHashA); close(answered) }()
+	hung := false
+	select {
+	case <-answered:
+	case <-time.After(2 * time.Second):
+		hung = true
+	}
+	close(release)
+	<-done
+	<-answered
+	statDir = prev
+	if hung {
+		t.Fatal("List and Get waited for a hung folder behind the client lock")
+	}
+	if info, _ := b.Get(qbHashA); info.StopError == nil {
+		t.Error("the failed torrent lost its stop error")
 	}
 }
 

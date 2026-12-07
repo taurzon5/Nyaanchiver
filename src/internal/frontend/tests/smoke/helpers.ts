@@ -115,6 +115,13 @@ export const baseConfig = {
     check_for_updates: false,
     keep_found_files: true,
     recent_shelf_days: 3,
+    // The log settings of decisions/222: the select and the three number fields write "" when
+    // the field is missing, which read as an edit and kept "Settings brings the card back" on the
+    // Configuration page.
+    log_level: '',
+    log_max_size_mb: 20,
+    log_max_files: 10,
+    log_max_age_days: 90,
     notifications: { webhooks: [], batch_window_seconds: 0 },
   },
 }

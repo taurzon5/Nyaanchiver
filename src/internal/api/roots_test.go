@@ -75,6 +75,34 @@ func TestUpdateConfig_BooksFolderStaysOutOfTheLibrary(t *testing.T) {
 	}
 }
 
+// A books folder is never named library: while no anime folder is listed, the library is a root of
+// that name and would hide it (decisions/228). An anime folder may still take the name.
+func TestUpdateConfig_BooksFolderIsNeverNamedLibrary(t *testing.T) {
+	parent := t.TempDir()
+	library, books, ssd := filepath.Join(parent, "anime"), filepath.Join(parent, "books"), filepath.Join(parent, "ssd")
+	for _, d := range []string{library, books, ssd} {
+		if err := os.MkdirAll(d, 0755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, tc := range map[string]struct {
+		roots []files.DownloadRoot
+		want  int
+	}{
+		"books alone":         {[]files.DownloadRoot{{Name: "library", Path: books, Kind: files.RootKindBooks}}, http.StatusBadRequest},
+		"beside an anime one": {[]files.DownloadRoot{{Name: "ssd", Path: ssd}, {Name: "library", Path: books, Kind: files.RootKindBooks}}, http.StatusBadRequest},
+		"an anime one":        {[]files.DownloadRoot{{Name: "library", Path: library}, {Name: "books", Path: books, Kind: files.RootKindBooks}}, http.StatusOK},
+	} {
+		c := files.DefaultConfig()
+		c.CompletedAnimePath = library
+		c.DownloadRoots = tc.roots
+		server := &Server{State: daemon.NewState(), FileManager: &mockFileManager{configs: files.DefaultConfig()}}
+		if w := putConfig(t, server, c); w.Code != tc.want {
+			t.Errorf("%s: PUT = %d %s, want %d", name, w.Code, w.Body.String(), tc.want)
+		}
+	}
+}
+
 // An anime's root override names an existing download root; "" drops it, absent keeps it.
 func TestPutAnimeSettings_Root(t *testing.T) {
 	server, fm := newSettingsTestServer(t)

@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -45,13 +47,19 @@ var lastBookSearches sync.Map // media id → bookSearchResult
 
 // ownedBookVolumes are the volumes a title has: those its book torrents hold (still in qBittorrent
 // or released into the folder) and, with book_count_existing, those whose files are in its series
-// folders already, read from the file names.
-func ownedBookVolumes(configs *files.Config, backend torrents.TorrentBackend, mediaID int, kind, name string) map[int]bool {
-	owned := map[int]bool{}
-	_, vols := bookDownloadsOf(backend, mediaID)
+// folders already, read from the file names. side are its side volumes (volume 0, a decimal one),
+// read file by file: the records' merged ranges lose a decimal next to its volume (decisions/241).
+func ownedBookVolumes(configs *files.Config, backend torrents.TorrentBackend, mediaID int, kind, name string) (owned map[int]bool, side map[float64]bool) {
+	owned, side = map[int]bool{}, map[float64]bool{}
+	downloads, vols := bookDownloadsOf(backend, mediaID)
 	addRanges(owned, vols)
+	for _, d := range downloads {
+		if d.State != "gone" {
+			addRecordSideVolumes(side, d.BookDownload)
+		}
+	}
 	if !configs.BookCountExisting {
-		return owned
+		return owned, side
 	}
 	var dirs []string
 	for _, r := range configs.BookRoots() {
@@ -67,11 +75,71 @@ func ownedBookVolumes(configs *files.Config, backend torrents.TorrentBackend, me
 		}
 		for _, e := range entries {
 			if !e.IsDir() && !strings.HasSuffix(e.Name(), ".part") {
-				addRanges(owned, nyaa.ParseBookRelease(e.Name()).Volumes)
+				vols := nyaa.ParseBookRelease(e.Name()).Volumes
+				addRanges(owned, vols)
+				addSideVolumes(side, vols)
 			}
 		}
 	}
-	return owned
+	return owned, side
+}
+
+// addSideVolumes adds the side volumes among ranges to set: a single volume 0, or a decimal one
+// (v10.5), which AniList's count leaves out (decisions/241).
+func addSideVolumes(set map[float64]bool, ranges []nyaa.NumberRange) {
+	for _, r := range ranges {
+		if r.From == r.To && (r.From == 0 || r.From != math.Trunc(r.From)) {
+			set[r.From] = true
+		}
+	}
+}
+
+// addRecordSideVolumes adds the side volumes a book torrent's files hold, read as a pick reads
+// them: a file's marked volumes, or its bare numbers when the record's volumes span them all
+// (bareNumbersAreVolumes). A chapter pack's 000 or 15.5 is no side volume (decisions/241).
+func addRecordSideVolumes(side map[float64]bool, rec files.BookDownload) {
+	span := map[int]bool{}
+	addRanges(span, rec.Volumes)
+	parsed := make([]nyaa.BookFile, len(rec.Files))
+	for i, f := range rec.Files {
+		rel := nyaa.ParseBookRelease(path.Base(f))
+		parsed[i] = nyaa.BookFile{Name: f, Volumes: rel.Volumes, Unmarked: rel.Unmarked, Ticked: true}
+	}
+	bareAreVolumes := bareNumbersAreVolumes(parsed, span)
+	for _, f := range parsed {
+		vols := f.Volumes
+		if len(vols) == 0 && bareAreVolumes {
+			vols = f.Unmarked
+		}
+		addSideVolumes(side, vols)
+	}
+}
+
+// bareNumbersAreVolumes says a picked release's files that number themselves with bare numbers
+// only number its volumes: there are some, and each number is within the release's volumes (a
+// decimal past the last one, a volume 0 included). Then each such file is skipped or taken by its
+// volume, as a marked one is. Otherwise the numbers may be chapters, and those files are taken as
+// the release's name says (decisions/241).
+func bareNumbersAreVolumes(bookFiles []nyaa.BookFile, releaseVolumes map[int]bool) bool {
+	vols := sortedKeys(releaseVolumes)
+	if len(vols) == 0 {
+		return false
+	}
+	first, last := float64(vols[0]), float64(vols[len(vols)-1])
+	found := false
+	for _, f := range bookFiles {
+		if !f.Ticked || len(f.Volumes) > 0 || len(f.Unmarked) == 0 {
+			continue
+		}
+		found = true
+		for _, r := range f.Unmarked {
+			isVolumeZero := r.From == 0 && r.To == 0
+			if (r.From < first && !isVolumeZero) || r.To >= last+1 {
+				return false
+			}
+		}
+	}
+	return found
 }
 
 // addRanges adds every whole volume of the ranges to set (a range of more than 1000 is no volume
@@ -190,9 +258,10 @@ type bookPick struct {
 // (the title's kind, a wanted volume, seeders, the pack ceiling), the one covering the most wanted
 // volumes, then the most bytes per volume; then again for what is still wanted, until nothing covers
 // a wanted volume. filesOf reads a release's file list (at most maxBookListReads of them); a file
-// holding only volumes not wanted is skipped. Pure but for filesOf: the tests drive it.
+// holding only volumes not wanted is skipped, but a side volume (0, a decimal) the title doesn't
+// have in ownedSide comes along (decisions/241). Pure but for filesOf: the tests drive it.
 func pickBookReleases(configs *files.Config, media anilist.BookMedia, cands []nyaa.BookCandidate, want map[int]bool,
-	filesOf func(nyaaID int) ([]nyaa.TorrentFile, error)) []bookPick {
+	ownedSide map[float64]bool, filesOf func(nyaaID int) ([]nyaa.TorrentFile, error)) []bookPick {
 	kind := nyaa.BookFileManga
 	if media.Kind() == anilist.BookKindLightNovel {
 		kind = nyaa.BookFileLightNovel
@@ -223,6 +292,10 @@ func pickBookReleases(configs *files.Config, media anilist.BookMedia, cands []ny
 			}
 		}
 		return n
+	}
+	haveSide := maps.Clone(ownedSide)
+	if haveSide == nil {
+		haveSide = map[float64]bool{}
 	}
 	var picks []bookPick
 	reads := 0
@@ -256,13 +329,19 @@ func pickBookReleases(configs *files.Config, media anilist.BookMedia, cands []ny
 			continue
 		}
 		p := bookPick{cand: best.c, kind: kind, files: bookFiles}
+		bareAreVolumes := bareNumbersAreVolumes(bookFiles, best.vols)
 		var vols []nyaa.NumberRange
 		for _, f := range bookFiles {
 			take := f.Ticked
-			if take && len(f.Volumes) > 0 {
-				fv := map[int]bool{}
-				addRanges(fv, f.Volumes)
-				take = slices.ContainsFunc(sortedKeys(fv), func(v int) bool { return want[v] })
+			fileVols := f.Volumes
+			if len(fileVols) == 0 && bareAreVolumes {
+				fileVols = f.Unmarked
+			}
+			if take && len(fileVols) > 0 {
+				take = takesBookFile(fileVols, want, haveSide)
+				if take {
+					addSideVolumes(haveSide, fileVols)
+				}
 			}
 			if !take {
 				p.skip = append(p.skip, f.Name)
@@ -270,7 +349,7 @@ func pickBookReleases(configs *files.Config, media anilist.BookMedia, cands []ny
 			}
 			p.taken = append(p.taken, f.Name)
 			p.size += f.SizeBytes
-			vols = append(vols, f.Volumes...)
+			vols = append(vols, fileVols...)
 			if p.format == "" {
 				p.format = f.Format
 			}
@@ -296,6 +375,24 @@ func pickBookReleases(configs *files.Config, media anilist.BookMedia, cands []ny
 		picks = append(picks, p)
 	}
 	return picks
+}
+
+// takesBookFile says a picked release's file is taken: it holds a wanted volume, or a side volume
+// the title doesn't have yet (decisions/241).
+func takesBookFile(fileVols []nyaa.NumberRange, want map[int]bool, haveSide map[float64]bool) bool {
+	whole := map[int]bool{}
+	addRanges(whole, fileVols)
+	if slices.ContainsFunc(sortedKeys(whole), func(v int) bool { return want[v] }) {
+		return true
+	}
+	side := map[float64]bool{}
+	addSideVolumes(side, fileVols)
+	for v := range side {
+		if !haveSide[v] {
+			return true
+		}
+	}
+	return false
 }
 
 func sortedKeys(m map[int]bool) []int {
@@ -344,7 +441,7 @@ func applyBookRule(configs *files.Config, backend torrents.TorrentBackend, t boo
 	if t.media.Kind() == anilist.BookKindLightNovel {
 		kind = nyaa.BookFileLightNovel
 	}
-	owned := ownedBookVolumes(configs, backend, t.media.Id, kind, t.media.Name())
+	owned, ownedSide := ownedBookVolumes(configs, backend, t.media.Id, kind, t.media.Name())
 	offered := map[int]bool{}
 	for _, c := range cands {
 		for v := range candidateVolumes(t.media, c) {
@@ -357,7 +454,7 @@ func applyBookRule(configs *files.Config, backend torrents.TorrentBackend, t boo
 	}
 	var added []string
 	var failed error
-	picks := pickBookReleases(configs, t.media, cands, want, nyaa.TorrentFileList)
+	picks := pickBookReleases(configs, t.media, cands, want, ownedSide, nyaa.TorrentFileList)
 	for _, p := range picks {
 		rec := files.BookDownload{MediaID: t.media.Id, Name: t.media.Name(), Kind: p.kind, Release: p.cand.Name, NyaaID: p.cand.NyaaID,
 			Files: p.taken, Volumes: p.volumes, Format: p.format, SizeBytes: p.size, Origin: files.BookOriginAuto, AddedAt: time.Now().UTC()}
@@ -438,14 +535,23 @@ func matchSweptBooks(configs *files.Config, backend torrents.TorrentBackend, tit
 
 // observeBooks keeps one search-queue entry per followed title with auto-download on, and drops the
 // entries of titles no longer followed. A new title's entry is due at once; a finished title that
-// has every volume needs no search and has none.
+// has every volume needs no search and has none. titles are those AniList could be read for: a
+// followed title missing from them keeps its entry as it is, and a title that seems unfollowed loses
+// its entry only once every reading list was read (decisions/239).
 func observeBooks(configs *files.Config, backend torrents.TorrentBackend, titles []bookTitleState, now time.Time) {
 	s := searchQueueStore.Load()
 	if s == nil {
 		return
 	}
+	followed, err := FollowedBookIDs()
+	if err != nil {
+		return
+	}
+	surelyGone := func(id int) bool { return !followed[id] && listsReadInFull() }
+	known := map[int]bool{}
 	wantEntry := map[int]bookTitleState{}
 	for _, t := range titles {
+		known[t.media.Id] = true
 		if !t.title.AutoDownloads() {
 			continue
 		}
@@ -454,7 +560,7 @@ func observeBooks(configs *files.Config, backend torrents.TorrentBackend, titles
 			if t.media.Kind() == anilist.BookKindLightNovel {
 				kind = nyaa.BookFileLightNovel
 			}
-			owned := ownedBookVolumes(configs, backend, t.media.Id, kind, t.media.Name())
+			owned, _ := ownedBookVolumes(configs, backend, t.media.Id, kind, t.media.Name())
 			if len(wantedBookVolumes(configs, t.media, t.lists, owned, nil)) == 0 {
 				continue
 			}
@@ -468,8 +574,10 @@ func observeBooks(configs *files.Config, backend torrents.TorrentBackend, titles
 				return false
 			}
 			have[e.MediaID] = true
-			_, keep := wantEntry[e.MediaID]
-			return !keep
+			if _, keep := wantEntry[e.MediaID]; keep {
+				return false
+			}
+			return known[e.MediaID] || surelyGone(e.MediaID)
 		})
 		for id, t := range wantEntry {
 			if !have[id] {
@@ -499,7 +607,13 @@ func bookStateOf(mediaID int) (bookTitleState, bool) {
 func runQueuedBookSearch(ctx context.Context, p StartLoopPayload, configs *files.Config, entry files.SearchQueueEntry, shared bool) {
 	t, ok := bookStateOf(entry.MediaID)
 	if !ok {
-		dropBookEntry(entry.MediaID)
+		if followed, err := FollowedBookIDs(); err == nil && !followed[entry.MediaID] && listsReadInFull() {
+			dropBookEntry(entry.MediaID)
+			return
+		}
+		// Followed, but AniList can't be read for it now, or the lists weren't read yet: its
+		// schedule stays, and it waits as a search that couldn't run, charged nothing (decisions/239).
+		delayBookEntry(entry.MediaID, time.Now().Add(queueErrorWait))
 		return
 	}
 	unlock, ok := holdCheckLock(ctx)
@@ -507,6 +621,11 @@ func runQueuedBookSearch(ctx context.Context, p StartLoopPayload, configs *files
 		return
 	}
 	defer unlock()
+	// Both workers can pick the same due entry: the one that waited for the lock finds it run and
+	// moved a week on, and searches nothing (decisions/232).
+	if !bookEntryDue(entry.MediaID, time.Now()) {
+		return
+	}
 	// qBittorrent down stops the search before any Nyaa request: it costs no budget and the entry
 	// waits queueErrorWait, as an anime entry's (decisions/191).
 	ran := true
@@ -555,6 +674,41 @@ func runQueuedBookSearch(ctx context.Context, p StartLoopPayload, configs *files
 	}
 }
 
+// bookEntryDue says a title's book entry is still in the search queue and due now.
+func bookEntryDue(mediaID int, now time.Time) bool {
+	s := searchQueueStore.Load()
+	if s == nil {
+		return false
+	}
+	st, err := s.Load()
+	if err != nil {
+		return false
+	}
+	for _, e := range st.Entries {
+		if e.MediaID == mediaID && e.Reason == files.SearchReasonBook {
+			return !e.RetryAt.After(now)
+		}
+	}
+	return false
+}
+
+// delayBookEntry moves a title's book entry to at, nothing else changed.
+func delayBookEntry(mediaID int, at time.Time) {
+	s := searchQueueStore.Load()
+	if s == nil {
+		return
+	}
+	if _, err := s.Update(func(st *files.SearchQueueState) {
+		for i := range st.Entries {
+			if st.Entries[i].MediaID == mediaID && st.Entries[i].Reason == files.SearchReasonBook {
+				st.Entries[i].RetryAt = at
+			}
+		}
+	}); err != nil {
+		logger.Logger.Warn().Err(err).Msg("Failed to save the search queue")
+	}
+}
+
 // dropBookEntry takes a title's book entry out of the search queue.
 func dropBookEntry(mediaID int) {
 	s := searchQueueStore.Load()
@@ -570,13 +724,14 @@ func dropBookEntry(mediaID int) {
 	}
 }
 
-// dueBookEntry is the book entry the books worker runs next: the oldest due one.
-func dueBookEntry(st files.SearchQueueState, now time.Time) (*files.SearchQueueEntry, time.Time) {
+// dueBookEntry is the book entry the books worker runs next: the oldest due one of a followed
+// title, as dueEntry picks them for the shared worker.
+func dueBookEntry(st files.SearchQueueState, followed map[int]bool, now time.Time) (*files.SearchQueueEntry, time.Time) {
 	var best *files.SearchQueueEntry
 	var soonest time.Time
 	for i := range st.Entries {
 		e := st.Entries[i]
-		if e.Reason != files.SearchReasonBook {
+		if e.Reason != files.SearchReasonBook || !followed[e.MediaID] {
 			continue
 		}
 		if e.RetryAt.After(now) {
@@ -631,7 +786,8 @@ func bookSearchStep(ctx context.Context, p StartLoopPayload, now time.Time) time
 	if next := st.BookLastSearchAt.Add(spacing); next.After(now) {
 		return min(next.Sub(now), time.Hour)
 	}
-	entry, soonest := dueBookEntry(st, now)
+	followed, _ := FollowedBookIDs()
+	entry, soonest := dueBookEntry(st, followed, now)
 	if entry == nil {
 		if !soonest.IsZero() {
 			return min(max(soonest.Sub(now), time.Second), time.Hour)
@@ -645,7 +801,8 @@ func bookSearchStep(ctx context.Context, p StartLoopPayload, now time.Time) time
 // leftBookTitles acts on the titles that left the reading lists since the last book check
 // (book_left_list): keep does nothing (they stop being followed, their files stay), follow marks
 // them by hand, delete removes their book torrents and files. Only titles seen leaving while the app
-// runs: a title that left while it was off stays kept (decisions/232).
+// runs: a title that left while it was off stays kept (decisions/232). Only titles that left a list
+// the app still reads: one the settings stopped reading stays kept too (decisions/238).
 func leftBookTitles(configs *files.Config, backend torrents.TorrentBackend, prev, cur map[int]listedBook) {
 	store := bookStore.Load()
 	if store == nil || configs.BookLeftList == files.BookLeftKeep || configs.BookLeftList == "" {
@@ -656,7 +813,7 @@ func leftBookTitles(configs *files.Config, backend torrents.TorrentBackend, prev
 		return
 	}
 	for id, lb := range prev {
-		if _, still := cur[id]; still || all[id].ByHand {
+		if _, still := cur[id]; still || all[id].ByHand || !leftAStillReadList(configs, lb) {
 			continue
 		}
 		switch configs.BookLeftList {
@@ -679,6 +836,26 @@ func leftBookTitles(configs *files.Config, backend torrents.TorrentBackend, prev
 			}
 		}
 	}
+}
+
+// leftAStillReadList says the title was, at the last book check, on a list the app still reads the
+// same way: an account still in anilist_usernames or mal_usernames, in a status still in
+// book_statuses. Gone from such a list, the user took it off. Gone only from lists the settings
+// stopped reading (a status or a username removed), it left nothing (decisions/238).
+func leftAStillReadList(configs *files.Config, lb listedBook) bool {
+	accounts := map[string]bool{}
+	for _, u := range configs.AnilistUsernames {
+		accounts["anilist:"+u] = true
+	}
+	for _, u := range configs.MALUsernames {
+		accounts["mal:"+u] = true
+	}
+	for _, src := range lb.Lists {
+		if accounts[src.Account] && slices.Contains(configs.BookStatuses, src.Status) {
+			return true
+		}
+	}
+	return false
 }
 
 // removeBookTitleTorrents removes a title's book torrents and their files, and forgets their

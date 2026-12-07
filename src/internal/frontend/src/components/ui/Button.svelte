@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Button — spec §6 (Fase 2). Three variants: `solid` (the accent, "moves the screen
+  // Button — spec §6 (Phase 2). Three variants: `solid` (the accent, "moves the screen
   // forward" action), `ghost` (neutral secondary action), `warn` (destructive/attention,
   // tinted danger — NOT a solid danger fill). `episodeActions.ts` (lib/domain/) returns one of
   // these three strings per action, so a screen can drive this component straight from that
@@ -26,6 +26,11 @@
   export let href: string | undefined = undefined
   /** Only meaningful with `href` — `"_blank"` for links leaving the app. */
   export let target: string | undefined = undefined
+  /**
+   * The id of the form a submit button belongs to, when the button sits outside it: a page's Save
+   * in the pinned header (PageHeader) still submits the page's form and its validation.
+   */
+  export let form: string | undefined = undefined
 
   const VARIANT_CLASSES: Record<string, string> = {
     solid: 'bg-accent text-on-accent hover:opacity-90',
@@ -51,7 +56,7 @@
     <slot />
   </a>
 {:else}
-  <button {type} {disabled} aria-label={ariaLabel} class="{BASE_CLASSES} {classes}" on:click>
+  <button {type} {form} {disabled} aria-label={ariaLabel} class="{BASE_CLASSES} {classes}" on:click>
     <slot />
   </button>
 {/if}

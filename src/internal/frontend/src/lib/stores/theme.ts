@@ -1,4 +1,5 @@
-import { writable, type Writable } from 'svelte/store'
+import { get, writable, type Writable } from 'svelte/store'
+import { readStored, writeStored } from '../utils/browserStorage.js'
 
 // Check if we're in browser environment
 const isBrowser = typeof window !== 'undefined'
@@ -20,7 +21,7 @@ function getSystemTheme(): 'light' | 'dark' {
 
 function getStoredTheme(): Theme {
   if (!isBrowser) return THEMES.SYSTEM
-  return (localStorage.getItem(THEME_KEY) as Theme) || THEMES.SYSTEM
+  return (readStored(THEME_KEY) as Theme) || THEMES.SYSTEM
 }
 
 function applyTheme(themeValue: Theme): void {
@@ -44,7 +45,8 @@ interface ThemeStore extends Writable<Theme> {
 
 function createThemeStore(): ThemeStore {
   const storedTheme = getStoredTheme()
-  const { subscribe, set, update } = writable<Theme>(storedTheme)
+  const store = writable<Theme>(storedTheme)
+  const { subscribe, set, update } = store
 
   // Apply initial theme
   if (isBrowser) {
@@ -55,8 +57,8 @@ function createThemeStore(): ThemeStore {
   if (isBrowser) {
     const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)')
     const handleSystemThemeChange = () => {
-      const currentTheme = (localStorage.getItem(THEME_KEY) as Theme) || THEMES.SYSTEM
-      if (currentTheme === THEMES.SYSTEM) {
+      // The store, not storage: with site storage blocked the choice lives only here.
+      if (get(store) === THEMES.SYSTEM) {
         applyTheme(THEMES.SYSTEM)
       }
     }
@@ -67,7 +69,7 @@ function createThemeStore(): ThemeStore {
     subscribe,
     set: (newTheme: Theme) => {
       if (isBrowser) {
-        localStorage.setItem(THEME_KEY, newTheme)
+        writeStored(THEME_KEY, newTheme)
         applyTheme(newTheme)
       }
       set(newTheme)

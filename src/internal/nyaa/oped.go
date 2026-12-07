@@ -159,6 +159,9 @@ func ScrapNyaaForOPED(title string, trustedOnly bool) ([]TorrentResult, error) {
 	if query == "" {
 		return nil, nil
 	}
+	// The words left out of a release name are left out of the title too: kept there, "Spice and
+	// Wolf" and "takt op.Destiny" had a title word no release name could hold.
+	titleQuery := reOPEDWords.ReplaceAllString(query, " ")
 	var results []TorrentResult
 	var firstErr error
 	answered := false
@@ -172,7 +175,7 @@ func ScrapNyaaForOPED(title string, trustedOnly bool) ([]TorrentResult, error) {
 		}
 		answered = true
 		for _, r := range listRows(doc, "") {
-			if r.Name == "" || ShouldIgnore(r.Name) || titleVerdict(reOPEDWords.ReplaceAllString(r.Name, " "), query, activeUnsureBand) != MatchSure {
+			if r.Name == "" || ShouldIgnore(r.Name) || titleVerdict(reOPEDWords.ReplaceAllString(r.Name, " "), titleQuery, activeUnsureBand) != MatchSure {
 				continue
 			}
 			tr := r.result(Scope{})

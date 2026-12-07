@@ -1,5 +1,5 @@
 <script lang="ts">
-  // PulseDot — spec §6 (Fase 2). 2.4s ease-in-out infinite keyframe animation, opacity 1->.35,
+  // PulseDot — spec §6 (Phase 2). 2.4s ease-in-out infinite keyframe animation, opacity 1->.35,
   // scale 1->.82. Spec is explicit this is ONLY for "alive"/live indicators (e.g. daemon
   // running, WebSocket connected) — do not reach for it as generic decoration. Purely
   // decorative (`aria-hidden`): whatever text conveys "live" ("Ao vivo", "Rodando", ...) lives

@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -275,16 +276,16 @@ func TestGetNowLeavesAnEpisodeWithARecordAlone(t *testing.T) {
 // Get now is refused for an episode the app isn't waiting for: downloaded or blocked.
 func TestGetEpisodeNowRefusesAnEpisodeNotWaiting(t *testing.T) {
 	fm, backend, _ := findAgainSetup(t, files.EpisodeStruct{AnimeID: 42, EpisodeNumber: 1, EpisodeHash: findOldHash})
-	if _, err := GetEpisodeNow(fm, backend, fm.configs, 42, 1); !errors.Is(err, ErrEpisodeNotWaiting) {
+	if _, err := GetEpisodeNow(context.Background(), fm, backend, fm.configs, 42, 1); !errors.Is(err, ErrEpisodeNotWaiting) {
 		t.Errorf("a downloaded episode: want ErrEpisodeNotWaiting, got %v", err)
 	}
 	fm.blocked = []files.EpisodeKey{{AnimeID: 42, Episode: 2}}
-	if _, err := GetEpisodeNow(fm, backend, fm.configs, 42, 2); !errors.Is(err, ErrEpisodeNotWaiting) {
+	if _, err := GetEpisodeNow(context.Background(), fm, backend, fm.configs, 42, 2); !errors.Is(err, ErrEpisodeNotWaiting) {
 		t.Errorf("a blocked episode: want ErrEpisodeNotWaiting, got %v", err)
 	}
 	// An anime the last check didn't follow: its record would be the check's to delete.
 	RememberCheckedAnimes(nil)
-	if _, err := GetEpisodeNow(fm, backend, fm.configs, 42, 3); !errors.Is(err, ErrEpisodeNotWaiting) {
+	if _, err := GetEpisodeNow(context.Background(), fm, backend, fm.configs, 42, 3); !errors.Is(err, ErrEpisodeNotWaiting) {
 		t.Errorf("an anime the check doesn't follow: want ErrEpisodeNotWaiting, got %v", err)
 	}
 	// A watched episode: the check starts after it.
@@ -292,7 +293,7 @@ func TestGetEpisodeNowRefusesAnEpisodeNotWaiting(t *testing.T) {
 	followed.Progress = 3
 	RememberCheckedAnimes([]anilist.MediaList{followed})
 	t.Cleanup(func() { RememberCheckedAnimes(nil) })
-	if _, err := GetEpisodeNow(fm, backend, fm.configs, 42, 3); !errors.Is(err, ErrEpisodeNotWaiting) {
+	if _, err := GetEpisodeNow(context.Background(), fm, backend, fm.configs, 42, 3); !errors.Is(err, ErrEpisodeNotWaiting) {
 		t.Errorf("a watched episode: want ErrEpisodeNotWaiting, got %v", err)
 	}
 }

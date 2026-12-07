@@ -50,9 +50,21 @@ ticks without two timers. All are cleared on unmount.
 The one disk read in `List`/`Get` is `withMoveProgress`, and only for a torrent qBittorrent is
 moving into the library; it runs outside the lock.
 
+**Nothing under the backend's lock touches the disk (2026-12-07).** A failed torrent's
+`StopError` looks at its download root and incomplete folder, and a folder on a network share can
+hang a stat: under `QBitBackend.mu` that froze every `List`/`Get` (the API's torrent list, the
+pass) until the share answered. The poll works the stop errors out after it lets go of the lock
+and keeps them in `stopErrs`; `List`/`Get` read them, and fall back on what qBittorrent's state
+says (`stateStopError`, no folder check) for a failed torrent the poll hasn't looked at yet, for at
+most one poll. `guardStaging` takes the lock twice, with its folder checks in between, and
+`applyPlacement` checks the folders before it takes it. Pinned by
+`TestQBit_AHungFolderDoesNotHoldTheClientLock`.
+
 **Don't "fix" by:**
 - Asking qBittorrent from `List`/`Get`, or calling `Files` from the list endpoint.
 - Moving the poll to the WebSocket without gating it on connected clients.
 - Deriving `Completed` from qBittorrent's state.
 - Exposing qBittorrent's state string instead of the slug.
 - Dropping the piece-ratio fallback.
+- Calling `stopError` (or anything that stats) from `toInfoLocked`, or merging `guardStaging`'s
+  two lock sections into one: a hung share freezes the backend again.

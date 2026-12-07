@@ -23,11 +23,13 @@ import (
 	"fmt"
 	"github.com/taurzon5/Nyaanchiver/src/internal/anilist"
 	"github.com/taurzon5/Nyaanchiver/src/internal/api"
+	"github.com/taurzon5/Nyaanchiver/src/internal/auth"
 	"github.com/taurzon5/Nyaanchiver/src/internal/browser"
 	"github.com/taurzon5/Nyaanchiver/src/internal/daemon"
 	"github.com/taurzon5/Nyaanchiver/src/internal/datadir"
 	"github.com/taurzon5/Nyaanchiver/src/internal/diagnostics"
 	"github.com/taurzon5/Nyaanchiver/src/internal/files"
+	"github.com/taurzon5/Nyaanchiver/src/internal/instance"
 	"github.com/taurzon5/Nyaanchiver/src/internal/logger"
 	"github.com/taurzon5/Nyaanchiver/src/internal/notifications"
 	"github.com/taurzon5/Nyaanchiver/src/internal/nyaa"
@@ -54,13 +56,14 @@ func getEnvironment() string {
 	return env
 }
 
+// getPort is the API's listen address from PORT: a bare port ("8091") listens on every address, a
+// host and port ("127.0.0.1:8091") on that host only.
 func getPort() string {
-	port := os.Getenv("PORT")
+	port := strings.TrimSpace(os.Getenv("PORT"))
 	if port == "" {
 		return ":8091"
 	}
-	// Ensure port starts with : if not already present
-	if !strings.HasPrefix(port, ":") {
+	if !strings.Contains(port, ":") {
 		return ":" + port
 	}
 	return port
@@ -118,6 +121,40 @@ func removePIDFile() error {
 	}
 
 	return nil
+}
+
+// claimDataDir makes this process the data folder's daemon: it takes the folder's lock, then writes
+// daemon.pid right away, since the CLI signals the PID that file names while the lock is held. A
+// second daemon (the menu entry while the service runs) is refused before it writes anything, the
+// PID file included (decisions/255). release removes the PID file, then drops the lock.
+//
+// warnErr is not fatal: a PID file that couldn't be written, or a folder the system can't lock (a
+// network file system without locks), where the daemon runs as it did before the lock existed.
+func claimDataDir() (release func(), warnErr error, err error) {
+	dir, err := datadir.Path()
+	if err != nil {
+		return nil, nil, err
+	}
+	unlock, lockErr := instance.Lock(dir)
+	if errors.Is(lockErr, instance.ErrHeld) {
+		running := ""
+		if pid, readErr := os.ReadFile(filepath.Join(dir, pidFileName)); readErr == nil {
+			running = fmt.Sprintf(" (pid %s)", strings.TrimSpace(string(pid)))
+		}
+		return nil, nil, fmt.Errorf("another daemon is already running on %s%s: stop it first, or open its web UI", dir, running)
+	}
+	if lockErr != nil {
+		unlock = func() {}
+		lockErr = fmt.Errorf("a second daemon on this data folder won't be noticed: %w", lockErr)
+	}
+	pidErr := createPIDFile()
+	release = func() {
+		if err := removePIDFile(); err != nil {
+			logger.Logger.Warn().Err(err).Msg("Failed to remove PID file")
+		}
+		unlock()
+	}
+	return release, errors.Join(lockErr, pidErr), nil
 }
 
 // shouldShowTray: the tray needs a desktop, the same test the browser opens use (daemon.HasDisplay).
@@ -233,6 +270,16 @@ func main() {
 		return
 	}
 
+	// One daemon per data folder (decisions/255). First of all: a second daemon, such as the menu
+	// entry while the service runs, leaves before it touches the crash file, the log or daemon.pid.
+	// After the --debug-anime branch, which runs beside a daemon and takes no lock.
+	releaseDataDir, claimWarning, err := claimDataDir()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Not starting: %v\n", err)
+		os.Exit(1)
+	}
+	defer releaseDataDir()
+
 	// Before anything else that can panic. After the --debug-anime branch, which promises not to
 	// touch the data dir.
 	crashPromoted, crashCaptureErr := startCrashCapture()
@@ -246,18 +293,9 @@ func main() {
 	if crashCaptureErr != nil {
 		logger.Logger.Warn().Err(crashCaptureErr).Msg("Crash capture is off; a panic will only reach stderr")
 	}
-
-	// Create PID file when daemon starts
-	if err := createPIDFile(); err != nil {
-		logger.Logger.Warn().Err(err).Msg("Failed to create PID file, continuing anyway")
+	if claimWarning != nil {
+		logger.Logger.Warn().Err(claimWarning).Msg("Failed to lock the data folder or write the PID file, continuing anyway")
 	}
-
-	// Ensure PID file is removed on exit
-	defer func() {
-		if err := removePIDFile(); err != nil {
-			logger.Logger.Warn().Err(err).Msg("Failed to remove PID file")
-		}
-	}()
 
 	fileManager, err := files.NewDefaultFileManager()
 	if err != nil {
@@ -270,6 +308,11 @@ func main() {
 	// Before anything can rewrite config.json without the key: which client an install ran before
 	// rain was dropped decides what RetireRain does with its records.
 	legacyClient := fileManager.LegacyTorrentClient()
+	// An unreadable config.json stops the start before anything runs on the defaults in its place
+	// (decisions/254). The error names the file and the line.
+	if _, err := fileManager.LoadConfigs(); err != nil {
+		logger.Logger.Fatal().Err(err).Msg("Not starting: config.json can't be read")
+	}
 
 	// AniList cache on disk. Before anything that talks to AniList: it's what keeps the screens and
 	// the pass standing while it's down, restart included.
@@ -402,6 +445,20 @@ func main() {
 	apiServer.Librarian = librarian
 	apiServer.DataDir = dataDir
 
+	// The login (decisions/234). A file that can't be read stops the start: running without the
+	// account would offer the setup page to whoever comes first.
+	authStore, err := auth.Open(dataDir)
+	if err != nil {
+		logger.Logger.Fatal().Err(err).Msg("Failed to read the login")
+	}
+	apiServer.Auth = authStore
+	// Warn, not Info: in production only warnings reach journalctl and docker logs (decisions/225),
+	// which is where the setup page sends the user for the code.
+	if code := authStore.SetupCode(); code != "" {
+		logger.Logger.Warn().Str("setup_code", code).
+			Msg("No login account yet: open the web UI to create it. From another machine (or through Docker) it asks for this setup code")
+	}
+
 	// The in-app browser, started on demand from its page, and what its add-on gathers.
 	browserDir := filepath.Join(dataDir, "browser")
 	apiServer.Browser = browser.NewManager(browserDir, browser.AppURL(apiPort), func() browser.Settings {
@@ -473,6 +530,7 @@ func main() {
 	var trayManager *tray.TrayManager
 	if shouldShowTray() {
 		trayManager = tray.NewTrayManager(apiPort)
+		trayManager.SetInternalToken(authStore.InternalToken())
 		trayManager.Start()
 		logger.Logger.Info().Msg("System tray icon started")
 	}

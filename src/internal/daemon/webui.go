@@ -17,13 +17,23 @@ const defaultAPIPort = "8091"
 // It exists because that conversion was already written in three places (the verification
 // pass, the tray and the first-run boot) and the newest one forgot TrimPrefix. One function.
 //
+// PORT can also carry a host ("127.0.0.1:8091"): the server then listens there only, so the URL
+// uses that host; an address that listens everywhere ("", 0.0.0.0, ::) is localhost.
+//
 // route comes in as-is ("/#/status", "/api/v1/check", "" for the root).
 func WebUIURL(port, route string) string {
+	host := "localhost"
+	if h, p, err := net.SplitHostPort(port); err == nil {
+		port = p
+		if h != "" && h != "0.0.0.0" && h != "::" {
+			host = h
+		}
+	}
 	port = strings.TrimPrefix(port, ":")
 	if port == "" {
 		port = defaultAPIPort
 	}
-	return fmt.Sprintf("http://localhost:%s%s", port, route)
+	return "http://" + net.JoinHostPort(host, port) + route
 }
 
 // WaitForListener waits for the port to accept a connection, until timeout.

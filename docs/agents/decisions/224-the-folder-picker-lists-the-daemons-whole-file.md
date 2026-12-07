@@ -18,9 +18,9 @@ container's, a file system the browser can't see.
 
 - **The whole file system.** The library can be anywhere, and a picker limited to the configured
   folders couldn't pick a first one. Whoever reaches the app can already set the library, the
-  incomplete folder and qBittorrent's paths to anything (the app has no login, see
-  [#143](143-the-qbittorrent-password-and-api-key-come-back.md) and
-  [app-login.md](../../backlog/app-login.md)), so folder names give nothing more away. Hidden folders are left out to keep the list readable, not as a barrier.
+  incomplete folder and qBittorrent's paths to anything (behind the login of
+  [#234](234-the-app-has-one-login-account-in-authjson-signed.md), but the same person; see also
+  [#143](143-the-qbittorrent-password-and-api-key-come-back.md)), so folder names give nothing more away. Hidden folders are left out to keep the list readable, not as a barrier.
 - **Listing writes nothing.** A probe file written into every folder the picker passes through
   would touch folders the user only looked at: network shares, other apps' folders, read-only
   mounts that log the attempt. `access(2)` answers without writing. Saving a folder still probes

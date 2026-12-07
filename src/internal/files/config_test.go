@@ -37,7 +37,7 @@ func TestShokoPathMap(t *testing.T) {
 		"/mnt/media/movies":     "/data/movies",
 		"/mnt/mediax":           "/mnt/mediax", // a prefix of the name, not a folder
 		"/srv/other":            "/srv/other",
-		"/mnt/win/Show":         `D:\Anime/Show`,
+		"/mnt/win/Show":         `D:\Anime\Show`, // Shoko's separators (decisions/248)
 	} {
 		if got := c.ShokoPath(app); got != want {
 			t.Errorf("ShokoPath(%q) = %q, want %q", app, got, want)
@@ -46,7 +46,7 @@ func TestShokoPathMap(t *testing.T) {
 	if got := c.AppPathFromShoko("/import/"); got != "/mnt/media/anime" {
 		t.Errorf("AppPathFromShoko(/import/) = %q", got)
 	}
-	if got := c.AppPathFromShoko(`D:\Anime\Show`); got != `/mnt/win\Show` {
+	if got := c.AppPathFromShoko(`D:\Anime\Show`); got != "/mnt/win/Show" {
 		t.Errorf("AppPathFromShoko(windows) = %q", got)
 	}
 	for _, tc := range []struct {
@@ -178,5 +178,93 @@ func TestLoadConfigsAddsTheLanguageCriterionOnce(t *testing.T) {
 	saved, _ := os.ReadFile(path)
 	if strings.Count(string(saved), `"languages"`) != 3 {
 		t.Errorf("the upgrade was not saved: %s", saved)
+	}
+}
+
+// A config.json that doesn't parse is the user's settings, a trailing comma away from working: the
+// load refuses with the file and the place, and never writes the defaults over it (decisions/254).
+func TestUnreadableConfigIsRefusedAndKept(t *testing.T) {
+	for name, body := range map[string]string{
+		"trailing comma": "{\n  \"check_interval\": 10,\n  \"qbittorrent_password\": \"secret\",\n}\n",
+		"wrong type":     "{\n  \"check_interval\": \"ten\"\n}\n",
+		"empty":          "  \n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			path := filepath.Join(dir, "config.json")
+			if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			_, err := newTestManagerIn(t, dir).LoadConfigs()
+			if err == nil {
+				t.Fatal("an unreadable config.json loaded")
+			}
+			if !strings.Contains(err.Error(), path) {
+				t.Errorf("the error doesn't name the file: %v", err)
+			}
+			if saved, _ := os.ReadFile(path); string(saved) != body {
+				t.Errorf("config.json was rewritten:\n%s", saved)
+			}
+			if _, err := os.Stat(path + ".tmp"); !os.IsNotExist(err) {
+				t.Errorf("a temp file was left: %v", err)
+			}
+		})
+	}
+}
+
+// The place of a syntax or type error is given as line and column, for an editor.
+func TestUnreadableConfigNamesTheLine(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.json")
+	body := "{\n  \"check_interval\": 10,\n  \"min_seeders\": 3,\n}\n"
+	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, err := newTestManagerIn(t, dir).LoadConfigs()
+	if err == nil || !strings.Contains(err.Error(), "line 4, column 1") {
+		t.Errorf("want the closing brace's line 4, column 1, got %v", err)
+	}
+	body = "{\n  \"check_interval\": \"ten\"\n}\n"
+	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, err = newTestManagerIn(t, dir).LoadConfigs()
+	if err == nil || !strings.Contains(err.Error(), "line 2,") {
+		t.Errorf("want the value's line 2, got %v", err)
+	}
+}
+
+// The --debug-anime run reads the real data folder beside a daemon that may be of another version:
+// LoadConfigs writes nothing there, neither the defaults of a missing file nor a migration, and a
+// save is refused (decisions/218, decisions/254).
+func TestReadOnlyRunNeverWritesConfig(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.json")
+	m := newTestManagerIn(t, dir)
+	m.readOnly = true
+	if _, err := m.LoadConfigs(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("a missing config.json was created: %v", err)
+	}
+
+	old := `{"check_interval": 10, "episode_retry_limit": 0, "anilist_username": "someone", "torrent_client": "qbittorrent", "priorities": {"bd": {"criteria_order": ["health"]}}}`
+	if err := os.WriteFile(path, []byte(old), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	c, err := m.LoadConfigs()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.EpisodeRetryLimit != 1 || len(c.AnilistUsernames) != 1 || c.Priorities.BD.CriteriaOrder[0] != "language" {
+		t.Errorf("the migrations should still apply in memory: retry %d, accounts %v, bd %v",
+			c.EpisodeRetryLimit, c.AnilistUsernames, c.Priorities.BD.CriteriaOrder)
+	}
+	if err := m.SaveConfigs(c); err == nil {
+		t.Error("a save in the read-only run succeeded")
+	}
+	if saved, _ := os.ReadFile(path); string(saved) != old {
+		t.Errorf("config.json was rewritten:\n%s", saved)
 	}
 }

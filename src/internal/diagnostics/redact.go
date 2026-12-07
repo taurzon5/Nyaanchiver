@@ -30,6 +30,10 @@ var keyClasses = map[string]keyClass{
 
 	"remote_addr": drop,
 
+	// The login (decisions/234): the setup code makes the account, so a bug report never carries
+	// it; the mode is one of two words.
+	"setup_code": drop, "mode": keep,
+
 	// Trace ids and what the log level switch writes (decisions/222).
 	"check_id": keep, "search_id": keep, "request_id": keep, "log_level": keep, "answered": keep,
 

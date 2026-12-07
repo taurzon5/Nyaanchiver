@@ -170,23 +170,36 @@ jobs:
       # The notes list the commits since the previous tag, by type. GitHub's generated notes list
       # merged pull requests only, and this repo commits straight to master: they held the compare
       # link alone. The release skill replaces these with written notes once the release is out.
+      # A stable release counts from the last stable tag, so v0.2.2 after its rcs lists all that
+      # went out since v0.2.1; an rc counts from the last tag of any kind, the rc before included.
       - name: Write release notes
         run: |
           TAG="$GITHUB_REF_NAME"
-          PREV=$(git describe --tags --abbrev=0 "${TAG}^" 2>/dev/null || true)
+          case "$TAG" in
+            *-*) PREV=$(git describe --tags --abbrev=0 "${TAG}^" 2>/dev/null || true) ;;
+            *) PREV=$(git describe --tags --abbrev=0 --exclude='*-*' "${TAG}^" 2>/dev/null || true) ;;
+          esac
           RANGE="${PREV:+$PREV..}$TAG"
           git log --no-merges --format='%s' "$RANGE" | grep -v '^chore: update download links' > subjects.txt || true
+          BREAKING='^[a-z]+(\([^)]*\))?!:'
+          FEATURE='^feat(\([^)]*\))?:'
+          FIX='^fix(\([^)]*\))?:'
+          # A title, then grep's options and pattern. Every subject it picks becomes a bullet, its type
+          # dropped when it has one.
           section() {
-            lines=$(grep -E "$2" subjects.txt | sed -E 's/^[a-z]+(\([^)]*\))?!?: */- /') || true
+            title=$1
+            shift
+            lines=$(grep "$@" subjects.txt | sed -E 's/^[a-z]+(\([^)]*\))?!?: *//; s/^/- /') || true
             if [ -n "$lines" ]; then
-              printf '## %s\n\n%s\n\n' "$1" "$lines"
+              printf '## %s\n\n%s\n\n' "$title" "$lines"
             fi
           }
           {
-            section "Breaking changes" '^[a-z]+(\([^)]*\))?!:'
-            section "Features" '^feat(\([^)]*\))?:'
-            section "Fixes" '^fix(\([^)]*\))?:'
-            section "Other changes" '^(docs|refactor|test|chore|perf|build|ci)(\([^)]*\))?:'
+            section "Breaking changes" -E "$BREAKING"
+            section "Features" -E "$FEATURE"
+            section "Fixes" -E "$FIX"
+            # Everything else, a subject with no known type too (a revert, style:, no type at all).
+            section "Other changes" -Ev "$BREAKING|$FEATURE|$FIX"
             if [ -n "$PREV" ]; then
               printf '**Full Changelog**: %s/%s/compare/%s...%s\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$PREV" "$TAG"
             fi

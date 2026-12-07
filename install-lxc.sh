@@ -173,7 +173,9 @@ EOF
 	elif [ ! -f "$conf" ]; then
 		# First install: the WebUI's sign-in is set before qBittorrent ever starts, so it never runs
 		# with its temporary password. qBittorrent stores PBKDF2-HMAC-SHA512, 100000 rounds.
-		QBIT_PASS=$(tr -dc 'A-Za-z0-9' </dev/urandom | head -c 20)
+		# Not `tr </dev/urandom | head`: head's exit kills tr with SIGPIPE, which pipefail turns into
+		# a silent exit of the whole script.
+		QBIT_PASS=$(python3 -c 'import secrets, string; print("".join(secrets.choice(string.ascii_letters + string.digits) for _ in range(20)))')
 		umask 077
 		printf '%s\n' "$QBIT_PASS" >"$PASS_FILE"
 		umask 022
@@ -232,8 +234,9 @@ fi
 
 # Point the app at what was just installed, through its own API (the CLI).
 if [ "$QBIT" = 1 ] || [ -n "$LIBRARY" ]; then
+	# /health answers without the login (decisions/234); a release from before it has only /status.
 	for _ in $(seq 1 30); do
-		curl -fsS -o /dev/null "$API/api/v1/status" 2>/dev/null && break
+		{ curl -fsS -o /dev/null "$API/api/v1/health" 2>/dev/null || curl -fsS -o /dev/null "$API/api/v1/status" 2>/dev/null; } && break
 		sleep 1
 	done
 	# A release from before the rename (--version) names the CLI autoanimedownloader and reads AAD_.

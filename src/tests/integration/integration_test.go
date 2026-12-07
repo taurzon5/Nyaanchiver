@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 )
@@ -29,6 +30,17 @@ var (
 	testQBittorrentURL      = os.Getenv("TEST_QBITTORRENT_URL")
 	testQBittorrentPassword = os.Getenv("TEST_QBITTORRENT_PASSWORD")
 )
+
+var apiKeyOnce sync.Once
+
+// apiKeyTransport adds the API key to every request the suite sends through http.DefaultClient.
+type apiKeyTransport struct{ key string }
+
+func (t apiKeyTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	r = r.Clone(r.Context())
+	r.Header.Set("X-Api-Key", t.key)
+	return http.DefaultTransport.RoundTrip(r)
+}
 
 func getEnvOrDefault(key, defaultValue string) string {
 	if value := os.Getenv(key); value != "" {
@@ -63,6 +75,13 @@ func requireDaemon(t *testing.T) {
 	if testQBittorrentURL == "" {
 		t.Skip("TEST_QBITTORRENT_URL not set — the suite points the daemon at a qBittorrent, the mock one in docker-compose.test.yml")
 	}
+	// The daemon's login (decisions/234): every request of the suite sends the API key of
+	// testdata/auth.json, which docker-compose.test.yml mounts into the daemon.
+	key := os.Getenv("DAEMON_API_KEY")
+	if key == "" {
+		t.Skip("DAEMON_API_KEY not set — the daemon's login needs it (docker-compose.test.yml sets it)")
+	}
+	apiKeyOnce.Do(func() { http.DefaultClient.Transport = apiKeyTransport{key: key} })
 	// probeDaemon before waitForDaemon is deliberate, not redundant: it separates "nothing
 	// is listening" (skip immediately) from "listening but not ready" (worth waiting 30s
 	// for). Without it, a typo'd DAEMON_URL costs 30 seconds per test.

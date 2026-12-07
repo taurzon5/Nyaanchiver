@@ -81,6 +81,36 @@ func TestParseRelease(t *testing.T) {
 	}
 }
 
+// A tag that lists the audio tracks by language is read for those languages: a dub tag naming
+// Japanese is dual, a DUAL tag naming Portuguese isn't English, and a dual audio marker inside the
+// tag keeps Japanese. A tag that names subtitles too, or no language, is read as before.
+func TestAudioLanguageTags(t *testing.T) {
+	for name, want := range map[string][]string{
+		"[TekkenQ8] Your Name. (2016) [BD 1080p] [Dub - Japanese , English , Arabic] [Sub - English , Japanese , Arabic]": {"ja", "en", "multi"},
+		"[Fuchs] Mushoku Tensei - S02 (BD 1080p x265 Opus 2.0) (Japanese, German/Deutsch, English Dubs)":                  {"ja", "en", "multi"},
+		"[Anitsu] Dungeon Meshi S01E01 [BD 1080p x264 E-AC-3 Opus] [DUAL JPN PT-BR] [SUB PT-BR ENG]":                      {"ja", "multi"},
+		"your.name.2160p.BluRay.Remux.FLAC5.1.H265-CTR.mkv (Kimi no Na wa) (English Dubbed Dual Audio)":                   {"ja", "en"},
+		"[luchotaq] COWBOY BEBOP 1440p - (AUDIO ENG - LAT - JPN) (2000s DUB) LOCOMOTION":                                  {"ja", "en"},
+		"[Group] Show - 01 [1080p] (Dual Audio, English Subs)":                                                            {"ja", "en"},
+		"[EMBER] Mushoku Tensei S01 [1080p] [HEVC WEBRip] (Dual Audio) (Batch)":                                           {"ja", "en"},
+		"[Group] Show - 01 [720p] (Japanese Dub)":                                                                         {"ja"},
+		"[Group] Show - 01 [720p][English Dub]":                                                                           {"en"},
+		"Show - 01 English Dubs 1080p":                                                                                    {"en"},
+		"[Group] Show - 01 [1080p] [Sub - English , Japanese , Arabic]":                                                   nil,
+		// A subtitle marker in the tag isn't an audio language.
+		"[Group] Show - 01 [1080p] (Dual Audio, VOSTFR)": {"ja", "en"},
+		// Underscores read as spaces, as for the other tags.
+		"[Coalgirls]_Title_[Dual_Audio]_(1920x1080_Blu-Ray_FLAC)": {"ja", "en"},
+		"Title_S01_1080p_BluRay_DUAL_x264":                        {"ja", "en"},
+		"[Group]_Title_-_01_[English_Dub]_[720p]":                 {"en"},
+		"[Group]_Title_-_01_[Dub_-_Japanese_,_English]":           {"ja", "en"},
+	} {
+		if got := audioLanguages(name); !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: audio %v, want %v", name, got, want)
+		}
+	}
+}
+
 // The extractor fixes the spec planned: AVC is H.264, Opus is read, a (Group) name has a group, and
 // a scene name's -GROUP is its group, but WEB-DL's DL isn't. The ranking's audio reading is
 // otherwise as it was: E-AC-3 still reads as AC3 there and DTS as nothing (decisions/150), while

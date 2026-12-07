@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect } from './fixtures'
 import type { Page } from '@playwright/test'
 import { makeStatusResponse } from './helpers.js'
 
@@ -166,7 +166,7 @@ test('deep link arrives with search, filter and sort already applied', async ({ 
   await expect(rows.nth(1)).toContainText('30%')
 })
 
-// Spec §9.3 keeps the whole view state in the URL — and Fase 5 adds the accordion to it, so a
+// Spec §9.3 keeps the whole view state in the URL — and Phase 5 adds the accordion to it, so a
 // collapsed group survives a reload/share the same way search, filter and sort already did.
 test('collapsing a group is reflected in the querystring and survives a reload', async ({ page }) => {
   await mockTorrentsList(page)

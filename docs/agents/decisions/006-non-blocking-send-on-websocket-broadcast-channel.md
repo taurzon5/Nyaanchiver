@@ -12,3 +12,9 @@
 `browser_gathered` the same way. Its callers can't block either: `browser.Manager.notify` runs on
 the browser's start, stop and every viewer joining or leaving the proxy, and `handleBrowserPages`
 answers the gathering add-on, which posts every page browsed.
+
+**Amendment (see [#234](234-the-app-has-one-login-account-in-authjson-signed.md)):** the non-blocking send now lives in `send`, which both
+`NotifyStateChange` and `Broadcast` call, and which also drops a message once `Close` has run. The
+broadcast channel is never closed: `Close` closes `done`, which stops `broadcastLoop`. Don't
+"fix" by closing the broadcast channel again at shutdown: a status change or a browser event racing
+the shutdown would send on a closed channel and panic.

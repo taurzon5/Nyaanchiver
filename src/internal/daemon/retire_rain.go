@@ -24,10 +24,11 @@ const (
 )
 
 // pendingRainRetirement is RetireRain's retry, set while it hasn't succeeded: the verification pass
-// runs it before anything reads the torrents, as MigrateAnimeIDsToMedia does.
+// runs it before anything reads the torrents, as MigrateAnimeIDsToMedia does. It takes the running
+// backend: by then the backend holds the placements (keepRainPlacements).
 var pendingRainRetirement struct {
 	sync.Mutex
-	retry func() error
+	retry func(backend torrents.TorrentBackend) error
 }
 
 // RetireRain is the first start without the built-in client (decisions/021): its torrents are
@@ -53,33 +54,35 @@ var pendingRainRetirement struct {
 // A failure is returned and kept for the pass to retry; the pass refuses to run until it worked,
 // since a pass reading rain's records as missing would download the whole library again.
 func RetireRain(fm FileManagerInterface, dataDir, legacyClient string) error {
-	err := retireRain(fm, dataDir, legacyClient)
+	err := retireRain(fm, dataDir, legacyClient, nil)
 	pendingRainRetirement.Lock()
 	defer pendingRainRetirement.Unlock()
 	if err != nil {
-		pendingRainRetirement.retry = func() error { return retireRain(fm, dataDir, legacyClient) }
+		pendingRainRetirement.retry = func(backend torrents.TorrentBackend) error {
+			return retireRain(fm, dataDir, legacyClient, backend)
+		}
 	} else {
 		pendingRainRetirement.retry = nil
 	}
 	return err
 }
 
-// retryRainRetirement runs RetireRain again when it failed at boot. nil when there is nothing left
-// to do.
-func retryRainRetirement() error {
+// retryRainRetirement runs RetireRain again when it failed at boot, with the running backend (nil
+// when there is none). nil when there is nothing left to do.
+func retryRainRetirement(backend torrents.TorrentBackend) error {
 	pendingRainRetirement.Lock()
 	defer pendingRainRetirement.Unlock()
 	if pendingRainRetirement.retry == nil {
 		return nil
 	}
-	if err := pendingRainRetirement.retry(); err != nil {
+	if err := pendingRainRetirement.retry(backend); err != nil {
 		return err
 	}
 	pendingRainRetirement.retry = nil
 	return nil
 }
 
-func retireRain(fm FileManagerInterface, dataDir, legacyClient string) error {
+func retireRain(fm FileManagerInterface, dataDir, legacyClient string, backend torrents.TorrentBackend) error {
 	session := filepath.Join(dataDir, rainSessionFile)
 	if _, err := os.Stat(session); errors.Is(err, fs.ErrNotExist) {
 		return nil
@@ -109,7 +112,7 @@ func retireRain(fm FileManagerInterface, dataDir, legacyClient string) error {
 			logger.Logger.Warn().Int("anime_id", ep.AnimeID).Str("anime", ep.AnimeName).Int("episode", ep.EpisodeNumber).Str("hash", ep.EpisodeHash).
 				Msg("The built-in client had not finished this download; it is dropped and fetched again with qBittorrent")
 		}
-		if err := torrents.KeepPlacements(dataDir, keep); err != nil {
+		if err := keepRainPlacements(dataDir, backend, keep); err != nil {
 			return fmt.Errorf("keeping the files of the built-in client's unfinished downloads: %w", err)
 		}
 		if len(released) > 0 {
@@ -131,6 +134,23 @@ func retireRain(fm FileManagerInterface, dataDir, legacyClient string) error {
 
 	if err := os.Rename(session, filepath.Join(dataDir, rainRetiredFile)); err != nil {
 		return fmt.Errorf("retiring the built-in client's session: %w", err)
+	}
+	return nil
+}
+
+// keepRainPlacements marks the placements of these hashes Kept. At boot no backend runs yet, and
+// the mark goes into the data dir's table, which the backend reads when it opens. Retried by a pass,
+// the running backend holds the placements: a second store over its table would write a mark the
+// backend never sees, and the same pass's orphan sweep would delete the files it was meant to keep.
+// So the mark goes through the backend (decisions/021).
+func keepRainPlacements(dataDir string, backend torrents.TorrentBackend, hashes []string) error {
+	if backend == nil {
+		return torrents.KeepPlacements(dataDir, hashes)
+	}
+	for _, h := range hashes {
+		if err := backend.SetPlacementKept(h, true); err != nil {
+			return err
+		}
 	}
 	return nil
 }

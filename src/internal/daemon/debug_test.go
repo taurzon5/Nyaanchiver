@@ -25,6 +25,7 @@ func (m *debugMockFileManager) SaveConfigs(config *files.Config) error          
 func (m *debugMockFileManager) LoadSavedEpisodes() ([]files.EpisodeStruct, error)       { return nil, nil }
 func (m *debugMockFileManager) SaveEpisodesToFile(episodes []files.EpisodeStruct) error { return nil }
 func (m *debugMockFileManager) UpsertEpisodes(episodes []files.EpisodeStruct) error     { return nil }
+func (m *debugMockFileManager) RekeyEpisodes(map[int]int) (int, error)                  { return 0, nil }
 func (m *debugMockFileManager) DeleteEpisodesFromFile(keys []files.EpisodeKey) error    { return nil }
 func (m *debugMockFileManager) DeleteEmptyFolders(a string) error                       { return nil }
 func (m *debugMockFileManager) LoadBlockedEpisodes() ([]files.EpisodeKey, error)        { return nil, nil }
@@ -44,6 +45,12 @@ func (m *debugMockFileManager) SaveAnimeSettings(id int, s files.AnimeSettings) 
 func (m *debugMockFileManager) LoadStandaloneAnimes() ([]int, error)                  { return nil, nil }
 func (m *debugMockFileManager) AddStandaloneAnime(int) error                          { return nil }
 func (m *debugMockFileManager) RemoveStandaloneAnime(int) error                       { return nil }
+
+func (m *debugMockFileManager) UpdateAnimeSettings(id int, change func(*files.AnimeSettings) bool) (files.AnimeSettings, error) {
+	s := m.settings[id]
+	change(&s)
+	return s, nil
+}
 
 func TestRunAnimeDebug_NoNyaaResults_NoError(t *testing.T) {
 	anilistJSON := `{"data": {"Page": {"mediaList": [{"id": 1, "status": "CURRENT", "progress": 0, "media": {

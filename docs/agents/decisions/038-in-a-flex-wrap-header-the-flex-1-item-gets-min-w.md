@@ -7,3 +7,7 @@
 **Why it's right:** they are opposite problems. `min-w-0` is for an item that **contains a scroll strip** and therefore needs to be able to shrink below its content. Here the item is a neighbour of a wide box (the ↓/↑ bandwidth bar, 433px of max-content) inside a `flex-wrap` container, and a flex container's wrap decides by each item's **hypothetical main size** — which for `flex-1` (flex-basis 0%) is ~0, and `min-width` is exactly what enters that calculation. With `min-w-0` the title contributed ~0, the bar never went to the next line and the title was left with the leftovers: measured, 7 lines of subtitle at 500px and 4 at 768px, one word per line. The 240px floor pushes the bar to the next line at any width where it does not fit.
 
 **Don't "fix" by:** swapping to `min-w-0` "to match the rest of the app" (that is the bug back — decision 37's rule is for an item that hosts scroll, not for an item neighbouring wide content); solving it with a breakpoint (`flex-col sm:flex-row`) — that fixes 375px and leaves the 500–768px band squeezed, which is exactly where the symptom was worst; assuming `flex-wrap` alone already wraps the line (it wraps by hypothetical size, not by the final size after flexing).
+
+**Amendment (see [#235](235-a-pages-actions-live-in-a-header-pinned-to-the-top.md)):** the title
+block is now `components/shell/PageHeader.svelte`'s, shared by every page, so the floor (and its
+comment) lives there. Downloads, Status and an anime's page all get it.

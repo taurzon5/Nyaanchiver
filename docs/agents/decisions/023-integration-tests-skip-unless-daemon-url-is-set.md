@@ -34,3 +34,9 @@ strings are interpreted by the **daemon** container (and the mock), not the test
 **Don't "fix" by:** removing the `DAEMON_URL` gate so the tests "work" during `go test ./...`;
 giving `TEST_QBITTORRENT_URL` a default; hardcoding the config paths again; putting the default
 path back under `/tmp`.
+
+**Amendment (see [#234](234-the-app-has-one-login-account-in-authjson-signed.md)):** a third variable, `DAEMON_API_KEY`, gates the suite too:
+the daemon has a login, and the suite sends this key with every request (`apiKeyTransport`). It is
+the key of `src/tests/integration/testdata/auth.json`, which `docker-compose.test.yml` mounts into
+the daemon read-only; the compose file's `test` service and the "Run integration tests" step of
+`build.yml` both set it. Unset, the suite skips like the other two.

@@ -31,8 +31,8 @@ var familySources = map[string][]string{
 var FamilyCriteria = []string{"language", "health", "source", "codec", "fansub", "audio", "size"}
 
 // The audio language of a release, the language list's vocabulary (decisions/233): Japanese and
-// English both (Dual Audio, DUAL, MULTi), English alone (a dub), or neither marker, the Japanese
-// original most anime releases are.
+// English both (Dual Audio, DUAL, MULTi, or an audio tag naming both), English without Japanese (an
+// English dub), or anything else, the Japanese original most anime releases are included.
 const (
 	LanguageDual = "dual"
 	LanguageEN   = "en"
@@ -335,16 +335,21 @@ func resCompare(p *Priorities, a, b TorrentResult) int {
 	}
 }
 
-// sizeCompare reproduces the current rule: smaller is better, but only breaks ties when
-// the resolutions are equal (both non-nil and equal); otherwise a tie.
+// sizeCompare: smaller is better. It needs no resolution check of its own: resolution compares
+// first (compareReleases), so two releases reaching size rank the same there. Checking the
+// resolution strings again made the criterion intransitive between resolutions the list ranks
+// alike (an unread "" and an unlisted "540p"), and the pick then hung on input order. A size that
+// couldn't be read (0) comes after every read one: it can't be shown smaller, and calling it a tie
+// would break the order again (decisions/252).
 func sizeCompare(a, b TorrentResult) int {
-	if a.Resolution != nil && b.Resolution != nil && *a.Resolution == *b.Resolution {
-		switch {
-		case a.Size < b.Size:
-			return -1
-		case a.Size > b.Size:
-			return 1
-		}
+	if aRead, bRead := a.Size > 0, b.Size > 0; !aRead || !bRead {
+		return boolBetter(aRead, bRead)
+	}
+	switch {
+	case a.Size < b.Size:
+		return -1
+	case a.Size > b.Size:
+		return 1
 	}
 	return 0
 }
@@ -407,10 +412,10 @@ func UpgradeLanguage(p *Priorities, raw []byte) bool {
 	}
 	changed := false
 	for _, family := range Families {
-		if fam, ok := stored[family]; ok {
+		if fam, ok := storedKey(stored, family); ok {
 			var keys map[string]json.RawMessage
 			if json.Unmarshal(fam, &keys) == nil {
-				if v, has := keys["languages"]; has && string(v) != "null" {
+				if v, has := storedKey(keys, "languages"); has && string(v) != "null" {
 					continue
 				}
 			}
@@ -426,6 +431,21 @@ func UpgradeLanguage(p *Priorities, raw []byte) bool {
 		}
 	}
 	return changed
+}
+
+// storedKey finds key in a stored JSON object the way the decoder fills a struct field: the exact key,
+// else one in other capitals. A hand-edited "BD" or "Languages" decodes into the ranking, so it
+// must count here too.
+func storedKey(object map[string]json.RawMessage, key string) (json.RawMessage, bool) {
+	if v, ok := object[key]; ok {
+		return v, true
+	}
+	for k, v := range object {
+		if strings.EqualFold(k, key) {
+			return v, true
+		}
+	}
+	return nil, false
 }
 
 // compareReleases is the ranking (decisions/195): uncensored, then resolution, then the family's

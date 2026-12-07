@@ -102,7 +102,7 @@ func TestClearLibraryPathsAfterRootSwap_ClearsReleased(t *testing.T) {
 		{EpisodeNumber: 1, EpisodeHash: "2222222222222222222222222222222222222222", LibraryPaths: []string{"/gone/a.mkv"}, TorrentReleased: true},
 	}}
 
-	clearLibraryPathsAfterRootSwap(fm, t.TempDir())
+	clearLibraryPathsAfterRootSwap(fm, t.TempDir(), nil)
 
 	if fm.saved[0].TorrentReleased || len(fm.saved[0].LibraryPaths) != 0 {
 		t.Errorf("record must be back to not-downloaded: %+v", fm.saved[0])

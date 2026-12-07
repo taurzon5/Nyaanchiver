@@ -83,7 +83,7 @@ func firstMarkerIndex(name string) int {
 		}
 	}
 	for _, p := range reSeasonPatterns {
-		if loc := p.re.FindStringIndex(name); loc != nil && (earliest == -1 || loc[0] < earliest) {
+		if loc := seasonMatch(p, name); loc != nil && (earliest == -1 || loc[0] < earliest) {
 			earliest = loc[0]
 		}
 	}
@@ -177,12 +177,20 @@ func cjkTitleTokens(name string) []string {
 }
 
 // extractTitleTokens returns meaningful title tokens from a torrent name or anime title,
-// stripping technical metadata (resolution, codec, fansub, episode/season numbers, etc.)
-func extractTitleTokens(name string) []string {
-	return titleTokens(truncateAtFirstMarker(name))
+// stripping technical metadata (resolution, codec, fansub, episode/season numbers, etc.), and apart
+// the plain numbers it left out (titleWords).
+func extractTitleTokens(name string) (words, numbers []string) {
+	return titleWords(truncateAtFirstMarker(name))
 }
 
 func titleTokens(name string) []string {
+	words, _ := titleWords(name)
+	return words
+}
+
+// titleWords is titleTokens plus, apart, the plain numbers it leaves out as episode numbers: a
+// title made only of numbers is matched on them (titleNumbers, decisions/250).
+func titleWords(name string) (words, numbers []string) {
 	// A leading fansub tag ("[SubsPlease] ", "(Erai-raws) ") survives truncation
 	// since it sits before the marker; strip it so it doesn't count as a title token.
 	name = reLeadingBracket.ReplaceAllString(name, "")
@@ -192,18 +200,22 @@ func titleTokens(name string) []string {
 	parts := strings.Fields(cleaned)
 
 	seen := make(map[string]bool, len(parts))
-	result := make([]string, 0, len(parts))
+	words = make([]string, 0, len(parts))
 	for _, p := range parts {
 		if p == "" || seen[p] {
+			continue
+		}
+		seen[p] = true
+		if reMatchAllDigits.MatchString(p) {
+			numbers = append(numbers, p)
 			continue
 		}
 		if isTitleTechnicalToken(p) {
 			continue
 		}
-		seen[p] = true
-		result = append(result, p)
+		words = append(words, p)
 	}
-	return result
+	return words, numbers
 }
 
 func isTitleTechnicalToken(s string) bool {
@@ -300,15 +312,15 @@ func titleMatchesQuery(torrentName, query string) bool {
 	if cjkQuery := q.cjk; len(cjkQuery) > 0 {
 		return tokensMatchQuery(name.cjk, cjkQuery)
 	}
-	queryTokens := q.cut
-
-	// If query has no meaningful tokens, fall back to permissive match
+	// A title with no word of its own is matched on its numbers ("22/7"), and one with neither
+	// matches nothing: it used to match every release (decisions/250).
+	queryTokens, titleNumbers := q.queryWords()
 	if len(queryTokens) == 0 {
-		return true
+		return false
 	}
 	xOptional := xJoinerOptional(query, queryTokens)
 
-	if tokensMatchQueryX(name.cut, queryTokens, xOptional) {
+	if tokensMatchQueryX(withTitleNumbers(name.cut, name.cutNumbers, titleNumbers), queryTokens, xOptional) {
 		return true
 	}
 
@@ -316,8 +328,8 @@ func titleMatchesQuery(torrentName, query string) bool {
 	// fails is what keeps today's behavior intact: the cut at the marker is what protects a short
 	// query from sinking in the Jaccard, and EMBER's Kimetsu no Yaiba pack (3-token query) matches on
 	// the cut and never gets here.
-	for _, alt := range name.alts {
-		if tokensMatchQueryX(alt, queryTokens, xOptional) {
+	for i, alt := range name.alts {
+		if tokensMatchQueryX(withTitleNumbers(alt, name.altNumbers[i], titleNumbers), queryTokens, xOptional) {
 			return true
 		}
 	}

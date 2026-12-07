@@ -22,7 +22,8 @@ func booksCommand() *cli.Command {
 		Name:  "books",
 		Usage: "List and manage the manga and light novels the app follows",
 		Description: "Book titles are AniList manga, one-shots and light novels, followed apart from anime.\n" +
-			"Books are off until `config set books_enabled true`; titles can be added by hand either way.\n" +
+			"Books are off until `config set books_enabled true`; titles can be added by hand either way,\n" +
+			"and while off nothing downloads on its own (`books download` and `books get-now` still do).\n" +
 			"Their volumes go to the download folders of kind books (`config set download_roots …`).",
 		Flags: []cli.Flag{
 			&cli.StringSliceFlag{Name: "account", Usage: "Only titles on this account's reading list: `USER` or SOURCE:USER (anilist:alice, mal:alice); repeat for several"},

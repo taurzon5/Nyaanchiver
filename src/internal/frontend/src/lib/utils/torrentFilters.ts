@@ -3,7 +3,7 @@ import type { TorrentInfo } from '../api/client.js'
 export type SortKey = 'default' | 'name' | 'progress' | 'download_speed' | 'eta' | 'size' | 'peers'
 export type SortDir = 'asc' | 'desc'
 /**
- * `problems` and `closed` are Fase 5 additions (spec §9.3):
+ * `problems` and `closed` are Phase 5 additions (spec §9.3):
  *
  * - `problems` backs the "Problems" filter pill. It is NOT a status slug set — see
  *   `isProblemTorrent` for the definition — so it needs its own dimension instead of riding on
@@ -322,6 +322,17 @@ export function groupTorrents(list: TorrentInfo[]): TorrentGroup[] {
   }
 
   return groups.sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name))
+}
+
+/**
+ * The group's anime when the group shows every torrent that anime has, else undefined. A filter
+ * or a search can hide some of them, and deleting what is left on screen is then deleting those
+ * torrents, not the anime: a standalone's "Stop tracking" there would leave the hidden ones.
+ */
+export function wholeAnimeId(group: TorrentGroup, all: TorrentInfo[]): number | undefined {
+  if (group.animeId === undefined) return undefined
+  const animeTorrents = all.filter((t) => groupKey(t) === group.key).length
+  return group.torrents.length === animeTorrents ? group.animeId : undefined
 }
 
 /**

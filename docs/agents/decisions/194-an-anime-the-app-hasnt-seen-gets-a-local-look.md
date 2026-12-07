@@ -59,6 +59,7 @@ unless user clicks on download now".
 - giving a new anime the 1-day wait, or dropping its entry before its first search.
 
 **Amendment (see [#232](232-a-book-titles-missing-volumes-are-picked-by-the.md)):** the stored sweeps may hold English Literature rows (with books on).
-A pool's `from` is computed from the anime rows only (`animeRows`): Literature's first read goes
+A pool's `from` is computed from the anime rows only (`animeRows`, in every pool: `sweepRows`,
+`allSweepRows`, `waitRows`; `TestAnimeRows_LeaveLiteratureOut`, `TestWaitRows_LeaveLiteratureOut`): Literature's first read goes
 back the whole catch-up window, and left in, it would start the window earlier than the anime rows
 reach.

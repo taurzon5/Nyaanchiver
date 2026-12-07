@@ -1,7 +1,7 @@
 import { writable } from 'svelte/store'
 
 /**
- * `speedHistory` (spec §8, Fase 2) — the last 20 aggregated download-speed samples, feeding
+ * `speedHistory` (spec §8, Phase 2) — the last 20 aggregated download-speed samples, feeding
  * `ProgressBar`/`Sparkline` on the Status screen's speed card.
  *
  * This store does NOT poll on its own (unlike `activeTorrents.ts`): torrent data is already

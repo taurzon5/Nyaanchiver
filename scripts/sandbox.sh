@@ -13,6 +13,9 @@
 #     .sandbox/library as sparse files, so nothing real is ever downloaded
 #   - DISPLAY/WAYLAND_DISPLAY unset: no tray icon, and no browser tab opened on the desktop
 #   - a config.json is written before boot, so the first-boot onboarding is skipped
+#   - the login (decisions/234) is in its "everyone but this machine" mode, with no account, so a
+#     browser at http://localhost:$PORT opens the app as before; SANDBOX_LOGIN=1 leaves auth.json
+#     out, and the app asks to create the account and then to sign in
 #   - GitHub is a mock too (src/tests/mocks/github, latest = v99.0.0), and the daemon is built as
 #     SANDBOX_VERSION (default 0.0.1) instead of "dev", which never checks: the update badge shows
 #     up about two minutes after boot, when the first update check runs
@@ -65,6 +68,11 @@ cat > "$SANDBOX/home/.nyaanchiver/config.json" <<EOF
   "qbittorrent_manage_settings": true
 }
 EOF
+
+if [ "${SANDBOX_LOGIN:-0}" != "1" ]; then
+  printf '{\n  "mode": "disabled_for_local"\n}\n' > "$SANDBOX/home/.nyaanchiver/auth.json"
+  chmod 600 "$SANDBOX/home/.nyaanchiver/auth.json"
+fi
 
 pids=()
 cleanup() {

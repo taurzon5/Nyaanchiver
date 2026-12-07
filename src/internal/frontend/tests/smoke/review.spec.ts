@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect } from './fixtures'
 import { baseConfig, makeStatusResponse, makeTorrentsResponse } from './helpers'
 
 // Releases held for review (decisions/172) and an anime's names to match (decisions/173).

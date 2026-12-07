@@ -27,6 +27,10 @@ src/internal/
   notifications/     → Webhook template interpolation and HTTP firing. Called by daemon on the episode events and the alerts (`daemon/health.go`); by job queue on DownloadCompleted.
   logger/            → zerolog-based structured logger (console + rotating file)
   datadir/           → The data dir path (~/.nyaanchiver, %APPDATA%\.nyaanchiver) — leaf package
+  instance/          → One daemon per data folder: the lock on daemon.lock the daemon holds and the CLI probes
+                       (decisions/255)
+  cli/               → The CLI's start/stop of the daemon process (systemd user unit, else daemon.pid
+                       checked against the lock). Not the CLI's commands: those are src/cmd/cli
   env/               → NYAANCHIVER_<NAME>, then the old AAD_<NAME> — leaf package (decisions/227)
   diagnostics/       → Bug report bundle (redacted environment, config, log) and the crash file lifecycle
   tray/              → System tray icon (fyne/systray)
@@ -73,9 +77,12 @@ folder ([decisions/218](decisions/218-app-state-lives-in-one-sqlite-database-one
 | File | Location (Linux) | Purpose |
 |------|-----------------|---------|
 | `config.json` | `~/.nyaanchiver/` | User settings (Anilist usernames, paths, intervals). Stays a file on purpose: the user reads and edits it, `config set` writes it |
+| `auth.json` | `~/.nyaanchiver/` | The login (`internal/auth`): the account's name and password hash, the API key, the session secret and who must sign in. Mode 0600. **Not** in `config.json`, so `GET /config` and `config set` never reach it. Unreadable → the daemon doesn't start; missing → no account, the setup page ([decisions/234](decisions/234-the-app-has-one-login-account-in-authjson-signed.md)) |
 | `state.db` (+ `state.db-wal`, `state.db-shm` while open) | `~/.nyaanchiver/` | Every store's records, one table per store (below), opened once per data folder by `internal/state` |
 | `<name>.migrated` | `~/.nyaanchiver/` (and `sweeps/`, `nyaa-files/`, `browser/`) | The JSON state files of a version before `state.db`, each renamed after its one-time import: the import's backup and the way back for a downgrade. Nothing reads them |
 | `daemon.log` | `~/.nyaanchiver/` | Rotating log file; the rotated ones are `daemon-<time>.log.gz` beside it, as many and as old as `log_max_files` and `log_max_age_days` keep ([decisions/222](decisions/222-the-log-level-is-a-config-field-applied-while-the.md)) |
+| `daemon.lock` | `~/.nyaanchiver/` | Empty. The running daemon holds an exclusive lock on it (`instance.Lock`, taken first thing in `main`), which the system drops when the process ends: a second daemon on the folder exits before writing anything, and the CLI's `stop` trusts `daemon.pid` only while the lock is held. Never removed ([decisions/255](decisions/255-one-daemon-per-data-folder-the-daemon-holds.md)) |
+| `daemon.pid` | `~/.nyaanchiver/` | The running daemon's PID, written right after the lock and removed on exit. A crash leaves it; the free lock tells the CLI it is stale |
 | `nyaa-files/` | `~/.nyaanchiver/` | One `<nyaa id>.torrent` per `.torrent` file the found files read (`nyaa.FetchTorrentMetafile`, [decisions/215](decisions/215-a-file-already-on-disk-is-tied-to-its-nyaa.md)). The file lists that were `<nyaa id>.json` here are the `nyaa_files` table |
 | `session.db.retired` | `~/.nyaanchiver/` | The built-in client's (rain's) resume database, renamed from `session.db` by `daemon.RetireRain` at the first start without rain; its presence is what makes that pass run once. Nothing reads it: kept only in case an import is ever built. There is no `session.db` or `queue.json` any more. Not the app's `state.db` |
 | `crash.log` | `~/.nyaanchiver/` | Where the Go runtime writes a fatal panic (`debug.SetCrashOutput`, set in `main.go` before `logger.Init`). Empty on a clean run |
@@ -148,7 +155,9 @@ Windows uses `%APPDATA%\.nyaanchiver\` for **all** the config/state files above 
   startup block: `LoadConfigs` unmarshals **over** `DefaultConfig()`, so an added or removed field
   needs no migration at all, and the two legacy renames (and `library_mode: "hardlink"`, which turns
   `auto_delete_downloads` on) are detected by **shape**, in `LoadConfigs` only — `PUT /config` does
-  not repeat them. See decisions/090.
+  not repeat them. See decisions/090. What does stop the start is a `config.json` that is empty or
+  not JSON: `main` loads it once before the stores and exits with the file, line and column, and
+  nothing ever writes the defaults over it ([decisions/254](decisions/254-an-unreadable-configjson-stops-the-daemon-and-is.md)).
 - **No `save_path` migration.** `daemon.MigrateSavePath` used to move a legacy `save_path`'s torrent folders into the derived download path at boot and at the top of every pass; it was removed along with the `Config.SavePath` field. An old `config.json` still carrying the key loads (JSON ignores unknown fields) but its data is **not** moved — moving it is a manual pre-upgrade step. See decisions/031.
 
 ## API
@@ -160,6 +169,14 @@ Key endpoints:
 
 | Method | Endpoint | Handler func | File |
 |--------|----------|-------------|------|
+| `GET` | `/api/v1/health` | `handleHealth` | `endpoint_auth.go` — open (no sign-in): `{"ok":true}` and nothing else, for Docker's `HEALTHCHECK` and the installers' readiness loops ([decisions/234](decisions/234-the-app-has-one-login-account-in-authjson-signed.md)) |
+| `GET` | `/api/v1/auth/status` | `handleAuthStatus` | `endpoint_auth.go` — open: whether the account exists, whether this request is `authorized` and `via` what (`session`, `api_key`, `local`, `internal`), `local`, `setup_code_required`; `username` and `mode` only when authorized. The web UI's gate reads it. CLI `auth status` |
+| `POST` | `/api/v1/auth/setup` | `handleAuthSetup` | `endpoint_auth.go` — open while there is no account: `{username, password, setup_code}`; the code only from another machine. 201 and the session cookie; 409 `ACCOUNT_EXISTS`, 403 `INVALID_SETUP_CODE`, 429 `TOO_MANY_ATTEMPTS` (`Retry-After`). CLI `auth setup` |
+| `POST` | `/api/v1/auth/login` | `handleAuthLogin` | `endpoint_auth.go` — open: `{username, password}` → the `nyaanchiver_session` cookie (HttpOnly, SameSite=Strict, 30 days); 401 `INVALID_CREDENTIALS`, 429 `TOO_MANY_ATTEMPTS`. Web UI only: the CLI uses the API key |
+| `POST` | `/api/v1/auth/logout` | `handleAuthLogout` | `endpoint_auth.go` — open: clears the cookie. Web UI only |
+| `PUT` | `/api/v1/auth/password` | `handleAuthPassword` | `endpoint_auth.go` — `{current_password, new_password}`; the current one is needed with a session only. Signs every session out and sends the caller a new cookie. CLI `auth password` |
+| `GET/PUT` | `/api/v1/auth/settings` | `handleAuthSettings` | `endpoint_auth.go` — `mode` (`enabled`, `disabled_for_local`) and `username`. CLI `auth mode` |
+| `GET/POST` | `/api/v1/auth/api-key` | `handleAuthAPIKey` | `endpoint_auth.go` — GET reads the key, POST makes a new one. CLI `auth api-key [--regenerate]` |
 | `GET` | `/api/v1/status` | `handleStatus` | `endpoint_status.go` — there is no `torrent_client` or `torrent_client_restart` field: qBittorrent is the only client and a change to its settings applies on the next `Ensure`, with no restart. The `disk_low` threshold lives **only** on the server. It is the add-gate for a torrent of size 0: `free - reserved` against each download root's `min_free_gb` (else `min_free_disk_gb`), low when no root takes it (`daemon.DiskLow`), so the Status banner cannot disagree with what the daemon will refuse ([decisions/093](decisions/093-the-disk-guard-has-two-triggers-and-the-size-one.md)). The AniList state is written by **any** call (a pass or a frontend poll), because they all go through `sendAnilistRequest` — decisions/065 and decisions/066. `anilist.cache_saved_at` is filled in on **read**, not when the state is written: it's not a fact about AniList, it's what the banner uses to say how old the cache on screen is. `pending_crash_at` (mtime of `crash-pending.log`, `null` when there is none) is what makes the web UI offer the report screen after a crash. `latest_version`/`latest_version_url` come from `updates.Latest()` (memory, no request on read) and drive the update badge next to the version in `NavRail`/`MoreMenu` (`UpdateBadge.svelte`), read once when the shell mounts. `incomplete_disk_total`/`incomplete_disk_free` describe the `incomplete_path` drive, only when it is set and not the library's filesystem; `disk_low` covers both drives ([decisions/145](decisions/145-with-qbittorrent-a-staged-torrent-downloads-into.md)); `disks` lists every download folder's drive (`daemon.RootDisks`, decisions/154) Each `disks` entry carries `drive`, the index of the first root on the same filesystem: the Status page shows one line per drive, each folder colored by its own `low` |
 | `GET` | `/api/v1/last-check` | `handleLastCheck` | `endpoint_last_check.go` — memory only. `problems` (should have downloaded and did not) and `limits` (the config doing what it was configured to do), and `waiting` (an offline check's `awaiting_sweep`/`awaiting_search_queue`: episodes the stored sweeps lack that nothing searched Nyaa for yet, [decisions/210](decisions/210-an-episode-the-stored-sweeps-lack-is-waiting-not.md)). When `pass_error` is set all three lists come empty, because `SetLastCheckError` clears the report (decisions/082). A manual download stays out: that path returns the error on its own HTTP response |
 | `GET/PUT` | `/api/v1/config` | `handleConfig` | `endpoint_config.go` — `GET` answers the qBittorrent password and API key as `"__saved__"`, and a `PUT` carrying it keeps the saved value ([decisions/143](decisions/143-the-qbittorrent-password-and-api-key-come-back.md)); an empty `qbittorrent_url` becomes the default before that. The `PUT` always validates the qBittorrent settings (`validateQBittorrent`) and answers no `restart_required`: nothing in the config needs a restart |
@@ -275,7 +292,7 @@ Defaults to `"dev"` if not injected.
 
 The same `RunAnimeDebug` is also reachable on a running daemon through `POST /api/v1/animes/{id}/debug` (CLI `animes debug <id>`). Two entry points, one pass: the flag writes `.debug_<id>_N/`, the endpoint logs into the daemon's log and answers the summary.
 
-`RunAnimeDebug` mirrors `processAnimeEpisodes`: episode selection (`anilist.EpisodeList(anime, firstEpisodeToConsider(anime, nil))`), the pack search/selection (`partitionSearchResults` + `pickBatches`) that lifts the per-anime limit when it resolves, and the per-episode `searchSingleEpisode` fallback when no batch/movie/single magnet was found — so the debug pass reports the pipeline the daemon actually runs (see [decisions/058](decisions/058-runanimedebug-mirrors-processanimeepisodes.md)). The one deliberate difference: it searches every uncovered episode, without the miss backoff of [decisions/100](decisions/100-an-empty-per-episode-search-waits-before-repeating.md).
+`RunAnimeDebug` mirrors `processAnimeEpisodes`: episode selection (`episodeList(anime, firstEpisodeToConsider(anime, nil))`, which is `anilist.EpisodeList` plus a movie's episode 1 ([decisions/242](decisions/242-a-movie-is-searched-only-when-the-selection-wants.md))), the pack search/selection (`partitionSearchResults` + `pickBatches`) that lifts the per-anime limit when it resolves, and the per-episode `searchSingleEpisode` fallback when no batch/movie/single magnet was found — so the debug pass reports the pipeline the daemon actually runs (see [decisions/058](decisions/058-runanimedebug-mirrors-processanimeepisodes.md)). The one deliberate difference: it searches every uncovered episode, without the miss backoff of [decisions/100](decisions/100-an-empty-per-episode-search-waits-before-repeating.md).
 
 `scripts/robustness-animes.txt` (curated media IDs, one per line) + `scripts/debug-batch.sh` (`make debug-batch`) run that pass over the whole list and write a triaged `.debug_batch/report.md`.
 
@@ -299,7 +316,12 @@ with no peers), `manual_download.go` (downloads coming from the API), `standalon
 **One pass at a time**: `AnimeVerification` takes `verificationMu.TryLock()` and returns immediately
 if another is already running (decisions/067). The search queue's worker takes the same mutex
 (waiting for it) for each search, so a queued search never overlaps a check; a check refused
-meanwhile (a sweep's kick, an add's local look) is kicked again when the search lets go. A check
+meanwhile (a sweep's kick, an add's local look) is kicked again when the search lets go. The user's
+download actions wait for it the same way, on their request's context, from their reads to their
+save: Get now, Find again and Download now inside their `daemon` functions, Download, Redownload
+and Replace in their API handlers (`holdCheckLockFor` → `daemon.HoldCheckLock`), so a check's final
+save never takes their episode
+([decisions/243](decisions/243-a-users-download-action-waits-for-a-running-check.md)). A check
 refused by another check gets one kicked check when that check lets go (`releaseVerification`),
 however many were refused. The book check (`BookVerification`) runs right after each anime check
 (from the loop and `POST /check`) and takes the same mutex with `TryLock`: busy, it skips that round
@@ -309,7 +331,9 @@ however many were refused. The book check (`BookVerification`) runs right after 
 run on the search queue's worker, not on the check: `searchQueueStep` calls `foundStep` first with
 no slot (a torrent the user named, the stored sweeps, candidates already searched — kept in memory
 for 12 h, so a restart searches again), and again with the slot when no queue entry is due, which
-then spends it (`spendSearchSlot`). Only `adoptFound` takes `verificationMu` (`holdCheckLock`, the
+then spends it (`spendSearchSlot`). A Nyaa request of theirs that gets no answer (a `.torrent`
+file, or a category of the online search) stops the found files for `queueErrorWait`
+(`foundNyaaDownUntil`, in memory) and marks nothing unmatched. Only `adoptFound` takes `verificationMu` (`holdCheckLock`, the
 same holder the queued search uses). The anime guess is a hint for the search, never the match.
 "Adopt" here is not `adoptCoveredEpisodes` (`coverage.go`), which records a pack downloaded under
 another cour. A found placement's root is the files' own folder's parent and has no series id, so
@@ -379,7 +403,9 @@ run again, and `handleSavedEpisodes` drops its keys, so it keeps every file ([de
 0. **Ownership by coverage** (`adoptCoveredEpisodes`, before any search): an episode already contained
    in a pack on disk, under **any** `anime_id` of the same series, becomes a record pointing at that
    hash — no download and no Nyaa (decisions/078)
-1. **Movie** → `resolveMovie` → `skipSubfolder=true`
+1. **Movie** → `resolveMovie` → `skipSubfolder=true`, only when the selection wants its episode 1:
+   one saved, in qBittorrent, released or watched is never searched again, and a movie AniList lists
+   no episode for gets an episode 1 from `episodeList` ([decisions/242](decisions/242-a-movie-is-searched-only-when-the-selection-wants.md))
 2. **Packs**, resolved before the episode loop, covering the window from the first pending episode
    → `partitionSearchResults` + `pickBatches`/`assignBatches`. Eligibility comes from the search
    **result** (size, seeders, covered range), never from the anime's metadata
@@ -501,7 +527,10 @@ does not abort.
 empty `LibraryPaths`, not a file missing from disk (decisions/029); `clearLibraryPathsAfterRootSwap`
 is the only exception, when `Ensure` reports `RootSwapped` (decisions/034). With `disable_seeding` on,
 every completed torrent with records is enqueued, organized or not: that is how the setting stops
-the torrents that were seeding before it was turned on.
+the torrents that were seeding before it was turned on. `reconcileUnfinalized` sends back a
+completed placed torrent with **no** episode record while its placement isn't finalized (a
+standalone pack whose range stayed unknown writes none, decisions/084): organize gives its files
+their final names without a record, or they stay `.part` forever.
 
 **`stalled.go`** — called at the top of the pass, right after `backend.List()`. A torrent at zero
 peers for more than an hour **leaves qBittorrent** through the same `HandleTorrentFailure` as a
@@ -543,6 +572,8 @@ client" has to read `TorrentReleased` first: `selectEpisodes` (or the pass downl
 gone, the flag goes too). `findCoveringPack` deliberately does NOT: a released pack is not on
 disk to be adopted. The pass takes the client snapshot BEFORE loading the `downloaded_episodes` table: release writes the
 flag and then removes, so that order is what keeps a just-released episode from reading as lost.
+A queued search (`searchOneAnime`) and Download now (`DownloadStandaloneAnime`) read in the same
+order: they run beside the job queue that releases.
 
 **`retire_rain.go`** — `RetireRain`, at boot when `<data dir>/session.db` exists (an install that ran
 the built-in client): records in the library become `TorrentReleased`, unfinished ones are dropped
@@ -601,7 +632,9 @@ blocked list, API routes.
 
 **Trap:** `SaveEpisodesToFile` only **appends** the new ones and **silently discards** an update to
 an existing id (decision 27). To rewrite a record — for example to write `LibraryPaths` after
-organizing — use `UpsertEpisodes`.
+organizing — use `UpsertEpisodes`. To change a record's anime id, which is part of its key, use
+`RekeyEpisodes`: an upsert would add the record beside the old one
+([decisions/043](decisions/043-an-animes-identity-is-mediaid-status-is-a-per.md)).
 
 **`FileManagerInterface` is declared twice**, in `api/server.go` and `daemon/helpers.go`. A new
 method on `files.FileManager` → update **both** (see `conventions.md`).
@@ -658,6 +691,17 @@ gate: the API has no confirmation parameter ([decisions/104](decisions/104-yes-i
 
 Handler pattern, response envelope and the new-endpoint checklist live in
 [conventions.md](conventions.md), not here.
+
+**`auth.go` is the door, `endpoint_auth.go` the sign-in.** `SetupRoutes` puts `guard` in front of
+everything but the web UI's files: the API, `/api/v1/ws` and the in-app browser's proxy. A new
+route is closed by default; only `openPaths` answers without a sign-in. The guard first refuses a
+change or WebSocket from another site's page (`sameOrigin`), with or without the login (`Server.Auth`
+nil in most tests); then `authorize` tries, in order, the tray's internal token, the API key
+(`X-Api-Key` or `Bearer`), the session cookie, and "this machine" in `disabled_for_local`
+(`isLocalRequest`). A wrong token or key is refused, not passed on to the next way. The gathering
+add-on's token (`addonRequest`) opens `POST /browser/pages` only. **There is no CORS** anywhere:
+`corsMiddleware` is gone. The WebSocket's own origin check is off (`InsecureSkipVerify`) because
+the guard's knows reverse proxies ([decisions/234](decisions/234-the-app-has-one-login-account-in-authjson-signed.md)).
 
 **`client.go` is the HTTP client _for_ the daemon API, used by the CLI binary** (`cmd/cli`) — the
 daemon does not use it. Confusing the two leads to looking for business logic in it. There is no
@@ -871,7 +915,9 @@ to `ActiveMaxSearchPages()`. An error is only an error on page 1.
 **Every Nyaa HTML request must go through `fetchNyaaPage`** — search pages and the `/view/<id>`
 detail page alike. That is where `nyaa_request_delay_seconds` waits for the one global request
 slot (`pacing.go`, [decisions/135](decisions/135-the-nyaa-request-gap-is-one-global-slot-held.md));
-a new direct `httpGet` against Nyaa would skip the gap.
+a new direct `httpGet` against Nyaa would skip the gap. `httpGet` itself goes through `nyaaClient`,
+whose 30 s timeout covers reading the body: a Nyaa request with `http.Get` or a client of its own
+would have none, and a stalled answer would hold the check and its lock until a restart.
 
 **Episode search drops batches and movies, and the right guard is `hasMovieMarker`, not `isMovie`**
 (decisions/053) — two similar functions and only one is safe here. A long series (>100 episodes)
@@ -884,6 +930,13 @@ is `LastAiredEpisode` (decisions/056).
 **The range read from the name is the first _plausible_ match, not the first match**
 (decisions/083): it rejects a resolution tag (`[720-1080p]`), an inverted range
 (`"Euphonium 2 - 01 ~ 13"` → `2..1`), a release year (`(2021-2022)`) and a season range (`S01-05`).
+
+**A number the title owns before the episode is neither its season nor a batch**
+([decisions/251](decisions/251-a-number-the-title-owns-before-the-episode-is.md)): "Kaiju No. 8 -
+05", "Level 99 - 05", "Part 2 - 01", "22-7 - 05" and "[Erai-raws] 86 - 05" (a number that opens
+the name is the title) have no season (`seasonMatch` skips the "2 - 07" match), and `IsBatch` counts
+a number pair only when it goes up, so "Mob Psycho 100 - 05" is an episode. "Machikado Mazoku 2 -
+07" is still season 2.
 
 **`PackFileRange`** reads the range the pack actually carries from the detail-page file list, on the
 same ruler as the name (decisions/084). Min-max **skips OP/ED, `S00E`, OVA/OAD, `.5` and episode 0**; an
@@ -970,6 +1023,10 @@ A name with **no** marker (a whole-series release, old anime mostly) gets a seco
 own, `unmarkedCandidates`: its `|` segments and each `(…)`/`{…}` group with title words, one at a
 time; DVD-era tags (and "H.264", "10-bit" glued) are no title words, in every attempt and query
 ([decisions/171](decisions/171-a-name-with-no-episode-marker-gets-a-second.md)).
+A plain number is never a title word, except for a title with no letter at all ("22/7", "86"): it is
+matched on its numbers, and any other title with nothing to match matches **no** release, never
+every release
+([decisions/250](decisions/250-a-title-made-only-of-numbers-is-matched-on-its.md)).
 
 **`nyaa_regex.go`** is package-level precompiled regex, so it is not recompiled inside a
 per-torrent loop. `videoExtEpisodeRegexp` is the one builder (from `videoExtensions` at init).
@@ -1046,7 +1103,10 @@ with `Existing` (found files) keeps those paths, skips the rest, is `Completed` 
 
 **What the daemon sees comes from one poll loop on `sync/maindata`** (2 s): `List`/`Get` read its
 merged snapshot, filtered to the app's category; a change into complete or into
-`error`/`missingFiles` fires the callbacks (none for a torrent first seen complete). `Ensure`
+`error`/`missingFiles` fires the callbacks (none for a torrent first seen complete). Nothing under
+the backend's lock (`QBitBackend.mu`) touches the disk: a download folder on a network share can
+hang a stat, so the poll works out the stop errors (`stopError`, which stats folders) and the
+missing folders of `guardStaging` without it, and `List`/`Get` read the stop errors it kept. `Ensure`
 connects (Web API 2.11+, the category) or, when connected with unchanged settings, only pings: a
 qBittorrent that went away fails the pass, with the `torrent_backend` pass error. The same poll
 keeps the app's limits on every torrent of the category (`enforceLimits`): no share limit
@@ -1084,6 +1144,11 @@ writes a byte under the torrent's own names. What bites:
   after the add may be too late. A new add path must call it too.
 - **The file map is frozen once made** and `register` keeps a hash's first placement: nothing ever
   moves a seeding file ([decisions/136](decisions/136-direct-mode-places-a-torrent-before-the-add-and.md)).
+- **The store writes one row per change, never its whole map**, and a change made after a wait
+  goes through `change` on the placement as it is now. A table that couldn't be read at start
+  (`PlacementsReadable` false) knows only this run's placements: a whole-map save would delete the
+  rest, and the staging sweep would read every download as abandoned, so it doesn't run
+  ([decisions/246](decisions/246-the-placements-table-is-written-one-row-per-change.md)).
 - **Stored paths are relative to the library root** (`completed_anime_path`, what `Ensure` is
   given). `Placement()` / `Placements()` hand them back resolved; the store, `planFiles` and
   `ownerOf` work relative. Anything that deletes or opens must use a resolved placement —
@@ -1102,8 +1167,10 @@ writes a byte under the torrent's own names. What bites:
   `SearchReasonBook` entries, kept by `observeBooks` and left alone by `observeQueue`; `dueEntry`
   runs them after the anime entries (checked against the followed titles, not the anime snapshot)
   when `book_search_queue` is on, and the books worker (`runBookSearchWorker`) from its own daily
-  budget. The book check also matches the daily sweep's English Literature rows offline. The fixed
-  rule is `pickBookReleases`.
+  budget. An entry leaves only for what is known: a title that is followed with nothing to search,
+  or one not followed after a book check that read every list. AniList down keeps every schedule
+  ([decisions/239](decisions/239-a-book-titles-search-queue-entry-outlives-an.md)). The book check also
+  matches the daily sweep's English Literature rows offline. The fixed rule is `pickBookReleases`.
 - **A book torrent is the OP/ED pattern again** ([decisions/231-a-book-torrent-follows-the-oped-pattern-and-lands.md](decisions/231-a-book-torrent-follows-the-oped-pattern-and-lands.md)):
   `PlacementBook` puts every taken file flat in `<books folder>/Manga|Light Novels/<Series>/`
   (Komga reads a subfolder as a series), and its `book_downloads` record stands in for episode
@@ -1319,7 +1386,10 @@ map; one connection, so in-process transactions never fail busy) and has one `Ta
 - **A store keeps its whole-map logic.** `Rows` reads every row, `Save(rows)` makes the table hold
   exactly those rows in one transaction, writing only what changed (a `List` table keeps its order
   in `pos`, with gaps). `Put`/`Get`/`Delete` are for the folder stores (sweeps, file lists), whose
-  records are big and read one at a time. `Encode`/`Decode`/`EncodeMap`/`DecodeMap`/`LoadDoc` turn
+  records are big and read one at a time, and for the placements store, which writes the one row a
+  change touched so a table it couldn't read keeps its rows
+  ([decisions/246](decisions/246-the-placements-table-is-written-one-row-per-change.md)).
+  `Encode`/`Decode`/`EncodeMap`/`DecodeMap`/`LoadDoc` turn
   records into rows and back.
 - **The import is lazy and runs once.** A `Table` does no I/O until first used; then it creates its
   table and, unless `imports` names it, reads the old file with the store's own parser, writes the
@@ -1337,6 +1407,11 @@ map; one connection, so in-process transactions never fail busy) and has one `Ta
   file, into the database of their parent.
 
 ### Small packages
+
+- **`auth/`** — the login's state (`Store`) and the sign-in throttle (`Limiter`), see `auth.json`
+  above. Sessions are signed with `session_secret` and stored nowhere: `SetPassword` makes a new
+  secret, which is what signs everyone out. The setup code and the tray's internal token live in
+  memory only, made at each start ([decisions/234](decisions/234-the-app-has-one-login-account-in-authjson-signed.md))
 
 - **`datadir/`** — `Path()`: the data dir, created if missing. Not cached: it's a stat and a
   `MkdirAll`, and callers run once at boot. **`Path` moves, `Find` only looks:** when
@@ -1370,6 +1445,20 @@ map; one connection, so in-process transactions never fail busy) and has one `Ta
   is why the frontend always builds first
 
 ### `src/internal/frontend/src/` — Svelte 5
+
+**Every page's title and actions are `components/shell/PageHeader.svelte`,** pinned to the top
+of the pane: Save, Check now and the page's buttons sit there, never at the bottom. It must be a
+direct child of the page's own container, or it scrolls away with its wrapper
+([decisions/235](decisions/235-a-pages-actions-live-in-a-header-pinned-to-the-top.md)). Leaving a
+page with unsaved changes opens `UnsavedChangesDialog.svelte` (Save / Exit anyway), mounted in
+`App.svelte` ([decisions/129](decisions/129-unsaved-changes-means-different-from-what-was.md)).
+
+**The login gate is `App.svelte`.** The shell (`AppShell`), the router and the WebSocket mount only
+once `stores/auth.ts` says the daemon authorized this browser; before that it shows
+`components/auth/Setup.svelte` (no account) or `SignIn.svelte`. A 401 `AUTH_REQUIRED` from
+`apiRequest` is not an error: it fires `AUTH_REQUIRED_EVENT`, skips the toast and the backend-health
+count, and the gate asks `/auth/status` again. The sign-in calls (`lib/api/auth.ts`) don't go
+through `apiRequest` ([decisions/234](decisions/234-the-app-has-one-login-account-in-authjson-signed.md)).
 
 There is no component library: daisyUI was removed (decisions/091). Button, modal, checkbox,
 chip and the like live in `components/ui/`; color comes from `lib/design/tokens.css`, which is the
@@ -1426,8 +1515,9 @@ written a tracked anime yet, so `GET /animes/{id}` cannot be the source.
 - **No screen opens its own WebSocket.** There is one connection for the app,
   `lib/websocket/shared.ts`, opened by `AppShell` on mount: the connection dot (NavRail/MoreMenu)
   is on every screen, so the socket has to outlive any one of them. Screens subscribe with
-  `onDaemonStatus` and call `ensureWsConnected()` on mount, which only revives a client that gave
-  up after its retries. When each screen owned a socket and closed it in `onDestroy`, leaving
+  `onDaemonStatus` and call `ensureWsConnected()` on mount, which starts over at once when the
+  client reports `disconnected`; the client itself never stops retrying, waiting up to 30 s
+  between tries ([decisions/258](decisions/258-the-websocket-never-stops-reconnecting-the-wait.md)). When each screen owned a socket and closed it in `onDestroy`, leaving
   Status turned the dot red and landing on `#/config` showed it red with the daemon fine.
   `wsConnectionState` starts at `'connecting'`, not `'disconnected'`, for the same reason
 
@@ -1462,5 +1552,9 @@ lives only there).
   opens `#/report?crash=1` on a fresh page load and only toasts in a tab that was already open (a
   route change could throw away an unsaved form). The last crash reacted to is remembered in
   `localStorage` (`aad.lastPendingCrash`)
+- **Every `localStorage` touch is caught.** Firefox with site storage blocked throws on a read, and
+  a store that read it at module load blanked the whole app: stores go through
+  `lib/utils/browserStorage.ts` and keep the value in memory when storage refuses
+  ([decisions/260](decisions/260-a-store-reads-and-writes-localstorage-only-through.md))
 - Progress comes from **one** `Stats()` per torrent, pulled only while a screen is open
   (decisions/030) — `speedHistory` and `stallTracker` don't poll on their own: the owning screen pushes them

@@ -1,7 +1,6 @@
 package api
 
 import (
-	"bufio"
 	"github.com/taurzon5/Nyaanchiver/src/internal/logger"
 	"net/http"
 	"os"
@@ -52,24 +51,11 @@ func handleLogs(server *Server) http.HandlerFunc {
 		}
 		defer file.Close()
 
-		// Read all lines
-		var allLines []string
-		scanner := bufio.NewScanner(file)
-		for scanner.Scan() {
-			allLines = append(allLines, scanner.Text())
-		}
-
-		if err := scanner.Err(); err != nil {
+		resultLines, _, err := logger.TailLines(file, lines)
+		if err != nil {
 			JSONError(w, http.StatusInternalServerError, "LOG_FILE_SCAN_ERROR", "Failed to scan log file")
 			return
 		}
-
-		// Get last N lines
-		start := 0
-		if len(allLines) > lines {
-			start = len(allLines) - lines
-		}
-		resultLines := allLines[start:]
 
 		response := LogsResponse{
 			Lines: resultLines,

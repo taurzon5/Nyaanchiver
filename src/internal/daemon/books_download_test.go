@@ -58,6 +58,8 @@ func TestDownloadBook_KomgaLayout(t *testing.T) {
 		{Name: "One Piece v01-02/cover.jpg", SizeBytes: 1 << 20},
 	})
 	cfg, books := booksConfig(t)
+	// Books off: a release picked by hand downloads all the same (decisions/240).
+	cfg.BooksEnabled = false
 	backend := torrents.NewFakeBackend()
 	backend.LibraryRoot = cfg.CompletedAnimePath
 

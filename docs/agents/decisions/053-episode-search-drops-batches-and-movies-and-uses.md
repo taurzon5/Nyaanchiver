@@ -18,3 +18,8 @@
 - Swapping `hasMovieMarker` for `isMovie` in the episode guard "to reuse the function" (see (b)).
 - Accepting the leaked batch by marking `IsBatch: true` instead of discarding (see (a)).
 - Taking `\b` off `reOvaPattern` to "also catch `(OVA)`" — `\b` already matches before `(` and after `)` (see (c)).
+
+**Amendment (see [#251](251-a-number-the-title-owns-before-the-episode-is.md)):** the range patterns of (a2) now live in
+`reBatchNumberRanges`, and `IsBatch` counts a pair only when it goes up: "Mob Psycho 100 - 05" and
+"Level 99 - 05" are a title number and an episode, not a batch to drop. A falling pair restarts the
+scan at its second number, so "Mob Psycho 100 - 01 ~ 12" is still the batch it is.

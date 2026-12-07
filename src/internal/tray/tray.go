@@ -34,6 +34,8 @@ import (
 type TrayManager struct {
 	shutdownChan chan struct{}
 	apiPort      string
+	// internalToken signs the tray's requests in through the app's login (decisions/234).
+	internalToken string
 }
 
 // NewTrayManager creates a new TrayManager instance
@@ -43,6 +45,9 @@ func NewTrayManager(apiPort string) *TrayManager {
 		apiPort:      apiPort,
 	}
 }
+
+// SetInternalToken gives the tray the daemon's own token, which its requests send.
+func (tm *TrayManager) SetInternalToken(token string) { tm.internalToken = token }
 
 // Start initializes and starts the tray icon in a goroutine
 func (tm *TrayManager) Start() {
@@ -137,6 +142,9 @@ func (tm *TrayManager) triggerCheck() {
 		}
 
 		req.Header.Set("Content-Type", "application/json")
+		if tm.internalToken != "" {
+			req.Header.Set("X-Nyaanchiver-Internal", tm.internalToken) // api.InternalTokenHeader
+		}
 
 		client := &http.Client{}
 		resp, err := client.Do(req)

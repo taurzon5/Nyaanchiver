@@ -77,8 +77,8 @@ func measureScoreTokens(torrent, query []string) attemptScore {
 // measureBestScore is the closest attempt of titleMatchesQuery's: the cut name, then each
 // second-attempt candidate.
 func measureBestScore(name, query string) attemptScore {
-	q := extractTitleTokens(query)
-	best := measureScoreTokens(extractTitleTokens(name), q)
+	q := partsOf(query).cut
+	best := measureScoreTokens(partsOf(name).cut, q)
 	{
 		for _, alt := range secondAttemptCandidates(name) {
 			s := measureScoreTokens(titleTokens(alt), q)

@@ -77,6 +77,13 @@ describe('Priorities', () => {
     expect((screen.getByLabelText(/Use h\.264$/) as HTMLInputElement).checked).toBe(true)
   })
 
+  // `config set` can save a list with a token twice; keyed by token, the page failed to render.
+  it('renders a list that repeats a token', async () => {
+    await setup(priorities({}, { codecs: ['h.264', 'hevc', 'h.264'] }))
+
+    expect(screen.getAllByLabelText(/Use h\.264$/)).toHaveLength(2)
+  })
+
   it('checking/unchecking adds to and removes from the saved list', async () => {
     await setup(priorities({}, { codecs: ['h.264', 'hevc', 'av1', 'xvid'] }))
 

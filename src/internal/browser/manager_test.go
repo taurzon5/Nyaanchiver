@@ -120,7 +120,8 @@ func runningWith(t *testing.T, backend *httptest.Server) *Manager {
 	return m
 }
 
-// The proxy adds the password, strips the prefix and lets the page frame the client.
+// The proxy adds the password, strips the prefix and lets the app's own page frame the client, and
+// no other site's (decisions/234).
 func TestProxy_ServesTheClient(t *testing.T) {
 	backend := fakeKasm(t)
 	defer backend.Close()
@@ -134,8 +135,9 @@ func TestProxy_ServesTheClient(t *testing.T) {
 	}
 	body, _ := io.ReadAll(resp.Body)
 	resp.Body.Close()
-	if resp.StatusCode != http.StatusOK || string(body) != "kasm /index.html" || resp.Header.Get("X-Frame-Options") != "" {
-		t.Errorf("got %d %q, frame header %q", resp.StatusCode, body, resp.Header.Get("X-Frame-Options"))
+	if resp.StatusCode != http.StatusOK || string(body) != "kasm /index.html" || resp.Header.Get("X-Frame-Options") != "SAMEORIGIN" ||
+		resp.Header.Get("Content-Security-Policy") != "frame-ancestors 'self'" {
+		t.Errorf("got %d %q, frame headers %q / %q", resp.StatusCode, body, resp.Header.Get("X-Frame-Options"), resp.Header.Get("Content-Security-Policy"))
 	}
 
 	m.inst = nil

@@ -3,7 +3,10 @@ package daemon
 import (
 	"errors"
 	"fmt"
+	"io"
+	"net/http"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -54,7 +57,7 @@ func TestPickBookReleases_FixedRule(t *testing.T) {
 		bookCand(13, "Drops of God v07-10 (Digital) (Rillant)", 600<<20, 10),
 		bookCand(14, "Drops of God - Chapter 99 (Digital)", 30<<20, 50),
 	}
-	picks := pickBookReleases(cfg, media, cands, want, func(id int) ([]nyaa.TorrentFile, error) { return lists[id], nil })
+	picks := pickBookReleases(cfg, media, cands, want, nil, func(id int) ([]nyaa.TorrentFile, error) { return lists[id], nil })
 	if len(picks) != 1 || picks[0].cand.NyaaID != 11 {
 		t.Fatalf("picks = %+v, want the pack alone", picks)
 	}
@@ -87,12 +90,105 @@ func TestPickBookReleases_Filters(t *testing.T) {
 		bookCand(23, "Liar Liar v01-05 [EPUB]", 3<<30, 10),
 		bookCand(24, "[EHJR] Liar Liar 01 (LN) EPUB", 5<<20, 10),
 	}
-	picks := pickBookReleases(cfg, novel, cands, want, func(id int) ([]nyaa.TorrentFile, error) { return lists[id], nil })
+	picks := pickBookReleases(cfg, novel, cands, want, nil, func(id int) ([]nyaa.TorrentFile, error) { return lists[id], nil })
 	if len(picks) != 1 || picks[0].cand.NyaaID != 24 || !slices.Equal(picks[0].covers, []int{1}) {
 		t.Fatalf("picks = %+v, want only the bare-numbered EPUB as volume 1", picks)
 	}
 	if !want[2] {
 		t.Error("volume 2 came from a release with too few seeders")
+	}
+}
+
+// bareFiles names a pack's files with bare numbers, as many Komga-ready packs do.
+func bareFiles(prefix string, from, to int, size int64) []nyaa.TorrentFile {
+	var out []nyaa.TorrentFile
+	for v := from; v <= to; v++ {
+		out = append(out, nyaa.TorrentFile{Name: fmt.Sprintf("%s %02d (Digital).cbz", prefix, v), SizeBytes: size})
+	}
+	return out
+}
+
+// A pack whose files carry bare numbers within its volumes: each file is its volume, so the files of
+// volumes the title has are skipped, as marked ones are. Numbers past the pack's volumes may be
+// chapters: those files are all taken, as the release's name says (decisions/241).
+func TestPickBookReleases_BareNumberedFilesSkipOwnedVolumes(t *testing.T) {
+	cfg := files.DefaultConfig()
+	media := finishedManga(10)
+	want := map[int]bool{}
+	for v := 4; v <= 10; v++ {
+		want[v] = true
+	}
+	cands := []nyaa.BookCandidate{bookCand(11, "Drops of God v01-10 (Digital) (Rillant)", 1500<<20, 10)}
+	files := func(int) ([]nyaa.TorrentFile, error) {
+		return append(bareFiles("Drops of God", 1, 10, 150<<20), nyaa.TorrentFile{Name: "Drops of God 10.5 (Digital).cbz", SizeBytes: 60 << 20}), nil
+	}
+	picks := pickBookReleases(cfg, media, cands, want, nil, files)
+	if len(picks) != 1 || len(picks[0].taken) != 8 || len(picks[0].skip) != 3 {
+		t.Fatalf("picks = %+v, want volumes 4-10 and 10.5 taken, 1-3 skipped", picks)
+	}
+	if picks[0].volumes[0] != (nyaa.NumberRange{From: 4, To: 10.5}) {
+		t.Errorf("recorded volumes %v, want 4-10.5", picks[0].volumes)
+	}
+
+	chapters := func(int) ([]nyaa.TorrentFile, error) { return bareFiles("Drops of God", 1, 25, 30<<20), nil }
+	cands = []nyaa.BookCandidate{bookCand(12, "Drops of God v01-03 (Digital)", 750<<20, 10)}
+	picks = pickBookReleases(cfg, media, cands, map[int]bool{2: true, 3: true}, nil, chapters)
+	if len(picks) != 1 || len(picks[0].taken) != 25 {
+		t.Fatalf("picks = %+v, want every file of a pack whose bare numbers aren't its volumes", picks)
+	}
+}
+
+// A picked pack's side volumes (volume 0, a decimal one) come along, outside AniList's count,
+// unless the title has them already (decisions/241).
+func TestPickBookReleases_SideVolumesComeAlongUnlessOwned(t *testing.T) {
+	cfg := files.DefaultConfig()
+	list := append(volumeFiles("Drops of God", 0, 10, 150<<20), nyaa.TorrentFile{Name: "Drops of God v10.5 (Digital).cbz", SizeBytes: 60 << 20})
+	cands := []nyaa.BookCandidate{bookCand(11, "Drops of God v00-10.5 (Digital) (Rillant)", 1800<<20, 10)}
+	wantAll := func() map[int]bool {
+		w := map[int]bool{}
+		for v := 1; v <= 10; v++ {
+			w[v] = true
+		}
+		return w
+	}
+	files := func(int) ([]nyaa.TorrentFile, error) { return list, nil }
+	picks := pickBookReleases(cfg, finishedManga(10), cands, wantAll(), nil, files)
+	if len(picks) != 1 || len(picks[0].taken) != 12 {
+		t.Fatalf("picks = %+v, want volumes 0-10 and 10.5 taken", picks)
+	}
+	picks = pickBookReleases(cfg, finishedManga(10), cands, wantAll(), map[float64]bool{10.5: true}, files)
+	if len(picks) != 1 || len(picks[0].taken) != 11 || !slices.Equal(picks[0].skip, []string{"Drops of God v10.5 (Digital).cbz"}) {
+		t.Fatalf("picks = %+v, want the owned volume 10.5 skipped", picks)
+	}
+}
+
+// The side volumes a title has are read file by file from its book torrents' records: their merged
+// volume ranges fold 10.5 into 10 (decisions/241).
+func TestOwnedBookVolumes_SideVolumesFromTheRecordsFiles(t *testing.T) {
+	downloads := withBookStores(t)
+	if err := downloads.Update(func(all map[string]files.BookDownload) error {
+		all["aa"] = files.BookDownload{Hash: "aa", MediaID: 1, Released: true, Volumes: []nyaa.NumberRange{{From: 0, To: 10.5}},
+			Files: []string{"Pack/Drops of God v00.cbz", "Pack/Drops of God v10 (Digital).cbz", "Pack/Drops of God v10.5 (Digital).cbz"}}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	cfg := files.DefaultConfig()
+	cfg.BookCountExisting = false
+	owned, side := ownedBookVolumes(cfg, torrentsFake(t), 1, nyaa.BookFileManga, "Drops of God")
+	if !owned[10] || !owned[0] || !side[0] || !side[10.5] || side[10] {
+		t.Errorf("owned %v, side %v; want side volumes 0 and 10.5 only", sortedKeys(owned), side)
+	}
+
+	// A bare-numbered pack's files are read as its pick read them: within the record's volumes, its
+	// 10.5 is a side volume; a chapter pack's 000 and 15.5 are not.
+	bare := files.BookDownload{Hash: "bb", Volumes: []nyaa.NumberRange{{From: 1, To: 10.5}}, Files: []string{"Drops of God 01.cbz", "Drops of God 10.5.cbz"}}
+	chapters := files.BookDownload{Hash: "cc", Volumes: []nyaa.NumberRange{{From: 1, To: 3}}, Files: []string{"Drops of God 000.cbz", "Drops of God 015.5.cbz", "Drops of God 025.cbz"}}
+	side = map[float64]bool{}
+	addRecordSideVolumes(side, bare)
+	addRecordSideVolumes(side, chapters)
+	if !side[10.5] || side[0] || side[15.5] {
+		t.Errorf("side = %v, want 10.5 only", side)
 	}
 }
 
@@ -135,6 +231,144 @@ func TestSearchQueue_BookEntries(t *testing.T) {
 	if e, _ := dueEntry(st, nil, now); e == nil || e.MediaID != 500 {
 		t.Fatalf("due = %+v, want the followed book title before the OP/ED entry", e)
 	}
+	// The books worker skips the older entry of a title not followed now, as the shared one does.
+	if e, _ := dueBookEntry(st, map[int]bool{500: true}, now); e == nil || e.MediaID != 500 {
+		t.Fatalf("books worker due = %+v, want the followed title's entry", e)
+	}
+}
+
+// aniListDown answers every AniList request with a 500, as when AniList is down.
+func aniListDown(t *testing.T) {
+	t.Helper()
+	restore := anilist.MockAniListDo(func(*http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: http.StatusInternalServerError, Body: io.NopCloser(strings.NewReader(`{}`))}, nil
+	})
+	t.Cleanup(restore)
+	lastBookCheck.Store(nil)
+	t.Cleanup(func() { lastBookCheck.Store(nil) })
+}
+
+// followByHand follows the titles by hand, as `books add` does.
+func followByHand(t *testing.T, ids ...int) {
+	t.Helper()
+	if _, err := bookStore.Load().Update(func(all map[int]files.BookTitle) error {
+		for _, id := range ids {
+			all[id] = files.BookTitle{MediaID: id, Name: fmt.Sprint("Title ", id), ByHand: true}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func bookEntries(t *testing.T, sq *files.SearchQueueStore) map[int]files.SearchQueueEntry {
+	t.Helper()
+	st, err := sq.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[int]files.SearchQueueEntry{}
+	for _, e := range st.Entries {
+		if e.Reason == files.SearchReasonBook {
+			out[e.MediaID] = e
+		}
+	}
+	return out
+}
+
+// AniList down at start: the titles' media can't be read and the reading lists weren't read. Their
+// book entries keep their schedules, instead of being dropped and all searched at once when AniList
+// is back. Once every list was read, a title on none of them and not followed by hand loses its entry
+// (decisions/239).
+func TestObserveBooks_KeepsTheSchedulesWhileAniListIsDown(t *testing.T) {
+	_, sq := withSweepStores(t)
+	withBookStores(t)
+	aniListDown(t)
+	followByHand(t, 500)
+	now := time.Now()
+	week := now.Add(5 * 24 * time.Hour)
+	if _, err := sq.Update(func(st *files.SearchQueueState) {
+		st.Entries = []files.SearchQueueEntry{
+			{MediaID: 500, Reason: files.SearchReasonBook, JoinedAt: now.Add(-48 * time.Hour), RetryAt: week},
+			{MediaID: 600, Reason: files.SearchReasonBook, JoinedAt: now.Add(-48 * time.Hour), RetryAt: week}, // a list title
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	cfg := files.DefaultConfig()
+	observeBooks(cfg, nil, followedBookStates(), now)
+	got := bookEntries(t, sq)
+	for _, id := range []int{500, 600} {
+		if e, ok := got[id]; !ok || !e.RetryAt.Equal(week) {
+			t.Errorf("title %d's entry = %+v (kept %v), want it kept with its schedule", id, e, ok)
+		}
+	}
+
+	lastBookCheck.Store(&bookCheckResult{At: now, Titles: map[int]listedBook{}})
+	observeBooks(cfg, nil, followedBookStates(), now)
+	got = bookEntries(t, sq)
+	if _, ok := got[600]; ok {
+		t.Error("every list read and the title on none: its entry stayed")
+	}
+	if _, ok := got[500]; !ok {
+		t.Error("a title followed by hand lost its entry while AniList is down")
+	}
+}
+
+// A queued book search whose title AniList can't read now keeps the entry, waits queueErrorWait and
+// costs no budget (decisions/239).
+func TestRunQueuedBookSearch_WaitsWhileAniListIsDown(t *testing.T) {
+	_, sq := withSweepStores(t)
+	withBookStores(t)
+	aniListDown(t)
+	followByHand(t, 500)
+	entry := files.SearchQueueEntry{MediaID: 500, Reason: files.SearchReasonBook, JoinedAt: time.Now().Add(-time.Hour)}
+	if _, err := sq.Update(func(st *files.SearchQueueState) { st.Entries = []files.SearchQueueEntry{entry} }); err != nil {
+		t.Fatal(err)
+	}
+	cfg := files.DefaultConfig()
+	runQueuedBookSearch(t.Context(), StartLoopPayload{Backend: torrentsFake(t)}, cfg, entry, true)
+	st, _ := sq.Load()
+	got, ok := bookEntries(t, sq)[500]
+	if !ok {
+		t.Fatal("the entry of a followed title was dropped while AniList is down")
+	}
+	if wait := time.Until(got.RetryAt); wait < queueErrorWait-time.Minute || wait > queueErrorWait {
+		t.Errorf("retry in %v, want about %v", wait, queueErrorWait)
+	}
+	if st.Used != 0 || st.BookUsed != 0 {
+		t.Errorf("budgets charged: shared %d, books %d", st.Used, st.BookUsed)
+	}
+}
+
+// Both workers can pick the same due entry. The one that waited for the lock finds it already run
+// (its next search a week on) and searches nothing, charging neither budget (decisions/232).
+func TestRunQueuedBookSearch_SkipsAnEntryTheOtherWorkerRan(t *testing.T) {
+	_, sq := withSweepStores(t)
+	withBookStores(t)
+	followByHand(t, 1)
+	media := finishedManga(10)
+	lastBookCheck.Store(&bookCheckResult{At: time.Now(), Titles: map[int]listedBook{1: {Media: media}}})
+	t.Cleanup(func() { lastBookCheck.Store(nil) })
+	nyaaCalls := 0
+	t.Cleanup(nyaa.MockNyaaHttpGet(func(string) (*http.Response, error) {
+		nyaaCalls++
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(""))}, nil
+	}))
+	stale := files.SearchQueueEntry{MediaID: 1, Reason: files.SearchReasonBook, JoinedAt: time.Now().Add(-time.Hour)}
+	ran := stale
+	ran.LastSearchAt, ran.RetryAt = time.Now(), time.Now().Add(bookSearchEvery)
+	if _, err := sq.Update(func(st *files.SearchQueueState) { st.Entries = []files.SearchQueueEntry{ran} }); err != nil {
+		t.Fatal(err)
+	}
+	cfg := files.DefaultConfig()
+	runQueuedBookSearch(t.Context(), StartLoopPayload{Backend: torrentsFake(t)}, cfg, stale, false)
+	if nyaaCalls != 0 {
+		t.Errorf("searched Nyaa %d times for an entry the other worker just ran", nyaaCalls)
+	}
+	if st, _ := sq.Load(); st.Used != 0 || st.BookUsed != 0 {
+		t.Errorf("budgets charged: shared %d, books %d", st.Used, st.BookUsed)
+	}
 }
 
 // The sweep reads English Literature only with books and book_sweep_literature on.
@@ -153,12 +387,22 @@ func TestSweepCategories_Literature(t *testing.T) {
 	}
 }
 
+// leftTitle is title 7, on alice's AniList reading list as CURRENT at the last book check; cfg
+// still reads that list.
+func leftTitle(cfg *files.Config) map[int]listedBook {
+	cfg.AnilistUsernames = []string{"alice"}
+	name := "Gone"
+	return map[int]listedBook{7: {
+		Media: anilist.BookMedia{Id: 7, Format: anilist.MediaFormatManga, Title: anilist.Title{English: &name}},
+		Lists: []ReadingSource{{Account: "anilist:alice", Status: "CURRENT"}},
+	}}
+}
+
 // book_left_list follow marks a title that left the lists as added by hand; keep leaves it be.
 func TestLeftBookTitles(t *testing.T) {
 	withBookStores(t)
 	cfg := files.DefaultConfig()
-	name := "Gone"
-	prev := map[int]listedBook{7: {Media: anilist.BookMedia{Id: 7, Format: anilist.MediaFormatManga, Title: anilist.Title{English: &name}}}}
+	prev := leftTitle(cfg)
 	leftBookTitles(cfg, nil, prev, map[int]listedBook{})
 	if all, _ := bookStore.Load().All(); all[7].ByHand {
 		t.Fatal("keep: the title was followed again")
@@ -201,8 +445,7 @@ func TestLeftBookTitles_DeleteSparesHandPicks(t *testing.T) {
 	}
 	cfg := files.DefaultConfig()
 	cfg.BookLeftList = files.BookLeftDelete
-	name := "Gone"
-	prev := map[int]listedBook{7: {Media: anilist.BookMedia{Id: 7, Format: anilist.MediaFormatManga, Title: anilist.Title{English: &name}}}}
+	prev := leftTitle(cfg)
 
 	cfg.AutoDeleteDownloads = false
 	leftBookTitles(cfg, backend, prev, map[int]listedBook{})
@@ -222,11 +465,73 @@ func TestLeftBookTitles_DeleteSparesHandPicks(t *testing.T) {
 	}
 }
 
+// A title gone from the lists only because the settings stopped reading them (a status taken out
+// of book_statuses, a username removed) left no list: book_left_list delete and follow leave it be
+// (decisions/238).
+func TestLeftBookTitles_SettingsChangeIsNoDeparture(t *testing.T) {
+	downloads := withBookStores(t)
+	backend := torrentsFake(t)
+	backend.AddCompleted("auto1", t.TempDir())
+	if err := downloads.Update(func(all map[string]files.BookDownload) error {
+		all["auto1"] = files.BookDownload{Hash: "auto1", MediaID: 7, Origin: files.BookOriginAuto}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for name, change := range map[string]func(*files.Config){
+		"status no longer read":  func(c *files.Config) { c.BookStatuses = []string{"PLANNING"} },
+		"username removed":       func(c *files.Config) { c.AnilistUsernames = []string{"bob"} },
+		"no reading list at all": func(c *files.Config) { c.BookStatuses = nil },
+	} {
+		for _, left := range []string{files.BookLeftDelete, files.BookLeftFollow} {
+			cfg := files.DefaultConfig()
+			cfg.AutoDeleteDownloads = true
+			cfg.BookLeftList = left
+			prev := leftTitle(cfg)
+			change(cfg)
+			leftBookTitles(cfg, backend, prev, map[int]listedBook{})
+			if _, in := backend.Get("auto1"); !in {
+				t.Fatalf("%s, %s: the title's book torrent was deleted", name, left)
+			}
+			if all, _ := bookStore.Load().All(); all[7].ByHand {
+				t.Fatalf("%s, %s: the title was followed by hand", name, left)
+			}
+		}
+	}
+	// Taken off a list still read: a departure.
+	cfg := files.DefaultConfig()
+	cfg.AutoDeleteDownloads = true
+	cfg.BookLeftList = files.BookLeftDelete
+	leftBookTitles(cfg, backend, leftTitle(cfg), map[int]listedBook{})
+	if _, in := backend.Get("auto1"); in {
+		t.Error("a title taken off a list still read kept its book torrent")
+	}
+}
+
 // The anime pools never hold Literature rows (decisions/194's window, decisions/232).
 func TestAnimeRows_LeaveLiteratureOut(t *testing.T) {
 	rows := []nyaa.Row{{Name: "a", Category: nyaa.CategoryEnglish}, {Name: "b", Category: nyaa.LiteratureEnglish}}
 	if got := animeRows(rows); len(got) != 1 || got[0].Name != "a" {
 		t.Fatalf("animeRows = %+v", got)
+	}
+}
+
+// The rows an anime set to wait for the full first-day set judges hold no Literature row either:
+// an older Literature upload would move the pool's window back (decisions/194).
+func TestWaitRows_LeaveLiteratureOut(t *testing.T) {
+	store, _ := withSweepStores(t)
+	now := time.Now()
+	anime := nyaa.Row{ID: 1, Name: "[A] Show - 01 (1080p)", Category: nyaa.CategoryEnglish, Date: now.Add(-2 * time.Hour)}
+	book := nyaa.Row{ID: 2, Name: "Drops of God v01 (Digital)", Category: nyaa.LiteratureEnglish, Date: now.Add(-20 * 24 * time.Hour)}
+	if err := store.Save(files.SweepRun{ReadAt: now.Add(-time.Hour), Rows: []nyaa.Row{anime, book}}, 30); err != nil {
+		t.Fatal(err)
+	}
+	got := (&checkRows{now: now}).waitRows(6 * time.Hour)
+	if len(got.rows) != 1 || got.rows[0].ID != 1 {
+		t.Fatalf("waitRows = %+v, want the anime row only", got.rows)
+	}
+	if !got.from.Equal(anime.Date) {
+		t.Errorf("from = %v, want the anime row's %v", got.from, anime.Date)
 	}
 }
 

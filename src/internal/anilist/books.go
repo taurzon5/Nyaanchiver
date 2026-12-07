@@ -432,10 +432,19 @@ func GetMALReadingList(user string, statuses []string) ([]ReadingEntry, error) {
 	raw, ok := malMangaListCache.get(user)
 	if !ok {
 		var err error
-		if raw, err = fetchMALMangaList(user); err != nil {
+		raw, err = fetchMALMangaList(user)
+		switch {
+		case errors.Is(err, ErrMALEmpty):
+			// Kept like a list read: an account used for anime only has no manga, and would otherwise
+			// be fetched on every check instead of every bookListTTL (decisions/230).
+			raw = []malMangaEntry{}
+		case err != nil:
 			return stale(err)
 		}
 		malMangaListCache.set(user, raw, bookListTTL)
+	}
+	if len(raw) == 0 {
+		return stale(ErrMALEmpty)
 	}
 	var wanted []malMangaEntry
 	for _, e := range raw {

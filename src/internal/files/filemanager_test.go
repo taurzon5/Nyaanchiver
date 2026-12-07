@@ -348,3 +348,67 @@ func TestEpisodesFileConcurrency(t *testing.T) {
 		}
 	})
 }
+
+// config.json holds the qBittorrent password and API keys: a save leaves it readable by the
+// daemon's user only, even over a leftover temp file from a crash (decisions/234).
+func TestSaveConfigs_FileIsPrivate(t *testing.T) {
+	dir := t.TempDir()
+	m := newTestManagerIn(t, dir)
+	path := filepath.Join(dir, "config.json")
+	if err := os.WriteFile(path+".tmp", []byte("{}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.SaveConfigs(DefaultConfig()); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if perm := info.Mode().Perm(); perm != 0o600 {
+		t.Errorf("config.json mode %o, want 600", perm)
+	}
+}
+
+// Changes to one anime's settings made at once all stay: each reads and writes under the lock, so
+// none saves over another's.
+func TestUpdateAnimeSettings_ConcurrentChangesAllStay(t *testing.T) {
+	m := newTestManager(t)
+	const n = 20
+	var wg sync.WaitGroup
+	for i := range n {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if _, err := m.UpdateAnimeSettings(7, func(s *AnimeSettings) bool {
+				return s.AddAlias(fmt.Sprintf("alias %d", i), true, time.Now())
+			}); err != nil {
+				t.Errorf("update %d: %v", i, err)
+			}
+		}()
+	}
+	wg.Wait()
+
+	s, err := m.LoadAnimeSettings(7)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(s.Aliases) != n {
+		t.Errorf("want %d aliases, got %d: a change was undone", n, len(s.Aliases))
+	}
+}
+
+// A change that reports nothing changed writes nothing (decisions/225).
+func TestUpdateAnimeSettings_NoChangeWritesNothing(t *testing.T) {
+	m := newTestManager(t)
+	if _, err := m.UpdateAnimeSettings(7, func(*AnimeSettings) bool { return false }); err != nil {
+		t.Fatal(err)
+	}
+	all, err := m.LoadAllAnimeSettings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := all[7]; ok {
+		t.Errorf("an unchanged anime got a settings row: %+v", all)
+	}
+}

@@ -145,6 +145,51 @@ func TestPlacementStore_PersistsAcrossLoads(t *testing.T) {
 	}
 }
 
+// A placements table that can't be read (here an old placements.json that fails to import on every
+// start) is not an empty table: each start saves what it changed and never deletes the rows it
+// could not read, so the previous run's placements are still there once the table reads again
+// (decisions/246).
+func TestPlacementStore_AnUnreadableTableKeepsTheRowsItCouldNotRead(t *testing.T) {
+	path := filepath.Join(t.TempDir(), placementsFileName)
+	if err := os.WriteFile(path, []byte(`{"broken`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	const hashA = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	const hashB = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+	first := newPlacementStore(path)
+	if first.readable() {
+		t.Fatal("a table whose import failed must not read as loaded")
+	}
+	if _, err := first.register(PlacementRequest{Hash: hashA, SeriesDir: "A", Kind: PlacementEpisode, Season: 1}); err != nil {
+		t.Fatal(err)
+	}
+	// The next start: the import fails again, and the store knows no placement.
+	second := newPlacementStore(path)
+	if _, err := second.register(PlacementRequest{Hash: hashB, SeriesDir: "B", Kind: PlacementEpisode, Season: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if err := second.forget(hashB); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := second.register(PlacementRequest{Hash: hashB, SeriesDir: "B", Kind: PlacementEpisode, Season: 1}); err != nil {
+		t.Fatal(err)
+	}
+	// The user moves the broken file away: the table reads again, with both runs' placements.
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	third := newPlacementStore(path)
+	if !third.readable() {
+		t.Fatal("the table should read once the broken file is gone")
+	}
+	if _, ok := third.get(hashA); !ok {
+		t.Error("the first run's placement was deleted by a run that could not read it")
+	}
+	if p, ok := third.get(hashB); !ok || p.SeriesDir != "B" {
+		t.Errorf("the second run's placement = %+v, %v", p, ok)
+	}
+}
+
 // newPlaced registers an episode placement over a temp library, plans it with the given torrent
 // files and writes them at their final paths, as a finished download leaves them.
 func newPlaced(t *testing.T, paths ...string) (*placementStore, Placement, string) {

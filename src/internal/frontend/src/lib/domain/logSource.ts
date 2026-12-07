@@ -1,12 +1,12 @@
 /**
- * `logSourceFromCaller` (spec §7, Fase 2) — maps zerolog's `caller` field (populated by
+ * `logSourceFromCaller` (spec §7, Phase 2) — maps zerolog's `caller` field (populated by
  * `.Caller()` in `src/internal/logger/logger.go`, formatted as `<basename>:<line>` via
  * `CallerMarshalFunc`, e.g. `"endpoint_torrents.go:229"`) to the origin shown in the Logs
  * screen: scheduler / anilist / rss / torrent / api.
  *
  * DELIBERATE APPROXIMATION — do not "fix" this later thinking it's a bug. The backend has no
  * structured `component` field (that's backlog, tracked separately, and explicitly out of
- * scope for this phase — see the Fase 2 brief). Lacking that, this module guesses the origin
+ * scope for this phase — see the Phase 2 brief). Lacking that, this module guesses the origin
  * from which Go source FILE logged the line, using the file's package as a stand-in. That
  * mapping is necessarily hand-maintained: a new file added to one of these packages needs an
  * entry here, and there is no way for a frontend-only test to catch that it's missing.
@@ -20,7 +20,7 @@
 
 export type LogSource = 'scheduler' | 'anilist' | 'rss' | 'torrent' | 'api' | 'other'
 
-// src/internal/<package>/*.go basenames, snapshotted at Fase 2 time. Keep in sync by hand if a
+// src/internal/<package>/*.go basenames, snapshotted at Phase 2 time. Keep in sync by hand if a
 // file is added/renamed/moved between these packages — see module doc above.
 const FILE_TO_SOURCE: Record<string, LogSource> = {
   // src/internal/daemon

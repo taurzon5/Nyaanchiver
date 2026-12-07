@@ -197,6 +197,96 @@ func TestOrganizeTorrent_DirectModeFinalizesAndRecordsThePlacedFiles(t *testing.
 	}
 }
 
+// A placed torrent with no episode record (a standalone pack whose range stayed unknown writes none,
+// decisions/084) still gets its final file names when it finishes: organize used to wait for a
+// record that never comes, and the pack stayed ".part" forever. The pass sends such a torrent to
+// organize again until its placement is finalized.
+func TestOrganizeTorrent_FinalizesAPlacedTorrentWithNoRecord(t *testing.T) {
+	lib := t.TempDir()
+	configs := directConfig(lib)
+	backend := torrents.NewFakeBackend()
+	backend.LibraryRoot = lib
+	anime := titledAnime(3, "Show", anilist.MediaFormatTV)
+	if err := registerPlacement(configs, backend, directMagnet, torrentTarget{anime: anime, batch: true}, files.DownloadRoot{}); err != nil {
+		t.Fatal(err)
+	}
+	p, err := backend.PlaceFiles(directHash, []string{"Pack/ep01.mkv", "Pack/ep02.mkv"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !p.PartFiles {
+		t.Fatal("setup: the default config writes .part files")
+	}
+	for _, f := range p.Files {
+		if err := os.MkdirAll(filepath.Dir(f.Path), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(f.Path+".part", []byte("video"), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	backend.AddCompleted(directHash, p.SeriesDir)
+
+	// The pass sends it to organize: completed, no record, not finalized.
+	q := NewJobQueue(&orchestrationFM{}, filepath.Join(t.TempDir(), "jobs.json"))
+	reconcileUnfinalized(backend.List(), nil, backend, q)
+	if got := queuedOrganizeHashes(t, q); len(got) != 1 || got[0] != directHash {
+		t.Fatalf("organize jobs = %v, want the unfinalized torrent", got)
+	}
+
+	fm := &orchestrationFM{configs: configs}
+	organizeTorrent(directHash, backend, files.NewLibrarian(files.NewOSFileSystem()), fm, configs, false)
+
+	for _, f := range p.Files {
+		if _, err := os.Stat(f.Path); err != nil {
+			t.Errorf("%s has no final name: %v", f.Path, err)
+		}
+	}
+	if placed, _ := backend.Placement(directHash); !placed.Completed {
+		t.Error("the placement was not finalized")
+	}
+	q = NewJobQueue(&orchestrationFM{}, filepath.Join(t.TempDir(), "jobs.json"))
+	reconcileUnfinalized(backend.List(), nil, backend, q)
+	if got := queuedOrganizeHashes(t, q); len(got) != 0 {
+		t.Fatalf("a finalized torrent was sent to organize again: %v", got)
+	}
+}
+
+// With the op_ed table unreadable, a torrent with no episode record may be an OP/ED one, organized
+// through its record (which marks what goes to Shoko): it is neither sent to organize nor finalized
+// without it (decisions/211).
+func TestOrganizeTorrent_NoRecordWaitsWhileTheOPEDTableIsUnreadable(t *testing.T) {
+	broken := filepath.Join(t.TempDir(), files.OPEDFileName)
+	if err := os.WriteFile(broken, []byte(`{"broken`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	SetOPEDStore(files.NewOPEDStore(broken))
+	t.Cleanup(func() { SetOPEDStore(nil) })
+
+	lib := t.TempDir()
+	configs := directConfig(lib)
+	backend := torrents.NewFakeBackend()
+	backend.LibraryRoot = lib
+	if err := registerPlacement(configs, backend, directMagnet, torrentTarget{anime: titledAnime(3, "Show", anilist.MediaFormatTV), extras: true}, files.DownloadRoot{}); err != nil {
+		t.Fatal(err)
+	}
+	p, err := backend.PlaceFiles(directHash, []string{"Pack/NCOP.mkv"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	backend.AddCompleted(directHash, p.SeriesDir)
+
+	q := NewJobQueue(&orchestrationFM{}, filepath.Join(t.TempDir(), "jobs.json"))
+	reconcileUnfinalized(backend.List(), nil, backend, q)
+	if got := queuedOrganizeHashes(t, q); len(got) != 0 {
+		t.Fatalf("organize jobs = %v, want none while the op_ed table can't be read", got)
+	}
+	organizeTorrent(directHash, backend, files.NewLibrarian(files.NewOSFileSystem()), &orchestrationFM{configs: configs}, configs, false)
+	if placed, _ := backend.Placement(directHash); placed.Completed {
+		t.Error("finalized without its OP/ED record")
+	}
+}
+
 // Deleting a direct-mode episode deletes the torrent's own files through the backend, never a
 // library "hardlink" first.
 func TestRemoveEpisodesAndLinks_DirectModeDeletesThroughTheTorrent(t *testing.T) {

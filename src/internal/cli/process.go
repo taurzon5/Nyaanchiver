@@ -3,6 +3,7 @@ package cli
 import (
 	"fmt"
 	"github.com/taurzon5/Nyaanchiver/src/internal/datadir"
+	"github.com/taurzon5/Nyaanchiver/src/internal/instance"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -104,24 +105,34 @@ func isRunningWithSystemd() (bool, error) {
 	return false, err
 }
 
-// isRunningWithPID checks if the daemon is running using PID file
-func isRunningWithPID() (bool, error) {
-	pidPath, err := getPIDFilePath()
+// readPID is the PID daemon.pid in dir names; os.IsNotExist when there is no such file.
+func readPID(dir string) (int, error) {
+	pidData, err := os.ReadFile(filepath.Join(dir, pidFileName))
 	if err != nil {
-		return false, err
+		return 0, err
 	}
+	pid, err := strconv.Atoi(strings.TrimSpace(string(pidData)))
+	if err != nil {
+		return 0, fmt.Errorf("invalid PID in file: %w", err)
+	}
+	return pid, nil
+}
 
-	pidData, err := os.ReadFile(pidPath)
+// isRunningWithPID checks if the daemon is running: the data folder's lock answers for a daemon of a
+// version that takes it, the PID file only for an older one (decisions/255).
+func isRunningWithPID(dir string) (bool, error) {
+	switch instance.Probe(dir) {
+	case instance.Held:
+		return true, nil
+	case instance.Free:
+		return false, nil
+	}
+	pid, err := readPID(dir)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return false, nil
 		}
 		return false, fmt.Errorf("failed to read PID file: %w", err)
-	}
-
-	pid, err := strconv.Atoi(string(pidData))
-	if err != nil {
-		return false, fmt.Errorf("invalid PID in file: %w", err)
 	}
 
 	process, err := os.FindProcess(pid)
@@ -158,7 +169,11 @@ func IsRunning() (bool, error) {
 	}
 
 	// Fallback to PID file method
-	return isRunningWithPID()
+	dir, err := datadir.Find()
+	if err != nil {
+		return false, err
+	}
+	return isRunningWithPID(dir)
 }
 
 func Start(daemonBinary string) error {
@@ -238,22 +253,26 @@ func Stop() error {
 	}
 
 	// Fallback to PID file method
-	pidPath, err := getPIDFilePath()
+	dir, err := datadir.Find()
 	if err != nil {
 		return err
 	}
+	return stopWithPID(dir)
+}
 
-	pidData, err := os.ReadFile(pidPath)
+// stopWithPID stops the daemon whose PID daemon.pid in dir names. Not when the data folder's lock is
+// free: the file is then left by a daemon that ended, a crash for one, and its number may belong to
+// any process by now (decisions/255).
+func stopWithPID(dir string) error {
+	pid, err := readPID(dir)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return fmt.Errorf("daemon is not running (no PID file found)")
 		}
 		return fmt.Errorf("failed to read PID file: %w", err)
 	}
-
-	pid, err := strconv.Atoi(string(pidData))
-	if err != nil {
-		return fmt.Errorf("invalid PID in file: %w", err)
+	if instance.Probe(dir) == instance.Free {
+		return fmt.Errorf("daemon is not running: %s was left by a daemon that ended, so pid %d was not signalled", filepath.Join(dir, pidFileName), pid)
 	}
 
 	process, err := os.FindProcess(pid)

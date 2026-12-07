@@ -9,6 +9,7 @@ import (
 
 	"github.com/taurzon5/Nyaanchiver/src/internal/files"
 	"github.com/taurzon5/Nyaanchiver/src/internal/state"
+	"github.com/taurzon5/Nyaanchiver/src/internal/torrents"
 )
 
 func rainRecords() []files.EpisodeStruct {
@@ -101,14 +102,14 @@ func TestRetireRain_AFailureIsRetriedByThePass(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, rainSessionFile)); err != nil {
 		t.Fatal("a failed retirement must keep the session for the retry")
 	}
-	if err := retryRainRetirement(); err == nil {
+	if err := retryRainRetirement(nil); err == nil {
 		t.Fatal("the retry must fail while the disk does")
 	}
 	fm.upsertErr = nil
-	if err := retryRainRetirement(); err != nil {
+	if err := retryRainRetirement(nil); err != nil {
 		t.Fatalf("retry: %v", err)
 	}
-	if err := retryRainRetirement(); err != nil {
+	if err := retryRainRetirement(nil); err != nil {
 		t.Fatalf("nothing left to retry: %v", err)
 	}
 	if !fm.savedEpisodes[0].TorrentReleased {
@@ -140,6 +141,31 @@ func TestRetireRain_KeepsTheFilesOfUnfinishedDownloads(t *testing.T) {
 	}
 	if len(got) != 2 || !got["bbbb"].Kept || got["aaaa"].Kept {
 		t.Fatalf("placements = %+v; want only the unfinished bbbb kept", got)
+	}
+}
+
+// Retried by the pass, the retirement runs while the torrent backend holds the placements: the Kept
+// marks go through it. Written to the table by a second store, the backend never saw them, and the
+// same pass's orphan sweep deleted the files the retirement promised to keep (decisions/021).
+func TestRetireRain_ARetryKeepsTheFilesThroughTheRunningBackend(t *testing.T) {
+	dir := writeRainSession(t)
+	fm := &mockFileManagerForEpisodes{savedEpisodes: rainRecords(), upsertErr: errors.New("disk full")}
+	if err := RetireRain(fm, dir, ""); err == nil {
+		t.Fatal("want the upsert error")
+	}
+	// The backend opens after the boot, holding the unfinished download's placement.
+	lib := t.TempDir()
+	backend := torrents.NewFakeBackend()
+	backend.LibraryRoot = lib
+	if err := backend.SetPlacement(torrents.PlacementRequest{Hash: "bbbb", SeriesDir: "Show", Kind: torrents.PlacementEpisode, Season: 1}); err != nil {
+		t.Fatal(err)
+	}
+	fm.upsertErr = nil
+	if err := retryRainRetirement(backend); err != nil {
+		t.Fatalf("retry: %v", err)
+	}
+	if p, _ := backend.Placement("bbbb"); !p.Kept {
+		t.Fatal("the retry marked the placement Kept where the running backend doesn't read it")
 	}
 }
 

@@ -10,6 +10,18 @@ import (
 	"strings"
 )
 
+// holdCheckLockFor waits for a running check before a download action reads and writes the episode
+// records, as long as the request lives: the check's final save would otherwise point the episode
+// at the check's own torrent and orphan the user's (decisions/243). ok false: the request ended
+// first, and the answer is written.
+func holdCheckLockFor(w http.ResponseWriter, r *http.Request) (unlock func(), ok bool) {
+	unlock, ok = daemon.HoldCheckLock(r.Context())
+	if !ok {
+		JSONError(w, http.StatusServiceUnavailable, "CHECK_RUNNING", "A check was running, and the request ended before it did")
+	}
+	return unlock, ok
+}
+
 func handleDownloadEpisode(server *Server) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
@@ -36,6 +48,12 @@ func handleDownloadEpisode(server *Server) http.HandlerFunc {
 			JSONInternalError(w, err)
 			return
 		}
+
+		unlock, ok := holdCheckLockFor(w, r)
+		if !ok {
+			return
+		}
+		defer unlock()
 
 		// Unblock the episode in case it was previously manually deleted
 		if err := server.FileManager.UnblockEpisode(key); err != nil {
@@ -187,6 +205,12 @@ func handleRedownloadEpisode(server *Server) http.HandlerFunc {
 			return
 		}
 
+		unlock, ok := holdCheckLockFor(w, r)
+		if !ok {
+			return
+		}
+		defer unlock()
+
 		savedEpisodes, err := server.FileManager.LoadSavedEpisodes()
 		if err != nil {
 			logger.Logger.Error().Err(err).Msg("Failed to load saved episodes")
@@ -278,6 +302,12 @@ func handleReplaceEpisodeWithMagnet(server *Server) http.HandlerFunc {
 			JSONInternalError(w, err)
 			return
 		}
+
+		unlock, ok := holdCheckLockFor(w, r)
+		if !ok {
+			return
+		}
+		defer unlock()
 
 		savedEpisodes, err := server.FileManager.LoadSavedEpisodes()
 		if err != nil {
@@ -375,6 +405,12 @@ func handleReplaceAnimeWithMagnet(server *Server) http.HandlerFunc {
 			JSONInternalError(w, err)
 			return
 		}
+
+		unlock, ok := holdCheckLockFor(w, r)
+		if !ok {
+			return
+		}
+		defer unlock()
 
 		savedEpisodes, err := server.FileManager.LoadSavedEpisodes()
 		if err != nil {

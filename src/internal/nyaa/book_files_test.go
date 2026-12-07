@@ -40,3 +40,49 @@ func TestBookFiles_Kind(t *testing.T) {
 		t.Errorf("manga = %s %+v", kind, files)
 	}
 }
+
+// A pack that keeps each format in a folder of its own holds every volume twice: only the preferred
+// format is ticked, or both copies land in one series folder.
+func TestBookFiles_OneFormatPerVolumeAcrossFolders(t *testing.T) {
+	files, _ := BookFiles([]TorrentFile{
+		{Name: "Title/EPUB/Title v01.epub", SizeBytes: 4 << 20},
+		{Name: "Title/PDF/Title v01.pdf", SizeBytes: 9 << 20},
+		{Name: "Title/EPUB/Title v02.epub", SizeBytes: 4 << 20},
+		{Name: "Title/PDF/Title v02.pdf", SizeBytes: 9 << 20},
+	}, nil)
+	for _, f := range files {
+		if want := f.Format == "epub"; f.Ticked != want {
+			t.Errorf("%s ticked = %v, want %v", f.Name, f.Ticked, want)
+		}
+	}
+	// A name with no number: its folder is the volume, and volume 2 only has a PDF.
+	files, _ = BookFiles([]TorrentFile{
+		{Name: "Vol 1/Title.epub", SizeBytes: 4 << 20},
+		{Name: "Vol 1/Title.pdf", SizeBytes: 9 << 20},
+		{Name: "Vol 2/Title.pdf", SizeBytes: 9 << 20},
+	}, nil)
+	for _, f := range files {
+		if want := f.Name != "Vol 1/Title.pdf"; f.Ticked != want {
+			t.Errorf("%s ticked = %v, want %v", f.Name, f.Ticked, want)
+		}
+	}
+}
+
+// book_formats that lists one kind leaves the other its defaults, and its formats match whatever
+// their case.
+func TestBookFiles_FormatsKeepTheOtherKindsDefaults(t *testing.T) {
+	formats := map[string][]string{BookFileLightNovel: {"PDF", "EPUB"}}
+	manga, kind := BookFiles([]TorrentFile{{Name: "Title v01 (Digital).cbz", SizeBytes: 150 << 20}}, formats)
+	if kind != BookFileManga || !manga[0].Ticked {
+		t.Errorf("manga with only light_novel formats set: kind %s, %+v", kind, manga)
+	}
+	novel, _ := BookFiles([]TorrentFile{
+		{Name: "Title v01.epub", SizeBytes: 4 << 20},
+		{Name: "Title v01.pdf", SizeBytes: 4 << 20},
+	}, formats)
+	for _, f := range novel {
+		if want := f.Format == "pdf"; f.Ticked != want {
+			t.Errorf("%s ticked = %v, want %v (PDF listed first, in capitals)", f.Name, f.Ticked, want)
+		}
+	}
+}

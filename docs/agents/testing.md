@@ -125,7 +125,10 @@ bash scripts/shoko-live.sh down    # removes the container, keeps its data
 - `src/tests/unit/` — unit tests (`package unit`)
 - `src/tests/integration/` — Docker-based end-to-end HTTP tests. Gated on `DAEMON_URL`; the
   library path it writes into the daemon's config comes from
-  `TEST_COMPLETED_PATH` (default `~/aad-test/library`)
+  `TEST_COMPLETED_PATH` (default `~/aad-test/library`). It signs in with `DAEMON_API_KEY`, the key
+  of `testdata/auth.json`, which `docker-compose.test.yml` mounts into the daemon (read-only), and
+  the stack's readiness checks use the open `/api/v1/health`
+  ([decisions/234](decisions/234-the-app-has-one-login-account-in-authjson-signed.md))
 - `src/tests/mocks/` — standalone mock HTTP servers (Docker images, **not** Go test imports)
 - `src/internal/api/*_test.go` — handler-level tests; `client_test.go` is the HTTP client the CLI uses
 - `src/cmd/cli/*_test.go` — CLI tests live next to `cmd/cli`
@@ -428,7 +431,9 @@ Any test that lets `AnimeVerification` run to completion must also stub AniList 
 
 The suites above never show front and back running together — the smoke tests mock the API with
 hand-written fixtures. To click through the real UI on top of the real daemon, run `make sandbox`
-and open `http://localhost:8092`, by hand or with a Playwright script on Firefox as the
+and open `http://localhost:8092` (the login skips this machine there; `SANDBOX_LOGIN=1` shows the
+setup and sign-in pages, [decisions/234](decisions/234-the-app-has-one-login-account-in-authjson-signed.md)),
+by hand or with a Playwright script on Firefox as the
 [sandbox skill](../../.claude/skills/sandbox/SKILL.md) shows (never Chromium:
 [decisions/157](decisions/157-the-smoke-tests-run-on-firefox-only-never-on.md)).
 **Never** start the daemon without it for this: a plain `go run ./src/cmd/daemon` uses the

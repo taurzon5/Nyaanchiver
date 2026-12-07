@@ -32,6 +32,7 @@
   import ProcurementCard from "../components/ProcurementCard.svelte";
   import ActionMenu from "../components/ui/ActionMenu.svelte";
   import Button from "../components/ui/Button.svelte";
+  import PageHeader from "../components/shell/PageHeader.svelte";
   import Chip from "../components/ui/Chip.svelte";
   import Cover from "../components/ui/Cover.svelte";
   import ProgressRing from "../components/ui/ProgressRing.svelte";
@@ -775,13 +776,8 @@
 </script>
 
 <div class="space-y-4.5">
-  <!-- Header: title, daemon pill and the daemon actions (spec §9.1.1) -->
-  <div class="flex flex-wrap items-center gap-3">
-    <div class="min-w-0 flex-1">
-      <h1 class="text-screen-title text-heading">{T && T.title}</h1>
-      <p class="mt-0.5 text-caption text-subtle">{T && T.subtitle}</p>
-    </div>
-
+  <!-- Header: title, daemon pill and the daemon actions (spec §9.1.1), pinned while the list scrolls. -->
+  <PageHeader title={(T && T.title) || ""} subtitle={(T && T.subtitle) || ""}>
     {#if status}
       <div
         class="inline-flex items-center gap-2 rounded-pill border px-3 py-1.5 {daemonAlive
@@ -853,7 +849,7 @@
         {/if}
       </div>
     {/if}
-  </div>
+  </PageHeader>
 
   {#if loading}
     <Loading message={(T && T.loading) || ""} />

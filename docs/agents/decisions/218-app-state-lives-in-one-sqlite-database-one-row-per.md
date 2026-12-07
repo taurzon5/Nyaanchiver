@@ -49,7 +49,9 @@ one transaction that writes only the records that changed.
 - **The debug run never writes.** `--debug-anime` reads the real data folder, maybe beside an
   installed daemon of another version. Importing there would move the JSON files out from under that
   daemon, so it calls `SetReadOnly`: an imported table is read from `state.db`, one that isn't from
-  its JSON file in memory, nothing is created or renamed, and a write fails.
+  its JSON file in memory, nothing is created or renamed, and a write fails. **Amendment (see
+  #254):** the promise covers `config.json` too: a `FileManager` made in that run never writes it,
+  neither the defaults of a missing file nor a `LoadConfigs` migration, which stays in memory.
 - **Older entries' file names.** An entry written before this one that names `<name>.json` or a
   `<name>` file (`queues.json`, `lists.json`, `downloaded_episodes`…) now means the `<name>` table,
   and `<name>.migrated` its backup; the reasoning about what is kept apart (out of `config.json`,
@@ -75,3 +77,8 @@ store or per package (two stores could not change in one transaction, and every 
 a dozen files); renaming the `.migrated` file before the commit, or deleting it (it is the only
 backup of the import, and the way back for a downgrade); importing when the table is merely empty
 (an emptied table would come back from an old file); letting the debug run import.
+
+**Amendment (see [#246](246-the-placements-table-is-written-one-row-per-change.md)):** the
+placements store writes the one row a change touched (`Put`/`Delete`), not its whole map: a store
+that could not read its table starts empty, and a whole-map save from there deleted every row it
+could not read, at every start while an old `placements.json` failed to import.

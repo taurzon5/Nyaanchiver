@@ -430,6 +430,10 @@ type categoryFallback struct {
 	// counts, when set, is the anime's filters: a row they refuse doesn't count toward a search's
 	// pagination floor, nor as "found something" for the walk (decisions/200).
 	counts func(nyaa.TorrentResult) bool
+	// unanswered, when set, is turned true when a category's search got no answer from Nyaa: what
+	// the walk returns is then incomplete, which the found files must not read as "no torrent"
+	// (decisions/215).
+	unanswered *bool
 }
 
 // scopes is the categories to search, in order, each with the walk's pack ceiling and filters.
@@ -524,6 +528,9 @@ func (f categoryFallback) run(search func(nyaa.Scope) ([]nyaa.TorrentResult, boo
 			first = sure
 		}
 		if !answered {
+			if f.unanswered != nil {
+				*f.unanswered = true
+			}
 			logger.Logger.Debug().Str("category", scope.Category).Msg("Nyaa didn't answer for this category; the later categories wait for the next search")
 			return withHeld(first)
 		}

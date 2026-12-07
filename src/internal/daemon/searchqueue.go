@@ -383,8 +383,9 @@ type SearchQueueStatus struct {
 // checkRefusedDuringSearch is set by a check that found verificationMu held by a queued search.
 var checkRefusedDuringSearch atomic.Bool
 
-// queueSearchHolding is set while a queued search holds verificationMu: a check refused then is
-// kicked again when the search lets go. Not while the search only waits behind a running check: a
+// queueSearchHolding is set while a queued search (or a user's download action, decisions/243)
+// holds verificationMu: a check refused then is kicked again when the search lets go. Not while the
+// search only waits behind a running check: a
 // check refused because of that check is the running check's to kick (checkRefusedDuringCheck,
 // releaseVerification, decisions/067).
 var queueSearchHolding atomic.Bool
@@ -512,7 +513,25 @@ func searchQueueStep(ctx context.Context, p StartLoopPayload, now time.Time) tim
 		return idle
 	}
 	runQueuedSearch(ctx, p, configs, *entry)
+	// An entry still due right after its search was never rescheduled: the queue's save failed (a
+	// full disk). Looking again a second later would run the same whole search back to back.
+	if stillDue(s, *entry, time.Now()) {
+		logger.Logger.Warn().Str("anime", entry.Name).Dur("retry_in", queueErrorWait).
+			Msg("Search queue: the search's result couldn't be saved; the queue waits before the next search")
+		return queueErrorWait
+	}
 	return time.Second
+}
+
+// stillDue reports whether the queue still holds entry due at now, or can't be read.
+func stillDue(s *files.SearchQueueStore, entry files.SearchQueueEntry, now time.Time) bool {
+	st, err := s.Load()
+	if err != nil {
+		return true
+	}
+	return slices.ContainsFunc(st.Entries, func(e files.SearchQueueEntry) bool {
+		return e.MediaID == entry.MediaID && e.Reason == entry.Reason && !e.RetryAt.After(now)
+	})
 }
 
 // runQueuedSearch is one search of the queue: the anime's whole online search and download, as a
@@ -567,11 +586,18 @@ func runQueuedSearch(ctx context.Context, p StartLoopPayload, configs *files.Con
 	}
 }
 
-// holdCheckLock takes verificationMu for the search queue's worker, waiting for a running check;
-// false when ctx ended first. unlock runs a check refused meanwhile.
+// HoldCheckLock is holdCheckLock for the API's own download actions (Download, Redownload, Replace,
+// the batch redownload): they wait for a running check, whose final save would otherwise point the
+// episode at the check's own torrent and orphan theirs (decisions/243).
+func HoldCheckLock(ctx context.Context) (unlock func(), ok bool) { return holdCheckLock(ctx) }
+
+// holdCheckLock takes verificationMu for the search queue's worker and the user's download actions
+// (decisions/243), waiting for a running check; false when ctx ended first. unlock runs a check
+// refused meanwhile.
 func holdCheckLock(ctx context.Context) (unlock func(), ok bool) {
 	for !verificationMu.TryLock() {
-		if !sleepCtx(ctx, 5*time.Second) {
+		// A second: a user's click waits little past the check's end.
+		if !sleepCtx(ctx, time.Second) {
 			return nil, false
 		}
 	}
@@ -655,6 +681,9 @@ func searchOneAnime(fm FileManagerInterface, backend torrents.TorrentBackend, st
 	if _, err := backend.Ensure(configs.CompletedAnimePath); err != nil {
 		return nil, err
 	}
+	// Listed BEFORE the saved episodes are read, as the check does (AnimeVerification): a torrent
+	// released in between (disable_seeding) is in this list or flagged in the records read after.
+	torrentsNow := backend.List()
 	saved, err := fm.LoadSavedEpisodes()
 	if err != nil {
 		return nil, err
@@ -672,7 +701,6 @@ func searchOneAnime(fm FileManagerInterface, backend torrents.TorrentBackend, st
 	all, _ := fm.LoadAllAnimeSettings()
 	settings := all[id]
 	searcher := animeSearcher(configs, anime, settings.MatchAliases(configs.TypedAliases)...)
-	torrentsNow := backend.List()
 	var owned shokoOwned
 	if state != nil {
 		owned = shokoOwned{episodes: state.Shoko().OwnedFor(configs, anime, settings), trackInPacks: configs.KeepsShokoPackEpisodes(settings)}

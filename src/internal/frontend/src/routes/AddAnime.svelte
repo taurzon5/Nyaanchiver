@@ -30,6 +30,7 @@
   import * as m from "../lib/i18n/messages.js";
   import { mediaFormatLabel, mediaStatusLabel } from "../lib/domain/mediaLabels.js";
   import { locale } from "../lib/stores/locale.js";
+  import PageHeader from "../components/shell/PageHeader.svelte";
 
   // Search fires on submit (button or Enter), NOT on every keystroke: AniList's limit is 30
   // req/min per IP and the search is PriorityDisposable, so anyone typing slowly burned the
@@ -286,10 +287,7 @@
 />
 
 <div class="space-y-4.5">
-  <div>
-    <h1 class="text-screen-title text-heading">{$locale && m.add_title()}</h1>
-    <p class="mt-0.5 text-caption text-subtle">{$locale && m.add_subtitle()}</p>
-  </div>
+  <PageHeader title={($locale && m.add_title()) || ""} subtitle={($locale && m.add_subtitle()) || ""} />
 
   {#if !libraryConfigured}
     <div

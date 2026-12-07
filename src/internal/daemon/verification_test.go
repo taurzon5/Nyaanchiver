@@ -335,6 +335,63 @@ func emptyNyaa(t *testing.T) {
 	t.Cleanup(restore)
 }
 
+// offListPass runs a pass with two AniList accounts, alice following anime 900 and bob, whose
+// list answers only when bobAnswers, following nothing, and anime 901's episode on disk. It returns
+// the episodes the pass deleted.
+func offListPass(t *testing.T, bobAnswers bool) []files.EpisodeKey {
+	t.Helper()
+	const aliceList = `{"data": {"Page": {"mediaList": [
+		{"id": 1, "status": "CURRENT", "progress": 0, "customLists": {}, "media": {
+			"id": 900, "format": "TV", "status": "RELEASING", "episodes": 12,
+			"title": {"english": "Alice Anime", "romaji": "Alice Anime"},
+			"synonyms": [], "relations": {"edges": []},
+			"airingSchedule": {"nodes": [{"id": 1, "episode": 1, "timeUntilAiring": -100, "airingAt": 1}]}
+		}}
+	]}}}`
+	restore := anilist.MockAniListDo(func(req *http.Request) (*http.Response, error) {
+		body, _ := io.ReadAll(req.Body)
+		list := aliceList
+		if strings.Contains(string(body), `"bob"`) {
+			if !bobAnswers {
+				return nil, fmt.Errorf("bob's list is unreachable")
+			}
+			list = `{"data": {"Page": {"mediaList": []}}}`
+		}
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(list)), Header: make(http.Header)}, nil
+	})
+	t.Cleanup(restore)
+	emptyNyaa(t)
+	configs := reportPassConfig(t)
+	configs.AnilistUsernames = []string{"alice", "bob"}
+	configs.AnimeIDsAreMediaIDs = true
+	configs.DeleteWatchedEpisodes = true
+	configs.AutoDeleteDownloads = true
+	fm := &lifecycleFM{configs: configs, saved: []files.EpisodeStruct{
+		{AnimeID: 901, AnimeName: "Bob Anime", EpisodeNumber: 1, EpisodeHash: "dddddddddddddddddddddddddddddddddddddddd"},
+	}}
+
+	AnimeVerification(context.Background(), fm, NewState(), nil, torrents.NewFakeBackend(), files.NewLibrarian(files.NewOSFileSystem()))
+
+	return fm.deletedEpisodeKeys
+}
+
+// One account's list failing leaves its anime out of the pass: their episodes are missing from it,
+// not off the lists, and the off-list cleanup deletes none of them, as the status deletion and the
+// alerts already wait for a complete read (decisions/043).
+func TestAnimeVerification_FailedAccountDeletesNothingOffTheList(t *testing.T) {
+	if deleted := offListPass(t, false); len(deleted) != 0 {
+		t.Errorf("a failed account's anime was deleted as off the list: %v", deleted)
+	}
+}
+
+// With every account read, an anime none of them follows is off the lists, and its episodes go.
+func TestAnimeVerification_EveryAccountReadDeletesWhatIsOffTheList(t *testing.T) {
+	deleted := offListPass(t, true)
+	if len(deleted) != 1 || deleted[0] != (files.EpisodeKey{AnimeID: 901, Episode: 1}) {
+		t.Errorf("want anime 901's episode deleted, got %v", deleted)
+	}
+}
+
 func reportPassConfig(t *testing.T) *files.Config {
 	t.Helper()
 	base := t.TempDir()

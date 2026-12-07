@@ -191,6 +191,51 @@ func TestKeepBlacklistedPausedCatchesRestartedTorrents(t *testing.T) {
 	}
 }
 
+// aliasSavedDuringPause is a qBittorrent whose pause takes a while, during which the user saves an
+// alias for the anime being blacklisted.
+type aliasSavedDuringPause struct {
+	*torrents.FakeBackend
+	fm *files.FileManager
+}
+
+func (b *aliasSavedDuringPause) Pause(hash string) error {
+	settings, err := b.fm.LoadAnimeSettings(7)
+	if err != nil {
+		return err
+	}
+	settings.AddAlias("Majo", true, time.Now())
+	if err := b.fm.SaveAnimeSettings(7, *settings); err != nil {
+		return err
+	}
+	return b.FakeBackend.Pause(hash)
+}
+
+// A blacklist and an alias saved while it paused the anime's torrents both stay: the blacklist
+// writes its change over the settings as they are then, not as it read them before the pause.
+func TestBlacklistKeepsAnAliasSavedWhileItPaused(t *testing.T) {
+	fm := tempFileManager(t)
+	if err := fm.SaveEpisodesToFile([]files.EpisodeStruct{{AnimeID: 7, EpisodeNumber: 1, EpisodeHash: blDownloading}}); err != nil {
+		t.Fatal(err)
+	}
+	backend := &aliasSavedDuringPause{FakeBackend: torrents.NewFakeBackend(), fm: fm}
+	backend.NextHash = blDownloading
+	if _, err := backend.Add("magnet:?xt=urn:btih:" + blDownloading); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := BlacklistAnime(fm, backend, 7, BlacklistInfo{Name: "Witch"}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+
+	s, _ := fm.LoadAnimeSettings(7)
+	if s.Blacklisted == nil || !slices.Equal(s.Blacklisted.Paused, []string{blDownloading}) {
+		t.Errorf("blacklisting lost: %+v", s.Blacklisted)
+	}
+	if len(s.Aliases) != 1 || s.Aliases[0].Name != "Majo" {
+		t.Errorf("the alias saved during the pause was undone: %+v", s.Aliases)
+	}
+}
+
 // TestAnimeVerification_PausesBlacklistedTorrentRunningAgain pins that the pass itself calls
 // keepBlacklistedPaused: a blacklisted anime's torrent found running at the start of a pass is paused.
 func TestAnimeVerification_PausesBlacklistedTorrentRunningAgain(t *testing.T) {

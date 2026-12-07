@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Page } from './fixtures'
 import { baseConfig, makeAnimesResponse, setupStatusPageMocks } from './helpers.js'
 
 test.beforeEach(async ({ page }) => {

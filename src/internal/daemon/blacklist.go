@@ -27,10 +27,7 @@ func BlacklistAnime(fm FileManagerInterface, backend torrents.TorrentBackend, an
 	if err != nil {
 		return nil, fmt.Errorf("failed to load anime settings: %w", err)
 	}
-	if settings == nil {
-		settings = &files.AnimeSettings{}
-	}
-	if settings.Blacklisted != nil {
+	if settings != nil && settings.Blacklisted != nil {
 		return settings.Blacklisted, nil
 	}
 
@@ -40,28 +37,49 @@ func BlacklistAnime(fm FileManagerInterface, backend torrents.TorrentBackend, an
 	}
 	paused := pauseAll(backend, unfinishedTorrentsOnlyOf(backend, saved, animeID), animeID)
 
-	settings.Blacklisted = &files.Blacklisting{At: now, Name: info.Name, Cover: info.Cover, Format: info.Format, Paused: paused}
-	if err := fm.SaveAnimeSettings(animeID, *settings); err != nil {
+	// One read-modify-write: an alias or settings save meanwhile keeps its change, and this one
+	// isn't undone by it.
+	after, err := fm.UpdateAnimeSettings(animeID, func(s *files.AnimeSettings) bool {
+		if s.Blacklisted == nil {
+			s.Blacklisted = &files.Blacklisting{At: now, Name: info.Name, Cover: info.Cover, Format: info.Format}
+		}
+		s.Blacklisted.Paused = withHashes(s.Blacklisted.Paused, paused)
+		return true
+	})
+	if err != nil {
 		return nil, fmt.Errorf("failed to save anime settings: %w", err)
 	}
 	logger.Logger.Info().Int("anime_id", animeID).Str("name", info.Name).Int("paused", len(paused)).Msg("Anime blacklisted")
-	return settings.Blacklisted, nil
+	return after.Blacklisted, nil
+}
+
+// withHashes is list with the hashes of more it doesn't have, in order.
+func withHashes(list, more []string) []string {
+	for _, h := range more {
+		if !slices.Contains(list, h) {
+			list = append(list, h)
+		}
+	}
+	return list
 }
 
 // LiftBlacklist takes an anime off the app's blacklist and resumes the torrents the blacklisting
 // paused that are still there and unfinished. Not on it: false, nothing changes.
 func LiftBlacklist(fm FileManagerInterface, backend torrents.TorrentBackend, animeID int) (bool, error) {
-	settings, err := fm.LoadAnimeSettings(animeID)
-	if err != nil {
-		return false, fmt.Errorf("failed to load anime settings: %w", err)
-	}
-	if settings == nil || settings.Blacklisted == nil {
-		return false, nil
-	}
-	paused := settings.Blacklisted.Paused
-	settings.Blacklisted = nil
-	if err := fm.SaveAnimeSettings(animeID, *settings); err != nil {
+	var paused []string
+	lifted := false
+	if _, err := fm.UpdateAnimeSettings(animeID, func(s *files.AnimeSettings) bool {
+		if s.Blacklisted == nil {
+			return false
+		}
+		paused, lifted = s.Blacklisted.Paused, true
+		s.Blacklisted = nil
+		return true
+	}); err != nil {
 		return false, fmt.Errorf("failed to save anime settings: %w", err)
+	}
+	if !lifted {
+		return false, nil
 	}
 	for _, hash := range paused {
 		if t, ok := backend.Get(hash); !ok || t.Completed {
@@ -108,12 +126,14 @@ func keepBlacklistedPaused(fm FileManagerInterface, backend torrents.TorrentBack
 		if len(paused) == 0 {
 			continue
 		}
-		for _, h := range paused {
-			if !slices.Contains(settings.Blacklisted.Paused, h) {
-				settings.Blacklisted.Paused = append(settings.Blacklisted.Paused, h)
+		if _, err := fm.UpdateAnimeSettings(id, func(s *files.AnimeSettings) bool {
+			if s.Blacklisted == nil {
+				return false
 			}
-		}
-		if err := fm.SaveAnimeSettings(id, *settings); err != nil {
+			before := len(s.Blacklisted.Paused)
+			s.Blacklisted.Paused = withHashes(s.Blacklisted.Paused, paused)
+			return len(s.Blacklisted.Paused) != before
+		}); err != nil {
 			logger.Logger.Warn().Err(err).Int("anime_id", id).Msg("Blacklist: failed to record the torrents it paused again")
 			continue
 		}

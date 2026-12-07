@@ -25,7 +25,10 @@ All three ways write the same file:
   `config set priorities.fansubs subsplease,erai-raws`. Full syntax: [CLI Guide](cli.md).
 - **By hand.** `config.json` lives in the data folder: `~/.nyaanchiver/` on Linux and
   macOS, `%APPDATA%\.nyaanchiver\` on Windows, `/app/data/.nyaanchiver/` in
-  Docker. Nothing checks a hand edit, so prefer the two above.
+  Docker. Nothing checks a hand edit, so prefer the two above. A file that isn't valid JSON (a
+  trailing comma, a missing quote) or is empty stops the app from starting, and the error in its
+  log (`journalctl`, `docker logs`, `daemon.log`) names the line and column to fix. The app never
+  writes over it.
 
 A key missing from `config.json` takes its default.
 
@@ -538,6 +541,9 @@ Example: the app sees `/mnt/anime`, qBittorrent's container sees `/downloads`.
 nyaanchiver config set qbittorrent_path_map '[{"app":"/mnt/anime","qbittorrent":"/downloads"}]'
 ```
 
+One side may be Windows (`C:\Anime` for the app, `/downloads` for qBittorrent in a Linux
+container): the rest of each path is written with the other side's separators.
+
 **Test connection** tries the values before you save them: how it signed in, whether qBittorrent
 sees the library (and the incomplete folder and each download folder), and its own download queue.
 The CLI tests the saved values:
@@ -975,13 +981,15 @@ Under **Family rankings**, the BD, WEB and DVD & TV buttons pick whose own lists
 | **Audio** (`audio`) | `flac`, `dts-hd`, `truehd`, `ddp`, `dts`, `aac`, `ac3`, `mp3` | the same, not in its criteria | the same, not in its criteria |
 
 The criteria: **language** compares the audio language by the Audio language list: `dual` is a
-release with Japanese and English audio (Dual Audio, DUAL, MULTi), `en` an English dub alone, and
-`ja` every other release, the many names that don't mention audio included. It comes first, so a
+release with Japanese and English audio (Dual Audio, DUAL, MULTi, or a dub tag that lists both,
+like `[Dub - Japanese , English]`), `en` an English dub alone, and `ja` every other release, the
+many names that don't mention audio included. A tag that lists other languages is read for them:
+`[DUAL JPN PT-BR]` is Japanese and Portuguese, so it counts as `ja`. It comes first, so a
 dual-audio release wins in its family even with fewer seeders: untick it, or move it down, to let
 health decide first. **health** compares seeders in three bands (under 10, 10 to 49, 50 and more),
 **source** orders the family's own sources, **fansub** finds a group's name anywhere in the release
 name, **codec** ties when a name has no codec, **audio** compares the audio codec, and **size**
-prefers the smaller of two releases. A criterion left unticked doesn't count; tick **audio** in WEB
+prefers the smaller of two releases (a size that couldn't be read comes last). A criterion left unticked doesn't count; tick **audio** in WEB
 to rank WEB releases by it too.
 
 The Codec list has two one-click presets: **I prefer compatibility** (H.264 first: plays in any
@@ -1137,7 +1145,8 @@ The full rules (when each one repeats, what it says) are in the
 
 #### Template variables
 
-Usable in the URL, header values and body:
+Usable in the URL, header values and body. In the URL each value is percent-encoded (a space is
+`%20`), so `?text={{message}}` arrives whole; in a JSON body it is JSON-escaped.
 
 | Variable | Value |
 |---|---|
@@ -1411,7 +1420,7 @@ Read by the app itself, inside or outside Docker:
 
 | Variable | Default | What it does |
 |---|---|---|
-| `PORT` | `:8091` | the address the web UI and API listen on |
+| `PORT` | `:8091` | the address the web UI and API listen on: a port (`9000` or `:9000`) listens on every address of the machine, a host and port (`127.0.0.1:9000`) on that one only |
 | `ENVIRONMENT` | `dev` | `dev` writes readable console logs; any other value writes JSON logs |
 | `NYAA_URL` | `https://nyaa.si` | another Nyaa address, such as a mirror |
 | `ANILIST_API_URL` | `https://graphql.anilist.co` | another AniList API address |

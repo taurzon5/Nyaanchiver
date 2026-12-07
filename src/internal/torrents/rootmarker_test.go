@@ -163,3 +163,53 @@ func TestRootMarkerInTheOldTorrentsFolderIsNotASwap(t *testing.T) {
 		t.Fatalf("marker in the library = %q, want the recorded id written there", got)
 	}
 }
+
+// An empty .aad_root is a write that was cut short (older versions wrote it in place), not a
+// folder that lost its marker: it is no swap, and the connect writes it whole (decisions/034).
+func TestEmptyRootMarkerIsNotASwap(t *testing.T) {
+	data, library := t.TempDir(), t.TempDir()
+	idPath := filepath.Join(data, rootIDFileName)
+	if err := os.WriteFile(idPath, []byte("abc"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	marker := filepath.Join(library, RootMarkerName)
+	if err := os.WriteFile(marker, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	swapped, id, err := checkRootMarkers(idPath, library)
+	if err != nil || swapped || id != "abc" {
+		t.Fatalf("checkRootMarkers = (%v, %q, %v); want no swap, id abc", swapped, id, err)
+	}
+	writeRootMarkers(idPath, library, id)
+	if got := readMarker(t, marker); got != "abc" {
+		t.Fatalf("marker after the connect = %q, want abc", got)
+	}
+}
+
+// The markers are written only when they change, through a temp file: rewritten in place on every
+// connect, a crash in between left an empty marker (decisions/034, decisions/225).
+func TestRootMarkersAreWrittenOnlyWhenTheyChange(t *testing.T) {
+	data, library := t.TempDir(), t.TempDir()
+	idPath := filepath.Join(data, rootIDFileName)
+	marker := filepath.Join(library, RootMarkerName)
+	writeRootMarkers(idPath, library, "abc")
+	old := time.Now().Add(-time.Hour).Truncate(time.Second)
+	for _, p := range []string{idPath, marker} {
+		if err := os.Chtimes(p, old, old); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeRootMarkers(idPath, library, "abc")
+	for _, p := range []string{idPath, marker} {
+		info, err := os.Stat(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !info.ModTime().Equal(old) {
+			t.Errorf("%s was rewritten with the same id", p)
+		}
+	}
+	if entries, _ := os.ReadDir(library); len(entries) != 1 {
+		t.Errorf("the library holds %d entries after the writes, want only the marker", len(entries))
+	}
+}

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Checkbox — spec §6 (Fase 2). 16px box, 4px radius; checked = accent fill with a "✓" glyph.
+  // Checkbox — spec §6 (Phase 2). 16px box, 4px radius; checked = accent fill with a "✓" glyph.
   // Built on a real `<input type="checkbox">` (visually hidden, stacked under the custom box)
   // rather than a `<div role="checkbox">` + manual key handling — that's what gives it native
   // keyboard operability (Space toggles, Tab focuses) and a programmatically associated label

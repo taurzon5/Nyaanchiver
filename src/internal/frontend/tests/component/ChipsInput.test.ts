@@ -93,6 +93,16 @@ describe('ChipsInput', () => {
     expect(chips()).toEqual(['alpha'])
   })
 
+  // `config set` can save a list with a value twice; keyed by value, the screen failed to render.
+  it('renders a value set twice, and × removes one copy', async () => {
+    setup(['alpha', 'alpha', 'beta'])
+
+    expect(chips()).toEqual(['alpha', 'alpha', 'beta'])
+    await fireEvent.click(screen.getAllByRole('button', { name: 'Remove alpha' })[1])
+
+    expect(chips()).toEqual(['alpha', 'beta'])
+  })
+
   it('ignores empty or whitespace-only input', async () => {
     const input = setup()
 

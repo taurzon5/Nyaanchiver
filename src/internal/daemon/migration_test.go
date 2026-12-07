@@ -26,15 +26,15 @@ func (m *animeIDMigrationFM) SaveConfigs(c *files.Config) error   { m.configs = 
 func (m *animeIDMigrationFM) LoadSavedEpisodes() ([]files.EpisodeStruct, error) {
 	return m.episodes, nil
 }
-func (m *animeIDMigrationFM) UpsertEpisodes(eps []files.EpisodeStruct) error {
-	for _, up := range eps {
-		for i := range m.episodes {
-			if m.episodes[i].EpisodeNumber == up.EpisodeNumber {
-				m.episodes[i] = up
-			}
+func (m *animeIDMigrationFM) RekeyEpisodes(newIDs map[int]int) (int, error) {
+	moved := 0
+	for i, ep := range m.episodes {
+		if id, ok := newIDs[ep.AnimeID]; ok && id != ep.AnimeID {
+			m.episodes[i].AnimeID = id
+			moved++
 		}
 	}
-	return nil
+	return moved, nil
 }
 func (m *animeIDMigrationFM) LoadAllAnimeSettings() (map[int]files.AnimeSettings, error) {
 	return m.settings, nil
@@ -174,5 +174,51 @@ func TestMigrateAnimeIDsToMedia_UnresolvedEntryDoesNotBlock(t *testing.T) {
 	}
 	if !fm.configs.AnimeIDsAreMediaIDs {
 		t.Error("the migration should complete even with unresolved entries")
+	}
+}
+
+// The real episode store keys a record by (anime, episode), so the new id is a new key: the
+// migration moves each record to it and leaves no copy under the entry id. Leaving one meant two
+// records per episode, and the first pass deleted the old one with its library file while the new
+// one still said the episode was in the library (decisions/043).
+func TestMigrateAnimeIDsToMedia_MovesRecordsWithoutLeavingTheOldOnes(t *testing.T) {
+	migrateAnimeIDsThrottle = 0
+	defer mockEntryToMedia(t, map[int]int{488911345: 194829, 583631757: 194829})()
+
+	fm := tempFileManager(t)
+	old := []files.EpisodeStruct{
+		{AnimeID: 583631757, EpisodeNumber: 1, EpisodeHash: oldHash, LibraryPaths: []string{"/lib/Show/Show - 01.mkv"}},
+		{AnimeID: 488911345, EpisodeNumber: 2, EpisodeHash: newHash, LibraryPaths: []string{"/lib/Show/Show - 02.mkv"}},
+		{AnimeID: 777, EpisodeNumber: 1, EpisodeHash: oldHash}, // gone from AniList: keeps its id
+	}
+	if err := fm.SaveEpisodesToFile(old); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := MigrateAnimeIDsToMedia(fm); err != nil {
+		t.Fatalf("migration failed: %v", err)
+	}
+
+	saved, err := fm.LoadSavedEpisodes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[files.EpisodeKey]files.EpisodeStruct{}
+	for _, ep := range saved {
+		got[ep.Key()] = ep
+	}
+	if len(saved) != 3 || len(got) != 3 {
+		t.Fatalf("records after the migration = %+v; want 3, one per episode", saved)
+	}
+	for _, k := range []files.EpisodeKey{{AnimeID: 194829, Episode: 1}, {AnimeID: 194829, Episode: 2}, {AnimeID: 777, Episode: 1}} {
+		if _, ok := got[k]; !ok {
+			t.Errorf("no record for %+v in %+v", k, saved)
+		}
+	}
+	if ep := got[files.EpisodeKey{AnimeID: 194829, Episode: 1}]; ep.EpisodeHash != oldHash || len(ep.LibraryPaths) != 1 {
+		t.Errorf("the moved record lost its fields: %+v", ep)
+	}
+	if cfg, _ := fm.LoadConfigs(); !cfg.AnimeIDsAreMediaIDs {
+		t.Error("the migration should mark completion in the config")
 	}
 }

@@ -164,9 +164,6 @@ func (sc Scope) IsOffline() bool { return sc.offline != nil }
 // CategoryCode is a category's c= value, English-translated for an unknown name.
 func CategoryCode(category string) string { return Scope{Category: category}.code() }
 
-// listingURL is a category's plain listing, newest upload first: every uploader (trusted is a
-// row's class), no query. Unlike a search, it isn't cut at 1000 results (measured 2026-11-29: page
-// 100 answered with uploads from 39 days back).
 // listingCode is a category's c= value: a Literature one's (decisions/231), else the anime one's.
 func listingCode(category string) string {
 	if code, ok := literatureCodes[category]; ok {
@@ -175,6 +172,9 @@ func listingCode(category string) string {
 	return CategoryCode(category)
 }
 
+// listingURL is a category's plain listing, newest upload first: every uploader (trusted is a
+// row's class), no query. Unlike a search, it isn't cut at 1000 results (measured 2026-11-29: page
+// 100 answered with uploads from 39 days back).
 func listingURL(category string, page int) string {
 	params := url.Values{}
 	params.Set("f", filterNone)

@@ -70,6 +70,27 @@ func TestBooksListFilters(t *testing.T) {
 	}
 }
 
+// `search-queue` names a book entry as a book title and an OP/ED one as such: neither carries
+// episodes, and neither is a missing episode (decisions/232).
+func TestSearchQueueNamesBookAndOPEDEntries(t *testing.T) {
+	srv, _ := opedServer(t, map[string]any{"budget": 200, "period": "day", "budget_left": 200, "open": true, "entries": []map[string]any{
+		{"media_id": 30013, "name": "One Piece", "reason": "book", "episodes": nil, "joined_at": "2026-12-07T10:00:00Z"},
+		{"media_id": 9, "name": "Some Show", "reason": "op_ed", "episodes": nil, "joined_at": "2026-12-07T10:00:00Z"},
+	}})
+	stdout, _, err := runCLI(t, "--endpoint", srv.URL, "search-queue")
+	if err != nil {
+		t.Fatalf("search-queue: %v", err)
+	}
+	for _, want := range []string{"book title", "openings and endings", "TITLE"} {
+		if !strings.Contains(stdout, want) {
+			t.Errorf("want %q in:\n%s", want, stdout)
+		}
+	}
+	if strings.Contains(stdout, "missing episode") {
+		t.Errorf("an entry read as a missing episode:\n%s", stdout)
+	}
+}
+
 // `books download` sends the Nyaa id and the files to leave out, and says what it took.
 func TestBooksDownload(t *testing.T) {
 	srv, calls := opedServer(t, map[string]any{"hash": "aa", "release": "One Piece v01-02", "files": []string{"a.cbz", "b.cbz"}, "size_bytes": 2 << 30, "volumes": []string{"1-2"}})
