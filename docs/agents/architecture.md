@@ -1051,7 +1051,10 @@ with `Existing` (found files) keeps those paths, skips the rest, is `Completed` 
 
 **What the daemon sees comes from one poll loop on `sync/maindata`** (2 s): `List`/`Get` read its
 merged snapshot, filtered to the app's category; a change into complete or into
-`error`/`missingFiles` fires the callbacks (none for a torrent first seen complete). `Ensure`
+`error`/`missingFiles` fires the callbacks (none for a torrent first seen complete). Nothing under
+the backend's lock (`QBitBackend.mu`) touches the disk: a download folder on a network share can
+hang a stat, so the poll works out the stop errors (`stopError`, which stats folders) and the
+missing folders of `guardStaging` without it, and `List`/`Get` read the stop errors it kept. `Ensure`
 connects (Web API 2.11+, the category) or, when connected with unchanged settings, only pings: a
 qBittorrent that went away fails the pass, with the `torrent_backend` pass error. The same poll
 keeps the app's limits on every torrent of the category (`enforceLimits`): no share limit

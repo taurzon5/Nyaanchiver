@@ -59,6 +59,9 @@ type QBitBackend struct {
 	// verification pass's reconcile handles it).
 	complete map[string]bool
 	failed   map[string]bool
+	// stopErrs is the stop error of every failed own torrent, worked out by the poll without b.mu
+	// (stopError stats folders, and one on a network share can hang); List and Get read it.
+	stopErrs map[string]error
 	// applied marks placed torrents whose files carry their planned names. awaitingStart holds the
 	// ones the backend stopped at their metadata and must start once renamed; recheckFirst the ones
 	// whose files may already be on disk (a redownload).
@@ -257,6 +260,7 @@ func (b *QBitBackend) Ensure(savePath string) (bool, error) {
 	b.decoded = map[string]qbitTorrent{}
 	b.rid = 0
 	b.diskIOTried = false
+	b.stopErrs = nil
 	b.mergeLocked(data)
 	// Everything already there is known from now on: a change fires, the present state doesn't.
 	for hash, t := range b.ownTorrentsLocked() {
@@ -429,7 +433,7 @@ func (b *QBitBackend) loop(stop <-chan struct{}, done chan<- struct{}) {
 type qbitEvent struct {
 	hash     string
 	complete bool
-	err      error
+	failed   bool
 }
 
 // poll merges one sync/maindata update, fires the callbacks for what changed, and applies the
@@ -463,14 +467,30 @@ func (b *QBitBackend) poll() {
 	b.mergeLocked(data)
 	events := b.eventsLocked()
 	onComplete, onFailed := b.onComplete, b.onFailed
+	var failing []qbitTorrent
+	for _, t := range b.ownTorrentsLocked() {
+		if qbitIsFailed(t) {
+			failing = append(failing, t)
+		}
+	}
+	b.mu.Unlock()
+
+	// The stop errors look at the torrents' folders, so they are worked out without the lock: a
+	// folder on a network share that hangs must not freeze List and Get, which read them from here.
+	stopErrs := make(map[string]error, len(failing))
+	for _, t := range failing {
+		stopErrs[t.Hash] = b.stopError(t)
+	}
+	b.mu.Lock()
+	b.stopErrs = stopErrs
 	b.mu.Unlock()
 
 	for _, ev := range events {
 		switch {
 		case ev.complete && onComplete != nil:
 			onComplete(ev.hash)
-		case ev.err != nil && onFailed != nil:
-			onFailed(ev.hash, ev.err)
+		case ev.failed && onFailed != nil:
+			onFailed(ev.hash, stopErrs[ev.hash])
 		}
 	}
 	b.enforceLimits(ctx, client)
@@ -492,15 +512,29 @@ func (b *QBitBackend) poll() {
 // nothing else restarts them. A torrent the user had stopped stays stopped (decisions/145).
 func (b *QBitBackend) guardStaging(ctx context.Context, client *qbitClient) {
 	b.mu.Lock()
+	placed := map[string]Placement{}
+	for hash := range b.ownTorrentsLocked() {
+		if p, ok := b.placements.get(hash); ok {
+			placed[hash] = p
+		} else {
+			delete(b.stagingGone, hash)
+		}
+	}
+	b.mu.Unlock()
+	// The folders are looked at without the lock: one on a network share can hang.
+	missing := make(map[string]bool, len(placed))
+	for hash, p := range placed {
+		missing[hash] = p.missingFolder() != ""
+	}
+
+	b.mu.Lock()
 	var stop, back []string
 	for hash, t := range b.ownTorrentsLocked() {
-		p, ok := b.placements.get(hash)
-		if !ok {
-			delete(b.stagingGone, hash)
+		if _, ok := placed[hash]; !ok {
 			continue
 		}
 		// Its incomplete folder, or its download root, is gone (decisions/141, decisions/154).
-		if p.missingFolder() != "" {
+		if missing[hash] {
 			switch {
 			case qbitIsFailed(t):
 				b.stagingGone[hash] = true
@@ -625,6 +659,7 @@ func (b *QBitBackend) mergeLocked(data qbitMainData) {
 }
 
 func (b *QBitBackend) forgetLocked(hash string) {
+	delete(b.stopErrs, hash)
 	delete(b.complete, hash)
 	delete(b.failed, hash)
 	delete(b.applied, hash)
@@ -703,7 +738,7 @@ func (b *QBitBackend) eventsLocked() []qbitEvent {
 		}
 		failing := qbitIsFailed(t)
 		if failing && !b.failed[hash] {
-			events = append(events, qbitEvent{hash: hash, err: b.stopError(t)})
+			events = append(events, qbitEvent{hash: hash, failed: true})
 		}
 		b.failed[hash] = failing
 	}
@@ -737,7 +772,8 @@ func qbitIsChecking(state string) bool {
 
 // stopError is the error a failed torrent reports. Missing files of a finished placement are files
 // deleted outside the app: ErrPlacedFileMissing, so the daemon flags the row
-// instead of downloading them again (decisions/139).
+// instead of downloading them again (decisions/139). It stats the torrent's folders: never under
+// b.mu (the poll works it out and keeps it in stopErrs for List and Get).
 func (b *QBitBackend) stopError(t qbitTorrent) error {
 	// Its download root is gone (an unmounted drive): it waits, as for the incomplete folder
 	// (decisions/154).
@@ -753,6 +789,12 @@ func (b *QBitBackend) stopError(t qbitTorrent) error {
 			return fmt.Errorf("%w: %s", ErrIncompleteFolderUnavailable, p.IncompleteRoot)
 		}
 	}
+	return b.stateStopError(t)
+}
+
+// stateStopError is stopError without the folders: what qBittorrent's state says. List and Get fall
+// back on it for a failed torrent the poll hasn't looked at yet.
+func (b *QBitBackend) stateStopError(t qbitTorrent) error {
 	switch t.State {
 	case "missingFiles":
 		if p, ok := b.placements.get(t.Hash); ok && p.Completed {
@@ -810,7 +852,14 @@ func (b *QBitBackend) toInfoLocked(t qbitTorrent) TorrentInfo {
 		PeersTotal:       t.NumSeeds + t.NumLeechs,
 		SeededForSeconds: t.SeedingTime,
 		AddedAt:          time.Unix(t.AddedOn, 0),
-		StopError:        b.stopError(t),
+	}
+	// From the poll, which looked at the folders without the lock; never stat here (b.mu is held).
+	if qbitIsFailed(t) {
+		if err, ok := b.stopErrs[t.Hash]; ok {
+			info.StopError = err
+		} else {
+			info.StopError = b.stateStopError(t)
+		}
 	}
 	if t.metadataKnown() {
 		info.PiecesTotal = qbitProgressScale
@@ -1182,6 +1231,7 @@ func (b *QBitBackend) applyPlacement(ctx context.Context, client *qbitClient, se
 		}
 	}
 
+	folderGone := p.missingFolder() != "" // stats: before the lock
 	b.mu.Lock()
 	start := b.awaitingStart[hash]
 	recheck := b.recheckFirst[hash] || (start && onDisk)
@@ -1189,7 +1239,7 @@ func (b *QBitBackend) applyPlacement(ctx context.Context, client *qbitClient, se
 	delete(b.recheckFirst, hash)
 	delete(b.retryApplyAt, hash)
 	b.applied[hash] = true
-	if (start || recheck) && p.missingFolder() != "" {
+	if (start || recheck) && folderGone {
 		// Started now, qBittorrent would create the missing incomplete folder or download root;
 		// guardStaging starts it once the folder is back.
 		b.stagingGone[hash] = true

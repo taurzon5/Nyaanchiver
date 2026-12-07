@@ -797,8 +797,13 @@ func hasSize(path string, size int64) bool {
 	return err == nil && fi.Mode().IsRegular() && fi.Size() == size
 }
 
+// statDir is os.Stat, swappable in tests (a folder on a share that hangs).
+var statDir = os.Stat
+
+// isDir stats the disk, and a folder on a network share can hang: never call it under the
+// backend's client lock (QBitBackend.mu).
 func isDir(path string) bool {
-	fi, err := os.Stat(path)
+	fi, err := statDir(path)
 	return err == nil && fi.IsDir()
 }
 
