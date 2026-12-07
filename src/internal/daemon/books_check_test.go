@@ -119,13 +119,15 @@ func TestPickBookReleases_BareNumberedFilesSkipOwnedVolumes(t *testing.T) {
 		want[v] = true
 	}
 	cands := []nyaa.BookCandidate{bookCand(11, "Drops of God v01-10 (Digital) (Rillant)", 1500<<20, 10)}
-	files := func(int) ([]nyaa.TorrentFile, error) { return bareFiles("Drops of God", 1, 10, 150<<20), nil }
-	picks := pickBookReleases(cfg, media, cands, want, nil, files)
-	if len(picks) != 1 || len(picks[0].taken) != 7 || len(picks[0].skip) != 3 {
-		t.Fatalf("picks = %+v, want volumes 4-10 taken and 1-3 skipped", picks)
+	files := func(int) ([]nyaa.TorrentFile, error) {
+		return append(bareFiles("Drops of God", 1, 10, 150<<20), nyaa.TorrentFile{Name: "Drops of God 10.5 (Digital).cbz", SizeBytes: 60 << 20}), nil
 	}
-	if picks[0].volumes[0] != (nyaa.NumberRange{From: 4, To: 10}) {
-		t.Errorf("recorded volumes %v, want 4-10", picks[0].volumes)
+	picks := pickBookReleases(cfg, media, cands, want, nil, files)
+	if len(picks) != 1 || len(picks[0].taken) != 8 || len(picks[0].skip) != 3 {
+		t.Fatalf("picks = %+v, want volumes 4-10 and 10.5 taken, 1-3 skipped", picks)
+	}
+	if picks[0].volumes[0] != (nyaa.NumberRange{From: 4, To: 10.5}) {
+		t.Errorf("recorded volumes %v, want 4-10.5", picks[0].volumes)
 	}
 
 	chapters := func(int) ([]nyaa.TorrentFile, error) { return bareFiles("Drops of God", 1, 25, 30<<20), nil }
@@ -176,6 +178,17 @@ func TestOwnedBookVolumes_SideVolumesFromTheRecordsFiles(t *testing.T) {
 	owned, side := ownedBookVolumes(cfg, torrentsFake(t), 1, nyaa.BookFileManga, "Drops of God")
 	if !owned[10] || !owned[0] || !side[0] || !side[10.5] || side[10] {
 		t.Errorf("owned %v, side %v; want side volumes 0 and 10.5 only", sortedKeys(owned), side)
+	}
+
+	// A bare-numbered pack's files are read as its pick read them: within the record's volumes, its
+	// 10.5 is a side volume; a chapter pack's 000 and 15.5 are not.
+	bare := files.BookDownload{Hash: "bb", Volumes: []nyaa.NumberRange{{From: 1, To: 10.5}}, Files: []string{"Drops of God 01.cbz", "Drops of God 10.5.cbz"}}
+	chapters := files.BookDownload{Hash: "cc", Volumes: []nyaa.NumberRange{{From: 1, To: 3}}, Files: []string{"Drops of God 000.cbz", "Drops of God 015.5.cbz", "Drops of God 025.cbz"}}
+	side = map[float64]bool{}
+	addRecordSideVolumes(side, bare)
+	addRecordSideVolumes(side, chapters)
+	if !side[10.5] || side[0] || side[15.5] {
+		t.Errorf("side = %v, want 10.5 only", side)
 	}
 }
 

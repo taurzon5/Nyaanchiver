@@ -54,15 +54,8 @@ func ownedBookVolumes(configs *files.Config, backend torrents.TorrentBackend, me
 	downloads, vols := bookDownloadsOf(backend, mediaID)
 	addRanges(owned, vols)
 	for _, d := range downloads {
-		if d.State == "gone" {
-			continue
-		}
-		for _, f := range d.Files {
-			rel := nyaa.ParseBookRelease(path.Base(f))
-			if len(rel.Volumes) == 0 {
-				rel.Volumes = rel.Unmarked
-			}
-			addSideVolumes(side, rel.Volumes)
+		if d.State != "gone" {
+			addRecordSideVolumes(side, d.BookDownload)
 		}
 	}
 	if !configs.BookCountExisting {
@@ -101,11 +94,32 @@ func addSideVolumes(set map[float64]bool, ranges []nyaa.NumberRange) {
 	}
 }
 
+// addRecordSideVolumes adds the side volumes a book torrent's files hold, read as a pick reads
+// them: a file's marked volumes, or its bare numbers when the record's volumes span them all
+// (bareNumbersAreVolumes). A chapter pack's 000 or 15.5 is no side volume (decisions/241).
+func addRecordSideVolumes(side map[float64]bool, rec files.BookDownload) {
+	span := map[int]bool{}
+	addRanges(span, rec.Volumes)
+	parsed := make([]nyaa.BookFile, len(rec.Files))
+	for i, f := range rec.Files {
+		rel := nyaa.ParseBookRelease(path.Base(f))
+		parsed[i] = nyaa.BookFile{Name: f, Volumes: rel.Volumes, Unmarked: rel.Unmarked, Ticked: true}
+	}
+	bareAreVolumes := bareNumbersAreVolumes(parsed, span)
+	for _, f := range parsed {
+		vols := f.Volumes
+		if len(vols) == 0 && bareAreVolumes {
+			vols = f.Unmarked
+		}
+		addSideVolumes(side, vols)
+	}
+}
+
 // bareNumbersAreVolumes says a picked release's files that number themselves with bare numbers
-// only number its volumes: there are some, and each number is within the release's volumes (or a
-// volume 0). Then each such file is skipped or taken by its volume, as a marked one is. Otherwise
-// the numbers may be chapters, and those files are taken as the release's name says
-// (decisions/241).
+// only number its volumes: there are some, and each number is within the release's volumes (a
+// decimal past the last one, a volume 0 included). Then each such file is skipped or taken by its
+// volume, as a marked one is. Otherwise the numbers may be chapters, and those files are taken as
+// the release's name says (decisions/241).
 func bareNumbersAreVolumes(bookFiles []nyaa.BookFile, releaseVolumes map[int]bool) bool {
 	vols := sortedKeys(releaseVolumes)
 	if len(vols) == 0 {
@@ -120,7 +134,7 @@ func bareNumbersAreVolumes(bookFiles []nyaa.BookFile, releaseVolumes map[int]boo
 		found = true
 		for _, r := range f.Unmarked {
 			isVolumeZero := r.From == 0 && r.To == 0
-			if (r.From < first && !isVolumeZero) || r.To > last {
+			if (r.From < first && !isVolumeZero) || r.To >= last+1 {
 				return false
 			}
 		}
