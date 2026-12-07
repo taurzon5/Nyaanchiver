@@ -118,11 +118,11 @@ func fetchMALList(user string) ([]malRawEntry, error) {
 	}
 
 	var entries []malRawEntry
-	for page := 0; ; page++ {
-		if page == maxMALListPages {
+	for pagesRead := 0; ; pagesRead++ {
+		if pagesRead == maxMALListPages {
 			return nil, fmt.Errorf("myanimelist: list of %q still has more pages after %d pages", user, maxMALListPages)
 		}
-		offset := page * malPageSize
+		offset := pagesRead * malPageSize
 		req, err := http.NewRequest(http.MethodGet, fmt.Sprintf(malListURL, url.PathEscape(user), offset), nil)
 		if err != nil {
 			return nil, fmt.Errorf("error creating MAL request: %w", err)
