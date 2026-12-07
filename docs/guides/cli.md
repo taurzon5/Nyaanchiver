@@ -345,8 +345,9 @@ What the sweeps leave missing waits in the **search queue**: an episode `search_
 The queue's worker searches Nyaa one anime at a time, `search_queue_budget` (200) searches per
 `search_queue_period` (`day`), spread evenly over `search_queue_windows` (any time by default); a
 release it finds downloads at once. An anime whose search leaves an episode missing waits 1 h,
-then 2 h, 4 h … up to 24 h. `search-queue` shows the budget left, the next search and the anime
-waiting, oldest first. Hand actions skip the queue: the picker, `replace-episode`, `animes debug`,
+then 2 h, 4 h … up to 24 h. `search-queue` shows the budget left, the next search and the titles
+waiting, oldest first, each with what it searches for: a new anime, a missing episode, a finished
+anime's openings and endings, or a book title's volumes (its id is then an AniList manga id). Hand actions skip the queue: the picker, `replace-episode`, `animes debug`,
 and `animes add --now`. An `animes add` without `--magnet` or `--now` follows the queue: the stored
 sweeps are checked at once and the rest waits its turn. The search queue is not the download queues
 (`queues`), which order and rank the searches.

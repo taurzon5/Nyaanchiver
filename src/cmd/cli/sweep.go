@@ -74,14 +74,15 @@ func handleSweepRun(_ context.Context, c *cli.Command) error {
 	return printMessage("Sweep started; a check follows it (`sweep` shows when it is done)", "Sweep started")
 }
 
-// searchQueueCommand is `search-queue`: the search queue's budget and the anime waiting
+// searchQueueCommand is `search-queue`: the search queue's budget and the titles waiting
 // (decisions/191).
 func searchQueueCommand() *cli.Command {
 	return &cli.Command{
 		Name:  "search-queue",
-		Usage: "Show the search queue: its budget, the next search and the anime waiting",
+		Usage: "Show the search queue: its budget, the next search and the titles waiting",
 		Description: "The search queue is where the online Nyaa searches wait: an anime the sweeps left an\n" +
-			"episode missing for (search_queue_after_hours after it aired), an anime just added. It\n" +
+			"episode missing for (search_queue_after_hours after it aired), an anime just added, a\n" +
+			"finished anime's openings and endings, a followed book title's volumes. It\n" +
 			"runs search_queue_budget searches per search_queue_period, spread evenly over the\n" +
 			"search_queue_windows, one anime at a time; a release it finds downloads at once. An anime\n" +
 			"whose search leaves an episode missing waits 1 h, then 2 h, 4 h ... up to 24 h before its\n" +
@@ -115,7 +116,7 @@ func handleSearchQueue(_ context.Context, c *cli.Command) error {
 	}
 	type row struct {
 		ID       int    `json:"id"`
-		Anime    string `json:"anime"`
+		Title    string `json:"title"`
 		Reason   string `json:"reason"`
 		Episodes string `json:"episodes"`
 		Joined   string `json:"joined"`
@@ -127,13 +128,23 @@ func handleSearchQueue(_ context.Context, c *cli.Command) error {
 		if e.RetryAt.After(time.Now()) {
 			retry = e.RetryAt.Local().Format("01-02 15:04")
 		}
-		reason := "missing episode"
-		if e.Reason == files.SearchReasonNew {
-			reason = "new anime"
-		}
-		rows = append(rows, row{ID: e.MediaID, Anime: e.Name, Reason: reason, Episodes: episodeRanges(e.Episodes), Joined: e.JoinedAt.Local().Format("01-02 15:04"), Retry: retry})
+		rows = append(rows, row{ID: e.MediaID, Title: e.Name, Reason: searchReasonLabel(e.Reason), Episodes: episodeRanges(e.Episodes), Joined: e.JoinedAt.Local().Format("01-02 15:04"), Retry: retry})
 	}
 	return writeSliceTable(rows, "Nothing waiting for a search")
+}
+
+// searchReasonLabel says what a search-queue entry searches for. A book entry's id is an AniList
+// MANGA id, not an anime's (decisions/232).
+func searchReasonLabel(reason string) string {
+	switch reason {
+	case files.SearchReasonNew:
+		return "new anime"
+	case files.SearchReasonOPED:
+		return "openings and endings"
+	case files.SearchReasonBook:
+		return "book title"
+	}
+	return "missing episode"
 }
 
 // episodeRanges writes 1,2,3,5 as "1-3, 5".

@@ -37,6 +37,23 @@ describe('ProcurementCard', () => {
     expect(screen.getByText('2 episodes')).toBeTruthy()
   })
 
+  it('lists the book and OP/ED entries, which carry no episodes, by what they search (decisions/232)', async () => {
+    vi.mocked(client.getSearchQueue).mockResolvedValue({
+      budget: 200, period: 'day', used: 0, budget_left: 200, spacing_seconds: 432,
+      next_search_at: null, open: true, running: false, last_search_at: null,
+      entries: [
+        { media_id: 30013, name: 'One Piece (manga)', joined_at: hourAgo, reason: 'book', episodes: null },
+        { media_id: 9, name: 'Some Show', joined_at: hourAgo, reason: 'op_ed', episodes: null },
+      ],
+    })
+    render(ProcurementCard)
+    await waitFor(() => expect(screen.getByText('One Piece (manga)')).toBeTruthy())
+    expect(screen.queryByRole('link', { name: 'One Piece (manga)' })).toBeNull()
+    expect(screen.getByText('book')).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Some Show' })).toHaveAttribute('href', '#/status/9')
+    expect(screen.getByText('openings and endings')).toBeTruthy()
+  })
+
   it('sweeps now on request', async () => {
     render(ProcurementCard)
     await fireEvent.click(await screen.findByRole('button', { name: /sweep now/i }))
