@@ -230,6 +230,25 @@ func TestAnimeRows_LeaveLiteratureOut(t *testing.T) {
 	}
 }
 
+// The rows an anime set to wait for the full first-day set judges hold no Literature row either:
+// an older Literature upload would move the pool's window back (decisions/194).
+func TestWaitRows_LeaveLiteratureOut(t *testing.T) {
+	store, _ := withSweepStores(t)
+	now := time.Now()
+	anime := nyaa.Row{ID: 1, Name: "[A] Show - 01 (1080p)", Category: nyaa.CategoryEnglish, Date: now.Add(-2 * time.Hour)}
+	book := nyaa.Row{ID: 2, Name: "Drops of God v01 (Digital)", Category: nyaa.LiteratureEnglish, Date: now.Add(-20 * 24 * time.Hour)}
+	if err := store.Save(files.SweepRun{ReadAt: now.Add(-time.Hour), Rows: []nyaa.Row{anime, book}}, 30); err != nil {
+		t.Fatal(err)
+	}
+	got := (&checkRows{now: now}).waitRows(6 * time.Hour)
+	if len(got.rows) != 1 || got.rows[0].ID != 1 {
+		t.Fatalf("waitRows = %+v, want the anime row only", got.rows)
+	}
+	if !got.from.Equal(anime.Date) {
+		t.Errorf("from = %v, want the anime row's %v", got.from, anime.Date)
+	}
+}
+
 func torrentsFake(t *testing.T) *torrents.FakeBackend {
 	t.Helper()
 	b := torrents.NewFakeBackend()
