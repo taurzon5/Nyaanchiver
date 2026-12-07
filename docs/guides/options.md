@@ -986,7 +986,7 @@ dual-audio release wins in its family even with fewer seeders: untick it, or mov
 health decide first. **health** compares seeders in three bands (under 10, 10 to 49, 50 and more),
 **source** orders the family's own sources, **fansub** finds a group's name anywhere in the release
 name, **codec** ties when a name has no codec, **audio** compares the audio codec, and **size**
-prefers the smaller of two releases. A criterion left unticked doesn't count; tick **audio** in WEB
+prefers the smaller of two releases (a size that couldn't be read comes last). A criterion left unticked doesn't count; tick **audio** in WEB
 to rank WEB releases by it too.
 
 The Codec list has two one-click presets: **I prefer compatibility** (H.264 first: plays in any
@@ -1142,7 +1142,8 @@ The full rules (when each one repeats, what it says) are in the
 
 #### Template variables
 
-Usable in the URL, header values and body:
+Usable in the URL, header values and body. In the URL each value is percent-encoded (a space is
+`%20`), so `?text={{message}}` arrives whole; in a JSON body it is JSON-escaped.
 
 | Variable | Value |
 |---|---|

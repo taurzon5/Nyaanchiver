@@ -22,6 +22,7 @@ func malItem(id, status, watched, rewatching int) string {
 // the mapping, like AniList does. It records every AniList query's ids.
 type malFake struct {
 	pages      map[int]string // offset -> JSON array body
+	fullPage   string         // non-empty: the answer for every offset pages doesn't hold
 	malStatus  int            // non-zero: MAL answers this status code
 	unknown    map[int]bool
 	failIDs    map[int]bool // id_in requests containing one of these answer 500
@@ -42,6 +43,9 @@ func (f *malFake) do(req *http.Request) (*http.Response, error) {
 		body, ok := f.pages[offset]
 		if !ok {
 			body = "[]"
+			if f.fullPage != "" {
+				body = f.fullPage
+			}
 		}
 		return respond(http.StatusOK, body, nil), nil
 	}
@@ -199,6 +203,26 @@ func TestGetMALEntries_MALDownServesStale(t *testing.T) {
 	}
 	if len(entries) != 1 || entries[0].Progress != 4 {
 		t.Fatalf("want the stale entry, got %+v", entries)
+	}
+}
+
+// A MAL that keeps sending full pages (one that ignores the offset) fails the fetch after
+// maxMALListPages, all or nothing like the AniList lists (decisions/118), instead of holding the
+// pass in a loop.
+func TestGetMALEntries_EndlessPagesFailAtTheCap(t *testing.T) {
+	page := make([]string, malPageSize)
+	for i := range page {
+		page[i] = malItem(i+1, 1, 0, 0)
+	}
+	fake := &malFake{pages: map[int]string{(maxMALListPages + 5) * malPageSize: "[]"}, fullPage: "[" + strings.Join(page, ",") + "]"}
+	defer MockAniListDo(fake.do)()
+
+	_, err := GetMALEntries("user", PriorityCritical)
+	if err == nil || errors.Is(err, ErrFromCache) {
+		t.Fatalf("want a plain error once the page cap is reached, got %v", err)
+	}
+	if fake.malCalls != maxMALListPages {
+		t.Fatalf("want %d MAL pages fetched, got %d", maxMALListPages, fake.malCalls)
 	}
 }
 

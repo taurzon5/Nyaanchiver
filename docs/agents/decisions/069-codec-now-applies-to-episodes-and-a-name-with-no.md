@@ -52,3 +52,9 @@ reason it mattered: the empty-codec tie is not transitive. With codec first in a
 beat Judas' HEVC on codec, the untagged ToonsHub tied both, beat Trix on source and lost to Judas on
 group: a circle, which the stable sort settles by arrival order (207329, 2026-12-01). A name with no
 codec tag at all (SubsPlease) still ties, so such a circle can still happen with it.
+
+**Amendment (see [#252](252-size-ranks-every-pair-the-resolution-criterion.md)):** `sizeCompare` no longer checks resolutions:
+resolution compares first for every release, so size ranks every pair that reaches it. The
+parenthesis above ("only between two releases of the same known resolution") describes the old
+rule, whose string check made the size order depend on the input. An unread size (`0`) now ranks
+last on size instead of smallest. The codec tie is unchanged.

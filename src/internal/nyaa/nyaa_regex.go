@@ -21,12 +21,6 @@ var (
 	reBatchPatterns = []*regexp.Regexp{
 		regexp.MustCompile(`(?i)\(batch\)|\[batch\]|\s+batch\s+`),
 		regexp.MustCompile(`(?i)\(unofficial\s+batch\)`),
-		regexp.MustCompile(`(?i)\(\d{1,4}\s*[-~]\s*\d{1,4}\)`),
-		// The end of the range can be a space, the end of the name, an extension or a bracket: requiring
-		// a space let "One Piece EP 001-501" and "One Piece 001-501.mkv" through — 500-episode packs that
-		// the episode search read as "episode 1" (see decisions/053).
-		regexp.MustCompile(`(?i)\s\d{2,4}\s*[-~]\s*\d{2,4}(?:\s|$|\.|\[)`),
-		regexp.MustCompile(`(?i)\s\d{2,4}~\d{2,4}\s`),
 		regexp.MustCompile(`(?i)\(complete\)|\[complete\]|\s+complete\s+`),
 		regexp.MustCompile(`(?i)complete\s+series|complete\s+season`),
 		regexp.MustCompile(`(?i)\(season\s+\d+.*complete\)`),
@@ -39,6 +33,18 @@ var (
 		regexp.MustCompile(`(?i)s\d{1,2}\s+\(1080p\)|s\d{1,2}\s+\(720p\)|s\d{1,2}\s+\(480p\)`),
 		regexp.MustCompile(`(?i)s\d{1,2}\s+1080p|s\d{1,2}\s+720p`),
 		regexp.MustCompile(`(?i)s\d{1,2}\.+1080p|s\d{1,2}\.+720p`),
+	}
+
+	// reBatchNumberRanges are the batch markers that are a pair of numbers, "(01-12)", "01-12",
+	// "01~12". IsBatch counts a pair only when it goes up: "Mob Psycho 100 - 05" and "Level 99 - 05"
+	// are a title's number before the episode (decisions/251).
+	reBatchNumberRanges = []*regexp.Regexp{
+		regexp.MustCompile(`(?i)\((\d{1,4})\s*[-~]\s*(\d{1,4})\)`),
+		// The end of the range can be a space, the end of the name, an extension or a bracket: requiring
+		// a space let "One Piece EP 001-501" and "One Piece 001-501.mkv" through — 500-episode packs that
+		// the episode search read as "episode 1" (see decisions/053).
+		regexp.MustCompile(`(?i)\s(\d{2,4})\s*[-~]\s*(\d{2,4})(?:\s|$|\.|\[)`),
+		regexp.MustCompile(`(?i)\s(\d{2,4})~(\d{2,4})\s`),
 	}
 
 	// Batch info extraction
@@ -102,18 +108,23 @@ var (
 		{regexp.MustCompile(`(?i)\s(\d{1,4})$`), " 5"},
 	}
 
-	// Season number patterns (ordered by specificity)
-	reSeasonPatterns = []struct {
-		re   *regexp.Regexp
-		desc string
-	}{
-		{regexp.MustCompile(`(?i)\bS(\d{1,2})E`), "S01E05"},
-		{regexp.MustCompile(`(?i)\bS(\d{1,2})\b`), "S01"},
-		{regexp.MustCompile(`(?i)Season\s*(\d{1,2})`), "Season 1"},
-		{regexp.MustCompile(`(?i)(\d{1,2})(?:st|nd|rd|th)\s+Season`), "1st Season"},
-		{regexp.MustCompile(`(?i)\b(\d{1,2})\s+-\s+\d{1,2}`), "2 - 07"},
-		{regexp.MustCompile(`(?i)\b(\d{1,2})\s+EP\d{1,3}`), "2 EP07"},
+	// Season number patterns (ordered by specificity). bareNumber marks the forms whose season is a
+	// bare number before the episode: seasonMatch skips one that belongs to the title.
+	reSeasonPatterns = []seasonPattern{
+		{regexp.MustCompile(`(?i)\bS(\d{1,2})E`), "S01E05", false},
+		{regexp.MustCompile(`(?i)\bS(\d{1,2})\b`), "S01", false},
+		{regexp.MustCompile(`(?i)Season\s*(\d{1,2})`), "Season 1", false},
+		{regexp.MustCompile(`(?i)(\d{1,2})(?:st|nd|rd|th)\s+Season`), "1st Season", false},
+		{regexp.MustCompile(`(?i)\b(\d{1,2})\s+-\s+\d{1,2}`), "2 - 07", true},
+		{regexp.MustCompile(`(?i)\b(\d{1,2})\s+EP\d{1,3}`), "2 EP07", true},
 	}
+
+	// reTitleNumberBefore is what, right before a bare number, makes it the title's own number and
+	// not a season (decisions/251): a word that numbers the thing it follows ("Kaiju No. 8", "Level
+	// 99", "Part 2", which ExtractPart reads, "Cour 2", a part too per decisions/010), another
+	// number it is joined to ("22/7", "009-1", "Ver1.1"), or nothing but the group tag: a season
+	// follows a title, and a number that opens the name is the title ("86 - 05").
+	reTitleNumberBefore = regexp.MustCompile(`(?i)(?:\b(?:no|nr|part|cour|level|lvl?|vol)\.?\s*|#\s*|\d[-/.])$|^\s*(?:\[[^\]]*\]\s*|\([^)]*\)\s*)?$`)
 
 	// reCourMarker is "Cour N" as a place to CUT a torrent name (firstMarkerIndex), not as a
 	// season: a cour is a part (decisions/010, ExtractPart reads it). It used to sit in
@@ -258,4 +269,28 @@ func videoExtEpisodeRegexp() *regexp.Regexp {
 	}
 	sort.Strings(exts)
 	return regexp.MustCompile(`(?i)\s(\d{1,4})\.(?:` + strings.Join(exts, "|") + `)`)
+}
+
+// seasonPattern is one form of season marker in a release name.
+type seasonPattern struct {
+	re   *regexp.Regexp
+	desc string
+	// bareNumber: the season is a number standing alone before the episode ("Machikado Mazoku 2 -
+	// 07"), which can also be the title's own number.
+	bareNumber bool
+}
+
+// seasonMatch is the submatch indices of p's first match in name that is a season marker, nil when
+// there is none. A bare number the title owns ("Kaiju No. 8 - 05", "22/7 - 05") is skipped and the
+// search goes on past it (decisions/251).
+func seasonMatch(p seasonPattern, name string) []int {
+	if !p.bareNumber {
+		return p.re.FindStringSubmatchIndex(name)
+	}
+	for _, loc := range p.re.FindAllStringSubmatchIndex(name, -1) {
+		if !reTitleNumberBefore.MatchString(name[:loc[2]]) {
+			return loc
+		}
+	}
+	return nil
 }

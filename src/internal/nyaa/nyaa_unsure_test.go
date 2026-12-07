@@ -97,7 +97,7 @@ func TestUnsureBandOptions(t *testing.T) {
 		// A Reject that remembers the name's title clears every release of that title at once.
 		wrongTitles := map[string]bool{}
 		for _, n := range heldWrong {
-			wrongTitles[strings.Join(extractTitleTokens(strings.SplitN(n, " ", 2)[1]), " ")] = true
+			wrongTitles[strings.Join(partsOf(strings.SplitN(n, " ", 2)[1]).cut, " ")] = true
 		}
 		t.Logf("%-20s held %3d: %3d right, %3d wrong (%2d titles to reject); right still dropped: %d; right now sure: %d",
 			opt.name, len(heldRight)+len(heldWrong), len(heldRight), len(heldWrong), len(wrongTitles), len(droppedRight), sureRight)

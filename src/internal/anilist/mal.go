@@ -26,6 +26,10 @@ var malListURL = "https://myanimelist.net/animelist/%s/load.json?status=7&offset
 
 const (
 	malPageSize = 300
+	// maxMALListPages caps fetchMALList like maxListPages caps the AniList lists (decisions/118):
+	// 100 pages of 300 is 30 000 entries, far above any real list. It exists only so a server that
+	// keeps sending full pages (one that ignores the offset) can't hold the pass in a loop.
+	maxMALListPages = 100
 	// Same TTL as frontendListCache, for the same reason (decisions/046): /api/v1/animes is
 	// polled every 30s per open tab.
 	malListTTL = 60 * time.Second
@@ -98,7 +102,8 @@ func malStatus(status int, rewatching bool) (MediaListStatus, bool) {
 	return "", false
 }
 
-// fetchMALList reads the whole list, page by page, until a page shorter than malPageSize.
+// fetchMALList reads the whole list, page by page, until a page shorter than malPageSize. All or
+// nothing: past maxMALListPages it fails, and the caller serves its stale copy.
 func fetchMALList(user string) ([]malRawEntry, error) {
 	type item struct {
 		AnimeID            int `json:"anime_id"`
@@ -113,7 +118,11 @@ func fetchMALList(user string) ([]malRawEntry, error) {
 	}
 
 	var entries []malRawEntry
-	for offset := 0; ; offset += malPageSize {
+	for pagesRead := 0; ; pagesRead++ {
+		if pagesRead == maxMALListPages {
+			return nil, fmt.Errorf("myanimelist: list of %q still has more pages after %d pages", user, maxMALListPages)
+		}
+		offset := pagesRead * malPageSize
 		req, err := http.NewRequest(http.MethodGet, fmt.Sprintf(malListURL, url.PathEscape(user), offset), nil)
 		if err != nil {
 			return nil, fmt.Errorf("error creating MAL request: %w", err)

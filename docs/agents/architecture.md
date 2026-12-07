@@ -899,7 +899,9 @@ to `ActiveMaxSearchPages()`. An error is only an error on page 1.
 **Every Nyaa HTML request must go through `fetchNyaaPage`** — search pages and the `/view/<id>`
 detail page alike. That is where `nyaa_request_delay_seconds` waits for the one global request
 slot (`pacing.go`, [decisions/135](decisions/135-the-nyaa-request-gap-is-one-global-slot-held.md));
-a new direct `httpGet` against Nyaa would skip the gap.
+a new direct `httpGet` against Nyaa would skip the gap. `httpGet` itself goes through `nyaaClient`,
+whose 30 s timeout covers reading the body: a Nyaa request with `http.Get` or a client of its own
+would have none, and a stalled answer would hold the check and its lock until a restart.
 
 **Episode search drops batches and movies, and the right guard is `hasMovieMarker`, not `isMovie`**
 (decisions/053) — two similar functions and only one is safe here. A long series (>100 episodes)
@@ -912,6 +914,13 @@ is `LastAiredEpisode` (decisions/056).
 **The range read from the name is the first _plausible_ match, not the first match**
 (decisions/083): it rejects a resolution tag (`[720-1080p]`), an inverted range
 (`"Euphonium 2 - 01 ~ 13"` → `2..1`), a release year (`(2021-2022)`) and a season range (`S01-05`).
+
+**A number the title owns before the episode is neither its season nor a batch**
+([decisions/251](decisions/251-a-number-the-title-owns-before-the-episode-is.md)): "Kaiju No. 8 -
+05", "Level 99 - 05", "Part 2 - 01", "22-7 - 05" and "[Erai-raws] 86 - 05" (a number that opens
+the name is the title) have no season (`seasonMatch` skips the "2 - 07" match), and `IsBatch` counts
+a number pair only when it goes up, so "Mob Psycho 100 - 05" is an episode. "Machikado Mazoku 2 -
+07" is still season 2.
 
 **`PackFileRange`** reads the range the pack actually carries from the detail-page file list, on the
 same ruler as the name (decisions/084). Min-max **skips OP/ED, `S00E`, OVA/OAD, `.5` and episode 0**; an
@@ -998,6 +1007,10 @@ A name with **no** marker (a whole-series release, old anime mostly) gets a seco
 own, `unmarkedCandidates`: its `|` segments and each `(…)`/`{…}` group with title words, one at a
 time; DVD-era tags (and "H.264", "10-bit" glued) are no title words, in every attempt and query
 ([decisions/171](decisions/171-a-name-with-no-episode-marker-gets-a-second.md)).
+A plain number is never a title word, except for a title with no letter at all ("22/7", "86"): it is
+matched on its numbers, and any other title with nothing to match matches **no** release, never
+every release
+([decisions/250](decisions/250-a-title-made-only-of-numbers-is-matched-on-its.md)).
 
 **`nyaa_regex.go`** is package-level precompiled regex, so it is not recompiled inside a
 per-torrent loop. `videoExtEpisodeRegexp` is the one builder (from `videoExtensions` at init).

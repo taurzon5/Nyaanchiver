@@ -239,7 +239,10 @@ Not part of `Config` — keyed by anime ID, stored/loaded via `FileManager.{Load
 
 ## Webhook Template Variables
 
-Available in `url`, `headers` values, and `body`:
+Available in `url`, `headers` values, and `body`. In the `url` each value is percent-encoded
+(`escapeVarsForURL`: every reserved character, a space as `%20`); in a header, newlines become
+spaces; in the `body`, values are JSON-escaped only when the preset's `Content-Type` is JSON
+([decisions/047](decisions/047-notifications-are-grouped-by-window-and-the-body.md)).
 
 | Variable | Value |
 |----------|-------|

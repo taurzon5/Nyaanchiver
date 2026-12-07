@@ -7,6 +7,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -19,8 +20,13 @@ import (
 	"github.com/PuerkitoBio/goquery"
 )
 
-// httpGet is an indirection for http.Get so tests can replace it.
-var httpGet = http.Get
+// nyaaClient makes every Nyaa request: pages, the RSS feed and .torrent files. Its timeout covers
+// reading the body too, so a stalled response fails instead of holding the check's lock until a
+// restart, like the AniList, Shoko and webhook clients.
+var nyaaClient = &http.Client{Timeout: 30 * time.Second}
+
+// httpGet is an indirection for nyaaClient.Get so tests can replace it.
+var httpGet = func(u string) (*http.Response, error) { return nyaaClient.Get(u) }
 
 // TorrentResult is one torrent result from Nyaa
 type TorrentResult struct {
@@ -336,6 +342,30 @@ func IsBatch(name string) bool {
 		if re.MatchString(nameLower) {
 			return true
 		}
+	}
+	for _, re := range reBatchNumberRanges {
+		if hasRisingNumberPair(re, nameLower) {
+			return true
+		}
+	}
+	return false
+}
+
+// hasRisingNumberPair reports a match of re whose second number is above its first. A pair that
+// goes down is a title's number and an episode ("Mob Psycho 100 - 01 ~ 12"), and the scan starts
+// again just before its second number, which can open the real range (decisions/251).
+func hasRisingNumberPair(re *regexp.Regexp, name string) bool {
+	for from := 0; from < len(name); {
+		m := re.FindStringSubmatchIndex(name[from:])
+		if m == nil {
+			return false
+		}
+		start, errStart := strconv.Atoi(name[from+m[2] : from+m[3]])
+		last, errLast := strconv.Atoi(name[from+m[4] : from+m[5]])
+		if errStart == nil && errLast == nil && last > start {
+			return true
+		}
+		from += m[4] - 1
 	}
 	return false
 }
@@ -1480,9 +1510,8 @@ var romanSeasonValues = map[string]int{
 // order
 func ExtractSeason(name string) *int {
 	for _, p := range reSeasonPatterns {
-		matches := p.re.FindStringSubmatch(name)
-		if len(matches) > 1 {
-			if seasonNum, err := strconv.Atoi(matches[1]); err == nil {
+		if loc := seasonMatch(p, name); loc != nil {
+			if seasonNum, err := strconv.Atoi(name[loc[2]:loc[3]]); err == nil {
 				if seasonNum > 0 && seasonNum < 100 {
 					return &seasonNum
 				}

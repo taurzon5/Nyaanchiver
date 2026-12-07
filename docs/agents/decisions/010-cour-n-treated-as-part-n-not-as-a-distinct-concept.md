@@ -14,3 +14,7 @@ Goblin Slayer" (141534, the second half of season 1) came out as season 2 AND pa
 path dropped every release without a season marker. "Cour N" now lives in `reCourMarker`, which only
 `firstMarkerIndex` uses — still a place to cut a torrent name, never a season. Pinned by
 `TestExtractAnimeSeasonPart_MushokuEris_CourIsNotASeason`.
+
+**Amendment (see [#251](251-a-number-the-title-owns-before-the-episode-is.md)):** the "2 - 07" season pattern still read
+"Cour 2 - 05" and "Part 2 - 01" as season 2. A bare number right after `Part` or `Cour` is now
+skipped there too, so a part is never a season in either form.
