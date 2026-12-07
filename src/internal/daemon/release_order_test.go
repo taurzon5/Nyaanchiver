@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"context"
 	"errors"
 	"io"
 	"net/http"
@@ -87,7 +88,7 @@ func TestDownloadStandaloneAnime_EpisodeReleasedDuringTheSearchIsNotDownloadedAg
 	calls := countingEmptyNyaa(t)
 	fm, backend := releasingEpisodeOne(500)
 
-	if _, err := DownloadStandaloneAnime(fm, backend, standaloneTestConfig(), 500, nil); err != nil {
+	if _, err := DownloadStandaloneAnime(context.Background(), fm, backend, standaloneTestConfig(), 500, nil); err != nil {
 		t.Fatal(err)
 	}
 

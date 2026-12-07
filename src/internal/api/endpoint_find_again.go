@@ -34,7 +34,7 @@ func handleFindAgainEpisode(server *Server) http.HandlerFunc {
 			JSONInternalError(w, err)
 			return
 		}
-		result, err := daemon.FindAgainEpisodeNow(server.FileManager, server.Torrents, configs, animeID, episode)
+		result, err := daemon.FindAgainEpisodeNow(r.Context(), server.FileManager, server.Torrents, configs, animeID, episode)
 		if err != nil {
 			logger.Logger.Error().Err(err).Int("anime_id", animeID).Int("episode", episode).Msg("Find again failed")
 			JSONDownloadError(w, err, "FIND_AGAIN_FAILED")
@@ -62,7 +62,7 @@ func handleFindAgainAnime(server *Server) http.HandlerFunc {
 			JSONInternalError(w, err)
 			return
 		}
-		result, err := daemon.FindAgainAnimeNow(server.FileManager, server.Torrents, server.State.Shoko(), configs, animeID)
+		result, err := daemon.FindAgainAnimeNow(r.Context(), server.FileManager, server.Torrents, server.State.Shoko(), configs, animeID)
 		if err != nil {
 			logger.Logger.Error().Err(err).Int("anime_id", animeID).Msg("Find again failed")
 			JSONDownloadError(w, err, "FIND_AGAIN_FAILED")
@@ -106,7 +106,7 @@ func handleGetEpisodeNow(server *Server) http.HandlerFunc {
 				return
 			}
 		}
-		result, err := daemon.GetEpisodeNow(server.FileManager, server.Torrents, configs, animeID, episode)
+		result, err := daemon.GetEpisodeNow(r.Context(), server.FileManager, server.Torrents, configs, animeID, episode)
 		if errors.Is(err, daemon.ErrEpisodeNotWaiting) {
 			JSONError(w, http.StatusConflict, "EPISODE_NOT_WAITING", err.Error())
 			return

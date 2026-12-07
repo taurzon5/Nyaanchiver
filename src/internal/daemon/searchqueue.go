@@ -383,8 +383,9 @@ type SearchQueueStatus struct {
 // checkRefusedDuringSearch is set by a check that found verificationMu held by a queued search.
 var checkRefusedDuringSearch atomic.Bool
 
-// queueSearchHolding is set while a queued search holds verificationMu: a check refused then is
-// kicked again when the search lets go. Not while the search only waits behind a running check: a
+// queueSearchHolding is set while a queued search (or a user's download action, decisions/243)
+// holds verificationMu: a check refused then is kicked again when the search lets go. Not while the
+// search only waits behind a running check: a
 // check refused because of that check is the running check's to kick (checkRefusedDuringCheck,
 // releaseVerification, decisions/067).
 var queueSearchHolding atomic.Bool
@@ -567,11 +568,18 @@ func runQueuedSearch(ctx context.Context, p StartLoopPayload, configs *files.Con
 	}
 }
 
-// holdCheckLock takes verificationMu for the search queue's worker, waiting for a running check;
-// false when ctx ended first. unlock runs a check refused meanwhile.
+// HoldCheckLock is holdCheckLock for the API's own download actions (Download, Redownload): they
+// wait for a running check, whose final save would otherwise point the episode at the check's own
+// torrent and orphan theirs (decisions/243).
+func HoldCheckLock(ctx context.Context) (unlock func(), ok bool) { return holdCheckLock(ctx) }
+
+// holdCheckLock takes verificationMu for the search queue's worker and the user's download actions
+// (decisions/243), waiting for a running check; false when ctx ended first. unlock runs a check
+// refused meanwhile.
 func holdCheckLock(ctx context.Context) (unlock func(), ok bool) {
 	for !verificationMu.TryLock() {
-		if !sleepCtx(ctx, 5*time.Second) {
+		// A second: a user's click waits little past the check's end.
+		if !sleepCtx(ctx, time.Second) {
 			return nil, false
 		}
 	}

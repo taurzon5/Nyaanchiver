@@ -131,6 +131,12 @@ func handleBatchRedownloadEpisodes(server *Server) http.HandlerFunc {
 			JSONInternalError(w, err)
 			return
 		}
+		unlock, ok := holdCheckLockFor(w, r)
+		if !ok {
+			return
+		}
+		defer unlock()
+
 		savedEpisodes, err := server.FileManager.LoadSavedEpisodes()
 		if err != nil {
 			logger.Logger.Error().Err(err).Msg("Failed to load saved episodes")

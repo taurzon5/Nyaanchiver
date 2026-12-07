@@ -43,8 +43,9 @@ func NewClient(baseURL string) *Client {
 }
 
 // slowTimeout bounds the calls that search Nyaa inside the request: RunAnimeDebug (paging plus one
-// search per episode on a long series) and BatchRedownloadEpisodes (one search per episode). The
-// default 30s is for calls that answer from local state; these take minutes.
+// search per episode on a long series) and BatchRedownloadEpisodes (one search per episode), and the
+// download actions, which first wait for a running check (decisions/243). The default 30s is for
+// calls that answer from local state; these take minutes.
 const slowTimeout = 10 * time.Minute
 
 // sendSlow is send with slowTimeout instead of the client's default.
@@ -278,7 +279,7 @@ func (c *Client) GetTorrentCandidateDetail(id, nyaaID int) (*TorrentCandidateDet
 
 func (c *Client) AddStandaloneAnime(req StandaloneAnimeRequest) (*StandaloneAnimeAddResponse, error) {
 	var out StandaloneAnimeAddResponse
-	if err := c.send(http.MethodPost, "/api/v1/standalone-animes", req, &out); err != nil {
+	if err := c.sendSlow(http.MethodPost, "/api/v1/standalone-animes", req, &out); err != nil {
 		return nil, err
 	}
 	return &out, nil
@@ -401,13 +402,13 @@ func (c *Client) GetAnimeEpisodes(id int) (*AnimeDetailResponse, error) {
 }
 
 func (c *Client) DownloadEpisode(id, episode int) error {
-	return c.send(http.MethodPost, episodePath(id, episode)+"/download", nil, nil)
+	return c.sendSlow(http.MethodPost, episodePath(id, episode)+"/download", nil, nil)
 }
 
 // FindAgainEpisode searches Nyaa now for one episode and takes its best release (decisions/208).
 func (c *Client) FindAgainEpisode(id, episode int) (*daemon.FindAgainResult, error) {
 	var out daemon.FindAgainResult
-	if err := c.send(http.MethodPost, episodePath(id, episode)+"/find-again", nil, &out); err != nil {
+	if err := c.sendSlow(http.MethodPost, episodePath(id, episode)+"/find-again", nil, &out); err != nil {
 		return nil, err
 	}
 	return &out, nil
@@ -416,7 +417,7 @@ func (c *Client) FindAgainEpisode(id, episode int) (*daemon.FindAgainResult, err
 // FindAgainAnime searches Nyaa now for a whole anime and takes each episode's best release.
 func (c *Client) FindAgainAnime(id int) (*daemon.FindAgainResult, error) {
 	var out daemon.FindAgainResult
-	if err := c.send(http.MethodPost, "/api/v1/animes/"+strconv.Itoa(id)+"/find-again", nil, &out); err != nil {
+	if err := c.sendSlow(http.MethodPost, "/api/v1/animes/"+strconv.Itoa(id)+"/find-again", nil, &out); err != nil {
 		return nil, err
 	}
 	return &out, nil
@@ -426,14 +427,14 @@ func (c *Client) FindAgainAnime(id int) (*daemon.FindAgainResult, error) {
 // release, as the check would have (decisions/209).
 func (c *Client) GetEpisodeNow(id, episode int) (*daemon.FindAgainResult, error) {
 	var out daemon.FindAgainResult
-	if err := c.send(http.MethodPost, episodePath(id, episode)+"/get-now", nil, &out); err != nil {
+	if err := c.sendSlow(http.MethodPost, episodePath(id, episode)+"/get-now", nil, &out); err != nil {
 		return nil, err
 	}
 	return &out, nil
 }
 
 func (c *Client) RedownloadEpisode(id, episode int) error {
-	return c.send(http.MethodPost, episodePath(id, episode)+"/redownload", nil, nil)
+	return c.sendSlow(http.MethodPost, episodePath(id, episode)+"/redownload", nil, nil)
 }
 
 func (c *Client) DeleteEpisode(id, episode int) error {
@@ -470,11 +471,11 @@ func (c *Client) ReleaseEpisode(id, episode int) error {
 
 // ReplaceAnime is POST /animes/{id}/replace.
 func (c *Client) ReplaceAnime(id int, req ReplaceAnimeRequest) error {
-	return c.send(http.MethodPost, "/api/v1/animes/"+strconv.Itoa(id)+"/replace", req, nil)
+	return c.sendSlow(http.MethodPost, "/api/v1/animes/"+strconv.Itoa(id)+"/replace", req, nil)
 }
 
 func (c *Client) ReplaceEpisode(id, episode int, magnet string) error {
-	return c.send(http.MethodPost, episodePath(id, episode)+"/replace", map[string]string{"magnet": magnet}, nil)
+	return c.sendSlow(http.MethodPost, episodePath(id, episode)+"/replace", map[string]string{"magnet": magnet}, nil)
 }
 
 func (c *Client) GetTorrents() ([]TorrentResponse, error) {

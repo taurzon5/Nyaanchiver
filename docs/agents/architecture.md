@@ -299,7 +299,12 @@ with no peers), `manual_download.go` (downloads coming from the API), `standalon
 **One pass at a time**: `AnimeVerification` takes `verificationMu.TryLock()` and returns immediately
 if another is already running (decisions/067). The search queue's worker takes the same mutex
 (waiting for it) for each search, so a queued search never overlaps a check; a check refused
-meanwhile (a sweep's kick, an add's local look) is kicked again when the search lets go. A check
+meanwhile (a sweep's kick, an add's local look) is kicked again when the search lets go. The user's
+download actions wait for it the same way, on their request's context, from their reads to their
+save: Get now, Find again and Download now inside their `daemon` functions, Download, Redownload
+and Replace in their API handlers (`holdCheckLockFor` → `daemon.HoldCheckLock`), so a check's final
+save never takes their episode
+([decisions/243](decisions/243-a-users-download-action-waits-for-a-running-check.md)). A check
 refused by another check gets one kicked check when that check lets go (`releaseVerification`),
 however many were refused. The book check (`BookVerification`) runs right after each anime check
 (from the loop and `POST /check`) and takes the same mutex with `TryLock`: busy, it skips that round

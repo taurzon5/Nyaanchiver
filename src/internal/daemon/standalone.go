@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/url"
@@ -121,7 +122,15 @@ func withStandaloneProgress(fm FileManagerInterface, ml *anilist.MediaList) *ani
 //
 // It doesn't call deleteEpisodesByStatus or DeleteEmptyFolders either — adding an anime is no
 // occasion to delete anything.
-func DownloadStandaloneAnime(fm FileManagerInterface, backend torrents.TorrentBackend, configs *files.Config, mediaID int, inShoko *ShokoService) (int, error) {
+//
+// It waits for a running check while ctx lives: the check may have the anime too, and its final
+// save would point the episodes at its own torrents and orphan these (decisions/243).
+func DownloadStandaloneAnime(ctx context.Context, fm FileManagerInterface, backend torrents.TorrentBackend, configs *files.Config, mediaID int, inShoko *ShokoService) (int, error) {
+	unlock, ok := holdCheckLock(ctx)
+	if !ok {
+		return 0, ctx.Err()
+	}
+	defer unlock()
 	if _, err := backend.Ensure(configs.CompletedAnimePath); err != nil {
 		return 0, err
 	}

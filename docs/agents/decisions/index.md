@@ -228,3 +228,4 @@ do not edit by hand.
 - [**#232** — A book title's missing volumes are picked by the fixed rule from a search queue entry of its own, a books worker's budget and the daily sweep's Literature uploads](232-a-book-titles-missing-volumes-are-picked-by-the.md)
 - [**#233** — The audio language ranks first in every family, dual then en then ja, and a ranking stored before it gets it once, told by its missing languages list](233-the-audio-language-ranks-first-in-every-family.md)
 - [**#242** — A movie is searched only when the selection wants its episode 1, and a movie AniList lists no episode for gets one](242-a-movie-is-searched-only-when-the-selection-wants.md)
+- [**#243** — A user's download action waits for a running check, holding the check lock from its reads to its save](243-a-users-download-action-waits-for-a-running-check.md)

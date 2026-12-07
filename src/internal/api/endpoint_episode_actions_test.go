@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"github.com/taurzon5/Nyaanchiver/src/internal/anilist"
 	"github.com/taurzon5/Nyaanchiver/src/internal/daemon"
@@ -322,5 +323,56 @@ func TestHandleDownloadEpisode_UpdatesExistingRecord(t *testing.T) {
 	}
 	if ep.EpisodeNumber != 5 {
 		t.Errorf("EpisodeNumber must stay 5, got %d", ep.EpisodeNumber)
+	}
+}
+
+// Download clicked while a check runs waits for the check's final save and writes the user's record
+// after it: the check's save can't take the episode from the user's torrent (decisions/243).
+func TestHandleDownloadEpisode_WaitsForARunningCheck(t *testing.T) {
+	fm := newRealEpisodeStore(t)
+	server, backend := episodeActionServer(t, nil)
+	server.FileManager = fm
+	backend.NextHash = replacementHash
+	defer mockAnimeInfo()()
+	defer mockNyaaResult()()
+	endCheck, ok := daemon.HoldCheckLock(context.Background())
+	if !ok {
+		t.Fatal("the check lock wasn't taken")
+	}
+
+	rec := httptest.NewRecorder()
+	done := make(chan struct{})
+	go func() {
+		handleDownloadEpisode(server)(rec, episodeRequest(http.MethodPost, "/api/v1/animes/7/episodes/5/download", ""))
+		close(done)
+	}()
+	select {
+	case <-done:
+		endCheck()
+		t.Fatalf("Download ran beside the check: %d %s", rec.Code, rec.Body.String())
+	case <-time.After(300 * time.Millisecond):
+	}
+	// The check's final save: its own torrent for the episode.
+	checkSave := []files.EpisodeStruct{{AnimeID: 7, AnimeName: "My Anime", EpisodeNumber: 5, EpisodeHash: testEpisodeHash, EpisodeName: "My Anime - Episode 5"}}
+	if err := fm.UpsertEpisodes(checkSave); err != nil {
+		endCheck()
+		t.Fatal(err)
+	}
+	endCheck()
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("Download never ran after the check ended")
+	}
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("want 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+	saved, err := fm.LoadSavedEpisodes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(saved) != 1 || saved[0].EpisodeHash != replacementHash {
+		t.Errorf("the user's download must hold the episode after the check's save, got %+v", saved)
 	}
 }

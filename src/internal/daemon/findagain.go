@@ -85,8 +85,14 @@ type findHow struct {
 // (decisions/209).
 var ErrEpisodeNotWaiting = errors.New("the episode isn't one the app is waiting for")
 
-// FindAgainEpisodeNow searches Nyaa for one episode and takes its best release.
-func FindAgainEpisodeNow(fm FileManagerInterface, backend torrents.TorrentBackend, configs *files.Config, animeID, episode int) (FindAgainResult, error) {
+// FindAgainEpisodeNow searches Nyaa for one episode and takes its best release. It waits for a
+// running check while ctx lives (decisions/243).
+func FindAgainEpisodeNow(ctx context.Context, fm FileManagerInterface, backend torrents.TorrentBackend, configs *files.Config, animeID, episode int) (FindAgainResult, error) {
+	unlock, ok := holdCheckLock(ctx)
+	if !ok {
+		return FindAgainResult{}, ctx.Err()
+	}
+	defer unlock()
 	// The episode's own click is the user's word: a block on it is lifted, like Download's.
 	return findEpisodeNow(fm, backend, configs, animeID, episode, findHow{unblock: true})
 }
@@ -94,7 +100,13 @@ func FindAgainEpisodeNow(fm FileManagerInterface, backend torrents.TorrentBacken
 // GetEpisodeNow searches Nyaa now for an aired episode the app is waiting for (the next sweep or the
 // search queue) and downloads its best release, as the check would have once the sweep brought it:
 // the same search, ranking and limits, and a record the check treats as its own (decisions/209).
-func GetEpisodeNow(fm FileManagerInterface, backend torrents.TorrentBackend, configs *files.Config, animeID, episode int) (FindAgainResult, error) {
+// It waits for a running check while ctx lives (decisions/243).
+func GetEpisodeNow(ctx context.Context, fm FileManagerInterface, backend torrents.TorrentBackend, configs *files.Config, animeID, episode int) (FindAgainResult, error) {
+	unlock, ok := holdCheckLock(ctx)
+	if !ok {
+		return FindAgainResult{}, ctx.Err()
+	}
+	defer unlock()
 	saved, err := fm.LoadSavedEpisodes()
 	if err != nil {
 		return FindAgainResult{}, err
@@ -159,8 +171,14 @@ func findEpisodeNow(fm FileManagerInterface, backend torrents.TorrentBackend, co
 // downloaded ones and the missing ones.
 //
 // A blocked episode is left out (a block is the user's "no, really", decisions/032), and so is a
-// missing one Shoko already has (decisions/147). shokoService may be nil (no Shoko).
-func FindAgainAnimeNow(fm FileManagerInterface, backend torrents.TorrentBackend, shokoService *ShokoService, configs *files.Config, animeID int) (FindAgainResult, error) {
+// missing one Shoko already has (decisions/147). shokoService may be nil (no Shoko). It waits for a
+// running check while ctx lives (decisions/243).
+func FindAgainAnimeNow(ctx context.Context, fm FileManagerInterface, backend torrents.TorrentBackend, shokoService *ShokoService, configs *files.Config, animeID int) (FindAgainResult, error) {
+	unlock, ok := holdCheckLock(ctx)
+	if !ok {
+		return FindAgainResult{}, ctx.Err()
+	}
+	defer unlock()
 	if _, err := backend.Ensure(configs.CompletedAnimePath); err != nil {
 		return FindAgainResult{}, err
 	}
