@@ -636,11 +636,14 @@ func sweepCandidates(ml anilist.MediaList) []foundCandidate {
 	return out
 }
 
-// searchFoundAnime is the anime's online search, as its download queue searches it, and whether Nyaa
-// answered every category it walked.
+// searchFoundAnime is the anime's online search in its download queue's categories, and whether Nyaa
+// answered every category it walked. Every release of the anime counts as found for the category
+// walk: the pack ceiling, the seeders floor and the anime's filters say what to download, and
+// matching files already on disk downloads nothing (decisions/269). Judged by them, a category
+// whose only releases were over the ceiling was passed over, and its packs never became candidates.
 func searchFoundAnime(configs *files.Config, ml anilist.MediaList) ([]foundCandidate, bool) {
 	_, queue := files.QueueOf(loadQueues(), ml.Media.Id)
-	fallback := queueFallbackFor(configs, queue, filtersFor(configs, ml.Media.Id, isAnimeMovie(ml)))
+	fallback := queueFallbackFor(configs, queue, nil).anyRow()
 	unanswered := false
 	fallback.unanswered = &unanswered
 	searcher := defaultNyaaSearcherFor(fallback, nil)

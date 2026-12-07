@@ -193,7 +193,8 @@ renamed and in renamed folders: type a folder (any folder qBittorrent can see) a
 video file is listed with the anime guessed from its name or its folders' names, then matched to the
 Nyaa torrent it came from by its exact size and bytes, never by name. A matched file is **Adopted**
 where it is: its episodes are recorded and qBittorrent seeds it; nothing is moved, and the torrent's
-files you don't have are not downloaded. Matching uses the search queue's budget after your
+files you don't have are not downloaded (so packs over the size ceiling and dead torrents count too,
+and adopting one never asks first). Matching uses the search queue's budget after your
 episodes' searches, so a big folder takes hours. The filter chips count each state. **Anime unknown**
 and **No torrent matched** take **Set anime** (an AniList id, for the whole folder by default) and
 **Name torrent** (a Nyaa id or address); **Not adopted** says why (qBittorrent can't see the folder,

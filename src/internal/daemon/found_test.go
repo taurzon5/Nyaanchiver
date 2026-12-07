@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -360,6 +361,47 @@ func TestCandidateScore_SingleFilesFirstThenPacksByCloseness(t *testing.T) {
 	}
 	if got := sizeTolerance(1500 << 20); got < 50<<20 || got > 55<<20 {
 		t.Errorf("tolerance of 1.5 GiB = %d", got)
+	}
+}
+
+// The found files' online search takes the packs over the pack ceiling, and the dead ones: they say
+// what to download, and matching files on disk downloads nothing. Judged by them, the walk passed
+// over the English category for the raw one's fitting pack, and the big pack never became a
+// candidate (decisions/269).
+func TestSearchFoundAnime_PacksOverTheCeilingAreCandidates(t *testing.T) {
+	t.Cleanup(nyaa.SetRequestDelay(0))
+	byCode := map[string][]string{
+		"1_2": {
+			previewListingRow(900, "[Grp] Sousou no Frieren (01-28) [BD 1080p]", "150.0 GiB", "5", "1"),
+			previewListingRow(902, "[Old] Sousou no Frieren (01-28) [720p]", "20.0 GiB", "0", "0"),
+		},
+		"1_4": {previewListingRow(901, "[Other] Sousou no Frieren (01-28) [1080p]", "20.0 GiB", "5", "1")},
+	}
+	restore := nyaa.MockNyaaHttpGet(func(u string) (*http.Response, error) {
+		q, _ := url.Parse(u)
+		var rows []string
+		if q.Query().Get("p") == "" {
+			rows = byCode[q.Query().Get("c")]
+		}
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(previewListingHTML(rows...)))}, nil
+	})
+	t.Cleanup(restore)
+	c := files.DefaultConfig()
+	c.MaxBatchTorrentSizeGB = 100
+	c.MinSeeders = 3
+	c.NyaaSections = nyaa.Sections{Categories: []string{nyaa.CategoryEnglish, nyaa.CategoryRaw}}
+
+	got, answered := searchFoundAnime(c, foundAnime(1, "Sousou no Frieren", 28))
+
+	if !answered {
+		t.Fatal("Nyaa answered every category")
+	}
+	ids := map[int]bool{}
+	for _, cand := range got {
+		ids[cand.nyaaID] = true
+	}
+	if !ids[900] || !ids[902] {
+		t.Errorf("candidates %+v, want the pack over the ceiling (900) and the dead one (902)", got)
 	}
 }
 

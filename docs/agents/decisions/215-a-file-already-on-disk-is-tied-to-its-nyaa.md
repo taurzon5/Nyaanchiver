@@ -139,3 +139,8 @@ search runs again after the wait. Tests: `TestFoundStep_BacksOffWhileNyaaIsDown`
 `TestFoundStep_NamedTorrentStaysWaitingWhileNyaaIsDown`,
 `TestFoundStep_UnansweredSearchMarksNothingUnmatched`. Don't "fix" by retrying at once (it starves
 the queue) or by reading an empty unanswered search as "no torrent".
+
+**Amendment (2026-12-07, see [#269](269-the-found-files-search-ignores-the-download-limits.md)):**
+the online search judges no release by the download limits: a pack over the ceiling, a dead one
+or one the anime's filters refuse ends the category walk like any release, so it becomes a
+candidate. Adopting one needs no `ask_first` OK: nothing of it downloads.

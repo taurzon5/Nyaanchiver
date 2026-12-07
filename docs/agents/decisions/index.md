@@ -247,3 +247,4 @@ do not edit by hand.
 - [**#259** — Any answer clears "backend unreachable", a 5xx clears only on its own endpoint, and an aborted request is not a failure](259-any-answer-clears-backend-unreachable-a-5xx-clears.md)
 - [**#260** — A store reads and writes localStorage only through a guard that never throws, and with storage blocked a preference lives in memory for the tab](260-a-store-reads-and-writes-localstorage-only-through.md)
 - [**#261** — Backups are one zip of config.json, auth.json and state.db, made when something changed, and a broken config.json opens a recovery page instead of starting](261-backups-are-one-zip-of-configjson-authjson-and.md)
+- [**#269** — The found files' search ignores the download limits, and adopting a pack over the ceiling needs no OK](269-the-found-files-search-ignores-the-download-limits.md)

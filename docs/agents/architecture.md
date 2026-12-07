@@ -338,7 +338,10 @@ no slot (a torrent the user named, the stored sweeps, candidates already searche
 for 12 h, so a restart searches again), and again with the slot when no queue entry is due, which
 then spends it (`spendSearchSlot`). A Nyaa request of theirs that gets no answer (a `.torrent`
 file, or a category of the online search) stops the found files for `queueErrorWait`
-(`foundNyaaDownUntil`, in memory) and marks nothing unmatched. Only `adoptFound` takes `verificationMu` (`holdCheckLock`, the
+(`foundNyaaDownUntil`, in memory) and marks nothing unmatched. The online search
+(`searchFoundAnime`) is not the pass's search: no pack ceiling, seeders floor or anime filter
+decides which category's releases come back ([decisions/269](decisions/269-the-found-files-search-ignores-the-download-limits.md)).
+Only `adoptFound` takes `verificationMu` (`holdCheckLock`, the
 same holder the queued search uses). The anime guess is a hint for the search, never the match.
 "Adopt" here is not `adoptCoveredEpisodes` (`coverage.go`), which records a pack downloaded under
 another cour. A found placement's root is the files' own folder's parent and has no series id, so

@@ -123,3 +123,7 @@ was, plus a review entry while it lasts.
 option whose own search reads `c=1_0`, the whole anime section (Anime Music Video included, where
 the standalone creditless releases sit), page 1 only. The episode searches keep this entry's rule:
 one search per category, never `c=1_0`.
+**Amendment (see [#269](269-the-found-files-search-ignores-the-download-limits.md)):** the found
+files' online search is a second walk that counts any row (`anyRow`), with no anime filters: the
+limits say what to download, and matching files already on disk downloads nothing. A category of
+huge, dead or filtered releases stops it like any other.

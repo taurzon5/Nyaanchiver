@@ -90,3 +90,6 @@ episodes there as well:** Find again's series search gives each episode the firs
 covers it, so a higher-tier single can take an episode a chosen pack also covers; the pack is added
 whole, so `packsKeepTheirEpisodes` moves the episode back to the first chosen pack that covers it
 and drops a single left with none. Don't "fix" by letting the single keep it: it downloads twice.
+
+**Amendment (see [#269](269-the-found-files-search-ignores-the-download-limits.md)):** the found
+files' online search applies no filter either: the files are on disk already, from whatever release.
