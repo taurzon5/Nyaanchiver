@@ -49,12 +49,9 @@ type BookFile struct {
 
 // BookFiles reads a release's file list: each file's kind and format from its extension, its
 // volumes from its name, and which files a download takes by default under formats (kind → wanted
-// formats, preferred first; nil = DefaultBookFormats). kind is the release's: the kind most of its
-// book bytes are.
+// formats, preferred first; a kind it doesn't list takes DefaultBookFormats'). kind is the release's:
+// the kind most of its book bytes are.
 func BookFiles(list []TorrentFile, formats map[string][]string) (files []BookFile, kind string) {
-	if formats == nil {
-		formats = DefaultBookFormats
-	}
 	bytes := map[string]int64{}
 	for _, f := range list {
 		ext := strings.ToLower(strings.TrimPrefix(path.Ext(f.Name), "."))
@@ -75,7 +72,7 @@ func BookFiles(list []TorrentFile, formats map[string][]string) (files []BookFil
 			kind = k
 		}
 	}
-	wanted := formats[kind]
+	wanted := wantedBookFormats(formats, kind)
 	// One format per book: files that differ only by extension are the same volume in two formats.
 	best := map[string]int{}
 	for _, f := range files {
@@ -98,7 +95,24 @@ func BookFiles(list []TorrentFile, formats map[string][]string) (files []BookFil
 	return files, kind
 }
 
-// bookKey is a file's name without its extension: the book it is, whatever the format.
+// wantedBookFormats is kind's wanted formats, lowercased as the extensions are read: formats' own
+// list, else DefaultBookFormats'. A config that lists one kind leaves the other its defaults.
+func wantedBookFormats(formats map[string][]string, kind string) []string {
+	list := formats[kind]
+	if len(list) == 0 {
+		list = DefaultBookFormats[kind]
+	}
+	out := make([]string, len(list))
+	for i, f := range list {
+		out[i] = strings.ToLower(strings.TrimSpace(f))
+	}
+	return out
+}
+
+// bookKey is a file's base name without its extension: the book it is, whatever the format. Not
+// its folder: a pack that keeps each format in a folder of its own (EPUB/v01.epub, PDF/v01.pdf)
+// holds one volume twice.
 func bookKey(name string) string {
-	return strings.ToLower(strings.TrimSuffix(name, path.Ext(name)))
+	base := path.Base(name)
+	return strings.ToLower(strings.TrimSuffix(base, path.Ext(base)))
 }
