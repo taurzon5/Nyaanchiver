@@ -21,6 +21,13 @@ The URL stays out because URL escaping has its own rules, and headers go through
 **Don't "fix" by:**
 - Replacing the per-event queue with a global queue "to send even fewer messages" — breaks the preset's `Events` filter.
 - Sending `{{anime_name}}`/`{{episode}}` from the first item when N > 1: the template starts lying about the other N-1.
-- Always escaping, or escaping the URL/headers too: ntfy's plain-text body gets a literal backslash-n.
+- Always JSON-escaping, or JSON-escaping the URL/headers too: ntfy's plain-text body gets a literal backslash-n.
 - Dropping `wait` from `Flush` "because a goroutine is faster".
 - Adding retry with backoff on 429 hoping to solve the log case: it was a service quota, not a transient failure. What solves it is sending fewer messages.
+- Sending the URL's variables raw again (see the amendment below).
+
+**Amendment (2026-12-07):** the URL got its own escaping rules: each variable is percent-encoded
+there (`escapeVarsForURL`), every reserved character encoded and a space as `%20`, so a value is one
+piece in a path or a query. Raw, "Re:Zero & Friends" split a query in two, a `#` cut it, and a
+grouped message's newline mangled it. Headers keep the `\n`/`\r` strip only, and the body the JSON
+escape only when the preset is JSON. Pinned by `TestFireWebhook_EscapesTheURLsVariables`.

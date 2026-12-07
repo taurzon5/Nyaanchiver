@@ -59,6 +59,38 @@ func TestFireWebhookInterpolatesURLAndBody(t *testing.T) {
 	}
 }
 
+// A variable in the URL arrives whole: an "&", a "#", a space or a grouped message's newline used to
+// split the query, cut it, or fail the request outright.
+func TestFireWebhook_EscapesTheURLsVariables(t *testing.T) {
+	var gotText, gotName, gotPath string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotText, gotName, gotPath = r.URL.Query().Get("text"), r.URL.Query().Get("name"), r.URL.Path
+	}))
+	defer srv.Close()
+
+	preset := files.WebhookPreset{
+		Name:   "test",
+		URL:    srv.URL + "/notify/{{anime_name}}?text={{message}}&name={{anime_name}}",
+		Method: "GET",
+	}
+	vars := map[string]string{
+		"message":    "Frieren EP 5 downloaded successfully\nRe:Zero & Friends #2 EP 7+8 downloaded successfully",
+		"anime_name": "Re:Zero & Friends #2",
+	}
+	if err := fireWebhook(preset, vars); err != nil {
+		t.Fatalf("fireWebhook: %v", err)
+	}
+	if gotText != vars["message"] {
+		t.Errorf("text = %q, want the message %q", gotText, vars["message"])
+	}
+	if gotName != "Re:Zero & Friends #2" {
+		t.Errorf("name = %q", gotName)
+	}
+	if gotPath != "/notify/Re:Zero & Friends #2" {
+		t.Errorf("path = %q", gotPath)
+	}
+}
+
 func TestBuildVarsDownloadFailedReason(t *testing.T) {
 	vars := buildBatchVars(DownloadFailed, []Episode{{AnimeName: "Frieren", Number: 5, Reason: reasonStalled}})
 	if vars["reason"] != reasonStalled {

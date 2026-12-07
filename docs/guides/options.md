@@ -1139,7 +1139,8 @@ The full rules (when each one repeats, what it says) are in the
 
 #### Template variables
 
-Usable in the URL, header values and body:
+Usable in the URL, header values and body. In the URL each value is percent-encoded (a space is
+`%20`), so `?text={{message}}` arrives whole; in a JSON body it is JSON-escaped.
 
 | Variable | Value |
 |---|---|
