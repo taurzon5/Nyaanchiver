@@ -1,6 +1,6 @@
 # 43. An anime's identity is `Media.Id`; status is a PER-ACCOUNT question (download = OR, deletion = AND)
 
-**Location:** `anilist/anilist.go` (`DedupeByMedia`, `GetAnimeInfo`, `GetListStatusesByMediaIDs`, `GetMediaIDForEntry`), `daemon/verification.go` (`searchAnilist`, `fetchListStatuses`, `deletableMediaIDs`, `allAccountsAgreeOnDelete`), `daemon/migration.go` (`MigrateAnimeIDsToMedia`), `files/filemanager.go` (`RekeyEpisodes`), `api/endpoint_animes.go`.
+**Location:** `anilist/anilist.go` (`DedupeByMedia`, `GetAnimeInfo`, `GetListStatusesByMediaIDs`, `GetMediaIDForEntry`), `daemon/verification.go` (`searchAnilist`, `fetchListStatuses`, `deletableMediaIDs`, `allAccountsAgreeOnDelete`), `daemon/migration.go` (`MigrateAnimeIDsToMedia`), `files/filemanager.go` (`RekeyAnimeIDs`, `DropMigrationCopies`), `api/endpoint_animes.go`.
 
 **What it looks like:** three things that look overdone — `GetAnimeInfo` takes the username list and makes one request per account to fetch ONE anime; `DedupeByMedia` warns in the comment that nobody may read the result's `Status`; and the deletion vote needs every account's status of the anime, not just whether it shows up in a delete-status list.
 
@@ -14,7 +14,7 @@ With `Media.Id` as identity that disappears by construction. What remains is wha
 
 Direct consequence: **nobody may read the `Status` of the dedup winner** — it belongs to an arbitrary account. Who answers about status is `deletableMediaIDs`.
 
-**Migration:** `MigrateAnimeIDsToMedia` resolves each old `anime_id` via `GetMediaIDForEntry` and rewrites `downloaded_episodes` and `anime_settings`, marking `anime_ids_are_media_ids` on the config. It runs at boot **and** at the top of the verification pass, and the pass **aborts** until it has run: with ids in the old format nothing on disk matches AniList, and a pass in that state would re-download the entire library. It only writes after resolving everything, so a network failure in the middle does not leave half converted. Entries that no longer exist on AniList (404) keep the old id and are only logged — the episodes stay on disk. The episode records are **moved** to the media id in one save (`FileManager.RekeyEpisodes`), never upserted: the anime id is part of a record's key, so an upsert under the media id left the entry-id record beside it, and the first pass deleted that one with its library file while the moved one still said the episode was there (reproduced 2026-12-07 for installs from v2.1.0 or earlier).
+**Migration:** `MigrateAnimeIDsToMedia` resolves each old `anime_id` via `GetMediaIDForEntry` and rewrites `downloaded_episodes` and `anime_settings`, marking `anime_ids_are_media_ids` on the config. It runs at boot **and** at the top of the verification pass, and the pass **aborts** until it has run: with ids in the old format nothing on disk matches AniList, and a pass in that state would re-download the entire library. It only writes after resolving everything, so a network failure in the middle does not leave half converted. Entries that no longer exist on AniList (404) keep the old id and are only logged — the episodes stay on disk. The episode records are **moved** to the media id in one save (`FileManager.RekeyAnimeIDs`, which also copies the settings and marks the migration done, [#263](263-the-anime-id-migration-is-marked-done-in-statedb.md)), never upserted: the anime id is part of a record's key, so an upsert under the media id left the entry-id record beside it, and the first pass deleted that one with its library file while the moved one still said the episode was there (reproduced 2026-12-07 for installs from v2.1.0 or earlier).
 
 **Amendment (2026-11-26, see [#162](162-a-download-custom-list-brings-its-anime-whatever.md)):** an anime in an account's download custom list joins the download side whatever its list status, and it vetoes status deletion like an account holding it in a neutral status (`withoutCustomListed`, after `deletableMediaIDs`); with the lists unreadable, status deletion waits.
 
@@ -30,3 +30,19 @@ read this pass (`handleEpisodesData.listsIncomplete`, from `passLists.allRecorde
 reading the leftover-files alert already waits on); it runs at the next complete pass. Tests:
 `TestAnimeVerification_FailedAccountDeletesNothingOffTheList`,
 `TestAnimeVerification_EveryAccountReadDeletesWhatIsOffTheList`.
+
+**Amendment (2026-12-07, see [#263](263-the-anime-id-migration-is-marked-done-in-statedb.md) and
+[#264](264-the-faulty-anime-id-migrations-copies-are-dropped.md)):** the migration is marked done
+in state.db's `anime_ids` table, in the same transaction as the moved records; config.json's
+`anime_ids_are_media_ids` is a copy for older versions. A config save that failed after the move,
+or a config.json started fresh, used to run the migration again on media ids. An install the
+config field marks and the table doesn't (migrated by an older version) gets the one-time repair of
+the copies that version's upsert left, which drops only a copy AniList proves and never a file.
+
+**Amendment (2026-12-07, the search queue):** a failed account's anime don't leave the search queue
+either, for their episodes (the OP/ED entries, `observeOPED`'s, don't wait for a complete read
+yet). `observeQueue` drops the entries of anime the check no longer tracks only when every
+configured account's list and the download custom lists were read this pass (the same reading as
+the off-list deletion above); otherwise those entries keep their place, their wait and their
+misses until a complete check. Tests: `TestAnimeVerification_FailedAccountKeepsItsSearchQueue`,
+`TestAnimeVerification_EveryAccountReadDropsWhatIsOffTheListFromTheSearchQueue`.

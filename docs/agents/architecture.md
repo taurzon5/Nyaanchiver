@@ -103,6 +103,7 @@ and keep their order in `pos`, and a store that was one object is one row under 
 | `blocked_episodes` | `files.FileManager` | `<anime id>:<episode>` (list) | Episodes to skip. The old file's format (an array of AniList node ids) is discarded with a warning at the import — see decisions/052 |
 | `anime_settings` | `files.FileManager` | AniList **media** id | Per-anime settings. Also holds the app's **blacklist** (`blacklisted`: when, the name/cover/format the Blacklist page shows, the hashes it paused): there is no `blacklist` table ([decisions/155](decisions/155-the-apps-blacklist-stops-checking-and-downloading.md)) |
 | `standalone_animes` | `files.FileManager` | media id (list) | Media IDs tracked **without** being in any AniList list |
+| `anime_ids` | `files.FileManager` | `""` (one row) | The mark that every saved anime id is a media id: written by `RekeyAnimeIDs` and `DropMigrationCopies` in the **same transaction** as the records (`state.SaveTogether`), read by `AnimeIDsAreMediaIDs`. What the anime-id migration trusts, not `config.json`'s `anime_ids_are_media_ids`, which a fresh start loses ([decisions/263](decisions/263-the-anime-id-migration-is-marked-done-in-statedb.md)) |
 | `anilist_cache` | `files.FileManager` | `""` (one row) | Snapshot of the `anilist` caches (MAL lists and the MAL→AniList id mapping included), so the app survives AniList being down. **Opaque** bytes to `files` on purpose: the schema belongs to `anilist` (`persist.go`), and that's what keeps `files` from importing `anilist` just to persist its cache. Disposable — emptying it only costs an outage with no safety net until the next fetch |
 | `pending_jobs` | `daemon.NewJobQueue` | job id (list) | Persisted job queue (`organize` jobs) |
 | `releases` | `files.NewReleaseStore` | info hash | What each added torrent was: release name, Nyaa page, seeders when chosen, how it came, the tags parsed from its name, the episodes added from it (written by `daemon.recordRelease` at every add, [decisions/150](decisions/150-what-a-torrent-was-is-recorded-once-per-info-hash.md)) |
@@ -639,8 +640,9 @@ blocked list, API routes.
 **Trap:** `SaveEpisodesToFile` only **appends** the new ones and **silently discards** an update to
 an existing id (decision 27). To rewrite a record — for example to write `LibraryPaths` after
 organizing — use `UpsertEpisodes`. To change a record's anime id, which is part of its key, use
-`RekeyEpisodes`: an upsert would add the record beside the old one
-([decisions/043](decisions/043-an-animes-identity-is-mediaid-status-is-a-per.md)).
+`RekeyAnimeIDs` (the migration's one save, settings and mark included): an upsert would add the
+record beside the old one ([decisions/043](decisions/043-an-animes-identity-is-mediaid-status-is-a-per.md),
+[decisions/263](decisions/263-the-anime-id-migration-is-marked-done-in-statedb.md)).
 
 **`FileManagerInterface` is declared twice**, in `api/server.go` and `daemon/helpers.go`. A new
 method on `files.FileManager` → update **both** (see `conventions.md`).
@@ -1137,7 +1139,8 @@ there is no `stopping` slug.
 the user does not move. The pair is how a moved/deleted/swapped library is detected
 (decisions/034). With no id recorded (first run or upgrade) it is **never** a swap, and a marker
 still in `<library>/.torrents/` (hardlink era) is read when the new one is missing, then written
-anew. The swap is latched by `Ensure` and read by `ConsumeRootSwap`, because the manual-download
+anew. The markers never create the library folder, and the id is recorded only once the library
+holds its marker. The swap is latched by `Ensure` and read by `ConsumeRootSwap`, because the manual-download
 endpoints also call `Ensure`. The `placements` table lives **outside** the library (in `state.db`), so
 it survives a library-path swap.
 

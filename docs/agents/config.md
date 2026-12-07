@@ -4,10 +4,14 @@ All fields in `config.json` (`~/.nyaanchiver/config.json` on Linux, `%APPDATA%\.
 
 Struct defined in `src/internal/files/filemanager.go`. Defaults set in `DefaultConfig()`.
 
-A missing `config.json` is the first run: the defaults are written. One that is empty or doesn't
-parse is never written over: the daemon refuses to start, naming the file and the line and column,
-and a broken edit while it runs makes every read fail until the file is fixed
-([decisions/254](decisions/254-an-unreadable-configjson-stops-the-daemon-and-is.md)).
+A missing `config.json` is the first run: the defaults are written. Only before the daemon has
+read or written one: a file deleted while it runs is written back from the copy it last read, never
+from the defaults ([decisions/262](decisions/262-a-configjson-that-vanishes-while-the-daemon-runs.md)).
+One that is empty or doesn't parse is never written over: at start the daemon opens the recovery
+page, naming the file and the line and column, and a broken edit while it runs makes every read
+fail until the file is fixed
+([decisions/254](decisions/254-an-unreadable-configjson-stops-the-daemon-and-is.md),
+[decisions/261](decisions/261-backups-are-one-zip-of-configjson-authjson-and.md)).
 
 ## Fields
 
@@ -104,7 +108,7 @@ and a broken edit while it runs makes every read fail until the file is fixed
 | `DownloadMediaStatuses` | `download_media_statuses` | `[]string` | `["RELEASING", "FINISHED"]` | Anilist **media** statuses (the anime's own airing state) eligible for download. Also governs which not-yet-downloaded animes appear in `/api/v1/animes` (filtered client-side, since AniList doesn't support this in the same `status_in` filter as list status). Filtered via `anilist.MediaStatusAllowed` in both `searchAnilist` (`daemon/verification.go`, download pipeline) and `fetchAniListEntries` (`api/endpoint_animes.go`, frontend listing). Animes with at least one downloaded episode are never hidden by either filter regardless of current status — see [Architecture](architecture.md#media-status-filter). Whitelist semantics: empty = nothing downloads/shows. Valid values: `RELEASING`, `FINISHED`, `CANCELLED`, `HIATUS` (`NOT_YET_RELEASED` excluded — can never have episodes) |
 | `CheckForUpdates` | `check_for_updates` | `bool` | `true` | Asks GitHub once a day (first check ~2 min after boot) for the latest release: the update badge in the web UI, `Update available` in CLI `status`, and the `update_available` event. `false` = no request ever leaves; read before every check, so it needs no restart. A `dev` build never checks. Whoever installs from a container image already hears about updates there |
 | `DeleteStatuses` | `delete_statuses` | `[]string` | `[]` | Anilist list statuses to auto-delete episodes from. Same valid values as `DownloadStatuses`. With several accounts (AniList and MyAnimeList alike) the rule is **AND**: every account that has the anime must have it in one of these statuses (not necessarily the same one). Download is the opposite, **OR** — see [Architecture](architecture.md#media-status-filter) |
-| `AnimeIDsAreMediaIDs` | `anime_ids_are_media_ids` | `bool` | `false` | Internal marker: `daemon.MigrateAnimeIDsToMedia` already converted the saved `anime_id`s from entry id (`MediaList.Id`, per account) to media id. Default `false` on purpose — a `config.json` older than the field needs to migrate; on a new install the migration runs with nothing to do and turns the field on. Don't edit by hand: turning it on without migrating leaves the records on disk keyed in a way nothing else understands. See [Architecture](architecture.md#media-status-filter) and decisions/043 |
+| `AnimeIDsAreMediaIDs` | `anime_ids_are_media_ids` | `bool` | `false` | Internal marker: `daemon.MigrateAnimeIDsToMedia` already converted the saved `anime_id`s from entry id (`MediaList.Id`, per account) to media id. Default `false` on purpose — a `config.json` older than the field needs to migrate; on a new install the migration runs with nothing to do and turns the field on. Since 2026-12-07 the migration trusts the `anime_ids` table in state.db, written with the moved records, and this field is a copy for older versions: set again when it is off and the table is marked, so a fresh start can't run the migration twice ([decisions/263](decisions/263-the-anime-id-migration-is-marked-done-in-statedb.md)). On when the table isn't, it sends the install to the one-time repair of the old migration's copies ([decisions/264](decisions/264-the-faulty-anime-id-migrations-copies-are-dropped.md)). Don't edit by hand: turning it on without migrating leaves the records on disk keyed in a way nothing else understands. See [Architecture](architecture.md#media-status-filter) and decisions/043 |
 | `Notifications.Webhooks` | `notifications.webhooks` | `[]WebhookPreset` | `[]` | List of webhook presets to fire on events |
 | `Notifications.Webhooks[].Name` | `name` | `string` | — | Human-readable label (used to identify webhook in API/UI) |
 | `Notifications.Webhooks[].URL` | `url` | `string` | — | Target URL — supports `{{vars}}`. Typed without a scheme it gets one: `https://` for a public name, `http://` for a local address ([decisions/223](decisions/223-an-address-typed-without-a-scheme-gets-http-when.md)) |
@@ -296,4 +300,4 @@ which also reach a webhook filtered by `anime_sources` — they are not about an
 
 ## Loading Behavior
 
-`LoadConfigs()` starts from `DefaultConfig()`, then unmarshals `config.json` on top. Fields missing from JSON keep their defaults. If file is empty, corrupt, or missing, defaults are written to disk.
+`LoadConfigs()` starts from `DefaultConfig()`, then unmarshals `config.json` on top. Fields missing from JSON keep their defaults. A missing file on the first load writes the defaults; one gone later is written back from memory (decisions/262); an empty or corrupt one is an error and is never written over (decisions/254).

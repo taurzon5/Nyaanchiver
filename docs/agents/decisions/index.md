@@ -247,4 +247,7 @@ do not edit by hand.
 - [**#259** — Any answer clears "backend unreachable", a 5xx clears only on its own endpoint, and an aborted request is not a failure](259-any-answer-clears-backend-unreachable-a-5xx-clears.md)
 - [**#260** — A store reads and writes localStorage only through a guard that never throws, and with storage blocked a preference lives in memory for the tab](260-a-store-reads-and-writes-localstorage-only-through.md)
 - [**#261** — Backups are one zip of config.json, auth.json and state.db, made when something changed, and a broken config.json opens a recovery page instead of starting](261-backups-are-one-zip-of-configjson-authjson-and.md)
+- [**#262** — A config.json that vanishes while the daemon runs is written back from the settings it last read, never from the defaults](262-a-configjson-that-vanishes-while-the-daemon-runs.md)
+- [**#263** — The anime-id migration is marked done in state.db, in the same transaction as the records it moved, and config.json's field is only a copy](263-the-anime-id-migration-is-marked-done-in-statedb.md)
+- [**#264** — The faulty anime-id migration's copies are dropped once, only when AniList proves them, and never with a file](264-the-faulty-anime-id-migrations-copies-are-dropped.md)
 - [**#265** — A series folder's bare-numbered file is a volume only when every bare number fits AniList's volume count and the file is volume-sized](265-a-series-folders-bare-numbered-file-is-a-volume.md)

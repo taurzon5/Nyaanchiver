@@ -432,10 +432,15 @@ outer:
 	default:
 	}
 
+	// false when some account's list failed this pass (nothing fresh, nothing cached): its anime
+	// are missing from watching, not off the lists (decisions/043).
+	listsComplete := passLists.allRecordedSince(listDownload, configuredAccounts(configs), passStarted)
+
 	// What the sweeps left missing joins the search queue; the anime the check no longer tracks
-	// leave it.
+	// leave it, only when it read every list: a failed account's anime are missing from this
+	// check, not gone (decisions/043).
 	if offline {
-		observeQueue(configs, observed, true, time.Now())
+		observeQueue(configs, observed, listsComplete && customListsKnown, time.Now())
 	}
 
 	// Phase 3: sequential cleanup (file writes must not overlap).
@@ -446,9 +451,6 @@ outer:
 
 	deleteEpisodesByStatus(configs, deletableMedia, fileManager, backend, librarian, savedEpisodes, newEpisodes, watching)
 
-	// false when some account's list failed this pass (nothing fresh, nothing cached): its anime
-	// are missing from watching, not off the lists (decisions/043).
-	listsComplete := passLists.allRecordedSince(listDownload, configuredAccounts(configs), passStarted)
 	handleSavedEpisodes(fileManager, configs, backend, librarian, handleEpisodesData{
 		savedEpisodes:   savedEpisodes,
 		keysToDelete:    keysToDelete,

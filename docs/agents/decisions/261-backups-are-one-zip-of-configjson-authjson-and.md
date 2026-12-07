@@ -76,7 +76,9 @@ How a restore works:
 - **Settings only, while running:** every reader of the settings reads the file anew. A safety
   backup comes first, a copy of the current file is kept as `config.json.replaced-<time>`, and the
   new file replaces it in one rename. config.json is never missing for an instant: a reader in
-  between would write the defaults over it (#254).
+  between would write a file of its own there, the defaults before
+  [#262](262-a-configjson-that-vanishes-while-the-daemon-runs.md) and the settings it last read
+  since, and could undo the restore.
 - **The login and the records need the daemon stopped:** it holds `auth.json` in memory and
   state.db open. So that restore is the CLI's (`backup restore`), which takes the data folder's lock
   for the whole restore ([#255](255-one-daemon-per-data-folder-the-daemon-holds.md)), after asking

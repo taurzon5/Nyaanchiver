@@ -33,7 +33,9 @@ So the file is never written while it can't be read:
   `docker logs`, and in `daemon.log`. A file broken while the daemon runs makes each reader fail
   (the pass, `GET /config`, a save) until it is fixed; nothing saves over it, since every save
   starts from a successful load.
-- **A missing file** is still the first run: the defaults are written, as before.
+- **A missing file** is still the first run: the defaults are written, as before. Only before the
+  daemon has read or written one: a file gone while it runs is written back from the copy it last
+  read ([#262](262-a-configjson-that-vanishes-while-the-daemon-runs.md)).
 
 A save is flushed: `writeAtomic` syncs the temp file before the rename and the folder after it.
 Without the first sync, a power loss after the rename can leave `config.json` empty on file
@@ -43,7 +45,8 @@ systems can't flush a folder. Only `OSFileSystem` flushes; the tests' in-memory 
 don't implement `durableFS`.
 
 **The read-only run** (`--debug-anime`, `state.SetReadOnly`): a `FileManager` made in it has
-`readOnly` set and never writes `config.json`. A missing file reads as the defaults, a migration
+`readOnly` set and never writes `config.json`. A missing file reads as the defaults (after a
+first read, as the copy in memory, [#262](262-a-configjson-that-vanishes-while-the-daemon-runs.md)), a migration
 stays in memory, and a save fails ([#218](218-app-state-lives-in-one-sqlite-database-one-row-per.md)).
 `readOnly` is read from `state.ReadOnly()` when the manager is made, which in that run comes after
 `SetReadOnly`.

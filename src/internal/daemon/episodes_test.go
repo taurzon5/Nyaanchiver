@@ -40,6 +40,8 @@ type mockFileManagerForEpisodes struct {
 	savedEpisodes      []files.EpisodeStruct
 	settings           map[int]files.AnimeSettings
 	upsertErr          error
+	// mediaIDsMarked is the anime_ids mark RekeyAnimeIDs and DropMigrationCopies write.
+	mediaIDsMarked bool
 }
 
 func (m *mockFileManagerForEpisodes) LoadConfigs() (*files.Config, error) { return nil, nil }
@@ -48,7 +50,7 @@ func (m *mockFileManagerForEpisodes) LoadSavedEpisodes() ([]files.EpisodeStruct,
 	return m.savedEpisodes, nil
 }
 func (m *mockFileManagerForEpisodes) SaveEpisodesToFile([]files.EpisodeStruct) error { return nil }
-func (m *mockFileManagerForEpisodes) RekeyEpisodes(newIDs map[int]int) (int, error) {
+func (m *mockFileManagerForEpisodes) RekeyAnimeIDs(newIDs map[int]int) (int, error) {
 	moved := 0
 	for i, ep := range m.savedEpisodes {
 		if id, ok := newIDs[ep.AnimeID]; ok && id != ep.AnimeID {
@@ -56,7 +58,36 @@ func (m *mockFileManagerForEpisodes) RekeyEpisodes(newIDs map[int]int) (int, err
 			moved++
 		}
 	}
+	m.mediaIDsMarked = true
 	return moved, nil
+}
+func (m *mockFileManagerForEpisodes) DropMigrationCopies(mediaByEntry map[int]int) (int, error) {
+	var dropped int
+	m.savedEpisodes, dropped = dropCopies(m.savedEpisodes, mediaByEntry)
+	m.mediaIDsMarked = true
+	return dropped, nil
+}
+func (m *mockFileManagerForEpisodes) AnimeIDsAreMediaIDs() (bool, error) {
+	return m.mediaIDsMarked, nil
+}
+
+// dropCopies is FileManager.DropMigrationCopies over a slice: an entry-id record goes when its copy
+// under the media id is there and alike.
+func dropCopies(episodes []files.EpisodeStruct, mediaByEntry map[int]int) ([]files.EpisodeStruct, int) {
+	byKey := make(map[files.EpisodeKey]files.EpisodeStruct, len(episodes))
+	for _, ep := range episodes {
+		byKey[ep.Key()] = ep
+	}
+	var kept []files.EpisodeStruct
+	for _, ep := range episodes {
+		if media, ok := mediaByEntry[ep.AnimeID]; ok {
+			if copied, found := byKey[files.EpisodeKey{AnimeID: media, Episode: ep.EpisodeNumber}]; found && files.SameRecordButAnimeID(ep, copied) {
+				continue
+			}
+		}
+		kept = append(kept, ep)
+	}
+	return kept, len(episodes) - len(kept)
 }
 func (m *mockFileManagerForEpisodes) UpsertEpisodes(episodes []files.EpisodeStruct) error {
 	if m.upsertErr != nil {
