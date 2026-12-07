@@ -4,7 +4,6 @@
 package diagnostics
 
 import (
-	"bufio"
 	"compress/gzip"
 	"encoding/json"
 	"io"
@@ -15,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/taurzon5/Nyaanchiver/src/internal/logger"
 	"github.com/taurzon5/Nyaanchiver/src/internal/state"
 )
 
@@ -305,14 +305,13 @@ func readLogLines(path string, decompress func(io.Reader) (*gzip.Reader, error))
 	}
 
 	var lines []string
-	scanner := bufio.NewScanner(src)
-	// A stack trace or an AniList response makes lines far longer than the 64 KiB default.
-	scanner.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
-	for scanner.Scan() {
-		if line := scanner.Text(); line != "" && !isHTTPRequestLine(line) {
+	// A read error (a truncated backup) keeps the lines read before it.
+	_ = logger.EachLine(src, func(line string) error {
+		if line != "" && !isHTTPRequestLine(line) {
 			lines = append(lines, line)
 		}
-	}
+		return nil
+	})
 	return lines
 }
 

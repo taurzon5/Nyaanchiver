@@ -172,30 +172,45 @@ func GetExpectedLogFilePath() (string, error) {
 // endings, and how many lines it has. A line can be of any length: one over bufio.Scanner's 64 KiB
 // (a stack trace, a response body) used to fail the Logs page and `logs` until the log rotated.
 func TailLines(r io.Reader, n int) (lines []string, total int, err error) {
-	reader := bufio.NewReader(r)
-	for {
-		line, readErr := reader.ReadString('\n')
-		if line != "" {
-			total++
-			if n > 0 {
-				lines = append(lines, strings.TrimSuffix(strings.TrimSuffix(line, "\n"), "\r"))
-				// Trimmed now and then, not per line: a long log keeps at most 2n lines in memory.
-				if len(lines) >= 2*n {
-					lines = append(lines[:0:0], lines[len(lines)-n:]...)
-				}
+	err = EachLine(r, func(line string) error {
+		total++
+		if n > 0 {
+			lines = append(lines, line)
+			// Trimmed now and then, not per line: a long log keeps at most 2n lines in memory.
+			if len(lines) >= 2*n {
+				lines = append(lines[:0:0], lines[len(lines)-n:]...)
 			}
 		}
-		if readErr == io.EOF {
-			break
-		}
-		if readErr != nil {
-			return nil, 0, readErr
-		}
+		return nil
+	})
+	if err != nil {
+		return nil, 0, err
 	}
 	if n > 0 && len(lines) > n {
 		lines = lines[len(lines)-n:]
 	}
 	return lines, total, nil
+}
+
+// EachLine calls fn with every line of r, of any length, without its line ending, and stops at the
+// first error fn or the read returns. Every reader of a log goes through it or TailLines, never a
+// bufio.Scanner: a scanner stops at the first line over its buffer, silently when Err goes unread.
+func EachLine(r io.Reader, fn func(line string) error) error {
+	reader := bufio.NewReader(r)
+	for {
+		line, readErr := reader.ReadString('\n')
+		if line != "" {
+			if err := fn(strings.TrimSuffix(strings.TrimSuffix(line, "\n"), "\r")); err != nil {
+				return err
+			}
+		}
+		if readErr == io.EOF {
+			return nil
+		}
+		if readErr != nil {
+			return readErr
+		}
+	}
 }
 
 func Close() error {

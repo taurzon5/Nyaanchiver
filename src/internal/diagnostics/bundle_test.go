@@ -137,6 +137,16 @@ func TestLastLogLinesSkipsTheBackupWhenTheActiveFileIsEnough(t *testing.T) {
 	}
 }
 
+// A line longer than any scanner buffer doesn't end the read: the bundle still gets the newest line.
+func TestLastLogLinesReadsPastALineLongerThanFourMiB(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, logFileName), "before\n"+strings.Repeat("x", 5<<20)+"\nafter\n")
+
+	if got := lastLogLines(dir, 1); len(got) != 1 || got[0] != "after" {
+		t.Fatalf("got %d lines, want the newest one, after", len(got))
+	}
+}
+
 func writeGzip(t *testing.T, path, content string) {
 	t.Helper()
 	f, err := os.Create(path)
