@@ -31,13 +31,17 @@
   $: nothingToTake = !!status && ((status.record !== null && status.in_library) || status.in_pack);
 
   async function choose(e: Event) {
-    const value = (e.target as HTMLSelectElement).value as "on" | "off" | "default";
+    const select = e.target as HTMLSelectElement;
+    const value = select.value as "on" | "off" | "default";
     saving = true;
     try {
       await updateAnimeOPED(animeId, value);
       toast.success(m.detail_op_ed_saved());
       await load(animeId);
     } catch (err) {
+      // `chosen` didn't change, so Svelte won't write it back: the select would keep showing the
+      // value that failed to save.
+      select.value = chosen;
       toast.error(err instanceof Error ? err.message : String(err));
     } finally {
       saving = false;
