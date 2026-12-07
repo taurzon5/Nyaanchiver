@@ -1,5 +1,11 @@
+<script context="module" lang="ts">
+  // The open modals, oldest first. Every Modal listens for keys on the window, so with a dialog
+  // opened over another both took the same Escape and both closed: only the newest handles keys.
+  const openModals: object[] = []
+</script>
+
 <script lang="ts">
-  // Modal — spec §6 (Fase 2). Base for the dialogs later screens build (this phase adds no
+  // Modal — spec §6 (Phase 2). Base for the dialogs later screens build (this phase adds no
   // consumer — the existing `ConfirmDialog`/`TorrentDeleteDialog` are left untouched per the
   // brief). Focus-trapped, closes on Esc and on an outside (backdrop) click.
   //
@@ -7,7 +13,7 @@
   // uses a plain `<div role="dialog">` so a screen composing arbitrary content (forms, lists)
   // isn't tied to daisyUI's modal chrome — the primitive only owns the overlay/focus-trap
   // mechanics, all styling of the content is the slot's job.
-  import { createEventDispatcher, tick } from 'svelte'
+  import { createEventDispatcher, onDestroy, tick } from 'svelte'
 
   export let open = false
   /** id of the title element inside the slot, wired to aria-labelledby for screen readers. */
@@ -17,6 +23,13 @@
 
   let dialogEl: HTMLDivElement | undefined
   let previouslyFocused: HTMLElement | null = null
+  const self = {}
+
+  function forget() {
+    const i = openModals.indexOf(self)
+    if (i >= 0) openModals.splice(i, 1)
+  }
+  onDestroy(forget)
 
   function close() {
     dispatch('close')
@@ -32,7 +45,7 @@
   }
 
   function handleKeydown(e: KeyboardEvent) {
-    if (!open) return
+    if (!open || openModals[openModals.length - 1] !== self) return
     if (e.key === 'Escape') {
       e.stopPropagation()
       close()
@@ -62,13 +75,17 @@
   // Opening: remember what had focus (so it can be restored) and move focus inside. Closing:
   // give focus back to whatever triggered the modal.
   $: if (open) {
+    if (!openModals.includes(self)) openModals.push(self)
     if (!previouslyFocused && typeof document !== 'undefined') {
       previouslyFocused = document.activeElement as HTMLElement
     }
     trapInitialFocus()
-  } else if (previouslyFocused) {
-    previouslyFocused.focus()
-    previouslyFocused = null
+  } else {
+    forget()
+    if (previouslyFocused) {
+      previouslyFocused.focus()
+      previouslyFocused = null
+    }
   }
 </script>
 
