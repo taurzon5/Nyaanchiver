@@ -83,13 +83,13 @@ func BookFiles(list []TorrentFile, formats map[string][]string) (files []BookFil
 		if rank < 0 {
 			continue
 		}
-		b := bookKey(f.Name)
+		b := bookKey(f)
 		if r, ok := best[b]; !ok || rank < r {
 			best[b] = rank
 		}
 	}
 	for i, f := range files {
-		r, ok := best[bookKey(f.Name)]
+		r, ok := best[bookKey(f)]
 		files[i].Ticked = f.Kind == kind && ok && slices.Index(wanted, f.Format) == r
 	}
 	return files, kind
@@ -109,10 +109,14 @@ func wantedBookFormats(formats map[string][]string, kind string) []string {
 	return out
 }
 
-// bookKey is a file's base name without its extension: the book it is, whatever the format. Not
-// its folder: a pack that keeps each format in a folder of its own (EPUB/v01.epub, PDF/v01.pdf)
-// holds one volume twice.
-func bookKey(name string) string {
-	base := path.Base(name)
-	return strings.ToLower(strings.TrimSuffix(base, path.Ext(base)))
+// bookKey is the book a file is, whatever its format: its name without the extension. A name that
+// numbers its book is read without its folder, as a pack may keep each format in a folder of its
+// own (EPUB/v01.epub, PDF/v01.pdf). One that doesn't keeps it: the folder is then what tells the
+// books apart (Vol 1/Title.epub, Vol 2/Title.pdf).
+func bookKey(f BookFile) string {
+	name := f.Name
+	if len(f.Volumes)+len(f.Chapters)+len(f.Unmarked) > 0 {
+		name = path.Base(name)
+	}
+	return strings.ToLower(strings.TrimSuffix(name, path.Ext(name)))
 }

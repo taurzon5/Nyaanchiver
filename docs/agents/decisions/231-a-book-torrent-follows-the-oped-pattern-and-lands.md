@@ -68,10 +68,11 @@ Novels/<Series>/`, one Komga library per kind.
 **The release, and its files:**
 - **The kind comes from the file list** (`BookFiles`, measured: 155 of 160 translated releases).
   A video, an audiobook (until build step 9) or nothing to take is refused.
-- **One format per volume**: files whose base names differ only by extension are one volume,
-  whatever folder each sits in (a pack may keep `EPUB/` and `PDF/` apart), and the most preferred
-  format the release has is taken (`book_formats`; a kind it doesn't list keeps its defaults, and
-  case doesn't matter). Covers and metadata files are not.
+- **One format per volume**: files whose names differ only by extension are one volume, and the
+  most preferred format the release has is taken (`book_formats`; a kind it doesn't list keeps its
+  defaults, and case doesn't matter). A name that numbers its book is compared without its folder
+  (a pack may keep `EPUB/` and `PDF/` apart); one that doesn't keeps it, the folder then being the
+  volume (`Vol 1/Title.epub`, `Vol 2/Title.pdf`). Covers and metadata files are not taken.
 - **Literature has category names of its own** (`literature-english`…), never the anime ones. An
   unknown anime category reads as `1_2`, and `nyaa_sections` must not accept a books name.
 - **The anime ignore list and ranking don't judge book rows.**

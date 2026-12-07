@@ -55,6 +55,17 @@ func TestBookFiles_OneFormatPerVolumeAcrossFolders(t *testing.T) {
 			t.Errorf("%s ticked = %v, want %v", f.Name, f.Ticked, want)
 		}
 	}
+	// A name with no number: its folder is the volume, and volume 2 only has a PDF.
+	files, _ = BookFiles([]TorrentFile{
+		{Name: "Vol 1/Title.epub", SizeBytes: 4 << 20},
+		{Name: "Vol 1/Title.pdf", SizeBytes: 9 << 20},
+		{Name: "Vol 2/Title.pdf", SizeBytes: 9 << 20},
+	}, nil)
+	for _, f := range files {
+		if want := f.Name != "Vol 1/Title.pdf"; f.Ticked != want {
+			t.Errorf("%s ticked = %v, want %v", f.Name, f.Ticked, want)
+		}
+	}
 }
 
 // book_formats that lists one kind leaves the other its defaults, and its formats match whatever
