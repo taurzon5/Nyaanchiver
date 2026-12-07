@@ -33,6 +33,12 @@ The entry is the only schedule that survives a restart (#232), so only what is k
   [#230](230-the-book-check-runs-right-after-each-anime-check.md)). Before the first book check, or
   after one where a list failed, "not on a list" may only mean "not read yet".
 
+One case is knowingly let go: the first book check after a restart, with a MAL manga list that
+went private. It reads like an empty list, which counts as read, and with no earlier check to
+carry its titles over (#230), they look unfollowed: their entries go, and join again due at once
+when the list reads again. Counting an empty MAL list as not read would instead keep, forever, the
+entries of titles truly removed by every user whose MAL account holds no manga, the common case.
+
 A search that finds its title unreadable waits `queueErrorWait` without charging either budget:
 nothing reached Nyaa ([#191](191-the-search-queue-runs-the-online-searches-on-its.md)). Without the
 wait, the worker would pick the same entry again a second later.

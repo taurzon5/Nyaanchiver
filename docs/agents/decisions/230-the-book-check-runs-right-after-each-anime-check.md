@@ -44,7 +44,9 @@ Tests: `TestBookVerification`, `TestBookVerification_CarriesOverOnlyTheFailedAcc
   failure it keeps that account's last entries, since a list that went private reads the same. The
   empty list is kept in `malMangaListCache` like a list read, so such an account is fetched every
   `bookListTTL`, not on every check. A failed fetch is not kept: the next check tries again, and
-  the account's last entries stand meanwhile.
+  the account's last entries stand meanwhile. Still, it counts as a list read: at the first check
+  after a restart nothing carries over, and the search queue lets that case go
+  ([#239](239-a-book-titles-search-queue-entry-outlives-an.md)).
 - **The book check reads at Critical** (`GetReadingList`, `mapMALMangaIDs`, `GetBooksByIDs`), though
   it repeats on its own ([#72](072-anilist-budget-is-measured-from-the-response.md)). It is part of
   the check: from slice 5 on its titles decide what downloads, as the anime pass's do. Its cost is
