@@ -84,6 +84,16 @@ func handleUpdateConfig(server *Server) http.HandlerFunc {
 			JSONError(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
 			return
 		}
+		// The ranking is decoded over the saved one, as PUT /config/priorities does: a list the body
+		// leaves out keeps its value. A family sent without "languages" would otherwise save null,
+		// which the next load reads as a ranking stored before that criterion (decisions/233).
+		config.Priorities = previous.Priorities
+		if raw, ok := sent["priorities"]; ok {
+			if err := json.Unmarshal(raw, &config.Priorities); err != nil {
+				JSONError(w, http.StatusBadRequest, "VALIDATION_ERROR", "Invalid priorities: "+err.Error())
+				return
+			}
+		}
 
 		// The anilist_username -> anilist_usernames migration is NOT repeated here: LoadConfigs
 		// migrates once, on write (decisions/090). A body that still sends the singular

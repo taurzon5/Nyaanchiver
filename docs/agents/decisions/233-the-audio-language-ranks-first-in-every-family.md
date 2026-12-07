@@ -94,6 +94,13 @@ How a saved ranking is recognized, by shape ([#90](090-there-is-no-configjson-ve
   next load treats that family as stored before the criterion. The web UI and the CLI never send a
   null (`dropNullLists`), so only a hand-written HTTP body can do it
   ([#161](161-priorities-and-notifications-save-only-their-part.md)).
+- **A body that leaves `languages` out keeps the saved list.** Every PUT that writes a ranking
+  decodes it over the saved one: the partial ones since #161, and the full `PUT /config` since the
+  review of 2026-12-07 (`handleUpdateConfig`, pinned by
+  `TestSaveConfig_KeepsTheSavedRankingABodyLeavesOut`). Before that, the full PUT decoded the body
+  from zero, so a family without the key (an older CLI, a stale tab, a hand-written client) saved
+  null and got `language` back first on the next load. A body without `priorities` at all keeps the
+  saved ranking. The criteria order is still taken as sent.
 
 Where the upgrade runs, and why:
 - **`config.json`:** decoded over the defaults, then saved once, as the other `LoadConfigs`
