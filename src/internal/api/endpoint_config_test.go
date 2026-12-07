@@ -104,6 +104,17 @@ func (m *mockFileManager) UpsertEpisodes(episodes []files.EpisodeStruct) error {
 	return nil
 }
 
+func (m *mockFileManager) RekeyEpisodes(newIDs map[int]int) (int, error) {
+	moved := 0
+	for i, ep := range m.episodes {
+		if id, ok := newIDs[ep.AnimeID]; ok && id != ep.AnimeID {
+			m.episodes[i].AnimeID = id
+			moved++
+		}
+	}
+	return moved, nil
+}
+
 func (m *mockFileManager) DeleteEpisodesFromFile(keys []files.EpisodeKey) error {
 	if m.deleteEpisodesErr != nil {
 		return m.deleteEpisodesErr

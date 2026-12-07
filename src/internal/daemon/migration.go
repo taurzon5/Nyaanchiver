@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"github.com/taurzon5/Nyaanchiver/src/internal/anilist"
-	"github.com/taurzon5/Nyaanchiver/src/internal/files"
 	"github.com/taurzon5/Nyaanchiver/src/internal/logger"
 )
 
@@ -83,14 +82,12 @@ func MigrateAnimeIDsToMedia(fm FileManagerInterface) error {
 		time.Sleep(migrateAnimeIDsThrottle)
 	}
 
-	var updated []files.EpisodeStruct
-	for _, ep := range episodes {
-		if mediaID, ok := mediaByEntry[ep.AnimeID]; ok && mediaID != ep.AnimeID {
-			ep.AnimeID = mediaID
-			updated = append(updated, ep)
-		}
-	}
-	if err := fm.UpsertEpisodes(updated); err != nil {
+	// Moved, not upserted: the anime id is part of a record's key, so an upsert under the media id
+	// would leave the entry-id record beside it, and the first pass would delete that one with its
+	// library file while the moved one still said the episode was there. One save, so a failure
+	// leaves nothing half moved.
+	rewritten, err := fm.RekeyEpisodes(mediaByEntry)
+	if err != nil {
 		return fmt.Errorf("anime id migration: failed to rewrite episodes: %w", err)
 	}
 
@@ -113,7 +110,7 @@ func MigrateAnimeIDsToMedia(fm FileManagerInterface) error {
 
 	logger.Logger.Info().
 		Int("entries_resolved", len(mediaByEntry)).
-		Int("episodes_rewritten", len(updated)).
+		Int("episodes_rewritten", rewritten).
 		Ints("entries_no_longer_on_anilist", unresolved).
 		Msg("Migration: anime IDs are now AniList media IDs")
 
