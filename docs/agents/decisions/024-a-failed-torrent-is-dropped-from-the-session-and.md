@@ -37,7 +37,15 @@ of a torrent that never got its metadata this time deletes nothing. The unfinish
 the built-in client that `RetireRain` dropped have `Kept` placements for this reason
 ([#21](021-embedded-torrent-client-hardlink-into-library.md)).
 
-**Three failures are NOT dropped** (`HandleTorrentFailure` returns early: log only, no drop, no
+**Zero pieces counts only once qBittorrent has the metadata (2026-12-07).** The re-add of a kept
+partial download is a magnet that waits for its metadata with zero pieces. When that stalls too,
+`PiecesHave == 0` read as "nothing to recover" and the second drop deleted the 90% the first one
+kept. Before the metadata (`PiecesTotal == 0`), or for a torrent already gone from the list,
+qBittorrent can't tell, so the disk answers: `keepData` is true when any wanted file of the
+placement is on disk under any name it can have (`placedDataOnDisk`). After the metadata, zero
+pieces is qBittorrent's checked answer and the files go, as before.
+
+**Four failures are NOT dropped** (`HandleTorrentFailure` returns early: log only, no drop, no
 webhook), because a re-add would undo what the user wants or fail the same way:
 
 - a finished torrent whose library file is gone (deleted outside the app, or the library folder
@@ -49,7 +57,10 @@ webhook), because a re-add would undo what the user wants or fail the same way:
   ([#145](145-with-qbittorrent-a-staged-torrent-downloads-into.md));
 - `ErrDownloadRootUnavailable`: the same for a download root's drive
   ([#154](154-several-download-roots-each-placement-records-its.md); `resumeTorrentsWaitingForStaging`,
-  qBittorrent's `guardStaging`).
+  qBittorrent's `guardStaging`);
+- a torrent that had finished (qBittorrent's complete, or its placement `Completed`): an error now
+  is about seeding, not a failed download, and it keeps its files and every record
+  ([#247](247-a-torrent-that-errors-after-it-finished-is-left.md)).
 
 **Don't "fix" by:** adding a speculative per-hash blacklist with a TTL. That is the correct fix
 *if* the re-add churn is ever observed to be a real problem, but it introduces new state to

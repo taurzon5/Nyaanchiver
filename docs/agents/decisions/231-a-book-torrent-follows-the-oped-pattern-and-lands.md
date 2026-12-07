@@ -50,7 +50,8 @@ the same pattern:
   wait their turn, as the OP/ED search's do;
 - the sweep counts the record as a reference, and an unreadable table means it sweeps nothing;
 - a failure (`HandleTorrentFailure`, so a stall drop too) and a removal from Downloads drop the
-  record;
+  record; a torrent that had finished keeps it on an error
+  ([#247](247-a-torrent-that-errors-after-it-finished-is-left.md));
 - the disk budget sizes a torrent still waiting for its metadata from its record.
 
 **The Komga layout** (the books spec, section 8): `<books folder>/Manga/<Series>/` and `Light

@@ -105,8 +105,9 @@ organize handles anyway. Search queue entries for an anime that has nothing miss
   anime is due again. Only placements in the library (another download root is still there) and
   not Kept, and each placement is forgotten first, deleting nothing: a placement no record points
   at is the orphan sweep's.
-- **A failed torrent** (stalled, rejected): `HandleTorrentFailure` drops it from qBittorrent as any
-  other, and `forgetFailedOPED` drops its record and gives the anime an OP/ED entry that waits a
+- **A failed torrent** (stalled, rejected; not one that had finished, which keeps its record and
+  files, [#247](247-a-torrent-that-errors-after-it-finished-is-left.md)): `HandleTorrentFailure`
+  drops it from qBittorrent as any other, and `forgetFailedOPED` drops its record and gives the anime an OP/ED entry that waits a
   week. Keeping the record would leave the anime never searched again and the kept partial data
   never swept (the partial data the failure handler kept is the orphan sweep's an hour later:
   nothing re-adds it sooner); searching again at once would re-pick a dead release every pass. A torrent the user

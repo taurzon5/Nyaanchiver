@@ -196,6 +196,108 @@ func TestHandleTorrentFailure_KeepsPartialData(t *testing.T) {
 	}
 }
 
+// A torrent that errors after it finished (a read error while seeding, say) is not a failed
+// download: it stays in qBittorrent, stopped, with its files and every record — an episode's, an
+// OP/ED's, a book's. Dropping it lost the OP/ED and book records, and the orphan sweep then deleted
+// their files (decisions/247).
+func TestHandleTorrentFailure_LeavesAFinishedTorrentAlone(t *testing.T) {
+	const (
+		episode = "1000000000000000000000000000000000000001"
+		oped    = "2000000000000000000000000000000000000002"
+		book    = "3000000000000000000000000000000000000003"
+	)
+	opedStore, _ := withOPEDStores(t)
+	if _, err := opedStore.Update(func(st *files.OPEDState) error {
+		st.Records = []files.OPEDRecord{{MediaID: 1, Name: "One", Hash: oped}}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	downloads := withBookStores(t)
+	if err := downloads.Update(func(all map[string]files.BookDownload) error {
+		all[book] = files.BookDownload{Hash: book, MediaID: 30013, Name: "One Piece"}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	spy := newWebhookSpy(t)
+	fm := &lifecycleFM{
+		configs: configWithFailedWebhook(spy.server.URL),
+		saved:   []files.EpisodeStruct{{AnimeID: 3, AnimeName: "Show", EpisodeNumber: 1, EpisodeHash: episode}},
+	}
+	backend := torrents.NewFakeBackend()
+	for _, h := range []string{episode, oped, book} {
+		backend.AddCompleted(h, "/library")
+		HandleTorrentFailure(h, errors.New("qBittorrent stopped the torrent with an error: read error"), backend, fm)
+		if _, ok := backend.Get(h); !ok {
+			t.Errorf("%s: a finished torrent was dropped from qBittorrent", h)
+		}
+		if _, removed := backend.RemovedKeepData[h]; removed {
+			t.Errorf("%s: a finished torrent was removed", h)
+		}
+	}
+	if st, _ := opedStore.Load(); len(st.Records) != 1 {
+		t.Errorf("the finished OP/ED torrent lost its record: %+v", st.Records)
+	}
+	if _, ok := bookDownloadByHash(book); !ok {
+		t.Error("the finished book torrent lost its record")
+	}
+	time.Sleep(50 * time.Millisecond)
+	if n := spy.callCount(); n != 0 {
+		t.Errorf("download_failed fired %d times for finished torrents", n)
+	}
+}
+
+// A finished placement whose files qBittorrent can't see (a path map that disagrees with the app)
+// stops with missing files while the app sees them: qBittorrent no longer calls it complete, and
+// the placement's Completed is what says it finished. Dropped, its re-add rechecked to nothing and
+// the next drop deleted the intact library file (decisions/247).
+func TestHandleTorrentFailure_LeavesAFinishedPlacementAlone(t *testing.T) {
+	lib := t.TempDir()
+	configs := directConfig(lib)
+	backend := torrents.NewFakeBackend()
+	backend.LibraryRoot = lib
+	path := placedOnDisk(t, backend, configs, directHash, 1)
+	if err := backend.FinalizePlacement(directHash); err != nil {
+		t.Fatal(err)
+	}
+	backend.AddPaused(directHash, "missing files", 0, 0, false)
+
+	HandleTorrentFailure(directHash, torrents.ErrPlacedFileMissing, backend, &lifecycleFM{configs: &files.Config{}})
+
+	if _, ok := backend.Get(directHash); !ok {
+		t.Error("the finished torrent was dropped")
+	}
+	if _, err := os.Stat(path); err != nil {
+		t.Errorf("the library file is gone: %v", err)
+	}
+}
+
+// A partial download a failure kept is re-added, and the magnet waits for its metadata with zero
+// pieces. If that stalls too, the drop keeps the files: before the metadata, zero pieces means
+// qBittorrent can't tell, not that nothing is on disk (decisions/024).
+func TestHandleTorrentFailure_KeepsAPartialDownloadThroughASecondStall(t *testing.T) {
+	lib := t.TempDir()
+	configs := directConfig(lib)
+	backend := torrents.NewFakeBackend()
+	backend.LibraryRoot = lib
+	path := placedOnDisk(t, backend, configs, directHash, 1)
+	// The re-added magnet, still fetching its metadata: no piece count yet.
+	backend.AddPaused(directHash, "re-added", 0, 0, false)
+
+	HandleTorrentFailure(directHash, errors.New("stalled: no peers for 1h0m"), backend, &lifecycleFM{configs: &files.Config{}})
+
+	if keep, removed := backend.RemovedKeepData[directHash]; !removed || !keep {
+		t.Errorf("removed = %v, keepData = %v; want a removal that keeps the data", removed, keep)
+	}
+	if _, err := os.Stat(path); err != nil {
+		t.Errorf("the partial download kept by the first drop is gone: %v", err)
+	}
+	if _, ok := backend.Placement(directHash); !ok {
+		t.Error("the placement went with it; a re-add couldn't resume")
+	}
+}
+
 // Without a webhook subscribed to download_failed nothing is fired, but the torrent is
 // still dropped from the session (the retry path must not depend on notifications).
 func TestHandleTorrentFailure_NoWebhookStillRemoves(t *testing.T) {
