@@ -32,7 +32,10 @@ the step found what the anime side does with a torrent that has no episode recor
   no torrent and nothing referencing it. Under disable_seeding, a finished book leaves qBittorrent,
   so its files would go.
 - **Organize waits for episode records** and retries 20 times without them, so the `.part` names
-  would stay and Komga would see nothing.
+  would stay and Komga would see nothing. (Since 2026-12-07 organize finalizes a placed torrent
+  with no record of any kind, [#84](084-a-pack-without-a-range-in-its-name-gets-its.md); a book
+  torrent still needs its record for the sweep, the release and staying away from Shoko, and is
+  never finalized without it, nor while `book_downloads` can't be read.)
 - **A failure or a removal would leave the record**, and the volume would read as owned forever.
 
 The creditless OP/ED torrents

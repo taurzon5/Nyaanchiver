@@ -252,6 +252,41 @@ func TestOrganizeTorrent_FinalizesAPlacedTorrentWithNoRecord(t *testing.T) {
 	}
 }
 
+// With the op_ed table unreadable, a torrent with no episode record may be an OP/ED one, organized
+// through its record (which marks what goes to Shoko): it is neither sent to organize nor finalized
+// without it (decisions/211).
+func TestOrganizeTorrent_NoRecordWaitsWhileTheOPEDTableIsUnreadable(t *testing.T) {
+	broken := filepath.Join(t.TempDir(), files.OPEDFileName)
+	if err := os.WriteFile(broken, []byte(`{"broken`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	SetOPEDStore(files.NewOPEDStore(broken))
+	t.Cleanup(func() { SetOPEDStore(nil) })
+
+	lib := t.TempDir()
+	configs := directConfig(lib)
+	backend := torrents.NewFakeBackend()
+	backend.LibraryRoot = lib
+	if err := registerPlacement(configs, backend, directMagnet, torrentTarget{anime: titledAnime(3, "Show", anilist.MediaFormatTV), extras: true}, files.DownloadRoot{}); err != nil {
+		t.Fatal(err)
+	}
+	p, err := backend.PlaceFiles(directHash, []string{"Pack/NCOP.mkv"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	backend.AddCompleted(directHash, p.SeriesDir)
+
+	q := NewJobQueue(&orchestrationFM{}, filepath.Join(t.TempDir(), "jobs.json"))
+	reconcileUnfinalized(backend.List(), nil, backend, q)
+	if got := queuedOrganizeHashes(t, q); len(got) != 0 {
+		t.Fatalf("organize jobs = %v, want none while the op_ed table can't be read", got)
+	}
+	organizeTorrent(directHash, backend, files.NewLibrarian(files.NewOSFileSystem()), &orchestrationFM{configs: configs}, configs, false)
+	if placed, _ := backend.Placement(directHash); placed.Completed {
+		t.Error("finalized without its OP/ED record")
+	}
+}
+
 // Deleting a direct-mode episode deletes the torrent's own files through the backend, never a
 // library "hardlink" first.
 func TestRemoveEpisodesAndLinks_DirectModeDeletesThroughTheTorrent(t *testing.T) {

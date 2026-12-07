@@ -552,7 +552,7 @@ func clearLibraryPathsAfterRootSwap(fileManager FileManagerInterface, completedP
 		if len(ep.LibraryPaths) == 0 && !ep.TorrentReleased {
 			continue
 		}
-		if inUntouchedRoot(ep.LibraryPaths, untouched) {
+		if inUntouchedRoot(ep.LibraryPaths, untouched, completedPath) {
 			continue
 		}
 		ep.LibraryPaths = nil
@@ -594,13 +594,15 @@ func untouchedRoots(configs *files.Config) []string {
 	return out
 }
 
-// inUntouchedRoot reports whether every one of paths lies in one of roots. No paths: no.
-func inUntouchedRoot(paths, roots []string) bool {
+// inUntouchedRoot reports whether every one of paths lies in one of roots and outside library. No
+// paths: no. A root may hold the library (an anime root /data, the library /data/anime): a path in
+// the library is the swap's whatever root holds it.
+func inUntouchedRoot(paths, roots []string, library string) bool {
 	if len(paths) == 0 {
 		return false
 	}
 	for _, p := range paths {
-		if !slices.ContainsFunc(roots, func(r string) bool { return files.UnderFolder(p, r) }) {
+		if files.UnderFolder(p, library) || !slices.ContainsFunc(roots, func(r string) bool { return files.UnderFolder(p, r) }) {
 			return false
 		}
 	}
@@ -657,11 +659,12 @@ func reconcileLibrary(downloaded []torrents.TorrentInfo, savedEpisodes []files.E
 	}
 }
 
-// reconcileUnfinalized enqueues JobOrganize for completed placed torrents with no episode record
-// whose placement is not finalized yet: a standalone pack whose range stayed unknown writes no
-// record (decisions/084), and reconcileLibrary skips a torrent without one. Organize gives its
-// files their final names even so; without this a pack whose organize job ran out of retries (or
-// was lost) stayed ".part" forever.
+// reconcileUnfinalized enqueues JobOrganize for completed placed torrents with no record of any
+// kind whose placement is not finalized yet: a standalone pack whose range stayed unknown writes no
+// episode record (decisions/084), and reconcileLibrary skips a torrent without one. Organize gives
+// its files their final names even so; without this a pack whose organize job ran out of retries
+// (or was lost) stayed ".part" forever. OP/ED and book torrents have their own reconcile, and
+// nothing is sent while their tables can't be read (finalizableWithoutRecord).
 func reconcileUnfinalized(downloaded []torrents.TorrentInfo, savedEpisodes []files.EpisodeStruct, backend torrents.TorrentBackend, jobQueue *JobQueue) {
 	if jobQueue == nil || backend == nil {
 		return
@@ -676,10 +679,25 @@ func reconcileUnfinalized(downloaded []torrents.TorrentInfo, savedEpisodes []fil
 		if !t.Completed || recorded[t.Hash] {
 			continue
 		}
-		if p, ok := backend.Placement(t.Hash); ok && !p.Completed {
+		if p, ok := backend.Placement(t.Hash); ok && !p.Completed && finalizableWithoutRecord(t.Hash) {
 			jobQueue.EnqueueOrganize(t.Hash)
 		}
 	}
+}
+
+// finalizableWithoutRecord reports whether a torrent with no episode record is no OP/ED and no book
+// torrent either, as far as both tables tell: false while one can't be read. An OP/ED or book
+// torrent is organized through its own record, which also marks what it hands to Shoko; finalized
+// without it, an unreadable table would leave Shoko's files unmarked for a later removal to delete
+// (decisions/211, decisions/231).
+func finalizableWithoutRecord(hash string) bool {
+	h := strings.ToLower(hash)
+	oped, ok := opedReferencedHashes()
+	if !ok || oped[h] {
+		return false
+	}
+	books, ok := bookReferencedHashes()
+	return ok && !books[h]
 }
 
 // onDiskMediaIDs is every anime with an episode on disk that status deletion may touch — the

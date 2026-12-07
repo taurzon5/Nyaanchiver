@@ -42,9 +42,10 @@ start in between still need it, so it has no end date.
 
 **What a swap does:** `clearLibraryPathsAfterRootSwap` zeros `LibraryPaths` (and the
 `TorrentReleased`/`HandedToShoko` flags, so a released episode is not treated as present) on every
-record but one whose files all lie in another download root, which the swap didn't touch
-(`untouchedRoots`: every root but the library and the folders inside it; cleared, such a record
-was searched and downloaded again, 2026-12-07). A placed torrent's files were in the library itself, so its torrent stops with its files
+record but one whose files all lie in another download root and outside the library, which the
+swap didn't touch (`untouchedRoots`: every root but the library and the folders inside it;
+`inUntouchedRoot`, since a root may hold the library; cleared, such a record was searched and
+downloaded again, 2026-12-07). A placed torrent's files were in the library itself, so its torrent stops with its files
 missing (qBittorrent's `missingFiles`, `ErrPlacedFileMissing`) and is NOT downloaded again on its
 own: the user picks "Redownload missing files"
 ([#139](139-a-direct-mode-file-deleted-outside-the-app-is.md),

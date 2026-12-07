@@ -55,5 +55,11 @@ episodes would replace them blind; a down Nyaa only means nothing is replaced th
 writes no episode record for a pack whose range stays unknown, and organize used to wait for one:
 the pack stayed `.part` forever. Organize now gives a placed torrent its final file names with no record
 (`organizeTorrent`), and the pass sends a completed one back while its placement is not finalized
-(`reconcileUnfinalized`). Still no record is written: the pass may download those episodes again,
-which is this entry's rule ("I don't know" is the only honest record).
+(`reconcileUnfinalized`). Not an OP/ED or book torrent, which is organized through its own
+record, and nothing while the `op_ed` or `book_downloads` table can't be read
+(`finalizableWithoutRecord`): such a torrent may be one of theirs. Still no record is written: the
+pass may download those episodes again, which is this entry's rule ("I don't know" is the only
+honest record). **Known limit:** in a download folder that is a Shoko import folder
+([#152](152-a-library-that-is-a-shoko-drop-folder-releases.md)) the finalized files have names
+Shoko can read, but with no record the app neither asks Shoko to import them nor marks anything
+handed to Shoko; Shoko's own folder watcher may take them.

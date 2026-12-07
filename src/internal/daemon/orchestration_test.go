@@ -825,6 +825,24 @@ func TestClearLibraryPathsAfterRootSwap(t *testing.T) {
 		}
 	})
 
+	// A download folder may hold the library (validateDownloadRoots only keeps roots apart): the
+	// library's records are the swap's all the same.
+	t.Run("a download folder holding the library doesn't shield its records", func(t *testing.T) {
+		data := t.TempDir()
+		library := filepath.Join(data, "anime")
+		fm := &orchestrationFM{
+			saved: []files.EpisodeStruct{{AnimeID: 1, EpisodeNumber: 1, EpisodeHash: "3333333333333333333333333333333333333333", LibraryPaths: []string{filepath.Join(library, "Show", "E01.mkv")}}},
+		}
+		configs := directConfig(library)
+		configs.DownloadRoots = []files.DownloadRoot{{Name: "data", Path: data}}
+
+		clearLibraryPathsAfterRootSwap(fm, library, untouchedRoots(configs))
+
+		if paths := fm.saved[0].LibraryPaths; len(paths) != 0 {
+			t.Errorf("a library record kept %v because a download folder holds the library", paths)
+		}
+	})
+
 	t.Run("records with nothing organized are left alone", func(t *testing.T) {
 		fm := &orchestrationFM{
 			saved: []files.EpisodeStruct{{EpisodeNumber: 1, EpisodeHash: "8888888888888888888888888888888888888888"}},

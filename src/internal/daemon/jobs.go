@@ -406,7 +406,7 @@ func organizeTorrent(hash string, backend torrents.TorrentBackend, librarian fil
 		// files get their final names either way, or they stay ".part" forever; the records' paths
 		// are written once they exist. Retry; bounded by MaxRetries (reconcileUnfinalized sends it
 		// back while the placement isn't finalized).
-		if _, placed := backend.Placement(hash); placed {
+		if _, placed := backend.Placement(hash); placed && finalizableWithoutRecord(hash) {
 			if err := backend.FinalizePlacement(hash); err != nil {
 				logger.Logger.Warn().Err(err).Str("hash", hash).Msg("Organize: failed to give the downloaded files their final names")
 			}

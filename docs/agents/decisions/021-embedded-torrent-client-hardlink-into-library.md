@@ -4,13 +4,14 @@
 (`QBitBackend`), `internal/torrents/qbit_client.go`; `cmd/daemon/main.go` — `newTorrentBackend`,
 the `LegacyTorrentClient` read and the `RetireRain` call before the job queue starts;
 `internal/daemon/retire_rain.go` — `RetireRain`, `retryRainRetirement` (called by the
-verification pass), `removeLinkedSeedingCopies`; `internal/torrents/placement.go` —
+verification pass), `keepRainPlacements`, `removeLinkedSeedingCopies`; `internal/torrents/placement.go` —
 `KeepPlacements`; `internal/files/filemanager.go` — `FileManager.LegacyTorrentClient`,
 `LegacyDownloadDirName`, `DefaultQBittorrentURL`; `docker/docker-compose.yml`,
 `docker/entrypoint.sh` (`need_qbittorrent`), `install.sh`. Pinned by
 `TestRetireRain_ReleasesOrganizedAndDropsUnfinished`,
 `TestRetireRain_AnInstallAlreadyOnQBittorrentKeepsItsRecords`, `TestRetireRain_NoSessionDoesNothing`,
 `TestRetireRain_AFailureIsRetriedByThePass`, `TestRetireRain_KeepsTheFilesOfUnfinishedDownloads`,
+`TestRetireRain_ARetryKeepsTheFilesThroughTheRunningBackend`,
 `TestRemoveLinkedSeedingCopies`, `TestLegacyTorrentClient`. The daemon's tests use the in-memory
 `FakeBackend`; the sandbox and the Docker integration stack use the mock qBittorrent in
 `src/tests/mocks/qbittorrent` ([#167](167-the-qbittorrent-web-api-has-two-fakes-the-unit.md)).
