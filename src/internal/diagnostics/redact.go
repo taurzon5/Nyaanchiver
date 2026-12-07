@@ -34,6 +34,10 @@ var keyClasses = map[string]keyClass{
 	// it; the mode is one of two words.
 	"setup_code": drop, "mode": keep,
 
+	// Backups and the recovery page (decisions/261): file names and paths, which scrub still
+	// passes over, and which way out the user chose.
+	"backup": keep, "safety_backup": keep, "set_aside": keep, "choice": keep,
+
 	// Trace ids and what the log level switch writes (decisions/222).
 	"check_id": keep, "search_id": keep, "request_id": keep, "log_level": keep, "answered": keep,
 

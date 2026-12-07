@@ -77,6 +77,7 @@ folder ([decisions/218](decisions/218-app-state-lives-in-one-sqlite-database-one
 | File | Location (Linux) | Purpose |
 |------|-----------------|---------|
 | `config.json` | `~/.nyaanchiver/` | User settings (Anilist usernames, paths, intervals). Stays a file on purpose: the user reads and edits it, `config set` writes it |
+| `backups/` (+ `backup-location`) | `~/.nyaanchiver/` (or `backup_folder`) | Backup zips `nyaanchiver-<time>-<reason>.zip`, each `config.json` + `auth.json` + `state.db` (a `VACUUM INTO` copy) + `manifest.json`, 0600 (`internal/backup`). `backup-location` names a custom `backup_folder`, so the recovery page finds it with `config.json` broken. `config.json.broken-<time>` / `<file>.replaced-<time>` are what a recovery or a restore set aside ([decisions/261-backups-are-one-zip-of-configjson-authjson-and.md](decisions/261-backups-are-one-zip-of-configjson-authjson-and.md)) |
 | `auth.json` | `~/.nyaanchiver/` | The login (`internal/auth`): the account's name and password hash, the API key, the session secret and who must sign in. Mode 0600. **Not** in `config.json`, so `GET /config` and `config set` never reach it. Unreadable → the daemon doesn't start; missing → no account, the setup page ([decisions/234](decisions/234-the-app-has-one-login-account-in-authjson-signed.md)) |
 | `state.db` (+ `state.db-wal`, `state.db-shm` while open) | `~/.nyaanchiver/` | Every store's records, one table per store (below), opened once per data folder by `internal/state` |
 | `<name>.migrated` | `~/.nyaanchiver/` (and `sweeps/`, `nyaa-files/`, `browser/`) | The JSON state files of a version before `state.db`, each renamed after its one-time import: the import's backup and the way back for a downgrade. Nothing reads them |
@@ -169,6 +170,10 @@ Key endpoints:
 
 | Method | Endpoint | Handler func | File |
 |--------|----------|-------------|------|
+| `GET/POST` | `/api/v1/backups` | `handleBackups` | `endpoint_backups.go` — GET: the backup settings, the folder and every backup (newest first, from the known folders); POST: back up now, 201. CLI `backup list`, `backup create` ([decisions/261-backups-are-one-zip-of-configjson-authjson-and.md](decisions/261-backups-are-one-zip-of-configjson-authjson-and.md)) |
+| `GET` | `/api/v1/backups/{name}/download` | `handleBackupDownload` | `endpoint_backups.go` — the zip (`application/zip`); a name that isn't a backup's is 404. CLI `backup download` |
+| `POST` | `/api/v1/backups/{name}/restore-settings` | `handleBackupRestoreSettings` | `endpoint_backups.go` — puts the backup's `config.json` back while running, after a safety backup (`before-restore`); the current file is set aside. The login and the records: CLI `backup restore`, daemon stopped. CLI `backup restore-settings` |
+| `GET/POST` | `/api/v1/recovery` | `handleRecoveryInactive` / `handleRecovery` | `endpoint_backups.go` — in a normal run GET says `active: false` and POST is 409 `NOT_IN_RECOVERY`. While `config.json` can't be read the daemon serves `RecoveryRoutes` instead of the app: GET gives the file, line, column, error and the backups holding a `config.json`; POST `{action: "restore", backup}` or `{action: "fresh"}` ends recovery and the daemon goes on starting. CLI `recovery status|restore|fresh` |
 | `GET` | `/api/v1/health` | `handleHealth` | `endpoint_auth.go` — open (no sign-in): `{"ok":true}` and nothing else, for Docker's `HEALTHCHECK` and the installers' readiness loops ([decisions/234](decisions/234-the-app-has-one-login-account-in-authjson-signed.md)) |
 | `GET` | `/api/v1/auth/status` | `handleAuthStatus` | `endpoint_auth.go` — open: whether the account exists, whether this request is `authorized` and `via` what (`session`, `api_key`, `local`, `internal`), `local`, `setup_code_required`; `username` and `mode` only when authorized. The web UI's gate reads it. CLI `auth status` |
 | `POST` | `/api/v1/auth/setup` | `handleAuthSetup` | `endpoint_auth.go` — open while there is no account: `{username, password, setup_code}`; the code only from another machine. 201 and the session cookie; 409 `ACCOUNT_EXISTS`, 403 `INVALID_SETUP_CODE`, 429 `TOO_MANY_ATTEMPTS` (`Retry-After`). CLI `auth setup` |
@@ -1407,6 +1412,16 @@ map; one connection, so in-process transactions never fail busy) and has one `Ta
   file, into the database of their parent.
 
 ### Small packages
+
+- **`backup/`** — the backups ([decisions/261-backups-are-one-zip-of-configjson-authjson-and.md](decisions/261-backups-are-one-zip-of-configjson-authjson-and.md)). `Create` zips the two files and a
+  `state.DB.SnapshotTo` copy; `RunScheduled` makes one only when `Due` (interval passed **and** the
+  `Fingerprint` changed, so most half-hours write nothing); `BeforeUpgrade` once per version, before
+  the first `LoadConfigs`. `RestoreConfig` is safe while running; `RestoreOffline` is the CLI's,
+  under the data folder's lock. Nothing is deleted: `SetAside` renames. **Startup order in
+  `cmd/daemon/main.go` matters:** the login and the backup manager come before `config.json`, the
+  upgrade backup before `LoadConfigs`, and an `UnreadableConfigError` runs `runRecovery`, which
+  serves `RecoveryRoutes` on the app's port and returns when the user chose; a fresh start leaves
+  the loop stopped
 
 - **`auth/`** — the login's state (`Store`) and the sign-in throttle (`Limiter`), see `auth.json`
   above. Sessions are signed with `session_secret` and stored nowhere: `SetPassword` makes a new

@@ -891,6 +891,9 @@ func removeBookTitleTorrents(backend torrents.TorrentBackend, mediaID int, name 
 
 // GetBookNow is a title's search now, outside the queue and its budgets: POST /books/{id}/get-now.
 func GetBookNow(ctx context.Context, configs *files.Config, backend torrents.TorrentBackend, mediaID int) (BookNowResult, error) {
+	if !handDownloadsAllowed(configs) {
+		return BookNowResult{}, ErrBooksOff
+	}
 	t, ok := bookStateOf(mediaID)
 	if !ok {
 		return BookNowResult{}, ErrBookNotFollowed

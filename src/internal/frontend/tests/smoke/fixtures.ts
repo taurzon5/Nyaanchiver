@@ -26,6 +26,10 @@ export const test = base.extend<{ signedIn: void }>({
           },
         }),
       )
+      // A normal run: config.json reads fine, no recovery page (decisions/261).
+      await page.route('**/api/v1/recovery', (route) =>
+        route.fulfill({ json: { success: true, data: { active: false }, error: null } }),
+      )
       await use()
     },
     { auto: true },

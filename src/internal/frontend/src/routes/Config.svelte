@@ -309,6 +309,10 @@
     log_max_size_mb: 20,
     log_max_files: 10,
     log_max_age_days: 90,
+    backup_enabled: true,
+    backup_interval_hours: 24,
+    backup_keep: 10,
+    backup_folder: "",
     sweep_hour: 0,
     sweep_catch_up_days: 30,
     sweep_keep_days: 30,
@@ -1663,6 +1667,30 @@
             </div>
             <div class="p-4.5">
               <Input id="log_max_age_days" label={$locale && m.config_label_log_max_age_days()} type="number" bind:value={config.log_max_age_days} min="0" inline={true} suffix={$locale && m.unit_days()} />
+            </div>
+
+            <!-- Backups (decisions/261): the settings, the login and the records, in one zip. -->
+            <div class="space-y-1.5 p-4.5" data-testid="backup-settings">
+              <Toggle
+                id="backup_enabled"
+                describedBy="backup_enabled-hint"
+                bind:checked={config.backup_enabled}
+                label={$locale && m.config_label_backup_enabled()}
+                inline={true}
+              />
+              <p id="backup_enabled-hint" class="text-caption text-subtle">{$locale && m.config_hint_backup_enabled()}</p>
+              <a href="#/backups" class="inline-block text-caption text-accent hover:underline">{$locale && m.config_open_backups()}</a>
+            </div>
+            {#if config.backup_enabled}
+              <div class="p-4.5">
+                <Input id="backup_interval_hours" label={$locale && m.config_label_backup_interval_hours()} type="number" bind:value={config.backup_interval_hours} min="1" inline={true} suffix={$locale && m.config_suffix_backup_interval_hours()} />
+              </div>
+            {/if}
+            <div class="p-4.5">
+              <Input id="backup_keep" label={$locale && m.config_label_backup_keep()} subtitle={$locale && m.config_hint_backup_keep()} type="number" bind:value={config.backup_keep} min="0" inline={true} />
+            </div>
+            <div class="p-4.5">
+              <Input id="backup_folder" label={$locale && m.config_label_backup_folder()} subtitle={$locale && m.config_hint_backup_folder()} bind:value={config.backup_folder} />
             </div>
           {/if}
 

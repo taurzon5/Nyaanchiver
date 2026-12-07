@@ -28,8 +28,17 @@ either could have been the fix. The docs changed; the code stays.
 
 **Don't "fix" by:**
 
-- **Refusing `books download` or `books get-now` while books are off.**
+- **Refusing `books download` or `books get-now` while books are off** with
+  `books_hand_downloads` on (the default).
 - **Reading the reading lists or running the automatic volumes while off** "because a title was
   added by hand": the switch is what keeps the lists unread.
 - **Gating a book torrent's organize or cleanup on the switch**: a torrent added while off would be
   left half done.
+
+**Amendment (2026-12-07, the user's request):** a second switch, `books_hand_downloads` (on by
+default), lets the user turn the hand actions off too: with books off **and** it off,
+`DownloadBook` and `GetBookNow` refuse with `ErrBooksOff` (409 `BOOKS_OFF`), so nothing of books
+downloads at all. With books on it changes nothing. Following a title by hand still works, since it
+downloads nothing. A body without the key keeps the saved value (`keepBookSettings`). Pinned by
+`TestBooksOff_HandDownloadsOffRefusesEveryDownload`. Don't "fix" by defaulting it off: that is the
+refusal this entry argues against, for every install that never touched the switch.

@@ -277,6 +277,22 @@ Real-time daemon logs over WebSocket:
   last 7 days) to hand over when looking for a bug. Debug lines come from Config → General → Log
   Level, which applies without a restart
 
+### Backups (`/backups`)
+
+Under More. The schedule (Configuration → General sets it), every backup with its date, why it was
+made, its version and size, and what it holds. **Back up now** makes one; **Download** saves its zip
+(to keep it elsewhere or move the app); **Restore settings** puts its settings back while the app
+runs, after a backup of what is there. Restoring the login or the records needs the daemon stopped:
+`nyaanchiver backup restore <name>` on its machine.
+
+### When the settings file is broken
+
+If `config.json` is empty or not valid JSON, the app doesn't start on default settings. It shows a
+page that says where the file is broken (line and column) and lists the backups that hold the
+settings: **Restore this one**, or **Start fresh** with the defaults (the loop then stays stopped
+until you save the settings and start it). Either way the broken file is kept as
+`config.json.broken-<time>`.
+
 ### Account (`/account`)
 
 The login's settings: sign out, the password, the API key, who must sign in. See

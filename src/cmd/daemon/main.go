@@ -24,6 +24,7 @@ import (
 	"github.com/taurzon5/Nyaanchiver/src/internal/anilist"
 	"github.com/taurzon5/Nyaanchiver/src/internal/api"
 	"github.com/taurzon5/Nyaanchiver/src/internal/auth"
+	"github.com/taurzon5/Nyaanchiver/src/internal/backup"
 	"github.com/taurzon5/Nyaanchiver/src/internal/browser"
 	"github.com/taurzon5/Nyaanchiver/src/internal/daemon"
 	"github.com/taurzon5/Nyaanchiver/src/internal/datadir"
@@ -308,10 +309,56 @@ func main() {
 	// Before anything can rewrite config.json without the key: which client an install ran before
 	// rain was dropped decides what RetireRain does with its records.
 	legacyClient := fileManager.LegacyTorrentClient()
-	// An unreadable config.json stops the start before anything runs on the defaults in its place
-	// (decisions/254). The error names the file and the line.
+	dataDir, err := datadir.Path()
+	if err != nil {
+		logger.Logger.Fatal().Err(err).Msg("Failed to determine the data directory")
+	}
+	apiPort := getPort()
+
+	// The login (decisions/234), before config.json: the recovery page below needs it. A file that
+	// can't be read stops the start: running without the account would offer the setup page to
+	// whoever comes first.
+	authStore, err := auth.Open(dataDir)
+	if err != nil {
+		logger.Logger.Fatal().Err(err).Msg("Failed to read the login")
+	}
+	// Warn, not Info: in production only warnings reach journalctl and docker logs (decisions/225),
+	// which is where the setup page sends the user for the code.
+	if code := authStore.SetupCode(); code != "" {
+		logger.Logger.Warn().Str("setup_code", code).
+			Msg("No login account yet: open the web UI to create it. From another machine (or through Docker) it asks for this setup code")
+	}
+
+	// Backups (decisions/261). This version's first start backs up first: the migrations below,
+	// config.json's and the records', come right after.
+	backups := backup.New(dataDir, version.Version, stateSnapshotter(dataDir))
+	backups.SetStateHasher(stateHasher(dataDir))
+	if !firstBoot {
+		if settings, ok := backupSettingsFromFile(filepath.Join(dataDir, backup.PartConfig)); ok {
+			if b, err := backups.BeforeUpgrade(settings); err != nil {
+				logger.Logger.Warn().Err(err).Msg("Backup before this version's first run failed; starting anyway")
+			} else if b != nil {
+				logger.Logger.Info().Str("backup", b.Path()).Msg("Backed up before this version's first run")
+			}
+		}
+	}
+
+	// An unreadable config.json never runs on the defaults in its place (decisions/254): the daemon
+	// opens the recovery page, where the user restores a backup or starts fresh (decisions/261).
+	// Starting fresh leaves the loop stopped, so nothing runs before the new settings are saved.
+	autoStartLoop := true
 	if _, err := fileManager.LoadConfigs(); err != nil {
-		logger.Logger.Fatal().Err(err).Msg("Not starting: config.json can't be read")
+		var unreadable *files.UnreadableConfigError
+		if !errors.As(err, &unreadable) {
+			logger.Logger.Fatal().Err(err).Msg("Not starting: config.json can't be read")
+		}
+		choice := runRecovery(apiPort, authStore, backups, unreadable)
+		if choice == api.RecoveryFresh {
+			autoStartLoop = false
+		}
+		if _, err := fileManager.LoadConfigs(); err != nil {
+			logger.Logger.Fatal().Err(err).Msg("Not starting: config.json still can't be read")
+		}
 	}
 
 	// AniList cache on disk. Before anything that talks to AniList: it's what keeps the screens and
@@ -322,10 +369,6 @@ func main() {
 	// the daemon at fire time — the notifications package knows neither AniList nor the files.
 	notifications.SetSourceResolver(daemon.NotificationSources(fileManager))
 
-	dataDir, err := datadir.Path()
-	if err != nil {
-		logger.Logger.Fatal().Err(err).Msg("Failed to determine the data directory")
-	}
 	// What the alert notifications already said, so a restart neither repeats them nor forgets a
 	// recovery. Before anything that can fire one.
 	notifications.OpenState(filepath.Join(dataDir, notifications.StateFileName))
@@ -422,7 +465,11 @@ func main() {
 	// in memory. With no library configured the connection stays lazy: the Ensure in the
 	// verification pass makes it once the config is saved. Startup reconciliation stays in the
 	// verification pass (safety net) and runs on its first tick.
-	ensureStartupSession(torrentManager, fileManager)
+	// Not after a fresh start from the recovery page: nothing connects before the user saves the
+	// settings (decisions/261).
+	if autoStartLoop {
+		ensureStartupSession(torrentManager, fileManager)
+	}
 
 	state := daemon.NewState()
 	state.SetShoko(shokoService)
@@ -436,7 +483,6 @@ func main() {
 		return err == nil && cfg.CheckForUpdates
 	}, func(v, url string) { daemon.NotifyUpdate(fileManager, v, url) })
 
-	apiPort := getPort()
 	apiServer := api.NewServer(apiPort, state, fileManager, func(p daemon.StartLoopPayload) *daemon.LoopControl {
 		return daemon.StartLoop(p)
 	})
@@ -445,19 +491,10 @@ func main() {
 	apiServer.Librarian = librarian
 	apiServer.DataDir = dataDir
 
-	// The login (decisions/234). A file that can't be read stops the start: running without the
-	// account would offer the setup page to whoever comes first.
-	authStore, err := auth.Open(dataDir)
-	if err != nil {
-		logger.Logger.Fatal().Err(err).Msg("Failed to read the login")
-	}
 	apiServer.Auth = authStore
-	// Warn, not Info: in production only warnings reach journalctl and docker logs (decisions/225),
-	// which is where the setup page sends the user for the code.
-	if code := authStore.SetupCode(); code != "" {
-		logger.Logger.Warn().Str("setup_code", code).
-			Msg("No login account yet: open the web UI to create it. From another machine (or through Docker) it asks for this setup code")
-	}
+	apiServer.Backups = backups
+	// The scheduled backups: every half hour it asks whether one is due (decisions/261).
+	go runBackupSchedule(context.Background(), backups, fileManager)
 
 	// The in-app browser, started on demand from its page, and what its add-on gathers.
 	browserDir := filepath.Join(dataDir, "browser")
@@ -520,7 +557,9 @@ func main() {
 		}()
 	}
 
-	if err := apiServer.StartDaemonLoop(); err != nil {
+	if !autoStartLoop {
+		logger.Logger.Warn().Msg("Started fresh from the recovery page: the loop stays stopped until the settings are saved and it is started")
+	} else if err := apiServer.StartDaemonLoop(); err != nil {
 		logger.Logger.Warn().Err(err).Msg("Failed to start daemon loop automatically, daemon will start as stopped")
 	} else {
 		logger.Logger.Info().Msg("Daemon loop started automatically")

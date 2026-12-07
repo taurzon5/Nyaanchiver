@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"github.com/taurzon5/Nyaanchiver/src/internal/auth"
+	"github.com/taurzon5/Nyaanchiver/src/internal/backup"
 	"github.com/taurzon5/Nyaanchiver/src/internal/browser"
 	"github.com/taurzon5/Nyaanchiver/src/internal/daemon"
 	"github.com/taurzon5/Nyaanchiver/src/internal/files"
@@ -60,6 +61,8 @@ type Server struct {
 	// Auth is the login (decisions/234). nil (tests that don't set it) leaves every route open
 	// but still refuses changes sent from another site's page.
 	Auth *auth.Store
+	// Backups makes and restores the backups (decisions/261); nil answers 503 BACKUPS_UNAVAILABLE.
+	Backups *backup.Manager
 
 	mu                 sync.Mutex
 	currentLoopControl *daemon.LoopControl
@@ -114,6 +117,11 @@ func (s *Server) SetupRoutes() *http.ServeMux {
 	apiMux.HandleFunc("/api/v1/auth/password", handleAuthPassword(s))
 	apiMux.HandleFunc("/api/v1/auth/settings", handleAuthSettings(s))
 	apiMux.HandleFunc("/api/v1/auth/api-key", handleAuthAPIKey(s))
+	apiMux.HandleFunc("/api/v1/backups", handleBackups(s))
+	apiMux.HandleFunc("/api/v1/backups/{name}/download", handleBackupDownload(s))
+	apiMux.HandleFunc("/api/v1/backups/{name}/restore-settings", handleBackupRestoreSettings(s))
+	// Recovery is a run of its own (RecoveryRoutes); in a normal run it is never active.
+	apiMux.HandleFunc("/api/v1/recovery", handleRecoveryInactive())
 	apiMux.HandleFunc("/api/v1/status", handleStatus(s))
 	apiMux.HandleFunc("/api/v1/last-check", handleLastCheck(s))
 	apiMux.HandleFunc("/api/v1/config", handleConfig(s))

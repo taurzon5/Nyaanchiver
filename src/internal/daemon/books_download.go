@@ -35,7 +35,14 @@ var (
 	ErrNotABookRelease = errors.New("this release holds no manga or light novel files")
 	ErrBookNoCandidate = errors.New("this release is not among the title's recent candidates: list them again, or give its magnet")
 	ErrNoBookDownloads = errors.New("book downloads are not available in this run")
+	ErrBooksOff        = errors.New("books are off and so are hand downloads: turn books_enabled or books_hand_downloads on")
 )
+
+// handDownloadsAllowed says whether a book may download by hand: always with books on; with books
+// off only while books_hand_downloads is on (decisions/240).
+func handDownloadsAllowed(configs *files.Config) bool {
+	return configs.BooksEnabled || configs.BooksHandDownloads
+}
 
 // loadBookDownloads is every book torrent's record; ok is false when the table can't be read.
 func loadBookDownloads() (map[string]files.BookDownload, bool) {
@@ -257,9 +264,12 @@ type BookDownloadRequest struct {
 }
 
 // DownloadBook adds a release of a title by hand into its books folder. A title not followed is
-// followed by hand. Refused with ErrNoBooksFolder, ErrBookTaken, ErrNotABookRelease (video,
+// followed by hand. Refused with ErrBooksOff (books and hand downloads both off), ErrNoBooksFolder, ErrBookTaken, ErrNotABookRelease (video,
 // audiobook, nothing to take) or a full disk.
 func DownloadBook(configs *files.Config, backend torrents.TorrentBackend, mediaID int, req BookDownloadRequest) (files.BookDownload, error) {
+	if !handDownloadsAllowed(configs) {
+		return files.BookDownload{}, ErrBooksOff
+	}
 	if bookDownloadStore.Load() == nil || backend == nil {
 		return files.BookDownload{}, ErrNoBookDownloads
 	}

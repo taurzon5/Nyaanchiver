@@ -4,7 +4,9 @@
 package state
 
 import (
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -161,4 +163,76 @@ type querier interface {
 // request, but a dash ("nyaa-files") is not a bare identifier.
 func quote(name string) string {
 	return `"` + name + `"`
+}
+
+// SnapshotTo writes a consistent copy of the whole database to dest, which must not exist yet: a
+// backup reads it while the daemon keeps writing (decisions/261). VACUUM INTO takes the copy inside
+// one read transaction, so the WAL's pending pages are in it and the live file is never touched.
+func (db *DB) SnapshotTo(dest string) error {
+	if _, err := db.sql.Exec(`VACUUM INTO ?`, dest); err != nil {
+		return fmt.Errorf("failed to copy %s: %w", FileName, err)
+	}
+	return nil
+}
+
+// ContentHash sums every row of every store table but skip's, in key order: a backup's
+// fingerprint, which must not change when only a cache does (decisions/261). It reads the whole
+// database, so the backup schedule asks it at most once per interval.
+func (db *DB) ContentHash(skip []string) (string, error) {
+	skipped := map[string]bool{"schema_version": true, "imports": true}
+	for _, s := range skip {
+		skipped[s] = true
+	}
+	rows, err := db.sql.Query(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name`)
+	if err != nil {
+		return "", err
+	}
+	var tables []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			rows.Close()
+			return "", err
+		}
+		if !skipped[name] {
+			tables = append(tables, name)
+		}
+	}
+	rows.Close()
+	h := sha256.New()
+	for _, table := range tables {
+		fmt.Fprintf(h, "table %s\n", table)
+		r, err := db.sql.Query(`SELECT key, pos, body FROM ` + quote(table) + ` ORDER BY key`)
+		if err != nil {
+			return "", err
+		}
+		for r.Next() {
+			var key, body string
+			var pos int64
+			if err := r.Scan(&key, &pos, &body); err != nil {
+				r.Close()
+				return "", err
+			}
+			fmt.Fprintf(h, "%d:%s:%d:%d:%s\n", len(key), key, pos, len(body), body)
+		}
+		r.Close()
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+// Close closes dir's database and forgets it, so its file can be replaced (the CLI's restore, with
+// the daemon stopped; Windows refuses to rename an open file).
+func Close(dir string) error {
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return err
+	}
+	openMu.Lock()
+	defer openMu.Unlock()
+	db, ok := opened[abs]
+	if !ok {
+		return nil
+	}
+	delete(opened, abs)
+	return db.sql.Close()
 }

@@ -76,7 +76,10 @@ protection for a few MB a day.
 - the probe file once a day;
 - `daemon.pid` and `crash.log` once per start; `download_root.id` and the library's `.aad_root`
   only when the id changes, through a temp file
-  ([#34](034-a-download-folder-swap-is-detected-by-a-dual.md)).
+  ([#34](034-a-download-folder-swap-is-detected-by-a-dual.md));
+- a backup zip per `backup_interval_hours` only when the settings, the login or the records
+  changed (caches don't count), one per new version, and `backup-location` only when the backup
+  folder changes ([#261](261-backups-are-one-zip-of-configjson-authjson-and.md)).
 
 **Don't "fix" by:**
 

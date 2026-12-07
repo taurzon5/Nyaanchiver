@@ -20,6 +20,10 @@ func TestDestructiveCommandsRequireYes(t *testing.T) {
 		{[]string{"torrents", "delete", "deadbeef"}, "pass --yes (optional: --keep-data --block)"},
 		{[]string{"torrents", "skip", "deadbeef", "1"}, "pass --yes (optional: --block)"},
 		{[]string{"auth", "api-key", "--regenerate"}, "pass --yes"},
+		{[]string{"backup", "restore-settings", "nyaanchiver-20261207-120000-manual.zip"}, "pass --yes"},
+		{[]string{"backup", "restore", "nyaanchiver-20261207-120000-manual.zip"}, "pass --yes (optional: --parts)"},
+		{[]string{"recovery", "restore", "nyaanchiver-20261207-120000-manual.zip"}, "pass --yes"},
+		{[]string{"recovery", "fresh"}, "pass --yes"},
 	}
 
 	for _, tt := range commands {

@@ -65,3 +65,7 @@ anywhere — the app's own proxy hands it to its own child process on 127.0.0.1.
 **Amendment (see [#223](223-an-address-typed-without-a-scheme-gets-http-when.md)):** `PUT /config` and the connection test also put a missing
 scheme on the qBittorrent address before `KeepSecrets`, so `192.168.1.5:8080` and the saved
 `http://192.168.1.5:8080` are the same address and the masked password is kept.
+
+**Amendment (see [#261](261-backups-are-one-zip-of-configjson-authjson-and.md)):** a backup's download (`GET /backups/{name}/download`) sends
+config.json unmasked, and auth.json: a backup that hid the secrets couldn't restore the app. It is
+behind the login, and it is the one route that sends them out.

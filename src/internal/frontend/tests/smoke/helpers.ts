@@ -122,6 +122,11 @@ export const baseConfig = {
     log_max_size_mb: 20,
     log_max_files: 10,
     log_max_age_days: 90,
+    // The backup settings (decisions/261), bound in the General group the same way.
+    backup_enabled: true,
+    backup_interval_hours: 24,
+    backup_keep: 10,
+    backup_folder: '',
     notifications: { webhooks: [], batch_window_seconds: 0 },
   },
 }
