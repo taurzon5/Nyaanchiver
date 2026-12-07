@@ -28,7 +28,8 @@ Release from the **main checkout** on `master`, not from a worktree or a feature
 user has other work going on in that checkout, ask before touching it.
 
 **Nothing done is still listed.** Read `docs/TODO.md` and `ls docs/backlog/` against the commits
-going out (`git log --oneline "$(git describe --tags --abbrev=0)"..HEAD`). An item those commits
+going out since the last stable release, its rcs included
+(`git log --oneline "$(git describe --tags --abbrev=0 --exclude='*-*')"..HEAD`). An item those commits
 already deliver — a TODO bullet outside the section being shipped, or a backlog file that should
 have been deleted with its fix — is reported to the user with the commit that did it; ask before
 deleting it. Don't stamp with leftovers.
@@ -55,15 +56,20 @@ docs: stamp vX.Y.Z and drop what it shipped from the todo
 
 The workflow writes notes from the commit subjects since the previous tag, grouped by type
 (`release.yml`, "Write release notes"). Those are a fallback. Before the confirmation, draft the
-notes a user reads, from what goes out since the last tag:
+notes a user reads, from what goes out since the last **stable** tag: a stable release after rcs
+lists everything since the stable before it, not only what the last rc added. `--exclude='*-*'`
+skips the rc tags ([decisions/221](../../../docs/agents/decisions/221-a-tag-with-a-hyphen-is-a-github-pre-release-that.md)):
 
 ```bash
-PREV=$(git describe --tags --abbrev=0)
+PREV=$(git describe --tags --abbrev=0 --exclude='*-*')
 git log --no-merges --format='%s' "$PREV"..HEAD                          # what changed
 git diff --name-status "$PREV"..HEAD -- docs/agents/decisions/ | grep '^A'  # the rules added
 ```
 
-Write `notes.md` in the scratchpad, plain words, in this order:
+Write the notes to `notes.md` in the scratchpad, and keep its **absolute** path
+(`<scratchpad>/notes.md`, the scratchpad folder spelled out): step 4 passes that same path to
+`gh release edit`, which runs in the repo checkout and would not find a bare `notes.md`. Plain
+words, in this order:
 - **A one- or two-sentence summary** of the release.
 - **Upgrading**, whenever an existing install changes. Say what moves, what is renamed, what must
   be run once, and what still works the old way. A rename, a data move, a new service name or a
@@ -117,7 +123,7 @@ Both must be `200`. Anything else → the Release is missing assets: stop and re
 Then put the approved notes on the Release, in place of the workflow's:
 
 ```bash
-gh release edit vX.Y.Z --repo taurzon5/Nyaanchiver --notes-file notes.md
+gh release edit vX.Y.Z --repo taurzon5/Nyaanchiver --notes-file <scratchpad>/notes.md   # the absolute path of step 2
 ```
 
 ## Pre-release
@@ -132,8 +138,9 @@ one). The flow above changes like this ([decisions/221](../../../docs/agents/dec
   `docs/TODO.md` changes, no commit. The tag goes on `master` as it is, which must already be on
   `origin` (`git status -sb` not ahead); if it is ahead, show those commits and ask before pushing
   them.
-- **Same notes** as step 2, drafted from the commits since the last tag, the last rc included: an rc
-  lists what it adds over the one before.
+- **Same notes** as step 2, drafted from the commits since the last tag of **any** kind, the last
+  rc included: an rc lists what it adds over the one before. So `PREV` here drops the exclude:
+  `PREV=$(git describe --tags --abbrev=0)`, as the workflow does for a tag with a hyphen.
 - **Same confirmation** as step 3: show the commits since the last tag, the tag name and the notes
   draft, ask *"Push tag vX.Y.Z-rc.N, with these notes?"*, wait for an explicit yes, then `git tag
   vX.Y.Z-rc.N` and `git push origin vX.Y.Z-rc.N`.
@@ -141,7 +148,8 @@ one). The flow above changes like this ([decisions/221](../../../docs/agents/dec
   skips the README download-link commit, so there is nothing to pull afterwards.
 - **Checksum check** as in step 4, with the rc tag in both places:
   `.../releases/download/vX.Y.Z-rc.N/Nyaanchiver_${a}_vX.Y.Z-rc.N.zip.sha256`. Then the notes, as
-  in step 4: `gh release edit vX.Y.Z-rc.N --notes-file notes.md`.
+  in step 4: `gh release edit vX.Y.Z-rc.N --repo taurzon5/Nyaanchiver --notes-file
+  <scratchpad>/notes.md`, the same absolute path.
 
 Installing it: `install.sh` and `install-lxc.sh` take `--version vX.Y.Z-rc.N` (or `--pre-release`,
 the newest release counting pre-releases); without either they keep installing the latest stable.

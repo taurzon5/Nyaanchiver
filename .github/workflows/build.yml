@@ -62,7 +62,7 @@ jobs:
           echo "<html></html>" > src/internal/frontend/dist/index.html
 
       - name: Run unit tests
-        run: go test -v ./src/tests/unit/... ./src/internal/...
+        run: go test -v ./src/tests/unit/... ./src/internal/... ./src/cmd/...
 
   # Confirms the Windows cross-device (ERROR_NOT_SAME_DEVICE) errno mapping and hardlink
   # behavior, which can only be verified by actually running on Windows.

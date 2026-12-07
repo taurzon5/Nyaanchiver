@@ -407,10 +407,10 @@ func UpgradeLanguage(p *Priorities, raw []byte) bool {
 	}
 	changed := false
 	for _, family := range Families {
-		if fam, ok := stored[family]; ok {
+		if fam, ok := storedKey(stored, family); ok {
 			var keys map[string]json.RawMessage
 			if json.Unmarshal(fam, &keys) == nil {
-				if v, has := keys["languages"]; has && string(v) != "null" {
+				if v, has := storedKey(keys, "languages"); has && string(v) != "null" {
 					continue
 				}
 			}
@@ -426,6 +426,21 @@ func UpgradeLanguage(p *Priorities, raw []byte) bool {
 		}
 	}
 	return changed
+}
+
+// storedKey finds key in a stored JSON object the way the decoder fills a struct field: the exact key,
+// else one in other capitals. A hand-edited "BD" or "Languages" decodes into the ranking, so it
+// must count here too.
+func storedKey(object map[string]json.RawMessage, key string) (json.RawMessage, bool) {
+	if v, ok := object[key]; ok {
+		return v, true
+	}
+	for k, v := range object {
+		if strings.EqualFold(k, key) {
+			return v, true
+		}
+	}
+	return nil, false
 }
 
 // compareReleases is the ranking (decisions/195): uncensored, then resolution, then the family's

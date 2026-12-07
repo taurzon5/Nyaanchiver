@@ -25,7 +25,10 @@ All three ways write the same file:
   `config set priorities.fansubs subsplease,erai-raws`. Full syntax: [CLI Guide](cli.md).
 - **By hand.** `config.json` lives in the data folder: `~/.nyaanchiver/` on Linux and
   macOS, `%APPDATA%\.nyaanchiver\` on Windows, `/app/data/.nyaanchiver/` in
-  Docker. Nothing checks a hand edit, so prefer the two above.
+  Docker. Nothing checks a hand edit, so prefer the two above. A file that isn't valid JSON (a
+  trailing comma, a missing quote) or is empty stops the app from starting, and the error in its
+  log (`journalctl`, `docker logs`, `daemon.log`) names the line and column to fix. The app never
+  writes over it.
 
 A key missing from `config.json` takes its default.
 
@@ -1413,7 +1416,7 @@ Read by the app itself, inside or outside Docker:
 
 | Variable | Default | What it does |
 |---|---|---|
-| `PORT` | `:8091` | the address the web UI and API listen on |
+| `PORT` | `:8091` | the address the web UI and API listen on: a port (`9000` or `:9000`) listens on every address of the machine, a host and port (`127.0.0.1:9000`) on that one only |
 | `ENVIRONMENT` | `dev` | `dev` writes readable console logs; any other value writes JSON logs |
 | `NYAA_URL` | `https://nyaa.si` | another Nyaa address, such as a mirror |
 | `ANILIST_API_URL` | `https://graphql.anilist.co` | another AniList API address |

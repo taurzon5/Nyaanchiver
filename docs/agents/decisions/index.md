@@ -229,3 +229,5 @@ do not edit by hand.
 - [**#233** — The audio language ranks first in every family, dual then en then ja, and a ranking stored before it gets it once, told by its missing languages list](233-the-audio-language-ranks-first-in-every-family.md)
 - [**#234** — The app has one login account in auth.json, signed session cookies, an API key for the CLI, and refuses changes sent from another site's page](234-the-app-has-one-login-account-in-authjson-signed.md)
 - [**#235** — A page's actions live in a header pinned to the top of the pane, never at the bottom of the page](235-a-pages-actions-live-in-a-header-pinned-to-the-top.md)
+- [**#254** — An unreadable config.json stops the daemon and is never written over, and a save is flushed to the disk](254-an-unreadable-configjson-stops-the-daemon-and-is.md)
+- [**#255** — One daemon per data folder: the daemon holds daemon.lock, and the CLI trusts daemon.pid only while that lock is held](255-one-daemon-per-data-folder-the-daemon-holds.md)

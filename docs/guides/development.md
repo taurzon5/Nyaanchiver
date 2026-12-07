@@ -73,7 +73,7 @@ Logs are written to `~/.nyaanchiver/daemon.log` (Linux/macOS) or `%APPDATA%\.nya
 
 ```bash
 make test                       # everything, with a pass/fail summary
-make test-backend-unit          # go test ./src/tests/unit/... ./src/internal/...
+make test-backend-unit          # go test ./src/tests/unit/... ./src/internal/... ./src/cmd/...
 make test-backend-integration   # Docker-based integration tests
 make test-frontend-unit         # Vitest unit tests
 make test-frontend-component    # Vitest + Testing Library component tests

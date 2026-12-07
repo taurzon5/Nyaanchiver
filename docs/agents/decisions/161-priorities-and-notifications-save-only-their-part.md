@@ -47,3 +47,9 @@ default list on the next load, and `language` first in its criteria order. This 
 #233 counts a null list as "stored before the criterion": the one-time `queues.json` import writes
 it that way. The web UI and the CLI never send it (`dropNullLists`), so only a hand-written HTTP
 body can do this.
+
+**Amendment (2026-12-07, see [#233](233-the-audio-language-ranks-first-in-every-family.md)):** the full `PUT /config` decodes its `priorities` over
+the saved ranking too, the way `savePart` does, so a list the body leaves out keeps its value and a
+body without `priorities` keeps the whole ranking. It still writes every list it is sent, so a
+Settings tab opened earlier still writes back the ranking it loaded, and `config set priorities.*`
+works as before. `notifications` is still taken as sent.

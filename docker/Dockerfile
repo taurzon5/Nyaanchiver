@@ -66,8 +66,9 @@ EXPOSE 8091
 ENV ENVIRONMENT=prod
 ENV PORT=:8091
 ENV HOME=/app/data
+# PORT is ":8091", "8091" or "host:8091": the check takes the port after the last colon.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
-    CMD wget -qO- "http://localhost${PORT}/api/v1/health" >/dev/null || exit 1
+    CMD port="${PORT##*:}"; wget -qO- "http://localhost:${port:-8091}/api/v1/health" >/dev/null || exit 1
 ENTRYPOINT ["/docker-entrypoint.sh"]
 CMD ["./daemon"]
 
@@ -105,9 +106,10 @@ ENV PORT=:8091
 # Without it root used /root (lost with the container) and any other user got HOME=/ (not writable).
 ENV HOME=/app/data
 
-# ${PORT} already includes the colon (":8091"), so the URL becomes http://localhost:8091/...
+# PORT is ":8091", "8091" or "host:8091" (the daemon takes all three): the check takes the port
+# after the last colon, so the URL is http://localhost:8091/... for each.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
-    CMD wget -qO- "http://localhost${PORT}/api/v1/health" >/dev/null || exit 1
+    CMD port="${PORT##*:}"; wget -qO- "http://localhost:${port:-8091}/api/v1/health" >/dev/null || exit 1
 
 # Use entrypoint script
 ENTRYPOINT ["/docker-entrypoint.sh"]

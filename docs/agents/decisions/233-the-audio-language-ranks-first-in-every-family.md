@@ -6,7 +6,7 @@
 - `ReleaseLanguage`, which reads `audioLanguages` in `release.go` (with `audioTagLanguages` and
   `reAudioTag` there), and `subtitleLanguageList` in `subtitle_languages.go`, whose names and
   codes give a tag's other languages;
-- `UpgradeLanguage`;
+- `UpgradeLanguage` and `storedKey`;
 - each family's order in `DefaultPriorities`.
 
 Where the upgrade runs:
@@ -21,7 +21,8 @@ The golden-set harness takes the criterion out of every family (`runGoldenPass` 
 `daemon/golden_test.go`).
 
 Tests:
-- `TestReleaseLanguage`, `TestLanguageCriterion`, `TestUpgradeLanguage`, `TestDefaultFamilyOrders`;
+- `TestReleaseLanguage`, `TestLanguageCriterion`, `TestUpgradeLanguage`,
+  `TestUpgradeLanguageMatchesKeysAsTheDecoderDoes`, `TestDefaultFamilyOrders`;
 - `TestAudioLanguageTags` (`nyaa/release_test.go`);
 - `TestLoadConfigsAddsTheLanguageCriterionOnce`, `TestQueueStore_AddsTheLanguageCriterion`;
 - the Priorities component test "orders the audio languages as a closed list".
@@ -85,12 +86,21 @@ How a saved ranking is recognized, by shape ([#90](090-there-is-no-configjson-ve
 - A family whose stored object has no `languages` list was saved before the criterion. A `null`
   list counts too: the one-time `queues.json` import decodes and re-encodes each queue, which
   writes `"languages": null`.
+- Keys are read the way the decoder reads them (`storedKey`): the exact key, else one in other
+  capitals. A hand-edited `"BD"` or `"Languages"` fills the ranking, so it counts as stored too.
 - Every save after that writes the list, so the next load leaves the family alone. A family that
   had the criterion unticked keeps it unticked.
 - **One exception: a PUT body that sends `"languages": null`.** It saves the list as null, so the
   next load treats that family as stored before the criterion. The web UI and the CLI never send a
   null (`dropNullLists`), so only a hand-written HTTP body can do it
   ([#161](161-priorities-and-notifications-save-only-their-part.md)).
+- **A body that leaves `languages` out keeps the saved list.** Every PUT that writes a ranking
+  decodes it over the saved one: the partial ones since #161, and the full `PUT /config` since the
+  review of 2026-12-07 (`handleUpdateConfig`, pinned by
+  `TestSaveConfig_KeepsTheSavedRankingABodyLeavesOut`). Before that, the full PUT decoded the body
+  from zero, so a family without the key (an older CLI, a stale tab, a hand-written client) saved
+  null and got `language` back first on the next load. A body without `priorities` at all keeps the
+  saved ranking. The criteria order is still taken as sent.
 
 Where the upgrade runs, and why:
 - **`config.json`:** decoded over the defaults, then saved once, as the other `LoadConfigs`

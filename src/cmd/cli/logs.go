@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -13,6 +12,7 @@ import (
 	"time"
 
 	"github.com/taurzon5/Nyaanchiver/src/internal/diagnostics"
+	"github.com/taurzon5/Nyaanchiver/src/internal/logger"
 
 	"github.com/urfave/cli/v3"
 )
@@ -234,18 +234,9 @@ func handleLogs(lines int, filterLevel, searchQuery string) error {
 	}
 	defer file.Close()
 
-	var allLines []string
-	scanner := bufio.NewScanner(file)
-	for scanner.Scan() {
-		allLines = append(allLines, scanner.Text())
-	}
-	if err := scanner.Err(); err != nil {
+	allLines, total, err := logger.TailLines(file, lines)
+	if err != nil {
 		return fmt.Errorf("failed to read log file: %w", err)
-	}
-
-	total := len(allLines)
-	if len(allLines) > lines {
-		allLines = allLines[len(allLines)-lines:]
 	}
 
 	searchLower := strings.ToLower(strings.TrimSpace(searchQuery))

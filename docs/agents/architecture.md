@@ -27,6 +27,10 @@ src/internal/
   notifications/     → Webhook template interpolation and HTTP firing. Called by daemon on the episode events and the alerts (`daemon/health.go`); by job queue on DownloadCompleted.
   logger/            → zerolog-based structured logger (console + rotating file)
   datadir/           → The data dir path (~/.nyaanchiver, %APPDATA%\.nyaanchiver) — leaf package
+  instance/          → One daemon per data folder: the lock on daemon.lock the daemon holds and the CLI probes
+                       (decisions/255)
+  cli/               → The CLI's start/stop of the daemon process (systemd user unit, else daemon.pid
+                       checked against the lock). Not the CLI's commands: those are src/cmd/cli
   env/               → NYAANCHIVER_<NAME>, then the old AAD_<NAME> — leaf package (decisions/227)
   diagnostics/       → Bug report bundle (redacted environment, config, log) and the crash file lifecycle
   tray/              → System tray icon (fyne/systray)
@@ -77,6 +81,8 @@ folder ([decisions/218](decisions/218-app-state-lives-in-one-sqlite-database-one
 | `state.db` (+ `state.db-wal`, `state.db-shm` while open) | `~/.nyaanchiver/` | Every store's records, one table per store (below), opened once per data folder by `internal/state` |
 | `<name>.migrated` | `~/.nyaanchiver/` (and `sweeps/`, `nyaa-files/`, `browser/`) | The JSON state files of a version before `state.db`, each renamed after its one-time import: the import's backup and the way back for a downgrade. Nothing reads them |
 | `daemon.log` | `~/.nyaanchiver/` | Rotating log file; the rotated ones are `daemon-<time>.log.gz` beside it, as many and as old as `log_max_files` and `log_max_age_days` keep ([decisions/222](decisions/222-the-log-level-is-a-config-field-applied-while-the.md)) |
+| `daemon.lock` | `~/.nyaanchiver/` | Empty. The running daemon holds an exclusive lock on it (`instance.Lock`, taken first thing in `main`), which the system drops when the process ends: a second daemon on the folder exits before writing anything, and the CLI's `stop` trusts `daemon.pid` only while the lock is held. Never removed ([decisions/255](decisions/255-one-daemon-per-data-folder-the-daemon-holds.md)) |
+| `daemon.pid` | `~/.nyaanchiver/` | The running daemon's PID, written right after the lock and removed on exit. A crash leaves it; the free lock tells the CLI it is stale |
 | `nyaa-files/` | `~/.nyaanchiver/` | One `<nyaa id>.torrent` per `.torrent` file the found files read (`nyaa.FetchTorrentMetafile`, [decisions/215](decisions/215-a-file-already-on-disk-is-tied-to-its-nyaa.md)). The file lists that were `<nyaa id>.json` here are the `nyaa_files` table |
 | `session.db.retired` | `~/.nyaanchiver/` | The built-in client's (rain's) resume database, renamed from `session.db` by `daemon.RetireRain` at the first start without rain; its presence is what makes that pass run once. Nothing reads it: kept only in case an import is ever built. There is no `session.db` or `queue.json` any more. Not the app's `state.db` |
 | `crash.log` | `~/.nyaanchiver/` | Where the Go runtime writes a fatal panic (`debug.SetCrashOutput`, set in `main.go` before `logger.Init`). Empty on a clean run |
@@ -149,7 +155,9 @@ Windows uses `%APPDATA%\.nyaanchiver\` for **all** the config/state files above 
   startup block: `LoadConfigs` unmarshals **over** `DefaultConfig()`, so an added or removed field
   needs no migration at all, and the two legacy renames (and `library_mode: "hardlink"`, which turns
   `auto_delete_downloads` on) are detected by **shape**, in `LoadConfigs` only — `PUT /config` does
-  not repeat them. See decisions/090.
+  not repeat them. See decisions/090. What does stop the start is a `config.json` that is empty or
+  not JSON: `main` loads it once before the stores and exits with the file, line and column, and
+  nothing ever writes the defaults over it ([decisions/254](decisions/254-an-unreadable-configjson-stops-the-daemon-and-is.md)).
 - **No `save_path` migration.** `daemon.MigrateSavePath` used to move a legacy `save_path`'s torrent folders into the derived download path at boot and at the top of every pass; it was removed along with the `Config.SavePath` field. An old `config.json` still carrying the key loads (JSON ignores unknown fields) but its data is **not** moved — moving it is a manual pre-upgrade step. See decisions/031.
 
 ## API

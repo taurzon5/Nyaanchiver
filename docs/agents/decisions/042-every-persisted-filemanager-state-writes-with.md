@@ -21,4 +21,8 @@ drop; `writeAtomic` is left to the config. (a) still holds: the lock keeps the r
 the whole list from losing updates. (c) is now the one-time import of the old `downloaded_episodes`
 file.
 
+**Amendment (2026-12-07, see [#254](254-an-unreadable-configjson-stops-the-daemon-and-is.md)):** the rename alone did not survive a power
+loss on every file system: `writeAtomic` now flushes the temp file before the rename and the folder
+after it.
+
 **Don't "fix" by:** calling the public method from inside a `...Locked` (deadlock — `sync.Mutex` is not reentrant); "simplifying" `writeAtomic` back to `WriteFile` for `config.json` because "the lock already solves it" (the lock only protects this process, it does not protect a power drop mid-write); making `fetchAniListEntries` return an empty slice on failure "because nil is an empty slice in Go" (erases the distinction between "none covered" and "coverage unknown" and resurrects the storm); treating the orphan-refresh skip as a loss of functionality and "just limiting concurrency" (that is what the extinct `maxConcurrentOrphanRefresh` did, and it did not help — limiting parallelism does not reduce the total requests per poll; what reduced it was the batch).

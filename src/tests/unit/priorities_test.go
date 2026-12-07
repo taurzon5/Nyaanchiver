@@ -488,3 +488,20 @@ func TestUpgradeLanguage(t *testing.T) {
 		t.Error("nothing stored must change nothing")
 	}
 }
+
+// A hand-edited config.json with its keys in other capitals decodes them all the same (Go matches
+// keys case-insensitively), so the upgrade reads them the same way: a family saved with its
+// languages keeps its criteria (decisions/233).
+func TestUpgradeLanguageMatchesKeysAsTheDecoderDoes(t *testing.T) {
+	stored := `{"BD":{"Criteria_Order":["health"],"Languages":["ja"]},"Web":{"criteria_order":["fansub"],"LANGUAGES":["en"]},"dvd_tv":{"criteria_order":["size"],"languages":["dual"]}}`
+	var p nyaa.Priorities
+	if err := json.Unmarshal([]byte(stored), &p); err != nil {
+		t.Fatal(err)
+	}
+	if nyaa.UpgradeLanguage(&p, []byte(stored)) {
+		t.Errorf("families saved with their languages were upgraded: bd %v, web %v", p.BD.CriteriaOrder, p.Web.CriteriaOrder)
+	}
+	if !slices.Equal(p.BD.CriteriaOrder, []string{"health"}) || !slices.Equal(p.Web.CriteriaOrder, []string{"fansub"}) {
+		t.Errorf("bd %v, web %v: want them as saved", p.BD.CriteriaOrder, p.Web.CriteriaOrder)
+	}
+}

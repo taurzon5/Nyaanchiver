@@ -173,7 +173,9 @@ EOF
 	elif [ ! -f "$conf" ]; then
 		# First install: the WebUI's sign-in is set before qBittorrent ever starts, so it never runs
 		# with its temporary password. qBittorrent stores PBKDF2-HMAC-SHA512, 100000 rounds.
-		QBIT_PASS=$(tr -dc 'A-Za-z0-9' </dev/urandom | head -c 20)
+		# Not `tr </dev/urandom | head`: head's exit kills tr with SIGPIPE, which pipefail turns into
+		# a silent exit of the whole script.
+		QBIT_PASS=$(python3 -c 'import secrets, string; print("".join(secrets.choice(string.ascii_letters + string.digits) for _ in range(20)))')
 		umask 077
 		printf '%s\n' "$QBIT_PASS" >"$PASS_FILE"
 		umask 022

@@ -1,12 +1,14 @@
 package logger
 
 import (
+	"bufio"
 	"fmt"
 	"github.com/taurzon5/Nyaanchiver/src/internal/datadir"
 	"io"
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -164,6 +166,36 @@ func GetExpectedLogFilePath() (string, error) {
 		return "", err
 	}
 	return filepath.Join(logDir, "daemon.log"), nil
+}
+
+// TailLines reads r to the end and returns its last n lines (none when n < 1), without their line
+// endings, and how many lines it has. A line can be of any length: one over bufio.Scanner's 64 KiB
+// (a stack trace, a response body) used to fail the Logs page and `logs` until the log rotated.
+func TailLines(r io.Reader, n int) (lines []string, total int, err error) {
+	reader := bufio.NewReader(r)
+	for {
+		line, readErr := reader.ReadString('\n')
+		if line != "" {
+			total++
+			if n > 0 {
+				lines = append(lines, strings.TrimSuffix(strings.TrimSuffix(line, "\n"), "\r"))
+				// Trimmed now and then, not per line: a long log keeps at most 2n lines in memory.
+				if len(lines) >= 2*n {
+					lines = append(lines[:0:0], lines[len(lines)-n:]...)
+				}
+			}
+		}
+		if readErr == io.EOF {
+			break
+		}
+		if readErr != nil {
+			return nil, 0, readErr
+		}
+	}
+	if n > 0 && len(lines) > n {
+		lines = lines[len(lines)-n:]
+	}
+	return lines, total, nil
 }
 
 func Close() error {
