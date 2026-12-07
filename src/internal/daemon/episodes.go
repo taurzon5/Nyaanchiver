@@ -198,7 +198,7 @@ func processAnimeEpisodes(
 	savedEpisodesMap := buildSavedEpisodesMap(savedEpisodes)
 	savedEpisodesFullMap := buildSavedEpisodesFullMap(savedEpisodes)
 
-	episodes := anilist.EpisodeList(anime, firstEpisodeToConsider(anime, savedEpisodes))
+	episodes := episodeList(anime, firstEpisodeToConsider(anime, savedEpisodes))
 	keepSet := buildWatchedKeepSet(configs.WatchedEpisodesToKeep, anime.Media.Id, episodes, savedEpisodesFullMap, anime.Progress)
 
 	totalEpisodes := mediaTotalEpisodes(anime)
@@ -232,7 +232,9 @@ func processAnimeEpisodes(
 	// because the report publishes it further down, after sel may have been redone.
 	batchSkipped := ""
 
-	if isAnimeMovie(anime) {
+	// A movie is searched only when the selection wants its episode: one saved, in qBittorrent or
+	// watched gets no new upload (decisions/242).
+	if isAnimeMovie(anime) && len(sel.toDownload) > 0 {
 		var movieHeld []nyaa.TorrentResult
 		sel.toDownload, magnetsForEpisodes, movieHeld = resolveMovie(configs, anime, animeTitle, sel.toDownload, searcher)
 		for _, tr := range movieHeld {
@@ -566,10 +568,6 @@ func processAnimeEpisodes(
 
 	result.animeID = anime.Media.Id
 	result.missing = stillMissing(episodesToDownload, result.newEpisodes)
-	if isAnimeMovie(anime) && len(episodesToDownload) == 0 && len(result.newEpisodes) == 0 && !savedEpisodesMap[files.EpisodeKey{AnimeID: anime.Media.Id, Episode: 1}] {
-		// A movie with no airing node has no episode to want; its one "episode" is 1 (resolveMovie).
-		result.missing = []int{1}
-	}
 	result.held = heldFor(anime, heldRows, result.missing)
 
 	return result
@@ -588,9 +586,10 @@ type resolvedMagnets struct {
 	batchEnd   int
 }
 
-// resolveMovie is the movie path, unchanged: when the movie is found, every pending episode (or a
-// synthetic one, if there was none) gets its magnet. It returns (episodes, nil) when there's no
-// movie, and the flow falls into the anime search — the fallback that always existed.
+// resolveMovie is the movie path: when the movie is found, every pending episode gets its magnet.
+// It returns (episodes, nil) when there's no movie, and the flow falls into the anime search — the
+// fallback that always existed. episodes is never empty: a movie AniList lists no episode for has
+// its episode 1 from episodeList, and the selection decided it is wanted (decisions/242).
 // Its third result is the unsure movie rows that passed the size and seeder floors, for review.
 func resolveMovie(configs *files.Config, anime anilist.MediaList, animeTitle string, episodes []anilist.AiringNode, searcher nyaaSearcher) ([]anilist.AiringNode, map[int]resolvedMagnets, []nyaa.TorrentResult) {
 	logger.Logger.Info().
@@ -606,13 +605,6 @@ func resolveMovie(configs *files.Config, anime anilist.MediaList, animeTitle str
 		return episodes, nil, held
 	}
 
-	if len(episodes) == 0 {
-		episodes = append(episodes, anilist.AiringNode{Episode: 1})
-		logger.Logger.Info().
-			Str("anime", animeTitle).
-			Msg("Created fake episode for movie download")
-	}
-
 	result := make(map[int]resolvedMagnets, len(episodes))
 	for _, ep := range episodes {
 		result[ep.Episode] = resolvedMagnets{
@@ -626,6 +618,19 @@ func resolveMovie(configs *files.Config, anime anilist.MediaList, animeTitle str
 		Str("torrent", movieResult[0].Name).
 		Msg("Using movie torrent")
 	return episodes, result, nil
+}
+
+// episodeList is anilist.EpisodeList plus, for a movie AniList lists no episode for (in theaters:
+// no total, no airing node), its one episode, 1, as aired. The movie then goes through the selection
+// like any episode: one saved, in qBittorrent, released or watched is not searched again, and its
+// record is checked, so the off-list cleanup leaves it alone (decisions/242). A watched movie
+// (fromEpisode past 1) gets none.
+func episodeList(anime anilist.MediaList, fromEpisode int) []anilist.AiringNode {
+	episodes := anilist.EpisodeList(anime, fromEpisode)
+	if isAnimeMovie(anime) && len(episodes) == 0 && fromEpisode <= 1 {
+		return []anilist.AiringNode{{Episode: 1, TimeUntilAiring: -1}}
+	}
+	return episodes
 }
 
 // mediaTotalEpisodes is the count AniList declares, 0 when it doesn't exist (an airing series with
