@@ -54,13 +54,14 @@ func getEnvironment() string {
 	return env
 }
 
+// getPort is the API's listen address from PORT: a bare port ("8091") listens on every address, a
+// host and port ("127.0.0.1:8091") on that host only.
 func getPort() string {
-	port := os.Getenv("PORT")
+	port := strings.TrimSpace(os.Getenv("PORT"))
 	if port == "" {
 		return ":8091"
 	}
-	// Ensure port starts with : if not already present
-	if !strings.HasPrefix(port, ":") {
+	if !strings.Contains(port, ":") {
 		return ":" + port
 	}
 	return port

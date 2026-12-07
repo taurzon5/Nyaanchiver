@@ -19,6 +19,10 @@ func TestWebUIURL_StripsTheAddrColon(t *testing.T) {
 		{"8091", "http://localhost:8091/#/status"},
 		{"", "http://localhost:8091/#/status"},
 		{":", "http://localhost:8091/#/status"},
+		// PORT with a host listens there only, so the address is that host's.
+		{"127.0.0.1:8091", "http://127.0.0.1:8091/#/status"},
+		{"[::1]:8091", "http://[::1]:8091/#/status"},
+		{"0.0.0.0:9000", "http://localhost:9000/#/status"},
 	}
 
 	for _, tc := range cases {
