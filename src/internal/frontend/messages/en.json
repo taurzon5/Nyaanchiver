@@ -1972,5 +1972,7 @@
   "config_hint_backup_keep": "The oldest are deleted past this number. 0 keeps every backup.",
   "config_label_backup_folder": "Backup folder",
   "config_hint_backup_folder": "Empty: the data folder's backups folder. Another disk keeps a copy if the data folder's disk fails.",
-  "config_open_backups": "See the backups"
+  "config_open_backups": "See the backups",
+  "recovery_title_missing": "Your settings file is missing",
+  "recovery_missing": "config.json isn't there, but the app's records are: it was deleted while the app was stopped. Starting on default settings could clear your library's records, so restore a backup or start fresh."
 }

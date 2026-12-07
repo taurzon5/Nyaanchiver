@@ -60,3 +60,8 @@ when there are copies to prove) first succeeds; afterwards the table holds.
   and media ids overlap, and the lists are empty after a fresh start.
 - Saving the records and the mark in two transactions: the failure between them is the bug.
 - Dropping the config field: an older version started on this data folder would migrate again.
+
+**Amendment (see [#261](261-backups-are-one-zip-of-configjson-authjson-and.md)):** the recovery page's Start fresh, with records next to it, writes
+`anime_ids_are_media_ids: true`, which closes the gap of a fresh start on this version's very first
+run: the migration then only runs its repair. The cost, accepted: an install from before the
+migration whose config.json broke would skip the move from entry ids; its backup can be restored.

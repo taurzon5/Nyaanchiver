@@ -130,3 +130,11 @@ Config saves:
 - **Deleting a replaced or broken file instead of setting it aside.**
 - **Leaving `backup-location` out:** with a custom folder, the recovery page would find no backups
   exactly when they're needed.
+
+**Amendment (2026-12-07, a config.json deleted while the daemon was stopped):** no config.json
+next to an existing state.db is not a first run: the defaults would put the library at `~/Animes`
+and could clear every record's library paths. The daemon opens the recovery page with "missing"
+(`missingConfigWithRecords`, `UnreadableConfigError.Missing`), the same two ways out. Start fresh
+next to records also writes `anime_ids_are_media_ids: true`, so the migration from entry ids never
+runs again on media ids ([#263](263-the-anime-id-migration-is-marked-done-in-statedb.md)). Pinned by `TestMissingConfigWithRecords`,
+`TestRecovery_MissingConfig`, `TestRecovery_StartFreshKeepsTheMediaIDMarkWithRecords`.

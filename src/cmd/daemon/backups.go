@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/taurzon5/Nyaanchiver/src/internal/api"
@@ -45,6 +46,16 @@ func stateHasher(dataDir string) func() (string, error) {
 		}
 		return db.ContentHash(volatileTables)
 	}
+}
+
+// missingConfigWithRecords says whether the data folder has the app's records (state.db) but no
+// config.json: a settings file deleted while the daemon was stopped, not a first run.
+func missingConfigWithRecords(dataDir string) bool {
+	if _, err := os.Stat(filepath.Join(dataDir, backup.PartConfig)); err == nil {
+		return false
+	}
+	_, err := os.Stat(filepath.Join(dataDir, state.FileName))
+	return err == nil
 }
 
 // backupSettingsFromFile reads only the backup_* fields of config.json, before LoadConfigs runs its

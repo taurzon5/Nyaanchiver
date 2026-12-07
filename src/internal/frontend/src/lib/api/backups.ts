@@ -27,6 +27,8 @@ export interface RecoveryStatus {
   path?: string
   problem?: string
   empty?: boolean
+  /** config.json is gone but the records are there: deleted while the daemon was stopped. */
+  missing?: boolean
   line?: number
   column?: number
   backups?: BackupInfo[]

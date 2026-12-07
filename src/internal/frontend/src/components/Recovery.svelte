@@ -42,13 +42,15 @@
     <div class="flex flex-col gap-2 rounded-card border border-warn-tint/32 bg-warn-tint/12 p-5">
       <h1 class="flex items-center gap-2 text-screen-title text-heading">
         <AlertTriangle class="h-6 w-6 shrink-0 text-warn" aria-hidden="true" />
-        {m.recovery_title()}
+        {status.missing ? m.recovery_title_missing() : m.recovery_title()}
       </h1>
       <p class="text-copy text-body">{m.recovery_intro()}</p>
       {#if status.path}
         <p class="font-mono text-caption text-subtle">{m.recovery_where({ path: status.path })}</p>
       {/if}
-      {#if status.empty}
+      {#if status.missing}
+        <p class="text-caption text-body">{m.recovery_missing()}</p>
+      {:else if status.empty}
         <p class="text-caption text-body">{m.recovery_empty()}</p>
       {:else if status.line}
         <p class="text-caption text-body">{m.recovery_where_line({ line: String(status.line), column: String(status.column ?? 0) })}</p>

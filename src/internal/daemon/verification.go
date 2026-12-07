@@ -500,8 +500,10 @@ outer:
 		// The creditless openings and endings follow their anime: they go when its last episode
 		// goes, and a finished anime in the library gets an OP/ED search (decisions/211).
 		pruneOPED(backend, afterPass)
+		// Only a check that read every list drops an anime it no longer saw: a failed account's
+		// anime are missing from this check, not gone (decisions/043), as for observeQueue.
 		if offline {
-			observeOPED(configs, backend, opedObserved, true, afterPass, time.Now())
+			observeOPED(configs, backend, opedObserved, listsComplete && customListsKnown, afterPass, time.Now())
 		}
 	}
 	alertsAfterPass(configs, passAlerts{problems: problems, waiting: waiting, limits: limits, watching: watching, animes: animes, saved: afterPass,

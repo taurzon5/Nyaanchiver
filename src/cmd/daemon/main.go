@@ -347,6 +347,16 @@ func main() {
 	// opens the recovery page, where the user restores a backup or starts fresh (decisions/261).
 	// Starting fresh leaves the loop stopped, so nothing runs before the new settings are saved.
 	autoStartLoop := true
+	// No config.json but the app's records are there: deleted while the daemon was stopped, not a
+	// first run. Starting on the defaults would put a library at ~/Animes and could clear every
+	// record's library paths, so the recovery page asks first (decisions/261).
+	if firstBoot && missingConfigWithRecords(dataDir) {
+		missing := &files.UnreadableConfigError{Path: filepath.Join(dataDir, backup.PartConfig), Missing: true}
+		if runRecovery(apiPort, authStore, backups, missing) == api.RecoveryFresh {
+			autoStartLoop = false
+		}
+		firstBoot = false
+	}
 	if _, err := fileManager.LoadConfigs(); err != nil {
 		var unreadable *files.UnreadableConfigError
 		if !errors.As(err, &unreadable) {

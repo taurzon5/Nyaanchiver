@@ -187,3 +187,35 @@ func TestRecovery_InactiveInANormalRun(t *testing.T) {
 		t.Errorf("a fresh start in a normal run: %d", w.Code)
 	}
 }
+
+// Starting fresh next to existing records keeps the mark that their anime ids are media ids: the
+// migration from entry ids must never run on them again (decisions/263).
+func TestRecovery_StartFreshKeepsTheMediaIDMarkWithRecords(t *testing.T) {
+	_, rec, data, h := recoveryServer(t)
+	if err := os.WriteFile(filepath.Join(data, "state.db"), []byte("records"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	w := serve(h, httptest.NewRequest(http.MethodPost, "/api/v1/recovery", strings.NewReader(`{"action":"fresh"}`)))
+	if w.Code != http.StatusOK {
+		t.Fatalf("fresh: %d %s", w.Code, w.Body)
+	}
+	rec.Wait()
+	var fresh files.Config
+	body, _ := os.ReadFile(filepath.Join(data, backup.PartConfig))
+	if err := json.Unmarshal(body, &fresh); err != nil || !fresh.AnimeIDsAreMediaIDs {
+		t.Errorf("fresh config next to records: media-id mark %v (%v)", fresh.AnimeIDsAreMediaIDs, err)
+	}
+}
+
+// A config.json deleted while the daemon was stopped opens recovery with "missing".
+func TestRecovery_MissingConfig(t *testing.T) {
+	data := t.TempDir()
+	rec := NewRecovery(&files.UnreadableConfigError{Path: filepath.Join(data, "config.json"), Missing: true}, backup.New(data, "v1", nil))
+	h := (&Server{}).RecoveryRoutes(rec)
+	w := serve(h, httptest.NewRequest(http.MethodGet, "/api/v1/recovery", nil))
+	var st RecoveryStatus
+	decodeData(t, w, &st)
+	if !st.Active || !st.Missing || !strings.Contains(st.Problem, "missing") {
+		t.Errorf("status %+v", st)
+	}
+}

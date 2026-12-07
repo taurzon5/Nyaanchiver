@@ -1292,6 +1292,9 @@ type UnreadableConfigError struct {
 	Path string
 	// Empty: the file is empty or only spaces, most likely a save cut short.
 	Empty bool
+	// Missing: there is no config.json, but the data folder holds the app's records: deleted while
+	// the daemon was stopped, not a first run (decisions/261).
+	Missing bool
 	// Line and Column of the error, 0 when the decoder doesn't say.
 	Line, Column int
 	Err          error
@@ -1299,6 +1302,8 @@ type UnreadableConfigError struct {
 
 func (e *UnreadableConfigError) Error() string {
 	switch {
+	case e.Missing:
+		return fmt.Sprintf("%s is missing, but the data folder holds the app's records: restore it from a backup, or start fresh", e.Path)
 	case e.Empty:
 		return fmt.Sprintf("%s is empty: restore it from a backup, or start fresh", e.Path)
 	case e.Line > 0:

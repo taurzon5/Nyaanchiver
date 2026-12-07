@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strconv"
 	"sync"
 
@@ -180,6 +181,7 @@ type RecoveryStatus struct {
 	Path    string        `json:"path,omitempty"`
 	Problem string        `json:"problem,omitempty"`
 	Empty   bool          `json:"empty,omitempty"`
+	Missing bool          `json:"missing,omitempty"`
 	Line    int           `json:"line,omitempty"`
 	Column  int           `json:"column,omitempty"`
 	Backups []backup.Info `json:"backups,omitempty"`
@@ -216,7 +218,7 @@ func NewRecovery(problem *files.UnreadableConfigError, backups *backup.Manager) 
 func (rec *Recovery) Wait() string { return <-rec.done }
 
 func (rec *Recovery) status() RecoveryStatus {
-	st := RecoveryStatus{Active: true, Path: rec.problem.Path, Problem: rec.problem.Error(), Empty: rec.problem.Empty,
+	st := RecoveryStatus{Active: true, Path: rec.problem.Path, Problem: rec.problem.Error(), Empty: rec.problem.Empty, Missing: rec.problem.Missing,
 		Line: rec.problem.Line, Column: rec.problem.Column, Backups: []backup.Info{}}
 	if rec.backups != nil {
 		list, _ := rec.backups.List(backup.Settings{})
@@ -297,9 +299,15 @@ func handleRecovery(rec *Recovery) http.HandlerFunc {
 // writeFreshConfig puts the default settings in place of the broken file, with no library: the
 // default one (~/Animes) would let the first connection mark a library swap and clear every
 // record's library paths (decisions/034). The app then asks for the library like on a first run.
+// With records next to it, the anime ids are already media ids: the migration from entry ids must
+// not run again on them, which would move every record to another anime (decisions/263). The
+// migration then only runs its repair, which drops nothing it can't prove.
 func writeFreshConfig(path string) error {
 	fresh := files.DefaultConfig()
 	fresh.CompletedAnimePath = ""
+	if _, err := os.Stat(filepath.Join(filepath.Dir(path), "state.db")); err == nil {
+		fresh.AnimeIDsAreMediaIDs = true
+	}
 	data, err := json.MarshalIndent(fresh, "", "  ")
 	if err != nil {
 		return err
