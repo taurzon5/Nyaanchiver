@@ -45,7 +45,8 @@ systems can't flush a folder. Only `OSFileSystem` flushes; the tests' in-memory 
 don't implement `durableFS`.
 
 **The read-only run** (`--debug-anime`, `state.SetReadOnly`): a `FileManager` made in it has
-`readOnly` set and never writes `config.json`. A missing file reads as the defaults, a migration
+`readOnly` set and never writes `config.json`. A missing file reads as the defaults (after a
+first read, as the copy in memory, [#262](262-a-configjson-that-vanishes-while-the-daemon-runs.md)), a migration
 stays in memory, and a save fails ([#218](218-app-state-lives-in-one-sqlite-database-one-row-per.md)).
 `readOnly` is read from `state.ReadOnly()` when the manager is made, which in that run comes after
 `SetReadOnly`.
