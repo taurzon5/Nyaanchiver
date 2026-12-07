@@ -229,4 +229,5 @@ do not edit by hand.
 - [**#233** — The audio language ranks first in every family, dual then en then ja, and a ranking stored before it gets it once, told by its missing languages list](233-the-audio-language-ranks-first-in-every-family.md)
 - [**#238** — A title leaves the reading lists only when taken off a list the app still reads, never through a settings change](238-a-title-leaves-the-reading-lists-only-when-taken.md)
 - [**#239** — A book title's search queue entry outlives an AniList outage and goes only once the title is surely not followed](239-a-book-titles-search-queue-entry-outlives-an.md)
+- [**#240** — With books off nothing downloads on its own, but a release picked by hand and a title's search now still do](240-with-books-off-nothing-downloads-on-its-own-but-a.md)
 - [**#241** — A picked book pack takes its files by volume: a bare number inside the release's volumes is one, and a side volume comes along unless owned](241-a-picked-book-pack-takes-its-files-by-volume-a.md)

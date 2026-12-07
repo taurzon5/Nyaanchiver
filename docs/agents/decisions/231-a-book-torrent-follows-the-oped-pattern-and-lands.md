@@ -93,3 +93,7 @@ so book torrents share the app's category untagged.
 - **Searching books through the anime scopes**, or adding the Literature codes to `categoryCodes`.
 - **Pinning a book series with `pinSeriesDir`.**
 - **Handing a book torrent to Shoko.**
+
+**Amendment (see [#240](240-with-books-off-nothing-downloads-on-its-own-but-a.md)):** a release picked
+by hand, and a title's search now, download with `books_enabled` off too: the switch starts the
+app's own book machinery, not the hand actions.

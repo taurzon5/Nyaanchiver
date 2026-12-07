@@ -225,7 +225,7 @@ Download a new anime: `animes search` then `animes add <media_id>`.
 
 Manga, one-shots and light novels: AniList's MANGA media, followed apart from anime. Books are off
 until `config set books_enabled true`; titles can be added by hand either way, and nothing
-downloads while books are off. With books on, each check also reads the reading lists (AniList's
+downloads on its own while books are off (`books download` and `books get-now` still do). With books on, each check also reads the reading lists (AniList's
 MANGA list and MAL's manga list of the accounts in `anilist_usernames` and `mal_usernames`, in
 `book_statuses`), at most every 30 minutes. Their volumes go to the download folders of kind
 `books`. A followed title with auto-download on gets its missing volumes on its own: searched in the
