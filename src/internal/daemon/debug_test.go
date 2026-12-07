@@ -26,6 +26,8 @@ func (m *debugMockFileManager) LoadSavedEpisodes() ([]files.EpisodeStruct, error
 func (m *debugMockFileManager) SaveEpisodesToFile(episodes []files.EpisodeStruct) error { return nil }
 func (m *debugMockFileManager) UpsertEpisodes(episodes []files.EpisodeStruct) error     { return nil }
 func (m *debugMockFileManager) RekeyEpisodes(map[int]int) (int, error)                  { return 0, nil }
+func (m *debugMockFileManager) DropMigrationCopies(map[int]int) (int, error)            { return 0, nil }
+func (m *debugMockFileManager) AnimeIDsAreMediaIDs() (bool, error)                      { return true, nil }
 func (m *debugMockFileManager) DeleteEpisodesFromFile(keys []files.EpisodeKey) error    { return nil }
 func (m *debugMockFileManager) DeleteEmptyFolders(a string) error                       { return nil }
 func (m *debugMockFileManager) LoadBlockedEpisodes() ([]files.EpisodeKey, error)        { return nil, nil }

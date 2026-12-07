@@ -412,3 +412,58 @@ func TestUpdateAnimeSettings_NoChangeWritesNothing(t *testing.T) {
 		t.Errorf("an unchanged anime got a settings row: %+v", all)
 	}
 }
+
+// The anime-id migration's move and its mark are one save: the mark is there exactly when the
+// records moved, and a fresh manager reads it (decisions/263).
+func TestRekeyEpisodesMarksTheMediaIDs(t *testing.T) {
+	dir := t.TempDir()
+	m := newTestManagerIn(t, dir)
+	if marked, err := m.AnimeIDsAreMediaIDs(); err != nil || marked {
+		t.Fatalf("a new install is marked = %v, %v; want false", marked, err)
+	}
+	if err := m.SaveEpisodesToFile([]EpisodeStruct{{AnimeID: 488911345, EpisodeNumber: 1, EpisodeHash: "h", DownloadDate: time.Now()}}); err != nil {
+		t.Fatal(err)
+	}
+	if moved, err := m.RekeyEpisodes(map[int]int{488911345: 194829}); err != nil || moved != 1 {
+		t.Fatalf("RekeyEpisodes = %d, %v", moved, err)
+	}
+	if marked, err := newTestManagerIn(t, dir).AnimeIDsAreMediaIDs(); err != nil || !marked {
+		t.Errorf("after the move, marked = %v, %v; want true", marked, err)
+	}
+}
+
+// Only an entry-id record whose copy under the media id is alike goes; in a chain (a media id that
+// is itself an entry of the map) nothing does, and no copy is ever the last one dropped
+// (decisions/264).
+func TestDropMigrationCopiesDropsOnlyAlikeCopies(t *testing.T) {
+	m := newTestManager(t)
+	at := time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC)
+	rec := func(anime, ep int, hash string) EpisodeStruct {
+		return EpisodeStruct{AnimeID: anime, EpisodeNumber: ep, EpisodeHash: hash, DownloadDate: at, LibraryPaths: []string{fmt.Sprintf("/lib/%d-%d.mkv", ep, len(hash))}}
+	}
+	differ := rec(20, 2, "h2")
+	differ.LibraryPaths = nil
+	all := []EpisodeStruct{
+		rec(10, 1, "h1"), rec(20, 1, "h1"), // 10 is an entry of 20: alike, 10 goes
+		rec(10, 2, "h2"), differ, // not alike: both stay
+		rec(30, 1, "h3"), rec(40, 1, "h3"), rec(50, 1, "h3"), // 30 → 40 → 50, a chain: all stay
+	}
+	if err := m.SaveEpisodesToFile(all); err != nil {
+		t.Fatal(err)
+	}
+	dropped, err := m.DropMigrationCopies(map[int]int{10: 20, 30: 40, 40: 50})
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved, _ := m.LoadSavedEpisodes()
+	left := map[EpisodeKey]bool{}
+	for _, ep := range saved {
+		left[ep.Key()] = true
+	}
+	if dropped != 1 || left[EpisodeKey{AnimeID: 10, Episode: 1}] || len(saved) != len(all)-1 {
+		t.Errorf("dropped %d, left %v; want only 10/1 gone", dropped, left)
+	}
+	if marked, _ := m.AnimeIDsAreMediaIDs(); !marked {
+		t.Error("dropping the copies should mark the media ids")
+	}
+}

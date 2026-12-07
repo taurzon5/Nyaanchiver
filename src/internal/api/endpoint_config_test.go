@@ -116,6 +116,10 @@ func (m *mockFileManager) RekeyEpisodes(newIDs map[int]int) (int, error) {
 	return moved, nil
 }
 
+func (m *mockFileManager) DropMigrationCopies(map[int]int) (int, error) { return 0, nil }
+
+func (m *mockFileManager) AnimeIDsAreMediaIDs() (bool, error) { return true, nil }
+
 func (m *mockFileManager) DeleteEpisodesFromFile(keys []files.EpisodeKey) error {
 	if m.deleteEpisodesErr != nil {
 		return m.deleteEpisodesErr

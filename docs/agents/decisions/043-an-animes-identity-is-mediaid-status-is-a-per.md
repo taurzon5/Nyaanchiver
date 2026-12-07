@@ -30,3 +30,11 @@ read this pass (`handleEpisodesData.listsIncomplete`, from `passLists.allRecorde
 reading the leftover-files alert already waits on); it runs at the next complete pass. Tests:
 `TestAnimeVerification_FailedAccountDeletesNothingOffTheList`,
 `TestAnimeVerification_EveryAccountReadDeletesWhatIsOffTheList`.
+
+**Amendment (2026-12-07, see [#263](263-the-anime-id-migration-is-marked-done-in-statedb.md) and
+[#264](264-the-faulty-anime-id-migrations-copies-are-dropped.md)):** the migration is marked done
+in state.db's `anime_ids` table, in the same transaction as the moved records; config.json's
+`anime_ids_are_media_ids` is a copy for older versions. A config save that failed after the move,
+or a config.json started fresh, used to run the migration again on media ids. An install the
+config field marks and the table doesn't (migrated by an older version) gets the one-time repair of
+the copies that version's upsert left, which drops only a copy AniList proves and never a file.

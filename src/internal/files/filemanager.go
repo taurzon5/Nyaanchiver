@@ -30,6 +30,17 @@ const standaloneAnimesFileName = "standalone_animes"
 // files from having to import anilist just to persist its cache.
 const anilistCacheFileName = "anilist_cache"
 
+// animeIDsFileName is the table of the mark that the saved anime ids are AniList media ids, written
+// in the same transaction as the records it speaks of (decisions/263). No file of that name ever
+// existed: the table imports nothing.
+const animeIDsFileName = "anime_ids"
+
+// animeIDMark is the anime_ids table's one record. MediaIDs: every saved anime id is a media id and
+// no entry-id copy of a record is left (decisions/263, decisions/264).
+type animeIDMark struct {
+	MediaIDs bool `json:"media_ids"`
+}
+
 // EpisodeKey identifies an episode. It's (anime, episode number) and not the AniList airingSchedule
 // node id, because that id doesn't exist for every episode: AniList keeps a schedule window per
 // media and drops the old ones, so One Piece 1 to 1122 and every old anime had no id at all — and
@@ -868,6 +879,7 @@ type FileManager struct {
 	animeSettings    *state.Table
 	standaloneAnimes *state.Table
 	anilistCache     *state.Table
+	animeIDs         *state.Table
 	mu               sync.Mutex
 	// readOnly is a manager made in a run that promised to write nothing to the data folder
 	// (state.SetReadOnly, the --debug-anime run): config.json is read and never written.
@@ -1029,6 +1041,7 @@ func NewManager(fs FileSystem, configPath, episodesPath, blockedEpisodesPath, an
 		// Derived, not one more parameter: no caller needs to choose where the AniList cache lives, and
 		// the constructor already has six positional ones.
 		anilistCache: table(filepath.Join(filepath.Dir(configPath), anilistCacheFileName), state.Doc, parseAnilistCacheRow),
+		animeIDs:     table(filepath.Join(filepath.Dir(configPath), animeIDsFileName), state.Doc, state.ParseDoc[animeIDMark]()),
 		readOnly:     state.ReadOnly(),
 	}
 }
@@ -1488,15 +1501,12 @@ func (m *FileManager) UpsertEpisodes(episodes []EpisodeStruct) error {
 	return m.saveEpisodesLocked(result)
 }
 
-// RekeyEpisodes moves every record whose AnimeID is a key of newIDs to the id it maps to, in one
-// save, and returns how many moved. A moved record keeps every other field and no copy stays under
-// the old id: the id is part of a record's key, so UpsertEpisodes would add the moved record beside
-// the old one (daemon.MigrateAnimeIDsToMedia, decisions/043).
+// RekeyEpisodes moves every record whose AnimeID is a key of newIDs to the id it maps to, and
+// returns how many moved. A moved record keeps every other field and no copy stays under the old
+// id: the id is part of a record's key, so UpsertEpisodes would add the moved record beside the old
+// one (daemon.MigrateAnimeIDsToMedia, decisions/043). The save also marks the anime ids as media
+// ids, in the same transaction (decisions/263): with nothing to move, it only marks.
 func (m *FileManager) RekeyEpisodes(newIDs map[int]int) (int, error) {
-	if len(newIDs) == 0 {
-		return 0, nil
-	}
-
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
@@ -1511,10 +1521,94 @@ func (m *FileManager) RekeyEpisodes(newIDs map[int]int) (int, error) {
 			moved++
 		}
 	}
-	if moved == 0 {
-		return 0, nil
+	if err := m.saveEpisodesMarkedLocked(episodes); err != nil {
+		return 0, err
 	}
-	return moved, m.saveEpisodesLocked(episodes)
+	return moved, nil
+}
+
+// DropMigrationCopies deletes the records the anime-id migration of the versions before 2026-12-07
+// copied to the media id instead of moving (decisions/264): a record under an entry id of
+// mediaByEntry whose copy under the media id is there and alike in every other field
+// (SameRecordButAnimeID). Records only: no file is touched, and the copy that stays points at the
+// same files and torrent. A chain (an id that is both an entry and a media id of mediaByEntry) is
+// left alone: the copy kept could be dropped too. The save marks the anime ids as media ids in the
+// same transaction; with nothing to drop, it only marks. Returns how many went.
+func (m *FileManager) DropMigrationCopies(mediaByEntry map[int]int) (int, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	episodes, err := m.loadSavedEpisodesLocked()
+	if err != nil {
+		return 0, fmt.Errorf("failed to load existing episodes: %w", err)
+	}
+	byKey := make(map[EpisodeKey]EpisodeStruct, len(episodes))
+	for _, ep := range episodes {
+		byKey[ep.Key()] = ep
+	}
+	isMedia := make(map[int]bool, len(mediaByEntry))
+	for _, media := range mediaByEntry {
+		isMedia[media] = true
+	}
+	kept := make([]EpisodeStruct, 0, len(episodes))
+	for _, ep := range episodes {
+		media, isEntry := mediaByEntry[ep.AnimeID]
+		_, mediaIsEntry := mediaByEntry[media]
+		inChain := isMedia[ep.AnimeID] || mediaIsEntry
+		if isEntry && media != ep.AnimeID && !inChain {
+			copied, found := byKey[EpisodeKey{AnimeID: media, Episode: ep.EpisodeNumber}]
+			if found && SameRecordButAnimeID(ep, copied) {
+				continue
+			}
+		}
+		kept = append(kept, ep)
+	}
+	if err := m.saveEpisodesMarkedLocked(kept); err != nil {
+		return 0, err
+	}
+	return len(episodes) - len(kept), nil
+}
+
+// SameRecordButAnimeID reports whether a and b are one record copied under two anime ids: every
+// other field alike, as saved (decisions/264).
+func SameRecordButAnimeID(a, b EpisodeStruct) bool {
+	a.AnimeID, b.AnimeID = 0, 0
+	ja, errA := json.Marshal(a)
+	jb, errB := json.Marshal(b)
+	return errA == nil && errB == nil && string(ja) == string(jb)
+}
+
+// AnimeIDsAreMediaIDs reports the mark RekeyEpisodes and DropMigrationCopies save with the records:
+// every saved anime id is a media id. It is what the migration trusts, not config.json's
+// anime_ids_are_media_ids, which a fresh start or a hand edit can lose (decisions/263).
+func (m *FileManager) AnimeIDsAreMediaIDs() (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	mark, err := state.LoadDoc[animeIDMark](m.animeIDs)
+	if err != nil {
+		return false, fmt.Errorf("failed to read the anime id mark: %w", err)
+	}
+	return mark.MediaIDs, nil
+}
+
+// saveEpisodesMarkedLocked saves episodes and the mark that their anime ids are media ids in one
+// transaction: neither is ever read without the other (decisions/263). Must be called with m.mu held.
+func (m *FileManager) saveEpisodesMarkedLocked(episodes []EpisodeStruct) error {
+	rows, err := state.Encode(episodes, episodeRowKey)
+	if err != nil {
+		return fmt.Errorf("failed to serialize episodes: %w", err)
+	}
+	mark, err := json.Marshal(animeIDMark{MediaIDs: true})
+	if err != nil {
+		return fmt.Errorf("failed to serialize the anime id mark: %w", err)
+	}
+	if err := state.SaveTogether(
+		state.TableRows{Table: m.episodes, Rows: rows},
+		state.TableRows{Table: m.animeIDs, Rows: []state.Row{{Key: "", Body: mark}}},
+	); err != nil {
+		return fmt.Errorf("failed to write episodes: %w", err)
+	}
+	return nil
 }
 
 // saveEpisodesLocked saves episodes, one row each. Must be called with m.mu held.

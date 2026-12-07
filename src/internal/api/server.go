@@ -27,6 +27,8 @@ type FileManagerInterface interface {
 	SaveEpisodesToFile(episodes []files.EpisodeStruct) error
 	UpsertEpisodes(episodes []files.EpisodeStruct) error
 	RekeyEpisodes(newIDs map[int]int) (int, error)
+	DropMigrationCopies(mediaByEntry map[int]int) (int, error)
+	AnimeIDsAreMediaIDs() (bool, error)
 	DeleteEpisodesFromFile(keys []files.EpisodeKey) error
 	DeleteEmptyFolders(completedAnimeSaveFolder string) error
 	LoadBlockedEpisodes() ([]files.EpisodeKey, error)

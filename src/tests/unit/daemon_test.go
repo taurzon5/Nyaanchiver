@@ -6,6 +6,7 @@ import (
 	"github.com/taurzon5/Nyaanchiver/src/internal/anilist"
 	"github.com/taurzon5/Nyaanchiver/src/internal/daemon"
 	"github.com/taurzon5/Nyaanchiver/src/internal/files"
+	"github.com/taurzon5/Nyaanchiver/src/internal/state"
 	"github.com/taurzon5/Nyaanchiver/src/internal/torrents"
 	"io"
 	"io/fs"
@@ -399,6 +400,11 @@ func TestStartLoop_StatusCheckingDuringVerification(t *testing.T) {
 func daemonTestManager(t *testing.T, mockFS files.FileSystem) *files.FileManager {
 	t.Helper()
 	dir := t.TempDir()
+	// These tests do not exercise the id migration: the records are marked as media ids in
+	// state.db, where the migration reads it (decisions/263), as on an install already migrated.
+	if err := state.ForFile(filepath.Join(dir, "anime_ids"), state.Doc, nil).SaveDoc([]byte(`{"media_ids":true}`)); err != nil {
+		t.Fatal(err)
+	}
 	return files.NewManager(mockFS, filepath.Join(dir, "config.json"), filepath.Join(dir, "episodes.json"),
 		filepath.Join(dir, "blocked_episodes"), filepath.Join(dir, "anime_settings"), filepath.Join(dir, "standalone_animes"))
 }

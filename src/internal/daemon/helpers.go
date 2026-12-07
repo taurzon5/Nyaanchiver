@@ -23,8 +23,12 @@ type FileManagerInterface interface {
 	LoadSavedEpisodes() ([]files.EpisodeStruct, error)
 	SaveEpisodesToFile(episodes []files.EpisodeStruct) error
 	UpsertEpisodes(episodes []files.EpisodeStruct) error
-	// RekeyEpisodes moves records to another anime id in one save (MigrateAnimeIDsToMedia).
+	// RekeyEpisodes moves records to another anime id in one save, and DropMigrationCopies drops the
+	// copies the faulty migration left; both mark the anime ids as media ids in that save, which
+	// AnimeIDsAreMediaIDs reads (MigrateAnimeIDsToMedia, decisions/263, decisions/264).
 	RekeyEpisodes(newIDs map[int]int) (int, error)
+	DropMigrationCopies(mediaByEntry map[int]int) (int, error)
+	AnimeIDsAreMediaIDs() (bool, error)
 	DeleteEpisodesFromFile(keys []files.EpisodeKey) error
 	DeleteEmptyFolders(completedAnimeSaveFolder string) error
 	LoadBlockedEpisodes() ([]files.EpisodeKey, error)
