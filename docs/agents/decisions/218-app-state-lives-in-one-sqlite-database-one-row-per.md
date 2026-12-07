@@ -75,3 +75,8 @@ store or per package (two stores could not change in one transaction, and every 
 a dozen files); renaming the `.migrated` file before the commit, or deleting it (it is the only
 backup of the import, and the way back for a downgrade); importing when the table is merely empty
 (an emptied table would come back from an old file); letting the debug run import.
+
+**Amendment (see [#246](246-the-placements-table-is-written-one-row-per-change.md)):** the
+placements store writes the one row a change touched (`Put`/`Delete`), not its whole map: a store
+that could not read its table starts empty, and a whole-map save from there deleted every row it
+could not read, at every start while an old `placements.json` failed to import.

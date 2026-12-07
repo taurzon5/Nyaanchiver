@@ -1122,16 +1122,20 @@ func (b *QBitBackend) applyPlacement(ctx context.Context, client *qbitClient, se
 		}
 		planned, err := planFiles(p.PlacementRequest, paths, exists, taken)
 		if err == nil {
-			p.Files = planned
-			// Adopted from disk: the files are whole already, so a missing one later is one deleted
-			// outside the app, never one to fetch again (decisions/139, decisions/215).
-			p.Completed = p.Completed || p.Found()
-			err = b.placements.update(p)
+			// On the placement as it is now, not the copy read before planning (decisions/246).
+			err = b.placements.change(hash, func(cur *Placement) bool {
+				cur.Files = planned
+				// Adopted from disk: the files are whole already, so a missing one later is one
+				// deleted outside the app, never one to fetch again (decisions/139, decisions/215).
+				cur.Completed = cur.Completed || cur.Found()
+				return true
+			})
 		}
 		if err != nil {
 			b.placements.planMu.Unlock()
 			return err
 		}
+		p, _ = b.placements.get(hash)
 		logger.Logger.Info().Str("hash", hash).Str("series_dir", p.SeriesDir).Int("files", len(planned)).
 			Msg("Placed torrent files in the library")
 	}
@@ -1419,6 +1423,10 @@ func (b *QBitBackend) Placements() []Placement {
 	return out
 }
 
+func (b *QBitBackend) PlacementsReadable() bool {
+	return b.placements.readable()
+}
+
 // RedownloadPlacement reopens a finished placement and makes qBittorrent check the files and download
 // what is missing: the missing ones become .part again (when the placement uses part files), the
 // whole ones keep their names. Always in place, incomplete_path or not: qBittorrent keeps a
@@ -1539,8 +1547,8 @@ func (b *QBitBackend) FinalizePlacement(hash string) error {
 			return fmt.Errorf("torrent %s: qBittorrent has not renamed the files to their final names yet", hash)
 		}
 	}
-	p.Completed = true
-	return b.placements.update(p)
+	// On the placement as it is now: a Kept mark set while this waited stays (decisions/246).
+	return b.placements.markCompleted(hash)
 }
 
 // finalizeStaged finishes a staged placement. qBittorrent moves a finished torrent from its download
@@ -1572,8 +1580,8 @@ func (b *QBitBackend) finalizeStaged(client *qbitClient, hash string, p Placemen
 	if err := client.setDownloadPath(ctx, hash, ""); err != nil {
 		return fmt.Errorf("failed to clear the download path of torrent %s: %w", hash, err)
 	}
-	p.Completed = true
-	return b.placements.update(p)
+	// On the placement as it is now, as in FinalizePlacement (decisions/246).
+	return b.placements.markCompleted(hash)
 }
 
 func qbitWaitFor(timeout time.Duration, ok func() bool) bool {

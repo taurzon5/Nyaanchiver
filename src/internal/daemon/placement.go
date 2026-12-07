@@ -531,7 +531,13 @@ func dirExists(path string) bool {
 // with: a folder the user moved holds that torrent's data until adoptMovedStaging re-points it.
 // Only folders named like an infohash are touched, and only after orphanPlacementGrace since they
 // last changed. The roots are the configured incomplete_path and every root a placement points at.
+//
+// Nothing is swept while the placements table could not be read: every in-progress download would
+// read as "no placement" (decisions/246).
 func pruneStagingLeftovers(backend torrents.TorrentBackend, staging string, now time.Time) {
+	if !backend.PlacementsReadable() {
+		return
+	}
 	roots := map[string]bool{}
 	if staging != "" {
 		roots[staging] = true

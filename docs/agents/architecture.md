@@ -1084,6 +1084,11 @@ writes a byte under the torrent's own names. What bites:
   after the add may be too late. A new add path must call it too.
 - **The file map is frozen once made** and `register` keeps a hash's first placement: nothing ever
   moves a seeding file ([decisions/136](decisions/136-direct-mode-places-a-torrent-before-the-add-and.md)).
+- **The store writes one row per change, never its whole map**, and a change made after a wait
+  goes through `change` on the placement as it is now. A table that couldn't be read at start
+  (`PlacementsReadable` false) knows only this run's placements: a whole-map save would delete the
+  rest, and the staging sweep would read every download as abandoned, so it doesn't run
+  ([decisions/246](decisions/246-the-placements-table-is-written-one-row-per-change.md)).
 - **Stored paths are relative to the library root** (`completed_anime_path`, what `Ensure` is
   given). `Placement()` / `Placements()` hand them back resolved; the store, `planFiles` and
   `ownerOf` work relative. Anything that deletes or opens must use a resolved placement —
@@ -1319,7 +1324,10 @@ map; one connection, so in-process transactions never fail busy) and has one `Ta
 - **A store keeps its whole-map logic.** `Rows` reads every row, `Save(rows)` makes the table hold
   exactly those rows in one transaction, writing only what changed (a `List` table keeps its order
   in `pos`, with gaps). `Put`/`Get`/`Delete` are for the folder stores (sweeps, file lists), whose
-  records are big and read one at a time. `Encode`/`Decode`/`EncodeMap`/`DecodeMap`/`LoadDoc` turn
+  records are big and read one at a time, and for the placements store, which writes the one row a
+  change touched so a table it couldn't read keeps its rows
+  ([decisions/246](decisions/246-the-placements-table-is-written-one-row-per-change.md)).
+  `Encode`/`Decode`/`EncodeMap`/`DecodeMap`/`LoadDoc` turn
   records into rows and back.
 - **The import is lazy and runs once.** A `Table` does no I/O until first used; then it creates its
   table and, unless `imports` names it, reads the old file with the store's own parser, writes the

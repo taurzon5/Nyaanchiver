@@ -138,6 +138,10 @@ type TorrentBackend interface {
 	Placement(hash string) (Placement, bool)
 	// Placements returns every placement, resolved like Placement (the daemon's orphan sweep).
 	Placements() []Placement
+	// PlacementsReadable is false when the placements table could not be read at start: Placements
+	// then lists only what this run registered, and a torrent missing from it is not abandoned. A
+	// sweep that deletes what has no placement must not run then (decisions/246).
+	PlacementsReadable() bool
 	// RedownloadPlacement fetches a finished torrent's missing files again, into the same paths
 	// (the bulk "redownload missing files", decisions/139).
 	RedownloadPlacement(hash string) error

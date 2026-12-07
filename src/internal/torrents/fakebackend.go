@@ -57,6 +57,9 @@ type FakeBackend struct {
 	WantedCalls []string
 	// KeepErr, if set, is returned by SetPlacementKept (a failed save of the placements).
 	KeepErr error
+	// PlacementsUnreadable makes PlacementsReadable false: a placements table that could not be
+	// read at start (decisions/246).
+	PlacementsUnreadable bool
 	// LibraryRoot is what placements resolve against. Empty = the last Ensure path, like the real
 	// backend.
 	LibraryRoot string
@@ -354,6 +357,14 @@ func (f *FakeBackend) Placements() []Placement {
 	return out
 }
 
+// PlacementsReadable is false while PlacementsUnreadable is set: a placements table that could not
+// be read at start.
+func (f *FakeBackend) PlacementsReadable() bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return !f.PlacementsUnreadable
+}
+
 // AgePlacement backdates a placement's CreatedAt, so tests can drive the orphan sweep's grace.
 func (f *FakeBackend) AgePlacement(hash string, by time.Duration) {
 	store := f.placementStore()
@@ -399,18 +410,15 @@ func (f *FakeBackend) FinalizePlacement(hash string) error {
 			}
 		}
 		_ = os.RemoveAll(r.StagingDir())
-		p.Completed = true
-		return store.update(p)
+		return store.markCompleted(hash)
 	}
 	if !p.PartFiles {
-		p.Completed = true
-		return store.update(p)
+		return store.markCompleted(hash)
 	}
 	if err := finalizeFiles(p.Resolve(f.libraryRoot())); err != nil {
 		return err
 	}
-	p.Completed = true
-	return store.update(p)
+	return store.markCompleted(hash)
 }
 
 func (f *FakeBackend) MovePlacementStaging(hash, root string) error {

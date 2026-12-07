@@ -1060,6 +1060,39 @@ func TestQBit_StagedTorrentDownloadsInTheIncompleteFolderAndMovesIn(t *testing.T
 	}
 }
 
+// Finishing waits for qBittorrent to move the files in; a "keep files" chosen meanwhile (the Kept
+// mark) must survive it. Finishing used to write back the copy it read before the wait, and the
+// orphan sweep then deleted the files the user kept (decisions/246).
+func TestQBit_FinishingKeepsAKeptMarkSetWhileItWaited(t *testing.T) {
+	q := newQBitTest(t)
+	b := q.backend
+	q.stagedPlacement(t, qbHashA)
+	if _, err := b.Add(qbMagnet(qbHashA)); err != nil {
+		t.Fatal(err)
+	}
+	q.fake.deliverMetadata(qbHashA, qbitFile{Index: 0, Name: "[Group] Frieren - 05.mkv", Size: 8})
+	b.poll()
+	q.fake.finish(qbHashA)
+	// Reported finished before qBittorrent moved the files in: finishing waits for them.
+	q.fake.setState(qbHashA, "stalledUP")
+	b.poll()
+	b.moveWait = 5 * time.Second
+	done := make(chan error, 1)
+	go func() { done <- b.FinalizePlacement(qbHashA) }()
+	time.Sleep(300 * time.Millisecond)
+	if err := b.SetPlacementKept(qbHashA, true); err != nil {
+		t.Fatal(err)
+	}
+	q.fake.moveIn(qbHashA)
+	if err := <-done; err != nil {
+		t.Fatalf("FinalizePlacement: %v", err)
+	}
+	p, _ := b.Placement(qbHashA)
+	if !p.Completed || !p.Kept {
+		t.Fatalf("after finishing: completed %v, kept %v; want both", p.Completed, p.Kept)
+	}
+}
+
 // A moved incomplete folder (the user moved it and changed incomplete_path) is followed: the
 // placement and qBittorrent's download path point at the new folder, and a recheck finds the data.
 func TestQBit_MovedIncompleteFolderIsFollowed(t *testing.T) {
