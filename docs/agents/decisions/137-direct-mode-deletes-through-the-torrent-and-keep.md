@@ -57,7 +57,8 @@ cleanup and just removes the torrent. "Keep forever" filters the delete list ins
   Re-adding the same hash reuses the placement and resumes into the files, whenever it happens;
   from then on the torrent follows the usual rules (a normal delete, or automatic deletion with
   `auto_delete_downloads` on, deletes it). `RetireRain` marks the placements of rain's unfinished
-  downloads Kept for the same reason (`KeepPlacements`). Clearing `Kept` on re-add was tried and
+  downloads Kept for the same reason (`KeepPlacements` at boot, the running backend's
+  `SetPlacementKept` when a pass retries it, [#21](021-embedded-torrent-client-hardlink-into-library.md)). Clearing `Kept` on re-add was tried and
   dropped: "the add succeeded" also means "already in qBittorrent", which races a manual delete in
   progress, and the sweep can't tell a re-added torrent from one being removed. Forgetting a Kept
   placement was dropped too: a re-download after the user unblocks would then land as a `[hash8]`

@@ -445,7 +445,8 @@ func TestUnfinishedTorrentsOnlyOf_IncludesTheOPEDTorrent(t *testing.T) {
 	}
 }
 
-// A failed OP/ED torrent loses its record, and the anime's search waits a week.
+// A failed OP/ED torrent loses its record, and the anime's search waits a week. One that had
+// finished keeps it (decisions/247).
 func TestHandleTorrentFailure_ForgetsAFailedOPEDTorrent(t *testing.T) {
 	store, sq := withOPEDStores(t)
 	if _, err := store.Update(func(st *files.OPEDState) error {
@@ -455,7 +456,7 @@ func TestHandleTorrentFailure_ForgetsAFailedOPEDTorrent(t *testing.T) {
 		t.Fatal(err)
 	}
 	backend := torrents.NewFakeBackend()
-	backend.AddCompleted("op1", "/d")
+	backend.AddPaused("op1", "OP/ED", 300, 1000, false)
 	before := time.Now()
 	HandleTorrentFailure("op1", errors.New("stalled"), backend, &mockFileManagerForEpisodes{})
 	if st, _ := store.Load(); len(st.Records) != 0 {

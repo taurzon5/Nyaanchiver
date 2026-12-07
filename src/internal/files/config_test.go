@@ -37,7 +37,7 @@ func TestShokoPathMap(t *testing.T) {
 		"/mnt/media/movies":     "/data/movies",
 		"/mnt/mediax":           "/mnt/mediax", // a prefix of the name, not a folder
 		"/srv/other":            "/srv/other",
-		"/mnt/win/Show":         `D:\Anime/Show`,
+		"/mnt/win/Show":         `D:\Anime\Show`, // Shoko's separators (decisions/248)
 	} {
 		if got := c.ShokoPath(app); got != want {
 			t.Errorf("ShokoPath(%q) = %q, want %q", app, got, want)
@@ -46,7 +46,7 @@ func TestShokoPathMap(t *testing.T) {
 	if got := c.AppPathFromShoko("/import/"); got != "/mnt/media/anime" {
 		t.Errorf("AppPathFromShoko(/import/) = %q", got)
 	}
-	if got := c.AppPathFromShoko(`D:\Anime\Show`); got != `/mnt/win\Show` {
+	if got := c.AppPathFromShoko(`D:\Anime\Show`); got != "/mnt/win/Show" {
 		t.Errorf("AppPathFromShoko(windows) = %q", got)
 	}
 	for _, tc := range []struct {

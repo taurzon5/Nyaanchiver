@@ -74,7 +74,9 @@ protection for a few MB a day.
 - the daily sweep;
 - Shoko's state on its refresh and on its events;
 - the probe file once a day;
-- `daemon.pid`, `crash.log` and `download_root.id` once per start.
+- `daemon.pid` and `crash.log` once per start; `download_root.id` and the library's `.aad_root`
+  only when the id changes, through a temp file
+  ([#34](034-a-download-folder-swap-is-detected-by-a-dual.md)).
 
 **Don't "fix" by:**
 

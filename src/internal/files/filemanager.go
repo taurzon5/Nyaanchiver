@@ -705,7 +705,8 @@ func mapShokoPath(path string, maps []ShokoPathMapping, toShoko bool) string {
 	if !toShoko {
 		from, to = to, from
 	}
-	return strings.TrimRight(to, `/\`) + strings.TrimRight(path, `/\`)[len(strings.TrimRight(from, `/\`)):]
+	// The rest of the path takes to's separators: Shoko may run on Windows (decisions/248).
+	return torrents.SwapPathPrefix(path, from, to)
 }
 
 // UnderFolder reports whether path is folder or lies inside it. Either separator counts (Shoko may
@@ -1406,6 +1407,35 @@ func (m *FileManager) UpsertEpisodes(episodes []EpisodeStruct) error {
 	}
 
 	return m.saveEpisodesLocked(result)
+}
+
+// RekeyEpisodes moves every record whose AnimeID is a key of newIDs to the id it maps to, in one
+// save, and returns how many moved. A moved record keeps every other field and no copy stays under
+// the old id: the id is part of a record's key, so UpsertEpisodes would add the moved record beside
+// the old one (daemon.MigrateAnimeIDsToMedia, decisions/043).
+func (m *FileManager) RekeyEpisodes(newIDs map[int]int) (int, error) {
+	if len(newIDs) == 0 {
+		return 0, nil
+	}
+
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	episodes, err := m.loadSavedEpisodesLocked()
+	if err != nil {
+		return 0, fmt.Errorf("failed to load existing episodes: %w", err)
+	}
+	moved := 0
+	for i := range episodes {
+		if id, ok := newIDs[episodes[i].AnimeID]; ok && id != episodes[i].AnimeID {
+			episodes[i].AnimeID = id
+			moved++
+		}
+	}
+	if moved == 0 {
+		return 0, nil
+	}
+	return moved, m.saveEpisodesLocked(episodes)
 }
 
 // saveEpisodesLocked saves episodes, one row each. Must be called with m.mu held.

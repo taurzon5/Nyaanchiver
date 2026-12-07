@@ -1,6 +1,7 @@
 package torrents
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -268,13 +269,17 @@ func (p Placement) VideoPaths() []string {
 }
 
 // placementStore persists placements by hash, one row each in the placements table. Every method
-// takes mu; a change is saved in one transaction (the rows that changed), so a crash never leaves a
+// takes mu; a change writes the one row it changed (saveLocked), so a crash never leaves a
 // half-written map — losing the map would lose where a seeding torrent's files are.
 type placementStore struct {
 	mu sync.Mutex
 	// table is nil for a store that never persists (tests).
 	table *state.Table
 	byID  map[string]Placement
+	// loaded is false when the table could not be read at start: byID then holds only what this
+	// run registered, not every placement there is, and nothing may read "no placement" as
+	// "abandoned" (decisions/246).
+	loaded bool
 	// planMu serializes planning: between "is this destination free?" and saving the map, a second
 	// torrent planned at the same moment could pick the same free path. Held across a whole plan
 	// (QBitBackend.applyPlacement); mu is still taken inside for each read and write.
@@ -284,7 +289,7 @@ type placementStore struct {
 // newPlacementStore loads the placements table of path's folder; path is the placements.json it
 // imports once. "" never persists.
 func newPlacementStore(path string) *placementStore {
-	s := &placementStore{byID: map[string]Placement{}}
+	s := &placementStore{byID: map[string]Placement{}, loaded: true}
 	if path == "" {
 		return s
 	}
@@ -294,10 +299,18 @@ func newPlacementStore(path string) *placementStore {
 		s.byID, err = state.DecodeMap[string, Placement](rows, state.ParseStringKey)
 	}
 	if err != nil {
-		logger.Logger.Warn().Err(err).Str("path", path).Msg("Torrent placements are unreadable; direct-mode torrents will not find their files")
+		logger.Logger.Warn().Err(err).Str("path", path).Msg("Torrent placements are unreadable; direct-mode torrents will not find their files, and no download's leftovers are swept until they read again")
 		s.byID = map[string]Placement{}
+		s.loaded = false
 	}
 	return s
+}
+
+// readable reports whether the store read its table at start (see loaded).
+func (s *placementStore) readable() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.loaded
 }
 
 // KeepPlacements marks the placements of these hashes Kept in dataDir's placements table, before any
@@ -358,14 +371,14 @@ func (s *placementStore) register(req PlacementRequest) (Placement, error) {
 		// sweep's grace covers the gap between this registration and the add, for a re-add too.
 		existing.CreatedAt = time.Now()
 		s.byID[req.Hash] = existing
-		if err := s.saveLocked(); err != nil {
+		if err := s.saveLocked(req.Hash); err != nil {
 			return Placement{}, err
 		}
 		return existing, nil
 	}
 	p := Placement{PlacementRequest: req, CreatedAt: time.Now()}
 	s.byID[req.Hash] = p
-	if err := s.saveLocked(); err != nil {
+	if err := s.saveLocked(req.Hash); err != nil {
 		delete(s.byID, req.Hash)
 		return Placement{}, err
 	}
@@ -377,7 +390,7 @@ func (s *placementStore) update(p Placement) error {
 	defer s.mu.Unlock()
 	prev, had := s.byID[p.Hash]
 	s.byID[p.Hash] = p
-	if err := s.saveLocked(); err != nil {
+	if err := s.saveLocked(p.Hash); err != nil {
 		if had {
 			s.byID[p.Hash] = prev
 		} else {
@@ -388,6 +401,18 @@ func (s *placementStore) update(p Placement) error {
 	return nil
 }
 
+// markCompleted sets Completed on hash's placement as it is now (change): FinalizePlacement read
+// its copy before waiting on qBittorrent, and a Kept mark set meanwhile must stay (decisions/246).
+func (s *placementStore) markCompleted(hash string) error {
+	return s.change(hash, func(p *Placement) bool {
+		if p.Completed {
+			return false
+		}
+		p.Completed = true
+		return true
+	})
+}
+
 func (s *placementStore) forget(hash string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -396,7 +421,7 @@ func (s *placementStore) forget(hash string) error {
 	}
 	prev := s.byID[hash]
 	delete(s.byID, hash)
-	if err := s.saveLocked(); err != nil {
+	if err := s.saveLocked(hash); err != nil {
 		s.byID[hash] = prev
 		return err
 	}
@@ -414,7 +439,7 @@ func (s *placementStore) setKept(hash string, kept bool) error {
 	}
 	p.Kept = kept
 	s.byID[hash] = p
-	if err := s.saveLocked(); err != nil {
+	if err := s.saveLocked(hash); err != nil {
 		p.Kept = !kept
 		s.byID[hash] = p
 		return err
@@ -450,7 +475,7 @@ func (s *placementStore) setSkipped(hash string, torrentPaths []string, skipped 
 	old := p
 	p.Files = files
 	s.byID[hash] = p
-	if err := s.saveLocked(); err != nil {
+	if err := s.saveLocked(hash); err != nil {
 		s.byID[hash] = old
 		return Placement{}, err
 	}
@@ -475,7 +500,7 @@ func (s *placementStore) reopen(hash string) error {
 	p.Completed = false
 	p.IncompleteRoot = ""
 	s.byID[hash] = p
-	if err := s.saveLocked(); err != nil {
+	if err := s.saveLocked(hash); err != nil {
 		s.byID[hash] = prev
 		return err
 	}
@@ -495,7 +520,7 @@ func (s *placementStore) setIncompleteRoot(hash, root string) error {
 	prev := p
 	p.IncompleteRoot = root
 	s.byID[hash] = p
-	if err := s.saveLocked(); err != nil {
+	if err := s.saveLocked(hash); err != nil {
 		s.byID[hash] = prev
 		return err
 	}
@@ -514,7 +539,7 @@ func (s *placementStore) setRoot(hash, root string) error {
 	prev := p
 	p.RootPath = root
 	s.byID[hash] = p
-	if err := s.saveLocked(); err != nil {
+	if err := s.saveLocked(hash); err != nil {
 		s.byID[hash] = prev
 		return err
 	}
@@ -562,15 +587,46 @@ func (s *placementStore) ownerOf(root, library, path string) string {
 	return ""
 }
 
-func (s *placementStore) saveLocked() error {
+// change applies fn to hash's placement as it is now and saves it when fn reports a change. A
+// caller that waits (on qBittorrent, on the disk) between reading a placement and writing it back
+// must not write back its old copy over what changed meanwhile, a Kept mark above all
+// (decisions/137). A hash with no placement is fine: there is nothing to change.
+func (s *placementStore) change(hash string, fn func(p *Placement) bool) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	p, ok := s.byID[hash]
+	if !ok {
+		return nil
+	}
+	prev := p
+	if !fn(&p) {
+		return nil
+	}
+	s.byID[hash] = p
+	if err := s.saveLocked(hash); err != nil {
+		s.byID[hash] = prev
+		return err
+	}
+	return nil
+}
+
+// saveLocked writes hash's row: its placement, or the row's removal when it has none. One row per
+// change, never the whole map: a store that could not read its table (loaded false) knows only this
+// run's placements, and a whole-map save would delete every row it could not read
+// (decisions/246).
+func (s *placementStore) saveLocked(hash string) error {
 	if s.table == nil {
 		return nil // tests that never persist
 	}
-	rows, err := state.EncodeMap(s.byID, state.StringKey)
+	p, ok := s.byID[hash]
+	if !ok {
+		return s.table.Delete(hash)
+	}
+	body, err := json.Marshal(p)
 	if err != nil {
 		return err
 	}
-	return s.table.Save(rows)
+	return s.table.Put(hash, body)
 }
 
 // planFiles computes the frozen file map of a placement from the torrent's file list (its paths
@@ -741,8 +797,13 @@ func hasSize(path string, size int64) bool {
 	return err == nil && fi.Mode().IsRegular() && fi.Size() == size
 }
 
+// statDir is os.Stat, swappable in tests (a folder on a share that hangs).
+var statDir = os.Stat
+
+// isDir stats the disk, and a folder on a network share can hang: never call it under the
+// backend's client lock (QBitBackend.mu).
 func isDir(path string) bool {
-	fi, err := os.Stat(path)
+	fi, err := statDir(path)
 	return err == nil && fi.IsDir()
 }
 

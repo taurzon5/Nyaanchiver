@@ -4,13 +4,14 @@
 (`QBitBackend`), `internal/torrents/qbit_client.go`; `cmd/daemon/main.go` — `newTorrentBackend`,
 the `LegacyTorrentClient` read and the `RetireRain` call before the job queue starts;
 `internal/daemon/retire_rain.go` — `RetireRain`, `retryRainRetirement` (called by the
-verification pass), `removeLinkedSeedingCopies`; `internal/torrents/placement.go` —
+verification pass), `keepRainPlacements`, `removeLinkedSeedingCopies`; `internal/torrents/placement.go` —
 `KeepPlacements`; `internal/files/filemanager.go` — `FileManager.LegacyTorrentClient`,
 `LegacyDownloadDirName`, `DefaultQBittorrentURL`; `docker/docker-compose.yml`,
 `docker/entrypoint.sh` (`need_qbittorrent`), `install.sh`. Pinned by
 `TestRetireRain_ReleasesOrganizedAndDropsUnfinished`,
 `TestRetireRain_AnInstallAlreadyOnQBittorrentKeepsItsRecords`, `TestRetireRain_NoSessionDoesNothing`,
 `TestRetireRain_AFailureIsRetriedByThePass`, `TestRetireRain_KeepsTheFilesOfUnfinishedDownloads`,
+`TestRetireRain_ARetryKeepsTheFilesThroughTheRunningBackend`,
 `TestRemoveLinkedSeedingCopies`, `TestLegacyTorrentClient`. The daemon's tests use the in-memory
 `FakeBackend`; the sandbox and the Docker integration stack use the mock qBittorrent in
 `src/tests/mocks/qbittorrent` ([#167](167-the-qbittorrent-web-api-has-two-fakes-the-unit.md)).
@@ -67,7 +68,11 @@ drops others, which looks like data loss.
     `LegacyTorrentClient`, before anything rewrites the file) keeps every record: they are
     qBittorrent's already. Only the resume database is retired.
   - A failure is logged and kept: `retryRainRetirement` runs it again on every pass, before `Ensure` (whose swap handling would clear the records' library paths first),
-    and the pass refuses to run until it worked, like `MigrateAnimeIDsToMedia`.
+    and the pass refuses to run until it worked, like `MigrateAnimeIDsToMedia`. By then the
+    torrent backend holds the placements, so the retry marks them `Kept` through it
+    (`keepRainPlacements`, `SetPlacementKept`): `KeepPlacements` opens a second store over the
+    table, which the running backend never reads, and the same pass's orphan sweep deleted the
+    files it was meant to keep (2026-12-07).
 
 **Don't "fix" by:**
 - Bringing back a built-in client, or a qBittorrent the app starts itself (Docker profile

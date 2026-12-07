@@ -33,7 +33,10 @@ the step found what the anime side does with a torrent that has no episode recor
   no torrent and nothing referencing it. Under disable_seeding, a finished book leaves qBittorrent,
   so its files would go.
 - **Organize waits for episode records** and retries 20 times without them, so the `.part` names
-  would stay and Komga would see nothing.
+  would stay and Komga would see nothing. (Since 2026-12-07 organize finalizes a placed torrent
+  with no record of any kind, [#84](084-a-pack-without-a-range-in-its-name-gets-its.md); a book
+  torrent still needs its record for the sweep, the release and staying away from Shoko, and is
+  never finalized without it, nor while `book_downloads` can't be read.)
 - **A failure or a removal would leave the record**, and the volume would read as owned forever.
 
 The creditless OP/ED torrents
@@ -51,7 +54,8 @@ the same pattern:
   wait their turn, as the OP/ED search's do;
 - the sweep counts the record as a reference, and an unreadable table means it sweeps nothing;
 - a failure (`HandleTorrentFailure`, so a stall drop too) and a removal from Downloads drop the
-  record;
+  record; a torrent that had finished keeps it on an error
+  ([#247](247-a-torrent-that-errors-after-it-finished-is-left.md));
 - the disk budget sizes a torrent still waiting for its metadata from its record.
 
 **The Komga layout** (the books spec, section 8): `<books folder>/Manga/<Series>/` and `Light

@@ -42,7 +42,10 @@ start in between still need it, so it has no end date.
 
 **What a swap does:** `clearLibraryPathsAfterRootSwap` zeros `LibraryPaths` (and the
 `TorrentReleased`/`HandedToShoko` flags, so a released episode is not treated as present) on every
-record. A placed torrent's files were in the library itself, so its torrent stops with its files
+record but one whose files all lie in another download root and outside the library, which the
+swap didn't touch (`untouchedRoots`: every root but the library and the folders inside it;
+`inUntouchedRoot`, since a root may hold the library; cleared, such a record was searched and
+downloaded again, 2026-12-07). A placed torrent's files were in the library itself, so its torrent stops with its files
 missing (qBittorrent's `missingFiles`, `ErrPlacedFileMissing`) and is NOT downloaded again on its
 own: the user picks "Redownload missing files"
 ([#139](139-a-direct-mode-file-deleted-outside-the-app-is.md),
@@ -52,6 +55,14 @@ downloads it again on its own. `clearLibraryPathsAfterRootSwap` returns how many
 cleared (`!DirectLibrary`), and the `library_missing` alert (`libraryMissingItem`) counts them. The
 alert goes out even when nothing was cleared: an empty library that vanished, or an unmounted
 drive, is worth knowing about before the redownloads fill the disk under it.
+
+**An empty marker is a write cut short, not a swap (2026-12-07).** Both markers used to be
+rewritten in place on every connect, so a crash between the truncate and the write left an empty
+`.aad_root`, which read as a folder with no marker: a false swap, every record's paths cleared.
+`writeRootID` now writes only when the content differs, through a temp file and a rename, and
+`checkRootMarkers` reads a marker that is there but empty (`readRootMarker`'s `present`) as no swap;
+the connect then writes it whole. A missing marker is still the swap signal. Pinned by
+`TestEmptyRootMarkerIsNotASwap` and `TestRootMarkersAreWrittenOnlyWhenTheyChange`.
 
 **Why the signal is a latch and not `Ensure`'s return:** the manual-download endpoints also call
 `Ensure`. If the flag came back in the return, one of those calls would swallow the swap — the

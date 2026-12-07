@@ -48,6 +48,16 @@ func (m *mockFileManagerForEpisodes) LoadSavedEpisodes() ([]files.EpisodeStruct,
 	return m.savedEpisodes, nil
 }
 func (m *mockFileManagerForEpisodes) SaveEpisodesToFile([]files.EpisodeStruct) error { return nil }
+func (m *mockFileManagerForEpisodes) RekeyEpisodes(newIDs map[int]int) (int, error) {
+	moved := 0
+	for i, ep := range m.savedEpisodes {
+		if id, ok := newIDs[ep.AnimeID]; ok && id != ep.AnimeID {
+			m.savedEpisodes[i].AnimeID = id
+			moved++
+		}
+	}
+	return moved, nil
+}
 func (m *mockFileManagerForEpisodes) UpsertEpisodes(episodes []files.EpisodeStruct) error {
 	if m.upsertErr != nil {
 		return m.upsertErr

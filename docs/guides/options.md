@@ -541,6 +541,9 @@ Example: the app sees `/mnt/anime`, qBittorrent's container sees `/downloads`.
 nyaanchiver config set qbittorrent_path_map '[{"app":"/mnt/anime","qbittorrent":"/downloads"}]'
 ```
 
+One side may be Windows (`C:\Anime` for the app, `/downloads` for qBittorrent in a Linux
+container): the rest of each path is written with the other side's separators.
+
 **Test connection** tries the values before you save them: how it signed in, whether qBittorrent
 sees the library (and the incomplete folder and each download folder), and its own download queue.
 The CLI tests the saved values:

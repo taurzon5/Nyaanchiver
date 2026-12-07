@@ -194,6 +194,29 @@ func TestPruneStagingLeftovers(t *testing.T) {
 	}
 }
 
+// A placements table that could not be read knows no placement, and "no placement" is no proof a
+// folder is a leftover: an in-progress download's staging folder stays (decisions/246).
+func TestPruneStagingLeftovers_SweepsNothingWhileThePlacementsAreUnreadable(t *testing.T) {
+	_, staging := stagingConfig(t)
+	backend := torrents.NewFakeBackend()
+	backend.PlacementsUnreadable = true
+	const downloading = "a000000000000000000000000000000000000001"
+	dir := filepath.Join(staging, downloading)
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	old := time.Now().Add(-2 * orphanPlacementGrace)
+	if err := os.Chtimes(dir, old, old); err != nil {
+		t.Fatal(err)
+	}
+
+	pruneStagingLeftovers(backend, staging, time.Now())
+
+	if _, err := os.Stat(dir); err != nil {
+		t.Fatalf("an in-progress download's folder was swept while the placements were unreadable: %v", err)
+	}
+}
+
 // The user moved the incomplete folder and changed incomplete_path: an unfinished torrent whose
 // files are in the new place follows them; one whose files are nowhere waits (decisions/141).
 func TestAdoptMovedStaging(t *testing.T) {

@@ -527,7 +527,10 @@ does not abort.
 empty `LibraryPaths`, not a file missing from disk (decisions/029); `clearLibraryPathsAfterRootSwap`
 is the only exception, when `Ensure` reports `RootSwapped` (decisions/034). With `disable_seeding` on,
 every completed torrent with records is enqueued, organized or not: that is how the setting stops
-the torrents that were seeding before it was turned on.
+the torrents that were seeding before it was turned on. `reconcileUnfinalized` sends back a
+completed placed torrent with **no** episode record while its placement isn't finalized (a
+standalone pack whose range stayed unknown writes none, decisions/084): organize gives its files
+their final names without a record, or they stay `.part` forever.
 
 **`stalled.go`** — called at the top of the pass, right after `backend.List()`. A torrent at zero
 peers for more than an hour **leaves qBittorrent** through the same `HandleTorrentFailure` as a
@@ -629,7 +632,9 @@ blocked list, API routes.
 
 **Trap:** `SaveEpisodesToFile` only **appends** the new ones and **silently discards** an update to
 an existing id (decision 27). To rewrite a record — for example to write `LibraryPaths` after
-organizing — use `UpsertEpisodes`.
+organizing — use `UpsertEpisodes`. To change a record's anime id, which is part of its key, use
+`RekeyEpisodes`: an upsert would add the record beside the old one
+([decisions/043](decisions/043-an-animes-identity-is-mediaid-status-is-a-per.md)).
 
 **`FileManagerInterface` is declared twice**, in `api/server.go` and `daemon/helpers.go`. A new
 method on `files.FileManager` → update **both** (see `conventions.md`).
@@ -1098,7 +1103,10 @@ with `Existing` (found files) keeps those paths, skips the rest, is `Completed` 
 
 **What the daemon sees comes from one poll loop on `sync/maindata`** (2 s): `List`/`Get` read its
 merged snapshot, filtered to the app's category; a change into complete or into
-`error`/`missingFiles` fires the callbacks (none for a torrent first seen complete). `Ensure`
+`error`/`missingFiles` fires the callbacks (none for a torrent first seen complete). Nothing under
+the backend's lock (`QBitBackend.mu`) touches the disk: a download folder on a network share can
+hang a stat, so the poll works out the stop errors (`stopError`, which stats folders) and the
+missing folders of `guardStaging` without it, and `List`/`Get` read the stop errors it kept. `Ensure`
 connects (Web API 2.11+, the category) or, when connected with unchanged settings, only pings: a
 qBittorrent that went away fails the pass, with the `torrent_backend` pass error. The same poll
 keeps the app's limits on every torrent of the category (`enforceLimits`): no share limit
@@ -1136,6 +1144,11 @@ writes a byte under the torrent's own names. What bites:
   after the add may be too late. A new add path must call it too.
 - **The file map is frozen once made** and `register` keeps a hash's first placement: nothing ever
   moves a seeding file ([decisions/136](decisions/136-direct-mode-places-a-torrent-before-the-add-and.md)).
+- **The store writes one row per change, never its whole map**, and a change made after a wait
+  goes through `change` on the placement as it is now. A table that couldn't be read at start
+  (`PlacementsReadable` false) knows only this run's placements: a whole-map save would delete the
+  rest, and the staging sweep would read every download as abandoned, so it doesn't run
+  ([decisions/246](decisions/246-the-placements-table-is-written-one-row-per-change.md)).
 - **Stored paths are relative to the library root** (`completed_anime_path`, what `Ensure` is
   given). `Placement()` / `Placements()` hand them back resolved; the store, `planFiles` and
   `ownerOf` work relative. Anything that deletes or opens must use a resolved placement —
@@ -1373,7 +1386,10 @@ map; one connection, so in-process transactions never fail busy) and has one `Ta
 - **A store keeps its whole-map logic.** `Rows` reads every row, `Save(rows)` makes the table hold
   exactly those rows in one transaction, writing only what changed (a `List` table keeps its order
   in `pos`, with gaps). `Put`/`Get`/`Delete` are for the folder stores (sweeps, file lists), whose
-  records are big and read one at a time. `Encode`/`Decode`/`EncodeMap`/`DecodeMap`/`LoadDoc` turn
+  records are big and read one at a time, and for the placements store, which writes the one row a
+  change touched so a table it couldn't read keeps its rows
+  ([decisions/246](decisions/246-the-placements-table-is-written-one-row-per-change.md)).
+  `Encode`/`Decode`/`EncodeMap`/`DecodeMap`/`LoadDoc` turn
   records into rows and back.
 - **The import is lazy and runs once.** A `Table` does no I/O until first used; then it creates its
   table and, unless `imports` names it, reads the old file with the store's own parser, writes the
