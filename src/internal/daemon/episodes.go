@@ -30,6 +30,10 @@ type handleEpisodesData struct {
 	// couldn't be read at all, and then that deletion waits for the next pass (decisions/162).
 	customListed    map[int]bool
 	customListsGone bool
+	// listsIncomplete says some account's list wasn't read this pass: its anime are missing from
+	// the pass, not off the lists, so that deletion waits for a pass that read them all, as status
+	// deletion does (decisions/043).
+	listsIncomplete bool
 }
 
 // episodeSelection is the result of an anime's selection loop.
@@ -1436,7 +1440,7 @@ func deleteEpisodesByStatus(configs *files.Config, deletableMedia map[int]bool, 
 
 func handleSavedEpisodes(fileManager FileManagerInterface, configs *files.Config, backend torrents.TorrentBackend, librarian files.Librarian, data handleEpisodesData) {
 	episodesNotInWatching := withoutAnimes(withoutAnimes(identifyEpisodesNotInWatching(data.savedEpisodes, data.checkedEpisodes), data.blacklisted), data.customListed)
-	if data.customListsGone {
+	if data.customListsGone || data.listsIncomplete {
 		episodesNotInWatching = nil
 	}
 
