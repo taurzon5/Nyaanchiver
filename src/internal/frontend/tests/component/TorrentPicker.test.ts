@@ -632,6 +632,21 @@ describe('TorrentPicker — choosing files', () => {
     expect(addStandaloneAnime.mock.calls[0][1]?.skip_files?.sort()).toEqual(['Trix/NCOP.mkv', 'Trix/S02/01.mkv'])
   })
 
+  // Before the details load there are no boxes: a click then downloaded the extras the picker
+  // unticks by default.
+  it('waits for the release\'s files before Download this, so the unticked extras stay out', async () => {
+    let answerDetail: (d: typeof kimetsu) => void = () => {}
+    getTorrentCandidateDetail.mockReturnValue(new Promise((resolve) => { answerDetail = resolve }))
+    await mountPicker()
+    expect(screen.getByRole('button', { name: 'Download this' })).toBeDisabled()
+
+    answerDetail(kimetsu)
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Download this' })).toBeEnabled())
+    await fireEvent.click(screen.getByRole('button', { name: 'Download this' }))
+    await waitFor(() => expect(addStandaloneAnime).toHaveBeenCalled())
+    expect(addStandaloneAnime.mock.calls[0][1]?.skip_files).toEqual(['Trix/NCOP.mkv'])
+  })
+
   it('refuses to download with every file unticked', async () => {
     getTorrentCandidateDetail.mockResolvedValue({ ...kimetsu, mapping: undefined, files: kimetsu.files.slice(0, 2) })
     await mountPicker()
