@@ -1764,7 +1764,44 @@ func qbitMapPath(path string, maps []QBitPathMapping, toQBit bool) string {
 	if !toQBit {
 		from, to = to, from
 	}
-	return strings.TrimRight(to, `/\`) + path[len(strings.TrimRight(from, `/\`)):]
+	return SwapPathPrefix(path, from, to)
+}
+
+// SwapPathPrefix replaces path's prefix from with to; the caller checked that path is from or lies
+// inside it. The rest of the path takes the separators of to's side when the two sides write
+// paths differently: a Windows app with a Linux qBittorrent or Shoko sent "/data\inc\<hash>",
+// which the other side reads as one name (decisions/248). Two sides alike change nothing, so a
+// backslash in a Linux file name stays. Used by qbittorrent_path_map and shoko_path_map.
+func SwapPathPrefix(path, from, to string) string {
+	from, to = strings.TrimRight(from, `/\`), strings.TrimRight(to, `/\`)
+	rest := strings.TrimRight(path, `/\`)[len(from):]
+	if fs, ts := pathSeparator(from), pathSeparator(to); fs != 0 && ts != 0 && fs != ts {
+		rest = strings.Map(func(r rune) rune {
+			if r == '/' || r == '\\' {
+				return rune(ts)
+			}
+			return r
+		}, rest)
+	}
+	return to + rest
+}
+
+// pathSeparator is the separator a folder path is written with: '\\' for a Windows path (a drive
+// letter, a UNC share, or backslashes only), '/' for one that starts with or holds a slash, 0 when
+// it tells neither (a relative name).
+func pathSeparator(p string) byte {
+	switch {
+	case len(p) >= 2 && p[1] == ':' && (p[0] >= 'A' && p[0] <= 'Z' || p[0] >= 'a' && p[0] <= 'z'),
+		strings.HasPrefix(p, `\\`):
+		return '\\'
+	case strings.HasPrefix(p, "/"):
+		return '/'
+	case strings.Contains(p, `\`) && !strings.Contains(p, "/"):
+		return '\\'
+	case strings.Contains(p, "/"):
+		return '/'
+	}
+	return 0
 }
 
 // QBitTestResult is what the connection test found.

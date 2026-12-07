@@ -704,7 +704,8 @@ func mapShokoPath(path string, maps []ShokoPathMapping, toShoko bool) string {
 	if !toShoko {
 		from, to = to, from
 	}
-	return strings.TrimRight(to, `/\`) + strings.TrimRight(path, `/\`)[len(strings.TrimRight(from, `/\`)):]
+	// The rest of the path takes to's separators: Shoko may run on Windows (decisions/248).
+	return torrents.SwapPathPrefix(path, from, to)
 }
 
 // UnderFolder reports whether path is folder or lies inside it. Either separator counts (Shoko may

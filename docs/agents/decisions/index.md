@@ -229,3 +229,4 @@ do not edit by hand.
 - [**#233** — The audio language ranks first in every family, dual then en then ja, and a ranking stored before it gets it once, told by its missing languages list](233-the-audio-language-ranks-first-in-every-family.md)
 - [**#246** — The placements table is written one row per change, and while it can't be read nothing sweeps a download's folder](246-the-placements-table-is-written-one-row-per-change.md)
 - [**#247** — A torrent that errors after it finished is left stopped with its files and records, never dropped as a failed download](247-a-torrent-that-errors-after-it-finished-is-left.md)
+- [**#248** — A mapped path takes the separators of the side it is mapped to, told by that side's folder](248-a-mapped-path-takes-the-separators-of-the-side-it.md)

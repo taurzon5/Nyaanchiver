@@ -360,6 +360,30 @@ func TestQBitMapPath(t *testing.T) {
 	}
 }
 
+// The rest of a mapped path takes the separators of the side it goes to: a Windows app with a
+// Linux qBittorrent sent "/data\inc\<hash>", a folder qBittorrent then created under that name
+// (decisions/248). Two sides with the same separator change nothing, a backslash in a Linux file
+// name included.
+func TestQBitMapPath_TakesTheTargetSidesSeparators(t *testing.T) {
+	cases := []struct {
+		maps   []QBitPathMapping
+		path   string
+		toQBit bool
+		want   string
+	}{
+		{[]QBitPathMapping{{App: `C:\Anime`, QBittorrent: "/data"}}, `C:\Anime\inc\abc`, true, "/data/inc/abc"},
+		{[]QBitPathMapping{{App: `C:\Anime`, QBittorrent: "/data"}}, "/data/Show/ep.mkv", false, `C:\Anime\Show\ep.mkv`},
+		{[]QBitPathMapping{{App: "/mnt/anime", QBittorrent: `D:\Anime\`}}, "/mnt/anime/Show/ep.mkv", true, `D:\Anime\Show\ep.mkv`},
+		{[]QBitPathMapping{{App: "/mnt/anime", QBittorrent: `D:\Anime`}}, `D:\Anime\Show\ep.mkv`, false, "/mnt/anime/Show/ep.mkv"},
+		{[]QBitPathMapping{{App: "/mnt/anime", QBittorrent: "/data"}}, `/mnt/anime/a\b.mkv`, true, `/data/a\b.mkv`},
+	}
+	for _, c := range cases {
+		if got := qbitMapPath(c.path, c.maps, c.toQBit); got != c.want {
+			t.Errorf("qbitMapPath(%q, toQBit=%v) = %q, want %q", c.path, c.toQBit, got, c.want)
+		}
+	}
+}
+
 func TestQBitStatusSlug(t *testing.T) {
 	cases := map[string]string{
 		"metaDL": StatusDownloadingMetadata, "forcedMetaDL": StatusDownloadingMetadata,
