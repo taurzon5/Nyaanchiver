@@ -1528,6 +1528,7 @@ export async function addStandaloneAnime(
   if (opts?.name) body.name = opts.name
   if (opts?.nyaa_id !== undefined) body.nyaa_id = opts.nyaa_id
   if (opts?.size_bytes !== undefined) body.size_bytes = opts.size_bytes
+  if (opts?.category) body.category = opts.category
   return apiRequest<{ added: number; queued?: boolean }>('POST', '/standalone-animes', body, { silent: true })
 }
 

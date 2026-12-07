@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { get } from 'svelte/store'
-import { getStatus, getAnimes, getTorrents, getAnimeDetail } from '../../src/lib/api/client.js'
+import { getStatus, getAnimes, getTorrents, getAnimeDetail, addStandaloneAnime } from '../../src/lib/api/client.js'
 import { toasts } from '../../src/lib/stores/toast.js'
 import { locale } from '../../src/lib/stores/locale.js'
 
@@ -125,6 +125,15 @@ describe('api client', () => {
     const last = get(toasts).at(-1)!
     expect(last.message).toBe('Bad input')
     expect(last.link).toBeUndefined()
+  })
+
+  // The picker's Raw or Non-English pick is read with its category's defaults (decisions/181); a
+  // body without it was recorded as English-translated for good.
+  it('addStandaloneAnime sends the picked release\'s category', async () => {
+    mockFetch.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ success: true, data: { added: 1 } }) })
+    await addStandaloneAnime(21, { magnet: 'magnet:?xt=urn:btih:aa', nyaa_id: 7, category: 'raw' })
+    const body = JSON.parse(mockFetch.mock.calls[0][1].body)
+    expect(body).toMatchObject({ media_id: 21, magnet: 'magnet:?xt=urn:btih:aa', nyaa_id: 7, category: 'raw' })
   })
 
   it('an aborted request toasts without a report link', async () => {
