@@ -247,3 +247,4 @@ do not edit by hand.
 - [**#259** — Any answer clears "backend unreachable", a 5xx clears only on its own endpoint, and an aborted request is not a failure](259-any-answer-clears-backend-unreachable-a-5xx-clears.md)
 - [**#260** — A store reads and writes localStorage only through a guard that never throws, and with storage blocked a preference lives in memory for the tab](260-a-store-reads-and-writes-localstorage-only-through.md)
 - [**#261** — Backups are one zip of config.json, auth.json and state.db, made when something changed, and a broken config.json opens a recovery page instead of starting](261-backups-are-one-zip-of-configjson-authjson-and.md)
+- [**#265** — A series folder's bare-numbered file is a volume only when every bare number fits AniList's volume count and the file is volume-sized](265-a-series-folders-bare-numbered-file-is-a-volume.md)

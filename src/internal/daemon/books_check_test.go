@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -175,7 +177,7 @@ func TestOwnedBookVolumes_SideVolumesFromTheRecordsFiles(t *testing.T) {
 	}
 	cfg := files.DefaultConfig()
 	cfg.BookCountExisting = false
-	owned, side := ownedBookVolumes(cfg, torrentsFake(t), 1, nyaa.BookFileManga, "Drops of God")
+	owned, side := ownedBookVolumes(cfg, torrentsFake(t), finishedManga(10), nyaa.BookFileManga)
 	if !owned[10] || !owned[0] || !side[0] || !side[10.5] || side[10] {
 		t.Errorf("owned %v, side %v; want side volumes 0 and 10.5 only", sortedKeys(owned), side)
 	}
@@ -189,6 +191,65 @@ func TestOwnedBookVolumes_SideVolumesFromTheRecordsFiles(t *testing.T) {
 	addRecordSideVolumes(side, chapters)
 	if !side[10.5] || side[0] || side[15.5] {
 		t.Errorf("side = %v, want 10.5 only", side)
+	}
+}
+
+// seriesFolderWith puts sparse files of size bytes in the title's series folder under books.
+func seriesFolderWith(t *testing.T, books, name string, size int64, fileNames ...string) {
+	t.Helper()
+	dir := filepath.Join(books, bookSeriesDir(nyaa.BookFileManga, name))
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range fileNames {
+		f, err := os.Create(filepath.Join(dir, n))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := f.Truncate(size); err != nil {
+			t.Fatal(err)
+		}
+		f.Close()
+	}
+}
+
+// With book_count_existing, a series folder's bare-numbered files (Title 01.cbz) count as the
+// volumes they number when every bare number fits AniList's volume count and each file is
+// volume-sized; otherwise the numbers may be chapters, and none counts (decisions/265).
+func TestOwnedBookVolumes_BareNumberedFilesInTheSeriesFolder(t *testing.T) {
+	withBookStores(t)
+	cfg, books := booksConfig(t)
+	cfg.BookCountExisting = true
+	backend := torrentsFake(t)
+	named := func(name string, volumes *int) anilist.BookMedia {
+		return anilist.BookMedia{Id: 1, Format: anilist.MediaFormatManga, Title: anilist.Title{English: &name}, Volumes: volumes}
+	}
+	twelve := 12
+
+	seriesFolderWith(t, books, "Volumes Title", 150<<20, "Volumes Title 01.cbz", "Volumes Title 02 (Digital).cbz", "Volumes Title 03.cbz")
+	seriesFolderWith(t, books, "Volumes Title", 150<<20, "Volumes Title v04 (Digital).cbz")
+	owned, _ := ownedBookVolumes(cfg, backend, named("Volumes Title", &twelve), nyaa.BookFileManga)
+	if got := sortedKeys(owned); !slices.Equal(got, []int{1, 2, 3, 4}) {
+		t.Errorf("volumes named by bare numbers = %v, want 1 2 3 and the marked 4", got)
+	}
+
+	var chapters []string
+	for c := 1; c <= 30; c++ {
+		chapters = append(chapters, fmt.Sprintf("Chapters Title %03d.cbz", c))
+	}
+	seriesFolderWith(t, books, "Chapters Title", 30<<20, chapters...)
+	if owned, _ := ownedBookVolumes(cfg, backend, named("Chapters Title", &twelve), nyaa.BookFileManga); len(owned) != 0 {
+		t.Errorf("chapters 1-30 of a 12-volume title = %v, want none counted", sortedKeys(owned))
+	}
+
+	seriesFolderWith(t, books, "Small Title", 5<<20, "Small Title 01.cbz", "Small Title 02.cbz")
+	if owned, _ := ownedBookVolumes(cfg, backend, named("Small Title", &twelve), nyaa.BookFileManga); len(owned) != 0 {
+		t.Errorf("chapter-sized files = %v, want none counted", sortedKeys(owned))
+	}
+
+	seriesFolderWith(t, books, "Running Title", 150<<20, "Running Title 01.cbz")
+	if owned, _ := ownedBookVolumes(cfg, backend, named("Running Title", nil), nyaa.BookFileManga); len(owned) != 0 {
+		t.Errorf("no volume count on AniList = %v, want none counted", sortedKeys(owned))
 	}
 }
 

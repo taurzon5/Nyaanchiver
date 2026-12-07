@@ -48,3 +48,8 @@ and applies [#226](226-a-book-releases-bare-number-is-left-unmarked-the.md) to a
   holding only side volumes would then be searched and picked on its own.
 - **Reading the owned side volumes from the records' merged `volumes`**, or every bare number of a
   record's files as one.
+
+**Amendment (see [#265](265-a-series-folders-bare-numbered-file-is-a-volume.md)):** with
+`book_count_existing`, the series folder's bare-numbered files (`Title 01.cbz`) count too, owned
+volumes and side volumes alike, by this span rule with AniList's volume count as the span, and each
+file volume-sized.
