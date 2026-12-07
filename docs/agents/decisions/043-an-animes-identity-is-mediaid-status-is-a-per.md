@@ -19,3 +19,14 @@ Direct consequence: **nobody may read the `Status` of the dedup winner** — it 
 **Amendment (2026-11-26, see [#162](162-a-download-custom-list-brings-its-anime-whatever.md)):** an anime in an account's download custom list joins the download side whatever its list status, and it vetoes status deletion like an account holding it in a neutral status (`withoutCustomListed`, after `deletableMediaIDs`); with the lists unreadable, status deletion waits.
 
 **Don't "fix" by:** deduplicating by name (two distinct animes can share an English title, and the name of a record that only came from `episodes.json` does not come from AniList); taking `media { id }` out of `GetFrontendAnimeList`/`GetAllCurrentAnime` for "complexity" (it is a scalar, and without it the dedup key is `0` — every entry falls into the "no media id" branch and the bug comes back whole, silently); branching on `MediaList.Status` after the dedup (it belongs to a lottery account); swapping the veto for "any account in a deletion status deletes" (one account completing an anime is enough for the episodes to vanish from under whoever is still watching); treating an account whose fetch failed as agreement (would turn a passing AniList failure into a file deletion, which is irreversible); running the migration without the completion mark (the second time it would read media ids as entry ids).
+
+**Amendment (2026-12-07, the review's P26):** an account whose list fetch failed (nothing fresh,
+nothing cached) vetoes the **off-list** deletion too, not only the status vote. The pass's anime are
+the union of the accounts that answered, so the failed account's anime were missing from it, and
+`identifyEpisodesNotInWatching` read their episodes as "not in watching": with
+`delete_watched_episodes` on, a passing AniList failure on one account deleted the other account's
+anime. Now `handleSavedEpisodes` skips that deletion when not every configured account's list was
+read this pass (`handleEpisodesData.listsIncomplete`, from `passLists.allRecordedSince`, the same
+reading the leftover-files alert already waits on); it runs at the next complete pass. Tests:
+`TestAnimeVerification_FailedAccountDeletesNothingOffTheList`,
+`TestAnimeVerification_EveryAccountReadDeletesWhatIsOffTheList`.

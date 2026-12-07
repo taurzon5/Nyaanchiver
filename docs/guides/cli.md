@@ -139,6 +139,10 @@ nyaanchiver animes replace 154587 --magnet "magnet:?xt=…" --yes
 nyaanchiver animes replace-episode 154587 3 --magnet "magnet:?xt=…" --yes
 ```
 
+`download`, `redownload`, `replace`, `replace-episode`, `find-again`, `get-now` and `add --now` wait
+for a check that is running and then act on what it left: a check started meanwhile runs right
+after. They wait up to 10 minutes before the command gives up.
+
 `find-again` searches Nyaa now (the whole anime in one search, or one episode with `--episode`) and
 takes each episode's best release by the anime's queue ranking, filters and limits, like a check. An episode
 already on that release is left alone (`same`); one on another release gets it (`replaced`): the old

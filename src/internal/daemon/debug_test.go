@@ -45,6 +45,12 @@ func (m *debugMockFileManager) LoadStandaloneAnimes() ([]int, error)            
 func (m *debugMockFileManager) AddStandaloneAnime(int) error                          { return nil }
 func (m *debugMockFileManager) RemoveStandaloneAnime(int) error                       { return nil }
 
+func (m *debugMockFileManager) UpdateAnimeSettings(id int, change func(*files.AnimeSettings) bool) (files.AnimeSettings, error) {
+	s := m.settings[id]
+	change(&s)
+	return s, nil
+}
+
 func TestRunAnimeDebug_NoNyaaResults_NoError(t *testing.T) {
 	anilistJSON := `{"data": {"Page": {"mediaList": [{"id": 1, "status": "CURRENT", "progress": 0, "media": {
 		"id": 21, "episodes": 12, "format": "TV", "status": "RELEASING",

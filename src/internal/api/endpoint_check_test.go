@@ -11,7 +11,9 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 )
 
 // waitForChecks blocks until every manual-check goroutine started through handleCheck has
@@ -99,4 +101,57 @@ func TestHandleCheck(t *testing.T) {
 
 	// A rejected request must not have started anything in the background.
 	server.waitForChecks()
+}
+
+// Stop pressed during a manual check: the check must not write "running" back over the stopped
+// loop, or Start answers "already running" and no check runs until a restart.
+func TestManualCheck_StopDuringTheCheckLeavesTheDaemonStartable(t *testing.T) {
+	entered, release := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	restoreAniList := anilist.MockAniListDo(func(_ *http.Request) (*http.Response, error) {
+		once.Do(func() { close(entered) })
+		<-release
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Body:       io.NopCloser(strings.NewReader(`{"data":{"Page":{"mediaList":[]}}}`)),
+		}, nil
+	})
+	defer restoreAniList()
+
+	tmp := t.TempDir()
+	state := daemon.NewState()
+	server := &Server{
+		State: state,
+		FileManager: &mockFileManager{configs: &files.Config{
+			AnilistUsernames:      []string{"testuser"},
+			CompletedAnimePath:    filepath.Join(tmp, "completed"),
+			CheckInterval:         10,
+			DownloadStatuses:      []string{"CURRENT"},
+			DownloadMediaStatuses: []string{"RELEASING"},
+		}},
+		Torrents:  torrents.NewFakeBackend(),
+		Librarian: files.NewLibrarian(files.NewOSFileSystem()),
+		StartLoopFunc: func(p daemon.StartLoopPayload) *daemon.LoopControl {
+			p.State.SetStatus(daemon.StatusRunning)
+			return &daemon.LoopControl{UpdateInterval: func(time.Duration) {}, Cancel: func() {}}
+		},
+	}
+	if err := server.StartDaemonLoop(); err != nil {
+		t.Fatal(err)
+	}
+
+	server.startCheck()
+	<-entered
+	server.StopDaemonLoop()
+	close(release)
+	server.waitForChecks()
+
+	if got := state.GetStatus(); got != daemon.StatusStopped {
+		t.Fatalf("status after the check = %q, want stopped: the loop was stopped during the check", got)
+	}
+	w := httptest.NewRecorder()
+	handleDaemonStart(server)(w, httptest.NewRequest(http.MethodPost, "/api/v1/daemon/start", nil))
+	if w.Code != http.StatusOK {
+		t.Errorf("Start after the check = %d %s, want 200", w.Code, w.Body.String())
+	}
 }

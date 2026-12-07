@@ -180,12 +180,7 @@ func handleAnimes(server *Server) http.HandlerFunc {
 		savedByKey := make(map[string][]files.EpisodeStruct)
 
 		for _, episode := range episodes {
-			var key string
-			if episode.AnimeID != 0 {
-				key = fmt.Sprintf("id:%d", episode.AnimeID)
-			} else {
-				key = extractAnimeName(episode.EpisodeName)
-			}
+			key := animeKey(episode.AnimeID, extractAnimeName(episode.EpisodeName))
 
 			// Prefer the persisted AnimeName; fall back to extracting from EpisodeName.
 			displayName := episode.AnimeName
@@ -635,6 +630,15 @@ func fetchMALEntries(user string, statuses []string, mediaStatuses []string) ([]
 	return filtered, fromCache
 }
 
+// animeKey is an anime's key in GET /animes' map: "id:<media id>", the name only for a record
+// saved before it had an id. Two anime with the same title stay two rows (decisions/043).
+func animeKey(mediaID int, name string) string {
+	if mediaID != 0 {
+		return fmt.Sprintf("id:%d", mediaID)
+	}
+	return name
+}
+
 // mergeAniListAnimes merges AniList entries into animeMap so they appear even with 0 downloaded
 // episodes. It never removes existing animeMap entries — an anime with downloaded episodes stays
 // visible even if its current status falls outside the allowed sets (see refreshOrphanAnimes).
@@ -661,7 +665,7 @@ func mergeAniListAnimes(animeMap map[string]*AnimeInfo, filtered []anilist.Media
 			continue
 		}
 
-		animeMap[name] = &AnimeInfo{
+		animeMap[animeKey(ml.Media.Id, name)] = &AnimeInfo{
 			AnimeID:          ml.Media.Id,
 			Name:             name,
 			EpisodesReleased: episodesReleased,

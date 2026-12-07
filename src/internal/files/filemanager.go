@@ -1657,6 +1657,29 @@ func (m *FileManager) SaveAnimeSettings(animeID int, settings AnimeSettings) err
 	return m.saveAllAnimeSettings(all)
 }
 
+// UpdateAnimeSettings changes one anime's settings in a single read-modify-write under the lock, so
+// two changes to the same anime (a blacklist and an alias, a settings save) never undo each other,
+// as a LoadAnimeSettings then SaveAnimeSettings could. change returns false to write nothing (no
+// change, or a refusal); the settings come back as they are after.
+func (m *FileManager) UpdateAnimeSettings(animeID int, change func(*AnimeSettings) bool) (AnimeSettings, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	all, err := m.loadAllAnimeSettings()
+	if err != nil {
+		return AnimeSettings{}, err
+	}
+	settings := all[animeID]
+	if !change(&settings) {
+		return settings, nil
+	}
+	all[animeID] = settings
+	if err := m.saveAllAnimeSettings(all); err != nil {
+		return AnimeSettings{}, err
+	}
+	return settings, nil
+}
+
 func (m *FileManager) LoadAllAnimeSettings() (map[int]AnimeSettings, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

@@ -190,14 +190,14 @@ func AcceptHeld(fm FileManagerInterface, backend torrents.TorrentBackend, config
 		return records, "", nil
 	}
 	alias := ""
-	settings := files.AnimeSettings{}
-	if existing, err := fm.LoadAnimeSettings(h.AnimeID); err == nil && existing != nil {
-		settings = *existing
-	}
-	if h.Title != "" && settings.AddAlias(h.Title, false, time.Now().UTC()) {
-		if err := fm.SaveAnimeSettings(h.AnimeID, settings); err != nil {
+	if h.Title != "" {
+		added := false
+		if _, err := fm.UpdateAnimeSettings(h.AnimeID, func(s *files.AnimeSettings) bool {
+			added = s.AddAlias(h.Title, false, time.Now().UTC())
+			return added
+		}); err != nil {
 			logger.Logger.Warn().Err(err).Int("anime_id", h.AnimeID).Msg("Failed to keep the accepted release's title as an alias")
-		} else {
+		} else if added {
 			alias = h.Title
 		}
 	}

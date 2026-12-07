@@ -111,52 +111,43 @@ func handleAnimeSettings(server *Server) http.HandlerFunc {
 				}
 			}
 
-			existing, err := server.FileManager.LoadAnimeSettings(id)
-			if err != nil {
-				logger.Logger.Error().Err(err).Int("anime_id", id).Msg("Failed to load anime settings")
-				JSONInternalError(w, err)
-				return
-			}
-
-			settings := files.AnimeSettings{}
-			if existing != nil {
-				settings = *existing
-			}
-			if req.Progress != nil {
-				settings.Progress = *req.Progress
-			}
-			switch s := req.Shoko; {
-			case s == nil:
-			case s.Auto:
-				settings.Shoko = nil
-			case s.None:
-				settings.Shoko = &files.ShokoMatch{None: true}
-			default:
-				settings.Shoko = &files.ShokoMatch{SeriesID: s.SeriesID, Offset: s.Offset}
-			}
-			if p := req.ShokoPackEpisodes; p != nil {
-				settings.ShokoPackEpisodes = *p
-				if *p == ShokoPackDefault {
-					settings.ShokoPackEpisodes = ""
+			// One read-modify-write: a blacklist or an alias saved meanwhile keeps its change
+			// (UpdateAnimeSettings).
+			if _, err := server.FileManager.UpdateAnimeSettings(id, func(settings *files.AnimeSettings) bool {
+				if req.Progress != nil {
+					settings.Progress = *req.Progress
 				}
-			}
-			if req.Root != nil {
-				settings.Root = nil
-				if *req.Root != "" {
-					root := *req.Root
-					settings.Root = &root
+				switch s := req.Shoko; {
+				case s == nil:
+				case s.Auto:
+					settings.Shoko = nil
+				case s.None:
+					settings.Shoko = &files.ShokoMatch{None: true}
+				default:
+					settings.Shoko = &files.ShokoMatch{SeriesID: s.SeriesID, Offset: s.Offset}
 				}
-			}
-
-			if o := req.OPED; o != nil {
-				settings.OPED = nil
-				if *o != OPEDDefault {
-					on := *o == OPEDOn
-					settings.OPED = &on
+				if p := req.ShokoPackEpisodes; p != nil {
+					settings.ShokoPackEpisodes = *p
+					if *p == ShokoPackDefault {
+						settings.ShokoPackEpisodes = ""
+					}
 				}
-			}
-
-			if err := server.FileManager.SaveAnimeSettings(id, settings); err != nil {
+				if req.Root != nil {
+					settings.Root = nil
+					if *req.Root != "" {
+						root := *req.Root
+						settings.Root = &root
+					}
+				}
+				if o := req.OPED; o != nil {
+					settings.OPED = nil
+					if *o != OPEDDefault {
+						on := *o == OPEDOn
+						settings.OPED = &on
+					}
+				}
+				return true
+			}); err != nil {
 				logger.Logger.Error().Err(err).Int("anime_id", id).Msg("Failed to save anime settings")
 				JSONInternalError(w, err)
 				return

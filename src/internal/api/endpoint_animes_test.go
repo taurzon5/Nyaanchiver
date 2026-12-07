@@ -835,7 +835,7 @@ func TestNextAiringAt(t *testing.T) {
 		animeMap := map[string]*AnimeInfo{}
 		mergeAniListAnimes(animeMap, []anilist.MediaList{entry(1, &anilist.AiringNode{Episode: 5, AiringAt: 1740394800})}, nil)
 
-		if got := animeMap["Anime"].NextAiringAt; got != 1740394800 {
+		if got := animeMap["id:1"].NextAiringAt; got != 1740394800 {
 			t.Errorf("next_airing_at = %d, want 1740394800", got)
 		}
 	})
@@ -854,10 +854,10 @@ func TestNextAiringAt(t *testing.T) {
 		animeMap := map[string]*AnimeInfo{}
 		mergeAniListAnimes(animeMap, []anilist.MediaList{entry(1, nil)}, nil)
 
-		if got := animeMap["Anime"].NextAiringAt; got != 0 {
+		if got := animeMap["id:1"].NextAiringAt; got != 0 {
 			t.Errorf("next_airing_at = %d, want 0 for an anime with no scheduled episode", got)
 		}
-		body, err := json.Marshal(*animeMap["Anime"])
+		body, err := json.Marshal(*animeMap["id:1"])
 		if err != nil {
 			t.Fatalf("marshal: %v", err)
 		}
@@ -886,7 +886,7 @@ func TestMediaStatus(t *testing.T) {
 		animeMap := map[string]*AnimeInfo{}
 		mergeAniListAnimes(animeMap, []anilist.MediaList{entry(1, anilist.MediaStatusReleasing)}, nil)
 
-		if got := animeMap["Anime"].MediaStatus; got != "RELEASING" {
+		if got := animeMap["id:1"].MediaStatus; got != "RELEASING" {
 			t.Errorf("media_status = %q, want RELEASING", got)
 		}
 	})
@@ -914,10 +914,10 @@ func TestMediaStatus(t *testing.T) {
 		animeMap := map[string]*AnimeInfo{}
 		mergeAniListAnimes(animeMap, []anilist.MediaList{entry(1, "")}, nil)
 
-		if got := animeMap["Anime"].MediaStatus; got != "" {
+		if got := animeMap["id:1"].MediaStatus; got != "" {
 			t.Errorf("media_status = %q, want empty", got)
 		}
-		body, err := json.Marshal(*animeMap["Anime"])
+		body, err := json.Marshal(*animeMap["id:1"])
 		if err != nil {
 			t.Fatalf("marshal: %v", err)
 		}
@@ -953,6 +953,27 @@ func TestAltNames(t *testing.T) {
 	}
 }
 
+// Two anime with the same title and nothing downloaded are two rows: the merge keys by media id,
+// never by name (decisions/043).
+func TestMergeAniListAnimes_SameTitleTwoAnimeStayTwoRows(t *testing.T) {
+	title := "Hunter x Hunter"
+	entry := func(id int) anilist.MediaList {
+		return anilist.MediaList{Media: anilist.Media{Id: id, Title: anilist.Title{English: &title}, Status: anilist.MediaStatusFinished}}
+	}
+
+	animeMap := map[string]*AnimeInfo{}
+	mergeAniListAnimes(animeMap, []anilist.MediaList{entry(136), entry(11061)}, nil)
+
+	if len(animeMap) != 2 {
+		t.Fatalf("want two rows, got %d: %v", len(animeMap), animeMap)
+	}
+	for _, id := range []int{136, 11061} {
+		if info := animeMap[animeKey(id, title)]; info == nil || info.AnimeID != id {
+			t.Errorf("anime %d has no row of its own: %+v", id, info)
+		}
+	}
+}
+
 // TestMergeAniListAnimesAltNames guarantees both merge paths fill alt_names — and the existing
 // entry path is the one that matters: an already-downloaded anime is the common dashboard case.
 func TestMergeAniListAnimesAltNames(t *testing.T) {
@@ -966,8 +987,8 @@ func TestMergeAniListAnimesAltNames(t *testing.T) {
 
 	animeMap := map[string]*AnimeInfo{}
 	mergeAniListAnimes(animeMap, []anilist.MediaList{entry}, nil)
-	if len(animeMap["Anime"].AltNames) != 2 {
-		t.Errorf("new entry missing alt_names: %q", animeMap["Anime"].AltNames)
+	if len(animeMap["id:1"].AltNames) != 2 {
+		t.Errorf("new entry missing alt_names: %q", animeMap["id:1"].AltNames)
 	}
 
 	existing := &AnimeInfo{AnimeID: 1, Name: "Anime", EpisodesDownloaded: 3}

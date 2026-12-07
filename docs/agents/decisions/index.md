@@ -233,6 +233,8 @@ do not edit by hand.
 - [**#239** — A book title's search queue entry outlives an AniList outage and goes only once the title is surely not followed](239-a-book-titles-search-queue-entry-outlives-an.md)
 - [**#240** — With books off nothing downloads on its own, but a release picked by hand and a title's search now still do](240-with-books-off-nothing-downloads-on-its-own-but-a.md)
 - [**#241** — A picked book pack takes its files by volume: a bare number inside the release's volumes is one, and a side volume comes along unless owned](241-a-picked-book-pack-takes-its-files-by-volume-a.md)
+- [**#242** — A movie is searched only when the selection wants its episode 1, and a movie AniList lists no episode for gets one](242-a-movie-is-searched-only-when-the-selection-wants.md)
+- [**#243** — A user's download action waits for a running check, holding the check lock from its reads to its save](243-a-users-download-action-waits-for-a-running-check.md)
 - [**#250** — A title made only of numbers is matched on its numbers, and a title with nothing to match matches no release](250-a-title-made-only-of-numbers-is-matched-on-its.md)
 - [**#251** — A number the title owns before the episode is never its season, and a number pair is a batch only when it goes up](251-a-number-the-title-owns-before-the-episode-is.md)
 - [**#252** — Size ranks every pair the resolution criterion ties, whatever their resolution strings](252-size-ranks-every-pair-the-resolution-criterion.md)

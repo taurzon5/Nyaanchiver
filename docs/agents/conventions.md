@@ -157,6 +157,14 @@ watched"). The UI is English only (decisions/156). Pinned by `tests/unit/plurals
 
 `FileManagerInterface` is declared **twice** — in `api/server.go` and `daemon/helpers.go`. Both must be kept in sync. When adding a new method to `files.FileManager`, update **both** interfaces.
 
+## Changing One Anime's Settings
+
+Change an anime's `AnimeSettings` with `UpdateAnimeSettings(id, change)`, never `LoadAnimeSettings`
+then `SaveAnimeSettings`: the pair lets a blacklist, an alias and a settings save that overlap undo
+each other, since each writes back the whole struct it read. `change` runs under the file manager's
+lock and returns false to write nothing. Keep slow work (qBittorrent calls) outside it.
+`SaveAnimeSettings` stays for writing a whole set at once (the anime-id migration).
+
 ## CLI stays at parity with the API
 
 A new API endpoint, or a web-app action that hits the API, ships with its CLI command in the

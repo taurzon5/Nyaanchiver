@@ -80,14 +80,20 @@ func animeSearcher(configs *files.Config, anime anilist.MediaList, aliases ...st
 // the anime's (decisions/173).
 func queueSearcherFor(configs *files.Config, queue files.DownloadQueue, anime anilist.MediaList, aliases ...string) nyaaSearcher {
 	af := filtersFor(configs, anime.Media.Id, isAnimeMovie(anime))
+	searcher := defaultNyaaSearcherFor(queueFallbackFor(configs, queue, af), aliases)
+	searcher.ranking = queue.Priorities
+	searcher.filters = af
+	return searcher
+}
+
+// queueFallbackFor is how a search for queue walks Nyaa's categories, the anime's filters af (nil
+// for none) saying what counts as found (decisions/200).
+func queueFallbackFor(configs *files.Config, queue files.DownloadQueue, af *animeFilters) categoryFallback {
 	fb := fallbackFor(queue.Limited(configs), searchSections(configs, queue))
 	if af != nil {
 		fb.counts = af.counts
 	}
-	searcher := defaultNyaaSearcherFor(fb, aliases)
-	searcher.ranking = queue.Priorities
-	searcher.filters = af
-	return searcher
+	return fb
 }
 
 // queueGroups splits the pass's anime by queue, in the queues' order: the pass searches one group

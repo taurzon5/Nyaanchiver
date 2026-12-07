@@ -59,21 +59,30 @@ func handleAnimeAliases(server *Server) http.HandlerFunc {
 				JSONError(w, http.StatusBadRequest, "VALIDATION_ERROR", "name is required")
 				return
 			}
-			if !settings.AddAlias(req.Name, true, time.Now().UTC()) {
+			// One read-modify-write: a blacklist or a settings save meanwhile keeps its change.
+			added := false
+			if settings, err = server.FileManager.UpdateAnimeSettings(id, func(s *files.AnimeSettings) bool {
+				added = s.AddAlias(req.Name, true, time.Now().UTC())
+				return added
+			}); err != nil {
+				JSONInternalError(w, err)
+				return
+			}
+			if !added {
 				JSONError(w, http.StatusConflict, "ALIAS_EXISTS", "The anime already has that alias")
 				return
 			}
-			if err := server.FileManager.SaveAnimeSettings(id, settings); err != nil {
-				JSONInternalError(w, err)
-				return
-			}
 		case http.MethodDelete:
-			if !settings.RemoveAlias(r.URL.Query().Get("name")) {
-				JSONError(w, http.StatusNotFound, "ALIAS_NOT_FOUND", "The anime has no such alias")
+			removed := false
+			if settings, err = server.FileManager.UpdateAnimeSettings(id, func(s *files.AnimeSettings) bool {
+				removed = s.RemoveAlias(r.URL.Query().Get("name"))
+				return removed
+			}); err != nil {
+				JSONInternalError(w, err)
 				return
 			}
-			if err := server.FileManager.SaveAnimeSettings(id, settings); err != nil {
-				JSONInternalError(w, err)
+			if !removed {
+				JSONError(w, http.StatusNotFound, "ALIAS_NOT_FOUND", "The anime has no such alias")
 				return
 			}
 		default:

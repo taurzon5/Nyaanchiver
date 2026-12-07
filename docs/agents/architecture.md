@@ -292,7 +292,7 @@ Defaults to `"dev"` if not injected.
 
 The same `RunAnimeDebug` is also reachable on a running daemon through `POST /api/v1/animes/{id}/debug` (CLI `animes debug <id>`). Two entry points, one pass: the flag writes `.debug_<id>_N/`, the endpoint logs into the daemon's log and answers the summary.
 
-`RunAnimeDebug` mirrors `processAnimeEpisodes`: episode selection (`anilist.EpisodeList(anime, firstEpisodeToConsider(anime, nil))`), the pack search/selection (`partitionSearchResults` + `pickBatches`) that lifts the per-anime limit when it resolves, and the per-episode `searchSingleEpisode` fallback when no batch/movie/single magnet was found — so the debug pass reports the pipeline the daemon actually runs (see [decisions/058](decisions/058-runanimedebug-mirrors-processanimeepisodes.md)). The one deliberate difference: it searches every uncovered episode, without the miss backoff of [decisions/100](decisions/100-an-empty-per-episode-search-waits-before-repeating.md).
+`RunAnimeDebug` mirrors `processAnimeEpisodes`: episode selection (`episodeList(anime, firstEpisodeToConsider(anime, nil))`, which is `anilist.EpisodeList` plus a movie's episode 1 ([decisions/242](decisions/242-a-movie-is-searched-only-when-the-selection-wants.md))), the pack search/selection (`partitionSearchResults` + `pickBatches`) that lifts the per-anime limit when it resolves, and the per-episode `searchSingleEpisode` fallback when no batch/movie/single magnet was found — so the debug pass reports the pipeline the daemon actually runs (see [decisions/058](decisions/058-runanimedebug-mirrors-processanimeepisodes.md)). The one deliberate difference: it searches every uncovered episode, without the miss backoff of [decisions/100](decisions/100-an-empty-per-episode-search-waits-before-repeating.md).
 
 `scripts/robustness-animes.txt` (curated media IDs, one per line) + `scripts/debug-batch.sh` (`make debug-batch`) run that pass over the whole list and write a triaged `.debug_batch/report.md`.
 
@@ -316,7 +316,12 @@ with no peers), `manual_download.go` (downloads coming from the API), `standalon
 **One pass at a time**: `AnimeVerification` takes `verificationMu.TryLock()` and returns immediately
 if another is already running (decisions/067). The search queue's worker takes the same mutex
 (waiting for it) for each search, so a queued search never overlaps a check; a check refused
-meanwhile (a sweep's kick, an add's local look) is kicked again when the search lets go. A check
+meanwhile (a sweep's kick, an add's local look) is kicked again when the search lets go. The user's
+download actions wait for it the same way, on their request's context, from their reads to their
+save: Get now, Find again and Download now inside their `daemon` functions, Download, Redownload
+and Replace in their API handlers (`holdCheckLockFor` → `daemon.HoldCheckLock`), so a check's final
+save never takes their episode
+([decisions/243](decisions/243-a-users-download-action-waits-for-a-running-check.md)). A check
 refused by another check gets one kicked check when that check lets go (`releaseVerification`),
 however many were refused. The book check (`BookVerification`) runs right after each anime check
 (from the loop and `POST /check`) and takes the same mutex with `TryLock`: busy, it skips that round
@@ -326,7 +331,9 @@ however many were refused. The book check (`BookVerification`) runs right after 
 run on the search queue's worker, not on the check: `searchQueueStep` calls `foundStep` first with
 no slot (a torrent the user named, the stored sweeps, candidates already searched — kept in memory
 for 12 h, so a restart searches again), and again with the slot when no queue entry is due, which
-then spends it (`spendSearchSlot`). Only `adoptFound` takes `verificationMu` (`holdCheckLock`, the
+then spends it (`spendSearchSlot`). A Nyaa request of theirs that gets no answer (a `.torrent`
+file, or a category of the online search) stops the found files for `queueErrorWait`
+(`foundNyaaDownUntil`, in memory) and marks nothing unmatched. Only `adoptFound` takes `verificationMu` (`holdCheckLock`, the
 same holder the queued search uses). The anime guess is a hint for the search, never the match.
 "Adopt" here is not `adoptCoveredEpisodes` (`coverage.go`), which records a pack downloaded under
 another cour. A found placement's root is the files' own folder's parent and has no series id, so
@@ -396,7 +403,9 @@ run again, and `handleSavedEpisodes` drops its keys, so it keeps every file ([de
 0. **Ownership by coverage** (`adoptCoveredEpisodes`, before any search): an episode already contained
    in a pack on disk, under **any** `anime_id` of the same series, becomes a record pointing at that
    hash — no download and no Nyaa (decisions/078)
-1. **Movie** → `resolveMovie` → `skipSubfolder=true`
+1. **Movie** → `resolveMovie` → `skipSubfolder=true`, only when the selection wants its episode 1:
+   one saved, in qBittorrent, released or watched is never searched again, and a movie AniList lists
+   no episode for gets an episode 1 from `episodeList` ([decisions/242](decisions/242-a-movie-is-searched-only-when-the-selection-wants.md))
 2. **Packs**, resolved before the episode loop, covering the window from the first pending episode
    → `partitionSearchResults` + `pickBatches`/`assignBatches`. Eligibility comes from the search
    **result** (size, seeders, covered range), never from the anime's metadata
@@ -560,6 +569,8 @@ client" has to read `TorrentReleased` first: `selectEpisodes` (or the pass downl
 gone, the flag goes too). `findCoveringPack` deliberately does NOT: a released pack is not on
 disk to be adopted. The pass takes the client snapshot BEFORE loading the `downloaded_episodes` table: release writes the
 flag and then removes, so that order is what keeps a just-released episode from reading as lost.
+A queued search (`searchOneAnime`) and Download now (`DownloadStandaloneAnime`) read in the same
+order: they run beside the job queue that releases.
 
 **`retire_rain.go`** — `RetireRain`, at boot when `<data dir>/session.db` exists (an install that ran
 the built-in client): records in the library become `TorrentReleased`, unfinished ones are dropped

@@ -444,6 +444,9 @@ outer:
 
 	deleteEpisodesByStatus(configs, deletableMedia, fileManager, backend, librarian, savedEpisodes, newEpisodes, watching)
 
+	// false when some account's list failed this pass (nothing fresh, nothing cached): its anime
+	// are missing from watching, not off the lists (decisions/043).
+	listsComplete := passLists.allRecordedSince(listDownload, configuredAccounts(configs), passStarted)
 	handleSavedEpisodes(fileManager, configs, backend, librarian, handleEpisodesData{
 		savedEpisodes:   savedEpisodes,
 		keysToDelete:    keysToDelete,
@@ -453,6 +456,7 @@ outer:
 		blacklisted:     blacklisted,
 		customListed:    customListed,
 		customListsGone: !customListsKnown,
+		listsIncomplete: !listsComplete,
 	})
 
 	state.SetLastCheck(time.Now())
@@ -497,7 +501,7 @@ outer:
 		}
 	}
 	alertsAfterPass(configs, passAlerts{problems: problems, waiting: waiting, limits: limits, watching: watching, animes: animes, saved: afterPass,
-		listsComplete: passLists.allRecordedSince(listDownload, configuredAccounts(configs), passStarted),
+		listsComplete: listsComplete,
 		now:           time.Now(),
 	})
 

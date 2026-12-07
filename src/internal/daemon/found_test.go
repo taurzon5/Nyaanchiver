@@ -46,12 +46,104 @@ func withFoundStore(t *testing.T) *files.FoundStore {
 	foundSearches.Lock()
 	foundSearches.byAnime = nil
 	foundSearches.Unlock()
+	foundNyaaDownUntil.Store(0)
 	t.Cleanup(func() {
 		SetFoundStore(nil)
 		restoreAniList()
 		RememberCheckedAnimes(nil)
+		foundNyaaDownUntil.Store(0)
 	})
 	return store
+}
+
+// nyaaAnswering503 makes every Nyaa request fail with 503 and counts them.
+func nyaaAnswering503(t *testing.T) *int {
+	t.Helper()
+	calls := 0
+	restore := nyaa.MockNyaaHttpGet(func(string) (*http.Response, error) {
+		calls++
+		return &http.Response{StatusCode: http.StatusServiceUnavailable, Body: io.NopCloser(strings.NewReader(""))}, nil
+	})
+	t.Cleanup(restore)
+	return &calls
+}
+
+// waitingFoundFile scans one file of anime 1 into the store, its anime set by hand.
+func waitingFoundFile(t *testing.T, store *files.FoundStore) string {
+	t.Helper()
+	RememberCheckedAnimes([]anilist.MediaList{foundAnime(1, "Sousou no Frieren", 28)})
+	path := filepath.Join(t.TempDir(), "Frieren", "ep3.mkv")
+	writeFile(t, path, "episode three bytes")
+	if _, err := scanFoundFolder(store, &mockFileManagerForEpisodes{}, nil, filepath.Dir(filepath.Dir(path)), nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := SetFoundAnime(files.FoundFileID(path), 1, false); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+// While Nyaa answers the .torrent files with errors, the found files' work waits instead of taking
+// the worker's step every second, which starved the queued searches.
+func TestFoundStep_BacksOffWhileNyaaIsDown(t *testing.T) {
+	store := withFoundStore(t)
+	path := waitingFoundFile(t, store)
+	candidatesOf(1).add([]foundCandidate{{nyaaID: 7, name: "x", size: 19}})
+	calls := nyaaAnswering503(t)
+	p := StartLoopPayload{FileManager: &mockFileManagerForEpisodes{}, Backend: torrents.NewFakeBackend()}
+
+	busy := 0
+	for range 5 {
+		if foundStep(context.Background(), p, &files.Config{}, false) {
+			busy++
+		}
+	}
+
+	if busy != 0 {
+		t.Errorf("foundStep reported work on %d of 5 steps while Nyaa was down", busy)
+	}
+	if *calls != 1 {
+		t.Errorf("Nyaa was asked %d times; after the first failure the found files wait", *calls)
+	}
+	if f := foundByPath(t, store, path); f.State != files.FoundWaiting {
+		t.Errorf("an outage is no answer about the file: %+v", f)
+	}
+}
+
+// A torrent the user named that Nyaa didn't serve is not "no file of this size": the file waits.
+func TestFoundStep_NamedTorrentStaysWaitingWhileNyaaIsDown(t *testing.T) {
+	store := withFoundStore(t)
+	path := waitingFoundFile(t, store)
+	if _, err := SetFoundTorrent(files.FoundFileID(path), 7); err != nil {
+		t.Fatal(err)
+	}
+	nyaaAnswering503(t)
+
+	foundStep(context.Background(), StartLoopPayload{FileManager: &mockFileManagerForEpisodes{}, Backend: torrents.NewFakeBackend()}, &files.Config{}, false)
+
+	if f := foundByPath(t, store, path); f.State != files.FoundWaiting {
+		t.Errorf("the named torrent wasn't read, the file must wait: %+v", f)
+	}
+}
+
+// An online search Nyaa didn't answer leaves the anime's files waiting for another search, never
+// unmatched for lack of candidates.
+func TestFoundStep_UnansweredSearchMarksNothingUnmatched(t *testing.T) {
+	store := withFoundStore(t)
+	path := waitingFoundFile(t, store)
+	markOfflineTried(store, []files.FoundFile{foundByPath(t, store, path)})
+	nyaaAnswering503(t)
+	p := StartLoopPayload{FileManager: &mockFileManagerForEpisodes{}, Backend: torrents.NewFakeBackend()}
+
+	if foundStep(context.Background(), p, &files.Config{}, true) {
+		t.Error("a search Nyaa didn't answer is no work done")
+	}
+	foundNyaaDownUntil.Store(0)
+	foundStep(context.Background(), p, &files.Config{}, false)
+
+	if f := foundByPath(t, store, path); f.State != files.FoundWaiting {
+		t.Errorf("an unanswered search marked the file: %+v", f)
+	}
 }
 
 // serveMetafiles answers Nyaa's /download/<id>.torrent with the given files.

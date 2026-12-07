@@ -90,6 +90,16 @@ func (m *mockFileManagerForEpisodes) LoadAnimeSettings(id int) (*files.AnimeSett
 	return nil, nil
 }
 func (m *mockFileManagerForEpisodes) SaveAnimeSettings(int, files.AnimeSettings) error { return nil }
+func (m *mockFileManagerForEpisodes) UpdateAnimeSettings(id int, change func(*files.AnimeSettings) bool) (files.AnimeSettings, error) {
+	s := m.settings[id]
+	if change(&s) {
+		if m.settings == nil {
+			m.settings = map[int]files.AnimeSettings{}
+		}
+		m.settings[id] = s
+	}
+	return s, nil
+}
 func (m *mockFileManagerForEpisodes) LoadStandaloneAnimes() ([]int, error) {
 	return m.standaloneAnimes, nil
 }

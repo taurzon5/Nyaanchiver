@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/url"
@@ -121,7 +122,15 @@ func withStandaloneProgress(fm FileManagerInterface, ml *anilist.MediaList) *ani
 //
 // It doesn't call deleteEpisodesByStatus or DeleteEmptyFolders either — adding an anime is no
 // occasion to delete anything.
-func DownloadStandaloneAnime(fm FileManagerInterface, backend torrents.TorrentBackend, configs *files.Config, mediaID int, inShoko *ShokoService) (int, error) {
+//
+// It waits for a running check while ctx lives: the check may have the anime too, and its final
+// save would point the episodes at its own torrents and orphan these (decisions/243).
+func DownloadStandaloneAnime(ctx context.Context, fm FileManagerInterface, backend torrents.TorrentBackend, configs *files.Config, mediaID int, inShoko *ShokoService) (int, error) {
+	unlock, ok := holdCheckLock(ctx)
+	if !ok {
+		return 0, ctx.Err()
+	}
+	defer unlock()
 	if _, err := backend.Ensure(configs.CompletedAnimePath); err != nil {
 		return 0, err
 	}
@@ -137,6 +146,9 @@ func DownloadStandaloneAnime(fm FileManagerInterface, backend torrents.TorrentBa
 	}
 	anime = withStandaloneProgress(fm, anime)
 
+	// Listed BEFORE the saved episodes are read, as the check does (AnimeVerification): a torrent
+	// released in between (disable_seeding) is in this list or flagged in the records read after.
+	torrentsNow := backend.List()
 	savedEpisodes, err := fm.LoadSavedEpisodes()
 	if err != nil {
 		return 0, fmt.Errorf("failed to load saved episodes: %w", err)
@@ -160,7 +172,6 @@ func DownloadStandaloneAnime(fm FileManagerInterface, backend torrents.TorrentBa
 	// the button do nothing for up to a day.
 	searcher := animeSearcher(configs, *anime)
 	searcher.misses = nil
-	torrentsNow := backend.List()
 	// What Shoko already has stays out, as in the pass (decisions/147); the download roots and this
 	// anime's root override, as in the pass (decisions/154).
 	all, _ := fm.LoadAllAnimeSettings()
