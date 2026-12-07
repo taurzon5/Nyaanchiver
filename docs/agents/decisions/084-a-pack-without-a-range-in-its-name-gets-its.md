@@ -50,3 +50,10 @@ magnet path records episode 1 instead — there is no range to invent.
 **Amendment (see [#208](208-find-again-keeps-the-old-release-until-the-new-one.md)):** Find again leaves out a pack whose range stays unknown after the file
 list. Unlike a pass, it replaces what is already there, so a pack it can't place on the entry's
 episodes would replace them blind; a down Nyaa only means nothing is replaced this time.
+
+**Amendment (2026-12-07):** the standalone magnet path (`DownloadStandaloneAnimeWithMagnet`)
+writes no episode record for a pack whose range stays unknown, and organize used to wait for one:
+the pack stayed `.part` forever. Organize now gives a placed torrent its final file names with no record
+(`organizeTorrent`), and the pass sends a completed one back while its placement is not finalized
+(`reconcileUnfinalized`). Still no record is written: the pass may download those episodes again,
+which is this entry's rule ("I don't know" is the only honest record).

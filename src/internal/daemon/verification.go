@@ -293,6 +293,8 @@ func AnimeVerification(ctx context.Context, fileManager FileManagerInterface, st
 	// The OP/ED torrents have no episode record (decisions/211).
 	reconcileOPED(downloadedTorrents, backend, jobQueue, configs.DisableSeeding)
 	reconcileBooks(downloadedTorrents, backend, jobQueue, configs.DisableSeeding)
+	// A placed torrent with no record at all still gets its final file names.
+	reconcileUnfinalized(downloadedTorrents, savedEpisodes, backend, jobQueue)
 
 	blockedMap := make(map[files.EpisodeKey]bool, len(blockedEpisodes))
 	for _, k := range blockedEpisodes {
@@ -617,6 +619,31 @@ func reconcileLibrary(downloaded []torrents.TorrentInfo, savedEpisodes []files.E
 			}
 		}
 		if needs {
+			jobQueue.EnqueueOrganize(t.Hash)
+		}
+	}
+}
+
+// reconcileUnfinalized enqueues JobOrganize for completed placed torrents with no episode record
+// whose placement is not finalized yet: a standalone pack whose range stayed unknown writes no
+// record (decisions/084), and reconcileLibrary skips a torrent without one. Organize gives its
+// files their final names even so; without this a pack whose organize job ran out of retries (or
+// was lost) stayed ".part" forever.
+func reconcileUnfinalized(downloaded []torrents.TorrentInfo, savedEpisodes []files.EpisodeStruct, backend torrents.TorrentBackend, jobQueue *JobQueue) {
+	if jobQueue == nil || backend == nil {
+		return
+	}
+	recorded := make(map[string]bool, len(savedEpisodes))
+	for _, ep := range savedEpisodes {
+		if ep.EpisodeHash != "" {
+			recorded[ep.EpisodeHash] = true
+		}
+	}
+	for _, t := range downloaded {
+		if !t.Completed || recorded[t.Hash] {
+			continue
+		}
+		if p, ok := backend.Placement(t.Hash); ok && !p.Completed {
 			jobQueue.EnqueueOrganize(t.Hash)
 		}
 	}

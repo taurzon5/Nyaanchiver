@@ -501,7 +501,10 @@ does not abort.
 empty `LibraryPaths`, not a file missing from disk (decisions/029); `clearLibraryPathsAfterRootSwap`
 is the only exception, when `Ensure` reports `RootSwapped` (decisions/034). With `disable_seeding` on,
 every completed torrent with records is enqueued, organized or not: that is how the setting stops
-the torrents that were seeding before it was turned on.
+the torrents that were seeding before it was turned on. `reconcileUnfinalized` sends back a
+completed placed torrent with **no** episode record while its placement isn't finalized (a
+standalone pack whose range stayed unknown writes none, decisions/084): organize gives its files
+their final names without a record, or they stay `.part` forever.
 
 **`stalled.go`** — called at the top of the pass, right after `backend.List()`. A torrent at zero
 peers for more than an hour **leaves qBittorrent** through the same `HandleTorrentFailure` as a
