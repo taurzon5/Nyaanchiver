@@ -11,6 +11,7 @@
   validation, and a body without it keeps the saved one).
 
 Tests: `TestBookVerification`, `TestBookVerification_CarriesOverOnlyTheFailedAccount`, `TestGetReadingList`, `TestGetMALReadingList`,
+`TestGetMALReadingList_KeepsAnEmptyList`,
 `TestBooks_ListTitles`, `TestUpdateConfig_BookStatuses`, `TestBooksListFilters`.
 
 **What it looks like:**
@@ -40,7 +41,10 @@ Tests: `TestBookVerification`, `TestBookVerification_CarriesOverOnlyTheFailedAcc
   failed.
 - **An empty MAL manga list is no error.** Many keep MAL for anime only, and a manga list with
   nothing on it would otherwise set `check_error` on every check. It reads as no titles, and like a
-  failure it keeps that account's last entries, since a list that went private reads the same.
+  failure it keeps that account's last entries, since a list that went private reads the same. The
+  empty list is kept in `malMangaListCache` like a list read, so such an account is fetched every
+  `bookListTTL`, not on every check. A failed fetch is not kept: the next check tries again, and
+  the account's last entries stand meanwhile.
 - **The book check reads at Critical** (`GetReadingList`, `mapMALMangaIDs`, `GetBooksByIDs`), though
   it repeats on its own ([#72](072-anilist-budget-is-measured-from-the-response.md)). It is part of
   the check: from slice 5 on its titles decide what downloads, as the anime pass's do. Its cost is
