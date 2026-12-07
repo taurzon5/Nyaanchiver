@@ -31,8 +31,8 @@ var familySources = map[string][]string{
 var FamilyCriteria = []string{"language", "health", "source", "codec", "fansub", "audio", "size"}
 
 // The audio language of a release, the language list's vocabulary (decisions/233): Japanese and
-// English both (Dual Audio, DUAL, MULTi), English alone (a dub), or neither marker, the Japanese
-// original most anime releases are.
+// English both (Dual Audio, DUAL, MULTi, or an audio tag naming both), English without Japanese (an
+// English dub), or anything else, the Japanese original most anime releases are included.
 const (
 	LanguageDual = "dual"
 	LanguageEN   = "en"

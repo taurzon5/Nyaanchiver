@@ -59,6 +59,7 @@ func TestSubtitleLanguages_ReadsEveryLanguage(t *testing.T) {
 		{"[Group] Show - 01 [MultiSub][ITA]", true, []string{"en", "multi", "it"}},
 		{"[Furretar] Azumanga Daiou (Mandarin Chinese Dub) [480p]", true, nil},
 		{"[Spaghetti] Azumanga Daioh [480p Tagalog Dub]", true, nil},
+		{"[Group] Show - 01 [480p] (Italian Dubs)", true, nil},
 		{"[Group] Show - 01 [German Audio]", true, nil},
 		// Words and tags that look like codes are no language: "No Subs" is a raw, HI is hearing
 		// impaired, "Fin" is the last episode.

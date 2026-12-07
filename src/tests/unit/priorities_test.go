@@ -423,6 +423,9 @@ func TestReleaseLanguage(t *testing.T) {
 		"[SubsPlease] Anime - 01 (1080p) [ABCD1234].mkv":                            nyaa.LanguageJA,
 		"[Erai-raws] Anime - 01 [1080p CR WEB-DL AVC AAC][MultiSub][559D3649]":      nyaa.LanguageJA,
 		"[Group] Anime - 01 [1080p][JPN]":                                           nyaa.LanguageJA,
+		// A dub tag that lists Japanese is dual; a DUAL tag that lists Portuguese isn't English.
+		"[TekkenQ8] Your Name. (2016) [BD 1080p] [Dub - Japanese , English , Arabic]": nyaa.LanguageDual,
+		"[Anitsu] Dungeon Meshi S01E01 [BD 1080p] [DUAL JPN PT-BR] [SUB PT-BR ENG]":   nyaa.LanguageJA,
 	}
 	for name, want := range cases {
 		if got := nyaa.ReleaseLanguage(name); got != want {

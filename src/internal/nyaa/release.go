@@ -73,8 +73,22 @@ var (
 	// DUAL and MULTi are scene tags, matched in their own case: "Dual" or "Multi" can be a title word.
 	reDualAudio  = regexp.MustCompile(`(?i:\bdual[-\s]?audio\b)|\bDUAL\b`)
 	reMultiAudio = regexp.MustCompile(`(?i:\bmulti[-\s]?audio\b)|\bMULTi\b|\bMULTI\b`)
-	reDub        = regexp.MustCompile(`(?i)\b(?:english[-\s]?)?dub(?:bed)?\b`)
+	reDub        = regexp.MustCompile(`(?i)\b(?:english[-\s]?)?dub(?:bed|s)?\b`)
 	reJapanese   = regexp.MustCompile(`(?i)\bJPN\b|\bjapanese[-\s]audio\b`)
+
+	// reAudioTag is a bracketed tag with a dub, audio or DUAL word, which may list the tracks'
+	// languages: "[Dub - Japanese , English , Arabic]", "(Japanese, German/Deutsch, English Dubs)",
+	// "[DUAL JPN PT-BR]". A "[Sub - English , Japanese]" list has none of those words. A tag that
+	// names its languages is read for them, not as dual or as an English dub (decisions/233).
+	reAudioTag    = regexp.MustCompile(`[\[(][^\[\]()]*(?:(?i:\bdub(?:bed|s)?\b|\baudio\b)|\bDUAL\b)[^\[\]()]*[\])]`)
+	reTagJapanese = regexp.MustCompile(`(?i)\b(?:japanese|jpn|jap)\b`)
+	reTagEnglish  = regexp.MustCompile(`(?i)\b(?:english|eng)\b`)
+	// reTagOtherLanguage is Portuguese or Latin American Spanish, which the subtitle reader knows by
+	// markers only. Its other markers say subtitles ("VOSTFR", "legendado") and aren't read here.
+	reTagOtherLanguage = regexp.MustCompile(`(?i)\b(?:pt[-_]?br|portuguese|português|portugues|es[-_]?la|spanish|español|espanol|castellano)\b`)
+	// reTagSub is a subtitle word inside an audio tag: "(Dual Audio, English Subs)" names its
+	// subtitles, so its languages can't be told apart from the audio's.
+	reTagSub = regexp.MustCompile(`(?i)sub(?:s|bed|titles?|titled)?\b`)
 
 	// A subtitle marker that says nothing about the languages beyond "several".
 	reMultiSub   = regexp.MustCompile(`(?i)\bmulti[-\s]?subs?\b`)
@@ -178,9 +192,13 @@ func ParseRelease(name, category string) Release {
 }
 
 // audioLanguages reads the audio markers: dual audio is Japanese and English, multi audio adds
-// "multi" (more, unnamed), a dub is English, JPN is Japanese. A "Multi-Subs" marker is about
-// subtitles and doesn't count.
+// "multi" (more languages, unnamed), a dub is English, JPN is Japanese. A "Multi-Subs" marker is
+// about subtitles and doesn't count. An audio tag that lists its languages is read for those alone
+// (audioTagLanguages), where "multi" is any language other than Japanese and English. Underscores
+// read as spaces, as for the other tags: `\b` counts "_" as a word character, so "[Dual_Audio]"
+// and "_DUAL_" read as nothing, and a dual release ranked last (decisions/233).
 func audioLanguages(name string) []string {
+	name = underscoresAsSpaces(name)
 	var out []string
 	add := func(langs ...string) {
 		for _, l := range langs {
@@ -189,6 +207,16 @@ func audioLanguages(name string) []string {
 			}
 		}
 	}
+	// The tag is taken out of the name once read, so its DUAL isn't read again as Japanese and
+	// English, nor its Dub as English: "[DUAL JPN PT-BR]" is a Portuguese dub.
+	name = reAudioTag.ReplaceAllStringFunc(name, func(tag string) string {
+		langs := audioTagLanguages(tag)
+		if len(langs) == 0 {
+			return tag
+		}
+		add(langs...)
+		return " "
+	})
 	if reDualAudio.MatchString(name) {
 		add("ja", "en")
 	}
@@ -201,6 +229,35 @@ func audioLanguages(name string) []string {
 	}
 	if reJapanese.MatchString(name) {
 		add("ja")
+	}
+	return out
+}
+
+// audioTagLanguages reads the languages an audio tag names (decisions/233): Japanese, English, and
+// "multi" for any other language, by the subtitle reader's names and capital codes
+// (subtitleLanguageList) or reTagOtherLanguage. A dual or multi audio marker in the tag keeps the
+// Japanese original: "(English Dubbed Dual Audio)" is Japanese and English. It returns nil when the
+// tag names no language, or has a sub word too: then its DUAL or Dub is read as before.
+func audioTagLanguages(tag string) []string {
+	if reTagSub.MatchString(tag) {
+		return nil
+	}
+	ja, en := reTagJapanese.MatchString(tag), reTagEnglish.MatchString(tag)
+	other := reTagOtherLanguage.MatchString(tag) || slices.ContainsFunc(subtitleLanguageMatchers, func(l subtitleLanguageMatcher) bool {
+		return l.lang != "ja" && ((l.name != nil && l.name.MatchString(tag)) || (l.bareCode != nil && l.bareCode.MatchString(tag)))
+	})
+	if !ja && !en && !other {
+		return nil
+	}
+	var out []string
+	if ja || reDualAudio.MatchString(tag) || reMultiAudio.MatchString(tag) {
+		out = append(out, "ja")
+	}
+	if en {
+		out = append(out, "en")
+	}
+	if other {
+		out = append(out, "multi")
 	}
 	return out
 }

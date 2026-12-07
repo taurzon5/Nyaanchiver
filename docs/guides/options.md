@@ -975,8 +975,10 @@ Under **Family rankings**, the BD, WEB and DVD & TV buttons pick whose own lists
 | **Audio** (`audio`) | `flac`, `dts-hd`, `truehd`, `ddp`, `dts`, `aac`, `ac3`, `mp3` | the same, not in its criteria | the same, not in its criteria |
 
 The criteria: **language** compares the audio language by the Audio language list: `dual` is a
-release with Japanese and English audio (Dual Audio, DUAL, MULTi), `en` an English dub alone, and
-`ja` every other release, the many names that don't mention audio included. It comes first, so a
+release with Japanese and English audio (Dual Audio, DUAL, MULTi, or a dub tag that lists both,
+like `[Dub - Japanese , English]`), `en` an English dub alone, and `ja` every other release, the
+many names that don't mention audio included. A tag that lists other languages is read for them:
+`[DUAL JPN PT-BR]` is Japanese and Portuguese, so it counts as `ja`. It comes first, so a
 dual-audio release wins in its family even with fewer seeders: untick it, or move it down, to let
 health decide first. **health** compares seeders in three bands (under 10, 10 to 49, 50 and more),
 **source** orders the family's own sources, **fansub** finds a group's name anywhere in the release
