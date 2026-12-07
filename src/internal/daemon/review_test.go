@@ -123,6 +123,14 @@ func (m *acceptFM) SaveAnimeSettings(id int, s files.AnimeSettings) error {
 	return nil
 }
 
+func (m *acceptFM) UpdateAnimeSettings(id int, change func(*files.AnimeSettings) bool) (files.AnimeSettings, error) {
+	s := m.settings[id]
+	if change(&s) {
+		m.settings[id] = s
+	}
+	return s, nil
+}
+
 func (m *acceptFM) UpsertEpisodes(eps []files.EpisodeStruct) error {
 	m.upserted = append(m.upserted, eps...)
 	return nil
