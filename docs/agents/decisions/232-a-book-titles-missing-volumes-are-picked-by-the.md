@@ -71,7 +71,9 @@ Tests: `TestPickBookReleases_FixedRule`, `TestPickBookReleases_Filters`, `TestWa
 
   A title that left while the app was off is not seen leaving and stays kept, the safe side. A list
   that failed to read keeps its titles ([#230](230-the-book-check-runs-right-after-each-anime-check.md)),
-  so a failure is never a departure. delete never removes a release picked by hand
+  so a failure is never a departure. Nor is a settings change: a title gone only from lists the app
+  stopped reading (a status or a username removed) left nothing
+  ([#238](238-a-title-leaves-the-reading-lists-only-when-taken.md)). delete never removes a release picked by hand
   ([#121](121-the-blacklist-deletes-what-the-daemon-downloaded.md)), and removes nothing at all under
   keep forever (`auto_delete_downloads` off, [#137](137-direct-mode-deletes-through-the-torrent-and-keep.md)).
 - **A queued book search that can't run costs nothing** ([#191](191-the-search-queue-runs-the-online-searches-on-its.md)):
@@ -98,3 +100,7 @@ Tests: `TestPickBookReleases_FixedRule`, `TestPickBookReleases_Filters`, `TestWa
 - **Acting on `book_left_list` from the record alone** (a title with downloads and no list): a title
   removed by hand, or one that left while the app was off, would be deleted.
 - **Prioritizing the automatic adds.**
+
+**Amendment (see [#238](238-a-title-leaves-the-reading-lists-only-when-taken.md)):** `book_left_list`
+acts only on a title taken off a list the app still reads. A title gone because `book_statuses` or
+a username changed is let go as under `keep`. Everything else above holds.

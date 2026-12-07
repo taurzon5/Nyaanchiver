@@ -153,12 +153,22 @@ func TestSweepCategories_Literature(t *testing.T) {
 	}
 }
 
+// leftTitle is title 7, on alice's AniList reading list as CURRENT at the last book check; cfg
+// still reads that list.
+func leftTitle(cfg *files.Config) map[int]listedBook {
+	cfg.AnilistUsernames = []string{"alice"}
+	name := "Gone"
+	return map[int]listedBook{7: {
+		Media: anilist.BookMedia{Id: 7, Format: anilist.MediaFormatManga, Title: anilist.Title{English: &name}},
+		Lists: []ReadingSource{{Account: "anilist:alice", Status: "CURRENT"}},
+	}}
+}
+
 // book_left_list follow marks a title that left the lists as added by hand; keep leaves it be.
 func TestLeftBookTitles(t *testing.T) {
 	withBookStores(t)
 	cfg := files.DefaultConfig()
-	name := "Gone"
-	prev := map[int]listedBook{7: {Media: anilist.BookMedia{Id: 7, Format: anilist.MediaFormatManga, Title: anilist.Title{English: &name}}}}
+	prev := leftTitle(cfg)
 	leftBookTitles(cfg, nil, prev, map[int]listedBook{})
 	if all, _ := bookStore.Load().All(); all[7].ByHand {
 		t.Fatal("keep: the title was followed again")
@@ -201,8 +211,7 @@ func TestLeftBookTitles_DeleteSparesHandPicks(t *testing.T) {
 	}
 	cfg := files.DefaultConfig()
 	cfg.BookLeftList = files.BookLeftDelete
-	name := "Gone"
-	prev := map[int]listedBook{7: {Media: anilist.BookMedia{Id: 7, Format: anilist.MediaFormatManga, Title: anilist.Title{English: &name}}}}
+	prev := leftTitle(cfg)
 
 	cfg.AutoDeleteDownloads = false
 	leftBookTitles(cfg, backend, prev, map[int]listedBook{})
@@ -219,6 +228,49 @@ func TestLeftBookTitles_DeleteSparesHandPicks(t *testing.T) {
 	}
 	if _, ok := bookDownloadByHash("hand1"); !ok {
 		t.Error("the hand pick's record went")
+	}
+}
+
+// A title gone from the lists only because the settings stopped reading them (a status taken out
+// of book_statuses, a username removed) left no list: book_left_list delete and follow leave it be
+// (decisions/238).
+func TestLeftBookTitles_SettingsChangeIsNoDeparture(t *testing.T) {
+	downloads := withBookStores(t)
+	backend := torrentsFake(t)
+	backend.AddCompleted("auto1", t.TempDir())
+	if err := downloads.Update(func(all map[string]files.BookDownload) error {
+		all["auto1"] = files.BookDownload{Hash: "auto1", MediaID: 7, Origin: files.BookOriginAuto}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for name, change := range map[string]func(*files.Config){
+		"status no longer read":  func(c *files.Config) { c.BookStatuses = []string{"PLANNING"} },
+		"username removed":       func(c *files.Config) { c.AnilistUsernames = []string{"bob"} },
+		"no reading list at all": func(c *files.Config) { c.BookStatuses = nil },
+	} {
+		for _, left := range []string{files.BookLeftDelete, files.BookLeftFollow} {
+			cfg := files.DefaultConfig()
+			cfg.AutoDeleteDownloads = true
+			cfg.BookLeftList = left
+			prev := leftTitle(cfg)
+			change(cfg)
+			leftBookTitles(cfg, backend, prev, map[int]listedBook{})
+			if _, in := backend.Get("auto1"); !in {
+				t.Fatalf("%s, %s: the title's book torrent was deleted", name, left)
+			}
+			if all, _ := bookStore.Load().All(); all[7].ByHand {
+				t.Fatalf("%s, %s: the title was followed by hand", name, left)
+			}
+		}
+	}
+	// Taken off a list still read: a departure.
+	cfg := files.DefaultConfig()
+	cfg.AutoDeleteDownloads = true
+	cfg.BookLeftList = files.BookLeftDelete
+	leftBookTitles(cfg, backend, leftTitle(cfg), map[int]listedBook{})
+	if _, in := backend.Get("auto1"); in {
+		t.Error("a title taken off a list still read kept its book torrent")
 	}
 }
 

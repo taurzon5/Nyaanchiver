@@ -645,7 +645,8 @@ func bookSearchStep(ctx context.Context, p StartLoopPayload, now time.Time) time
 // leftBookTitles acts on the titles that left the reading lists since the last book check
 // (book_left_list): keep does nothing (they stop being followed, their files stay), follow marks
 // them by hand, delete removes their book torrents and files. Only titles seen leaving while the app
-// runs: a title that left while it was off stays kept (decisions/232).
+// runs: a title that left while it was off stays kept (decisions/232). Only titles that left a list
+// the app still reads: one the settings stopped reading stays kept too (decisions/238).
 func leftBookTitles(configs *files.Config, backend torrents.TorrentBackend, prev, cur map[int]listedBook) {
 	store := bookStore.Load()
 	if store == nil || configs.BookLeftList == files.BookLeftKeep || configs.BookLeftList == "" {
@@ -656,7 +657,7 @@ func leftBookTitles(configs *files.Config, backend torrents.TorrentBackend, prev
 		return
 	}
 	for id, lb := range prev {
-		if _, still := cur[id]; still || all[id].ByHand {
+		if _, still := cur[id]; still || all[id].ByHand || !leftAStillReadList(configs, lb) {
 			continue
 		}
 		switch configs.BookLeftList {
@@ -679,6 +680,26 @@ func leftBookTitles(configs *files.Config, backend torrents.TorrentBackend, prev
 			}
 		}
 	}
+}
+
+// leftAStillReadList says the title was, at the last book check, on a list the app still reads the
+// same way: an account still in anilist_usernames or mal_usernames, in a status still in
+// book_statuses. Gone from such a list, the user took it off. Gone only from lists the settings
+// stopped reading (a status or a username removed), it left nothing (decisions/238).
+func leftAStillReadList(configs *files.Config, lb listedBook) bool {
+	accounts := map[string]bool{}
+	for _, u := range configs.AnilistUsernames {
+		accounts["anilist:"+u] = true
+	}
+	for _, u := range configs.MALUsernames {
+		accounts["mal:"+u] = true
+	}
+	for _, src := range lb.Lists {
+		if accounts[src.Account] && slices.Contains(configs.BookStatuses, src.Status) {
+			return true
+		}
+	}
+	return false
 }
 
 // removeBookTitleTorrents removes a title's book torrents and their files, and forgets their
