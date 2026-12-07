@@ -10,7 +10,10 @@ Nyaa is the only source. What was measured before, and why each was left out, is
 [sources.md](../agents/sources.md) ("Other sources evaluated", "AnimeTosho"):
 - **TokyoTosho:** its RSS gives no seeders, and in a 65-title measurement of old and niche anime
   it brought no live torrent the app could use. Its work sits unmerged on
-  `claude/tokyotosho-fallback-772167` (5 commits), on hold.
+  `claude/tokyotosho-fallback-772167` (5 commits), on hold. If it is ever reopened, its chat's
+  build plan was: a fallback only when Nyaa finds nothing, the swarm scraped for at least
+  `min_seeders` (and at least 1, an unknown swarm never used), one request per anime cached 24 h,
+  15 s between requests, and a `tokyotosho_fallback` setting, on by default.
 - **AnimeTosho:** a complement, not a replacement: no seeder sort, seeders cached for weeks, no
   file list for old packs.
 - **AniDex:** behind a DDoS-Guard JavaScript challenge.
