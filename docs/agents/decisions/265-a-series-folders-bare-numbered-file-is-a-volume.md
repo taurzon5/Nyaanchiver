@@ -11,7 +11,9 @@ by the span rule of [#241](241-a-picked-book-pack-takes-its-files-by-volume-a.md
 - `Title 01.cbz` in the series folder counts as volume 1 for a finished title, but not for a title
   AniList gives no volume count, not when the file is 5 MiB, and not when the folder also holds
   `Title 030.cbz` for a 12-volume title.
-- One out-of-range file stops every bare-numbered file in the folder from counting.
+- One out-of-range file stops every bare-numbered file from counting, in all the title's series
+  folders at once (one per books folder, and its placement's): they are judged together, as one
+  title's files.
 
 **Why it's right:** found in the 2026-12-07 review. With `book_count_existing`, only marked names
 (`v01`) were read, so a Komga library named `Title 01.cbz`, the way many packs name their files, was

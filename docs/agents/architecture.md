@@ -323,8 +323,9 @@ if another is already running (decisions/067). The search queue's worker takes t
 (waiting for it) for each search, so a queued search never overlaps a check; a check refused
 meanwhile (a sweep's kick, an add's local look) is kicked again when the search lets go. The user's
 download actions wait for it the same way, on their request's context, from their reads to their
-save: Get now, Find again and Download now inside their `daemon` functions, Download, Redownload
-and Replace in their API handlers (`holdCheckLockFor` → `daemon.HoldCheckLock`), so a check's final
+save: Get now, Find again, Download now, the review accept (`AcceptHeld`) and a standalone added
+with a magnet inside their `daemon` functions, Download, Redownload and Replace in their API
+handlers (`holdCheckLockFor` → `daemon.HoldCheckLock`), so a check's final
 save never takes their episode
 ([decisions/243](decisions/243-a-users-download-action-waits-for-a-running-check.md)). A check
 refused by another check gets one kicked check when that check lets go (`releaseVerification`),
