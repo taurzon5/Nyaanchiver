@@ -1462,5 +1462,9 @@ lives only there).
   opens `#/report?crash=1` on a fresh page load and only toasts in a tab that was already open (a
   route change could throw away an unsaved form). The last crash reacted to is remembered in
   `localStorage` (`aad.lastPendingCrash`)
+- **Every `localStorage` touch is caught.** Firefox with site storage blocked throws on a read, and
+  a store that read it at module load blanked the whole app: stores go through
+  `lib/utils/browserStorage.ts` and keep the value in memory when storage refuses
+  ([decisions/260](decisions/260-a-store-reads-and-writes-localstorage-only-through.md))
 - Progress comes from **one** `Stats()` per torrent, pulled only while a screen is open
   (decisions/030) — `speedHistory` and `stallTracker` don't poll on their own: the owning screen pushes them
