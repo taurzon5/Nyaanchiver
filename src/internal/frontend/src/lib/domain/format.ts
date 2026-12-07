@@ -1,5 +1,5 @@
 /**
- * `format.ts` (spec §7, Fase 2) — locale-sensitive formatting for speed, bytes, percent, ETA
+ * `format.ts` (spec §7, Phase 2) — locale-sensitive formatting for speed, bytes, percent, ETA
  * and date, in English (decisions/156: the UI dropped Portuguese). Every function takes `locale` explicitly instead of
  * reading `lib/stores/locale.ts` — that store is a Svelte `writable`, and pulling it in here
  * would be exactly the dependency `lib/domain/` is not allowed to have. Screens read
@@ -9,7 +9,7 @@
  * function here, matching the existing convention in `lib/utils/torrents.ts` (its `IDLE`
  * constant) — a plain dash needs no locale and keeps this module string-free beyond units.
  *
- * Overlap with existing helpers (documented in the Fase 2 report, not resolved here per the
+ * Overlap with existing helpers (documented in the Phase 2 report, not resolved here per the
  * brief — resolving it means editing routes/*.svelte, out of scope this phase):
  *   - `formatSpeed`/`formatPercent`/`formatEta` overlap `lib/utils/torrents.ts`'s
  *     same-named exports (those are locale-agnostic; Downloads.svelte/AnimeDetail.svelte
@@ -18,8 +18,8 @@
  *     disk-space formatter, not auto-unit; Status.svelte still imports the old one).
  *   - `formatDate` overlaps the local (unexported) `formatDate` in AnimeDetail.svelte, which
  *     just calls `.toLocaleString()` inline.
- * Consolidating each call site belongs to the screen phase that touches that file (Fase 3
- * Status, Fase 4 AnimeDetail, Fase 5 Downloads).
+ * Consolidating each call site belongs to the screen phase that touches that file (Phase 3
+ * Status, Phase 4 AnimeDetail, Phase 5 Downloads).
  */
 
 export type FormatLocale = 'en'

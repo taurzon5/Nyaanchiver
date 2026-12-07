@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { render, screen } from '@testing-library/svelte'
 import Checkbox from '../../src/components/ui/Checkbox.svelte'
 
-// The two props Fase 4 added for AnimeDetail's per-row selection. Both are easy to break
+// The two props Phase 4 added for AnimeDetail's per-row selection. Both are easy to break
 // silently: `labelHidden` must keep the accessible name (not drop the label), and
 // `indeterminate` is a DOM *property* with no HTML attribute, so it only ever works if it
 // reaches the real <input> underneath the custom box.

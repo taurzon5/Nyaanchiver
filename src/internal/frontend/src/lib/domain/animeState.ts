@@ -1,7 +1,7 @@
 import type { AnimeInfo, TorrentInfo } from '../api/client.js'
 
 /**
- * `deriveAnimeChip` (spec §7, Fase 2) — pure cascade that turns an anime + its related
+ * `deriveAnimeChip` (spec §7, Phase 2) — pure cascade that turns an anime + its related
  * torrents into ONE chip state. No Svelte, no i18n: the return value is a KEY plus the raw
  * numbers a label needs (episode number, percent, gap count), never a rendered string. This
  * is deliberate — see the module-level note below for why the boundary sits here.
@@ -9,7 +9,7 @@ import type { AnimeInfo, TorrentInfo } from '../api/client.js'
  * i18n boundary: the cascade below decides WHICH state applies (a business rule, testable
  * without a locale). Turning `AnimeChipState` into visible text ("Downloading ep. 5 · 42%",
  * "3 ep behind") is a Paraglide concern that belongs to whichever screen renders the chip
- * (Fase 3+) — it switches on `key` and interpolates `episodeNumber`/`percent`/`behindCount`
+ * (Phase 3+) — it switches on `key` and interpolates `episodeNumber`/`percent`/`behindCount`
  * into the matching message function. Baking a string in here would force this module to
  * import the message tree and make every test locale-sensitive for no reason.
  */

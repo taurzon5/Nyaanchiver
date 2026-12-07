@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Button — spec §6 (Fase 2). Three variants: `solid` (the accent, "moves the screen
+  // Button — spec §6 (Phase 2). Three variants: `solid` (the accent, "moves the screen
   // forward" action), `ghost` (neutral secondary action), `warn` (destructive/attention,
   // tinted danger — NOT a solid danger fill). `episodeActions.ts` (lib/domain/) returns one of
   // these three strings per action, so a screen can drive this component straight from that

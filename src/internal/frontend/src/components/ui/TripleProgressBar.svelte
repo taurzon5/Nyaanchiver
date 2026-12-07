@@ -1,5 +1,5 @@
 <script lang="ts">
-  // TripleProgressBar — spec §6 (Fase 2). Three ADJACENT, SUMMED segments over one track (not
+  // TripleProgressBar — spec §6 (Phase 2). Three ADJACENT, SUMMED segments over one track (not
   // overlaid): watched (--ok), downloaded (--accent), released (--warn), scaled against
   // `total`. Each segment's width is the DELTA from the previous one.
   //
