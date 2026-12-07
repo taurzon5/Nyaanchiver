@@ -83,7 +83,7 @@ test-backend: test-backend-unit test-backend-integration
 
 test-backend-unit:
 	@test -d src/internal/frontend/dist || (mkdir -p src/internal/frontend/dist && printf '<html></html>' > src/internal/frontend/dist/index.html)
-	go test ./src/tests/unit/... ./src/internal/...
+	go test ./src/tests/unit/... ./src/internal/... ./src/cmd/...
 
 test-backend-integration:
 	@bash scripts/run-integration-tests.sh
