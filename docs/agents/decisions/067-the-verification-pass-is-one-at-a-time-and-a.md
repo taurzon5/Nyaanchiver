@@ -54,6 +54,7 @@ the instant between the first's unlock and its flag reset, a check refused then 
 once: it runs at the loop's next check. That is accepted rather than more locking.
 
 **Amendment (2026-12-07, see [#243](243-a-users-download-action-waits-for-a-running-check.md)):** the user's download actions are holders too
-(Download, Redownload, Replace, the batch redownload, Find again, Get now, Download now), each
+(Download, Redownload, Replace, the batch redownload, Find again, Get now, Download now, and
+since the same day the review accept and a standalone added with a magnet), each
 waiting on its request's context; the poll went from 5 s to a second so a click waits little past
 the check's end.

@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"github.com/taurzon5/Nyaanchiver/src/internal/anilist"
@@ -147,11 +148,20 @@ var ErrReviewsUnavailable = errors.New("the review store is not available")
 // release named that way matches outright (decisions/172). The other held releases of the same
 // title leave the list with it: they match outright now, and the next pass takes them. Returns the
 // episode records written and the alias kept ("" when the anime already had it).
-func AcceptHeld(fm FileManagerInterface, backend torrents.TorrentBackend, configs *files.Config, id string) ([]files.EpisodeStruct, string, error) {
+//
+// It waits for a running check while ctx lives: the check saw the held episodes missing, so its end
+// of pass would hold the accepted release again and could point the episodes at a torrent of its
+// own (decisions/243).
+func AcceptHeld(ctx context.Context, fm FileManagerInterface, backend torrents.TorrentBackend, configs *files.Config, id string) ([]files.EpisodeStruct, string, error) {
 	s := reviewStore.Load()
 	if s == nil {
 		return nil, "", ErrReviewsUnavailable
 	}
+	unlock, ok := holdCheckLock(ctx)
+	if !ok {
+		return nil, "", ctx.Err()
+	}
+	defer unlock()
 	h, err := s.Get(id)
 	if err != nil {
 		return nil, "", err

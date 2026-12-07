@@ -175,7 +175,7 @@ func handleStandaloneAnimeAdd(server *Server) http.HandlerFunc {
 			// DownloadStandaloneAnimeWithMagnet writes the standalone id after the torrent
 			// is accepted — the handler must not write it first.
 			added, err := daemon.DownloadStandaloneAnimeWithMagnet(
-				server.FileManager, server.Torrents, config,
+				r.Context(), server.FileManager, server.Torrents, config,
 				body.MediaID, body.Magnet,
 				daemon.PickedRelease{Name: body.Name, NyaaID: body.NyaaID, SizeBytes: body.SizeBytes, Category: body.Category, Skip: body.SkipFiles},
 			)

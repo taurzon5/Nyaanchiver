@@ -3,12 +3,15 @@
 **Location:** `internal/daemon/searchqueue.go` — `holdCheckLock` (polls every second), the exported
 `HoldCheckLock`; `internal/daemon/findagain.go` — `GetEpisodeNow`, `FindAgainEpisodeNow`,
 `FindAgainAnimeNow` (take a `ctx`); `internal/daemon/standalone.go` — `DownloadStandaloneAnime`
-(Download now, takes a `ctx`); `internal/api/endpoint_episode_actions.go` — `holdCheckLockFor` in
+(Download now) and `DownloadStandaloneAnimeWithMagnet` (a standalone added with a magnet), both
+take a `ctx`; `internal/daemon/review.go` — `AcceptHeld` (takes a `ctx`);
+`internal/api/endpoint_episode_actions.go` — `holdCheckLockFor` in
 `handleDownloadEpisode`, `handleRedownloadEpisode`, `handleReplaceEpisodeWithMagnet`,
 `handleReplaceAnimeWithMagnet`; `internal/api/endpoint_episode_batch.go` —
 `handleBatchRedownloadEpisodes`; `internal/api/client.go` — those calls use `sendSlow`. Tests:
 `TestGetEpisodeNowWaitsForARunningCheck`, `TestDownloadActionsGiveUpWhenTheRequestEndsDuringACheck`,
-`TestHandleDownloadEpisode_WaitsForARunningCheck`.
+`TestHandleDownloadEpisode_WaitsForARunningCheck`, `TestAcceptHeldWaitsForARunningCheck`,
+`TestDownloadStandaloneAnimeWithMagnetWaitsForARunningCheck`.
 
 **What it looks like:** an HTTP request that blocks, for as long as a check runs, before it does
 anything; the search queue's lock taken by API handlers; a click that answers seconds late.
@@ -36,8 +39,14 @@ timeout. `holdCheckLock` polls every second (5 s before): a click waits little p
 **Known limit:** Download over an episode the check took while Download waited still adds the
 user's pick and moves the record to it, as Download over any downloaded episode does; the check's
 torrent keeps no record. Redownload and Replace remove the current download first, so they don't.
-The review accept (`AcceptHeld`) and a standalone added with a magnet don't take the lock: the
-first records only episodes held for review, and the second's anime is unknown to a running check.
+
+**Amendment (2026-12-07):** the review accept (`AcceptHeld`) and a standalone added with a magnet
+take the lock too; they were left out on the belief that a running check can't touch what they
+write. It can. A check saw the held episodes missing, so its end of pass (`syncHeld`) held the
+release the user had just accepted again, a large one with a second `approval_needed`, and a sure
+release it found for them got the records. The magnet add's anime can be the check's too: the add's
+guard reads a failed AniList fetch as "nothing tracked", and Download now, which the same guard
+lets through, already waited for that reason.
 
 **Don't "fix" by:**
 - answering "a check is running, try later" instead of waiting: the user clicked to have it now,
