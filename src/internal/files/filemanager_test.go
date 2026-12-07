@@ -437,6 +437,22 @@ func TestRekeyAnimeIDsMarksTheMediaIDs(t *testing.T) {
 	if s, err := again.LoadAnimeSettings(194829); err != nil || s == nil || s.Blacklisted == nil {
 		t.Errorf("the entry's settings under the media id = %+v, %v; want them copied", s, err)
 	}
+
+	// An id that is an entry and a media id: each media id gets its own entry's settings as they
+	// were loaded, never a copy made in the same save.
+	for id, name := range map[int]string{100: "hundred", 200: "two hundred"} {
+		if err := m.SaveAnimeSettings(id, AnimeSettings{Blacklisted: &Blacklisting{Name: name}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := m.RekeyAnimeIDs(map[int]int{100: 200, 200: 300}); err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[int]string{200: "hundred", 300: "two hundred"} {
+		if s, _ := m.LoadAnimeSettings(id); s == nil || s.Blacklisted == nil || s.Blacklisted.Name != want {
+			t.Errorf("settings of %d = %+v; want %q's", id, s, want)
+		}
+	}
 }
 
 // Only an entry-id record whose copy under the media id is alike goes; in a chain (a media id that

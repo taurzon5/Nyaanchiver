@@ -40,7 +40,8 @@ config field marks and the table doesn't (migrated by an older version) gets the
 the copies that version's upsert left, which drops only a copy AniList proves and never a file.
 
 **Amendment (2026-12-07, the search queue):** a failed account's anime don't leave the search queue
-either. `observeQueue` drops the entries of anime the check no longer tracks only when every
+either, for their episodes (the OP/ED entries, `observeOPED`'s, don't wait for a complete read
+yet). `observeQueue` drops the entries of anime the check no longer tracks only when every
 configured account's list and the download custom lists were read this pass (the same reading as
 the off-list deletion above); otherwise those entries keep their place, their wait and their
 misses until a complete check. Tests: `TestAnimeVerification_FailedAccountKeepsItsSearchQueue`,

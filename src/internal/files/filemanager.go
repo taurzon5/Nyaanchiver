@@ -1531,11 +1531,13 @@ func (m *FileManager) RekeyAnimeIDs(mediaByEntry map[int]int) (int, error) {
 			moved++
 		}
 	}
-	// In order, so two entries of one media copy the same way every run: the last one wins.
-	entries := slices.Sorted(maps.Keys(settings))
-	for _, entryID := range entries {
+	// From the settings as loaded, so a copy never feeds another (an id that is an entry and a
+	// media id), and in order, so two entries of one media copy the same way every run: the last
+	// one wins.
+	loaded := maps.Clone(settings)
+	for _, entryID := range slices.Sorted(maps.Keys(loaded)) {
 		if mediaID, ok := mediaByEntry[entryID]; ok && mediaID != entryID {
-			settings[mediaID] = settings[entryID]
+			settings[mediaID] = loaded[entryID]
 		}
 	}
 	if err := m.saveMarkedLocked(episodes, settings); err != nil {
