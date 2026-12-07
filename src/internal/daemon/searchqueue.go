@@ -655,6 +655,9 @@ func searchOneAnime(fm FileManagerInterface, backend torrents.TorrentBackend, st
 	if _, err := backend.Ensure(configs.CompletedAnimePath); err != nil {
 		return nil, err
 	}
+	// Listed BEFORE the saved episodes are read, as the check does (AnimeVerification): a torrent
+	// released in between (disable_seeding) is in this list or flagged in the records read after.
+	torrentsNow := backend.List()
 	saved, err := fm.LoadSavedEpisodes()
 	if err != nil {
 		return nil, err
@@ -672,7 +675,6 @@ func searchOneAnime(fm FileManagerInterface, backend torrents.TorrentBackend, st
 	all, _ := fm.LoadAllAnimeSettings()
 	settings := all[id]
 	searcher := animeSearcher(configs, anime, settings.MatchAliases(configs.TypedAliases)...)
-	torrentsNow := backend.List()
 	var owned shokoOwned
 	if state != nil {
 		owned = shokoOwned{episodes: state.Shoko().OwnedFor(configs, anime, settings), trackInPacks: configs.KeepsShokoPackEpisodes(settings)}

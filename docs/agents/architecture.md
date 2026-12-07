@@ -547,6 +547,8 @@ client" has to read `TorrentReleased` first: `selectEpisodes` (or the pass downl
 gone, the flag goes too). `findCoveringPack` deliberately does NOT: a released pack is not on
 disk to be adopted. The pass takes the client snapshot BEFORE loading the `downloaded_episodes` table: release writes the
 flag and then removes, so that order is what keeps a just-released episode from reading as lost.
+A queued search (`searchOneAnime`) and Download now (`DownloadStandaloneAnime`) read in the same
+order: they run beside the job queue that releases.
 
 **`retire_rain.go`** — `RetireRain`, at boot when `<data dir>/session.db` exists (an install that ran
 the built-in client): records in the library become `TorrentReleased`, unfinished ones are dropped

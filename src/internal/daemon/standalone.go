@@ -137,6 +137,9 @@ func DownloadStandaloneAnime(fm FileManagerInterface, backend torrents.TorrentBa
 	}
 	anime = withStandaloneProgress(fm, anime)
 
+	// Listed BEFORE the saved episodes are read, as the check does (AnimeVerification): a torrent
+	// released in between (disable_seeding) is in this list or flagged in the records read after.
+	torrentsNow := backend.List()
 	savedEpisodes, err := fm.LoadSavedEpisodes()
 	if err != nil {
 		return 0, fmt.Errorf("failed to load saved episodes: %w", err)
@@ -160,7 +163,6 @@ func DownloadStandaloneAnime(fm FileManagerInterface, backend torrents.TorrentBa
 	// the button do nothing for up to a day.
 	searcher := animeSearcher(configs, *anime)
 	searcher.misses = nil
-	torrentsNow := backend.List()
 	// What Shoko already has stays out, as in the pass (decisions/147); the download roots and this
 	// anime's root override, as in the pass (decisions/154).
 	all, _ := fm.LoadAllAnimeSettings()
