@@ -19,8 +19,13 @@ import (
 	"github.com/PuerkitoBio/goquery"
 )
 
-// httpGet is an indirection for http.Get so tests can replace it.
-var httpGet = http.Get
+// nyaaClient makes every Nyaa request: pages, the RSS feed and .torrent files. Its timeout covers
+// reading the body too, so a stalled response fails instead of holding the check's lock until a
+// restart, like the AniList, Shoko and webhook clients.
+var nyaaClient = &http.Client{Timeout: 30 * time.Second}
+
+// httpGet is an indirection for nyaaClient.Get so tests can replace it.
+var httpGet = func(u string) (*http.Response, error) { return nyaaClient.Get(u) }
 
 // TorrentResult is one torrent result from Nyaa
 type TorrentResult struct {
