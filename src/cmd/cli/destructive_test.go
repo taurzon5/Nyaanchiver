@@ -19,10 +19,11 @@ func TestDestructiveCommandsRequireYes(t *testing.T) {
 		{[]string{"animes", "replace-episode", "1", "2", "--magnet", "magnet:?xt=urn:btih:abc"}, "pass --yes"},
 		{[]string{"torrents", "delete", "deadbeef"}, "pass --yes (optional: --keep-data --block)"},
 		{[]string{"torrents", "skip", "deadbeef", "1"}, "pass --yes (optional: --block)"},
+		{[]string{"auth", "api-key", "--regenerate"}, "pass --yes"},
 	}
 
 	for _, tt := range commands {
-		t.Run(tt.args[0]+" "+tt.args[1], func(t *testing.T) {
+		t.Run(strings.Join(tt.args[:2], " "), func(t *testing.T) {
 			_, _, err := runCLI(t, append([]string{"--endpoint", "http://127.0.0.1:1"}, tt.args...)...)
 			if err == nil {
 				t.Fatal("expected CONFIRMATION_REQUIRED, got nil")

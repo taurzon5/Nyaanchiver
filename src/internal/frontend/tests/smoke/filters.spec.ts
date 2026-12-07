@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Page } from './fixtures'
 import { setupStatusPageMocks } from './helpers'
 
 // The Filters page (decisions/200): a filter on a list, a field set, saved whole.

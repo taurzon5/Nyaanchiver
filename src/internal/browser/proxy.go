@@ -16,7 +16,8 @@ import (
 // ProxyHandler serves KasmVNC's web client, and tunnels its WebSocket, under prefix on the app's
 // own port: the viewer never needs KasmVNC's port, which stays on 127.0.0.1 (the in-app browser
 // spec, step 1). The proxy adds KasmVNC's password itself, so the viewer is never asked for it.
-// Each tunnelled WebSocket counts as a viewer for the idle stop (decisions/187).
+// Each tunnelled WebSocket counts as a viewer for the idle stop (decisions/187). The app's guard
+// sits in front: the login, and a WebSocket opened by another site's page refused (decisions/234).
 func (m *Manager) ProxyHandler(prefix string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		t, ok := m.Target()
@@ -41,9 +42,10 @@ func (m *Manager) ProxyHandler(prefix string) http.Handler {
 			},
 			Transport: t.transport(),
 			ModifyResponse: func(resp *http.Response) error {
-				// The client is shown in a frame of the app's own page.
-				resp.Header.Del("X-Frame-Options")
-				resp.Header.Del("Content-Security-Policy")
+				// The client is shown in a frame of the app's own page, and only there: another
+				// site can't frame it to trick clicks into it (decisions/234).
+				resp.Header.Set("X-Frame-Options", "SAMEORIGIN")
+				resp.Header.Set("Content-Security-Policy", "frame-ancestors 'self'")
 				return nil
 			},
 		}

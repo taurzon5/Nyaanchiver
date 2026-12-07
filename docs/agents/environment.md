@@ -14,7 +14,8 @@ major ([decisions/227](decisions/227-the-rename-to-nyaanchiver-moves-the-old-dat
 | `DISPLAY` | — | `cmd/daemon/main.go` | Linux only. System tray icon shown only when non-empty (graphical session) |
 | `LOG_CONSOLE_LEVEL` | `warn` (production), everything (`ENVIRONMENT=dev`) | `logger/settings.go` | The lowest level written to stderr, which systemd keeps in the journal and Docker in its log file: a second copy of `daemon.log` on disk. `debug`, `info`, `warn`, `error`. `daemon.log` follows `log_level` ([decisions/225](decisions/225-the-app-writes-to-disk-only-what-it-needs-to-run.md)) |
 | `NYAANCHIVER_API_ENDPOINT` | `http://localhost:8091` | `cmd/cli/main.go` | CLI only: the daemon's address, the same as `--endpoint` |
-| `NYAANCHIVER_DATA_DIR` | — | `cmd/cli/datadir.go` | CLI only: the data folder `logs`, `logs export` and `report` read. Unset, root on Linux with no daemon data of its own reads the system service's user's folder (`systemctl show -p User nyaanchiver.service`), else the current user's ([decisions/222](decisions/222-the-log-level-is-a-config-field-applied-while-the.md)) |
+| `NYAANCHIVER_API_KEY` | — | `cmd/cli/main.go`, `cmd/cli/auth.go` | CLI only: the key for the daemon's login, the same as `--api-key`. Unset, the CLI reads `auth.json` from the data folder when the endpoint is this machine ([decisions/234](decisions/234-the-app-has-one-login-account-in-authjson-signed.md)) |
+| `NYAANCHIVER_DATA_DIR` | — | `cmd/cli/datadir.go` | CLI only: the data folder `logs`, `logs export` and `report` read, and where the CLI reads the API key (`auth.json`) for a daemon on this machine. Unset, root on Linux with no daemon data of its own reads the system service's user's folder (`systemctl show -p User nyaanchiver.service`), else the current user's ([decisions/222](decisions/222-the-log-level-is-a-config-field-applied-while-the.md)) |
 
 ## Service Overrides
 

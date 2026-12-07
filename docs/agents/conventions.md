@@ -179,6 +179,9 @@ key); no new command.
    - Validate input, respond with `JSONSuccess`/`JSONError`/`JSONInternalError`
 2. Register route in `SetupRoutes()` in `server.go`
    - `apiMux.HandleFunc("/api/v1/...", handleFeature(s))`
+   - It is behind the login and the origin check by itself (`guard`). A route that must answer
+     without a sign-in goes in `openPaths` (`api/auth.go`), and that is a change to
+     [decisions/234](decisions/234-the-app-has-one-login-account-in-authjson-signed.md)
 3. If handler needs new `FileManager` method:
    - Add method to `files.FileManager`
    - Update `FileManagerInterface` in **both** `api/server.go` and `daemon/helpers.go`

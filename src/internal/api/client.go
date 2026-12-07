@@ -21,6 +21,8 @@ import (
 type Client struct {
 	baseURL    string
 	httpClient *http.Client
+	// apiKey signs every request in through the daemon's login (decisions/234); "" sends none.
+	apiKey string
 }
 
 // APIError is a daemon envelope with success=false. The CLI JSON error uses Code and Message.
@@ -79,6 +81,9 @@ func (c *Client) doRequestWith(httpClient *http.Client, method, path string, bod
 
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
+	}
+	if c.apiKey != "" {
+		req.Header.Set(APIKeyHeader, c.apiKey)
 	}
 
 	resp, err := httpClient.Do(req)

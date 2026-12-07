@@ -78,6 +78,12 @@ func newApp() *cli.Command {
 				Destination: &apiEndpoint,
 				Sources:     cli.EnvVars(env.Names("API_ENDPOINT")...),
 			},
+			&cli.StringFlag{
+				Name:        "api-key",
+				Usage:       "API key for the daemon's login (read from the daemon's data folder when it runs on this machine)",
+				Destination: &apiKeyFlag,
+				Sources:     cli.EnvVars(env.Names("API_KEY")...),
+			},
 			&cli.BoolFlag{
 				Name:        "json",
 				Usage:       "Output the API data value as JSON",
@@ -110,6 +116,7 @@ func newApp() *cli.Command {
 			foundCommand(),
 			torrentsCommand(),
 			shokoCommand(),
+			authCommand(),
 			notificationsCommand(),
 			queuesCommand(),
 			listsCommand(),
@@ -178,7 +185,9 @@ func openCommand() *cli.Command {
 }
 
 func getClient() *api.Client {
-	return api.NewClient(apiEndpoint)
+	c := api.NewClient(apiEndpoint)
+	c.SetAPIKey(resolveAPIKey())
+	return c
 }
 
 func printCLIError(err error) {
@@ -223,7 +232,11 @@ func mapClientError(err error) error {
 	}
 	var apiErr *api.APIError
 	if errors.As(err, &apiErr) {
-		return &cliError{exitCode: 1, code: apiErr.Code, message: apiErr.Message}
+		msg := apiErr.Message
+		if apiErr.Code == "AUTH_REQUIRED" {
+			msg += " " + signInHint
+		}
+		return &cliError{exitCode: 1, code: apiErr.Code, message: msg}
 	}
 	return &cliError{exitCode: 1, code: "DAEMON_UNREACHABLE", message: err.Error()}
 }

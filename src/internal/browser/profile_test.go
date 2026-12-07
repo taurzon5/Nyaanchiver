@@ -79,11 +79,11 @@ func TestEnsureUBlock_RefusesAMismatch(t *testing.T) {
 // The add-on is the embedded files plus a config.js with the app's address; the same address gives
 // the same bytes, so Firefox doesn't reinstall it at every start.
 func TestBuildGatherAddon(t *testing.T) {
-	a, err := buildGatherAddon("http://127.0.0.1:8091")
+	a, err := buildGatherAddon("http://127.0.0.1:8091", "tok")
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, _ := buildGatherAddon("http://127.0.0.1:8091")
+	b, _ := buildGatherAddon("http://127.0.0.1:8091", "tok")
 	if !bytes.Equal(a, b) {
 		t.Error("two builds differ")
 	}
@@ -98,7 +98,7 @@ func TestBuildGatherAddon(t *testing.T) {
 		rc.Close()
 		files[f.Name] = string(data)
 	}
-	if files["config.js"] != "const APP_URL = \"http://127.0.0.1:8091\";\n" {
+	if files["config.js"] != "const APP_URL = \"http://127.0.0.1:8091\";\nconst APP_TOKEN = \"tok\";\n" {
 		t.Errorf("config.js = %q", files["config.js"])
 	}
 	var manifest struct {
@@ -130,7 +130,7 @@ func TestWriteProfile_WithoutUBlock(t *testing.T) {
 	_, done := fakeAMO(t, []byte("x"), "md5:nope")
 	defer done()
 	profile := t.TempDir()
-	ublockErr, err := writeProfile(context.Background(), profile, "http://127.0.0.1:8091", 1)
+	ublockErr, err := writeProfile(context.Background(), profile, "http://127.0.0.1:8091", "tok", 1)
 	if err != nil || ublockErr == nil {
 		t.Fatalf("err %v, ublockErr %v", err, ublockErr)
 	}

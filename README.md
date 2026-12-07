@@ -308,7 +308,9 @@ The app was called AutoAnimeDownloader before v1.0.0. Upgrading keeps everything
 
 ### Web UI
 
-Open **http://localhost:8091** in your browser.
+Open **http://localhost:8091** in your browser. The first visit asks you to create the login
+account; from another machine or with Docker it also asks for the setup code printed in the
+daemon's log ([Signing in](docs/guides/webui.md#signing-in)).
 
 - **Status** (`#/`) — daemon status, start/stop, force check, download speed, disk space, and the anime list; click an anime for its episodes and per-episode actions
 - **Add anime** (`#/add`) — search Anilist and track an anime that is in no list
@@ -330,7 +332,8 @@ nyaanchiver animes          # list monitored anime
 nyaanchiver logs --lines 50 # view recent logs
 ```
 
-See the [CLI Guide](docs/guides/cli.md) for the full reference.
+On the daemon's machine the CLI signs in by itself; from elsewhere pass `--api-key` (the web UI's
+Account page shows it). See the [CLI Guide](docs/guides/cli.md) for the full reference.
 
 ## Building from Source
 

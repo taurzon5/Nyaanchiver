@@ -156,9 +156,10 @@ A page in the sidebar (`#/habits`), hidden while the option is off and nothing i
 - **Import:** Merge or Replace. The file carries a random export id; merging the same export twice
   is refused, so picks aren't counted twice. A wrong passphrase and a damaged file give the same
   error.
-- **Caveat:** the app has no login and may serve plain HTTP on the LAN
-  ([app-login.md](../../backlog/app-login.md)); the passphrase crosses that link when typed in the
-  web UI. The page says so; the CLI on the same host avoids it.
+- **Caveat:** the app may serve plain HTTP on the LAN (its login,
+  [decisions/234](../../agents/decisions/234-the-app-has-one-login-account-in-authjson-signed.md),
+  doesn't add TLS); the passphrase crosses that link when typed in the web UI. The page says so;
+  the CLI on the same host avoids it.
 
 ### 9. API and CLI
 

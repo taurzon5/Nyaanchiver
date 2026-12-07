@@ -16,7 +16,7 @@ go build -o build/nyaanchiver ./src/cmd/cli
 ```bash
 cd src/internal/frontend
 bun install
-bun run dev    # dev server (proxies API to localhost:8091)
+bun run dev    # dev server; proxies /api and /browser/vnc to VITE_DAEMON_URL (default localhost:8091)
 bun run build  # production build (output embedded in Go binary)
 bun run check  # TypeScript type checking
 bun run i18n:compile  # recompile i18n messages (paraglide-js)

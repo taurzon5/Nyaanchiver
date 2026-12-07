@@ -73,6 +73,7 @@ folder ([decisions/218](decisions/218-app-state-lives-in-one-sqlite-database-one
 | File | Location (Linux) | Purpose |
 |------|-----------------|---------|
 | `config.json` | `~/.nyaanchiver/` | User settings (Anilist usernames, paths, intervals). Stays a file on purpose: the user reads and edits it, `config set` writes it |
+| `auth.json` | `~/.nyaanchiver/` | The login (`internal/auth`): the account's name and password hash, the API key, the session secret and who must sign in. Mode 0600. **Not** in `config.json`, so `GET /config` and `config set` never reach it. Unreadable → the daemon doesn't start; missing → no account, the setup page ([decisions/234](decisions/234-the-app-has-one-login-account-in-authjson-signed.md)) |
 | `state.db` (+ `state.db-wal`, `state.db-shm` while open) | `~/.nyaanchiver/` | Every store's records, one table per store (below), opened once per data folder by `internal/state` |
 | `<name>.migrated` | `~/.nyaanchiver/` (and `sweeps/`, `nyaa-files/`, `browser/`) | The JSON state files of a version before `state.db`, each renamed after its one-time import: the import's backup and the way back for a downgrade. Nothing reads them |
 | `daemon.log` | `~/.nyaanchiver/` | Rotating log file; the rotated ones are `daemon-<time>.log.gz` beside it, as many and as old as `log_max_files` and `log_max_age_days` keep ([decisions/222](decisions/222-the-log-level-is-a-config-field-applied-while-the.md)) |
@@ -160,6 +161,14 @@ Key endpoints:
 
 | Method | Endpoint | Handler func | File |
 |--------|----------|-------------|------|
+| `GET` | `/api/v1/health` | `handleHealth` | `endpoint_auth.go` — open (no sign-in): `{"ok":true}` and nothing else, for Docker's `HEALTHCHECK` and the installers' readiness loops ([decisions/234](decisions/234-the-app-has-one-login-account-in-authjson-signed.md)) |
+| `GET` | `/api/v1/auth/status` | `handleAuthStatus` | `endpoint_auth.go` — open: whether the account exists, whether this request is `authorized` and `via` what (`session`, `api_key`, `local`, `internal`), `local`, `setup_code_required`; `username` and `mode` only when authorized. The web UI's gate reads it. CLI `auth status` |
+| `POST` | `/api/v1/auth/setup` | `handleAuthSetup` | `endpoint_auth.go` — open while there is no account: `{username, password, setup_code}`; the code only from another machine. 201 and the session cookie; 409 `ACCOUNT_EXISTS`, 403 `INVALID_SETUP_CODE`, 429 `TOO_MANY_ATTEMPTS` (`Retry-After`). CLI `auth setup` |
+| `POST` | `/api/v1/auth/login` | `handleAuthLogin` | `endpoint_auth.go` — open: `{username, password}` → the `nyaanchiver_session` cookie (HttpOnly, SameSite=Strict, 30 days); 401 `INVALID_CREDENTIALS`, 429 `TOO_MANY_ATTEMPTS`. Web UI only: the CLI uses the API key |
+| `POST` | `/api/v1/auth/logout` | `handleAuthLogout` | `endpoint_auth.go` — open: clears the cookie. Web UI only |
+| `PUT` | `/api/v1/auth/password` | `handleAuthPassword` | `endpoint_auth.go` — `{current_password, new_password}`; the current one is needed with a session only. Signs every session out and sends the caller a new cookie. CLI `auth password` |
+| `GET/PUT` | `/api/v1/auth/settings` | `handleAuthSettings` | `endpoint_auth.go` — `mode` (`enabled`, `disabled_for_local`) and `username`. CLI `auth mode` |
+| `GET/POST` | `/api/v1/auth/api-key` | `handleAuthAPIKey` | `endpoint_auth.go` — GET reads the key, POST makes a new one. CLI `auth api-key [--regenerate]` |
 | `GET` | `/api/v1/status` | `handleStatus` | `endpoint_status.go` — there is no `torrent_client` or `torrent_client_restart` field: qBittorrent is the only client and a change to its settings applies on the next `Ensure`, with no restart. The `disk_low` threshold lives **only** on the server. It is the add-gate for a torrent of size 0: `free - reserved` against each download root's `min_free_gb` (else `min_free_disk_gb`), low when no root takes it (`daemon.DiskLow`), so the Status banner cannot disagree with what the daemon will refuse ([decisions/093](decisions/093-the-disk-guard-has-two-triggers-and-the-size-one.md)). The AniList state is written by **any** call (a pass or a frontend poll), because they all go through `sendAnilistRequest` — decisions/065 and decisions/066. `anilist.cache_saved_at` is filled in on **read**, not when the state is written: it's not a fact about AniList, it's what the banner uses to say how old the cache on screen is. `pending_crash_at` (mtime of `crash-pending.log`, `null` when there is none) is what makes the web UI offer the report screen after a crash. `latest_version`/`latest_version_url` come from `updates.Latest()` (memory, no request on read) and drive the update badge next to the version in `NavRail`/`MoreMenu` (`UpdateBadge.svelte`), read once when the shell mounts. `incomplete_disk_total`/`incomplete_disk_free` describe the `incomplete_path` drive, only when it is set and not the library's filesystem; `disk_low` covers both drives ([decisions/145](decisions/145-with-qbittorrent-a-staged-torrent-downloads-into.md)); `disks` lists every download folder's drive (`daemon.RootDisks`, decisions/154) Each `disks` entry carries `drive`, the index of the first root on the same filesystem: the Status page shows one line per drive, each folder colored by its own `low` |
 | `GET` | `/api/v1/last-check` | `handleLastCheck` | `endpoint_last_check.go` — memory only. `problems` (should have downloaded and did not) and `limits` (the config doing what it was configured to do), and `waiting` (an offline check's `awaiting_sweep`/`awaiting_search_queue`: episodes the stored sweeps lack that nothing searched Nyaa for yet, [decisions/210](decisions/210-an-episode-the-stored-sweeps-lack-is-waiting-not.md)). When `pass_error` is set all three lists come empty, because `SetLastCheckError` clears the report (decisions/082). A manual download stays out: that path returns the error on its own HTTP response |
 | `GET/PUT` | `/api/v1/config` | `handleConfig` | `endpoint_config.go` — `GET` answers the qBittorrent password and API key as `"__saved__"`, and a `PUT` carrying it keeps the saved value ([decisions/143](decisions/143-the-qbittorrent-password-and-api-key-come-back.md)); an empty `qbittorrent_url` becomes the default before that. The `PUT` always validates the qBittorrent settings (`validateQBittorrent`) and answers no `restart_required`: nothing in the config needs a restart |
@@ -658,6 +667,17 @@ gate: the API has no confirmation parameter ([decisions/104](decisions/104-yes-i
 
 Handler pattern, response envelope and the new-endpoint checklist live in
 [conventions.md](conventions.md), not here.
+
+**`auth.go` is the door, `endpoint_auth.go` the sign-in.** `SetupRoutes` puts `guard` in front of
+everything but the web UI's files: the API, `/api/v1/ws` and the in-app browser's proxy. A new
+route is closed by default; only `openPaths` answers without a sign-in. The guard first refuses a
+change or WebSocket from another site's page (`sameOrigin`), with or without the login (`Server.Auth`
+nil in most tests); then `authorize` tries, in order, the tray's internal token, the API key
+(`X-Api-Key` or `Bearer`), the session cookie, and "this machine" in `disabled_for_local`
+(`isLocalRequest`). A wrong token or key is refused, not passed on to the next way. The gathering
+add-on's token (`addonRequest`) opens `POST /browser/pages` only. **There is no CORS** anywhere:
+`corsMiddleware` is gone. The WebSocket's own origin check is off (`InsecureSkipVerify`) because
+the guard's knows reverse proxies ([decisions/234](decisions/234-the-app-has-one-login-account-in-authjson-signed.md)).
 
 **`client.go` is the HTTP client _for_ the daemon API, used by the CLI binary** (`cmd/cli`) — the
 daemon does not use it. Confusing the two leads to looking for business logic in it. There is no
@@ -1338,6 +1358,11 @@ map; one connection, so in-process transactions never fail busy) and has one `Ta
 
 ### Small packages
 
+- **`auth/`** — the login's state (`Store`) and the sign-in throttle (`Limiter`), see `auth.json`
+  above. Sessions are signed with `session_secret` and stored nowhere: `SetPassword` makes a new
+  secret, which is what signs everyone out. The setup code and the tray's internal token live in
+  memory only, made at each start ([decisions/234](decisions/234-the-app-has-one-login-account-in-authjson-signed.md))
+
 - **`datadir/`** — `Path()`: the data dir, created if missing. Not cached: it's a stat and a
   `MkdirAll`, and callers run once at boot. **`Path` moves, `Find` only looks:** when
   `.nyaanchiver` is missing and `.autoAnimeDownloader` (the name before the rename) exists, `Path`
@@ -1370,6 +1395,13 @@ map; one connection, so in-process transactions never fail busy) and has one `Ta
   is why the frontend always builds first
 
 ### `src/internal/frontend/src/` — Svelte 5
+
+**The login gate is `App.svelte`.** The shell (`AppShell`), the router and the WebSocket mount only
+once `stores/auth.ts` says the daemon authorized this browser; before that it shows
+`components/auth/Setup.svelte` (no account) or `SignIn.svelte`. A 401 `AUTH_REQUIRED` from
+`apiRequest` is not an error: it fires `AUTH_REQUIRED_EVENT`, skips the toast and the backend-health
+count, and the gate asks `/auth/status` again. The sign-in calls (`lib/api/auth.ts`) don't go
+through `apiRequest` ([decisions/234](decisions/234-the-app-has-one-login-account-in-authjson-signed.md)).
 
 There is no component library: daisyUI was removed (decisions/091). Button, modal, checkbox,
 chip and the like live in `components/ui/`; color comes from `lib/design/tokens.css`, which is the

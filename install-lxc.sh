@@ -232,8 +232,9 @@ fi
 
 # Point the app at what was just installed, through its own API (the CLI).
 if [ "$QBIT" = 1 ] || [ -n "$LIBRARY" ]; then
+	# /health answers without the login (decisions/234); a release from before it has only /status.
 	for _ in $(seq 1 30); do
-		curl -fsS -o /dev/null "$API/api/v1/status" 2>/dev/null && break
+		{ curl -fsS -o /dev/null "$API/api/v1/health" 2>/dev/null || curl -fsS -o /dev/null "$API/api/v1/status" 2>/dev/null; } && break
 		sleep 1
 	done
 	# A release from before the rename (--version) names the CLI autoanimedownloader and reads AAD_.

@@ -18,13 +18,26 @@
   import Found from "./routes/Found.svelte";
   import Browser from "./routes/Browser.svelte";
   import Gathered from "./routes/Gathered.svelte";
-  import { onDestroy } from "svelte";
+  import Account from "./routes/Account.svelte";
+  import SignIn from "./components/auth/SignIn.svelte";
+  import Setup from "./components/auth/Setup.svelte";
+  import Loading from "./components/Loading.svelte";
+  import Button from "./components/ui/Button.svelte";
+  import { authGate, refreshAuth, screenFor } from "./lib/stores/auth.js";
+  import { onDestroy, onMount } from "svelte";
   import { installUnsavedGuard } from "./lib/stores/unsavedChanges.js";
   import * as m from "./lib/i18n/messages.js";
 
   // Its capture-phase hashchange listener runs ahead of the router's bubble-phase one, so it can
   // stop a route change before the page unmounts (decisions/129).
   onDestroy(installUnsavedGuard(() => window.confirm(m.unsaved_changes_confirm())));
+
+  // The login (decisions/234): the app mounts only once the daemon says this browser may use it,
+  // so no screen fires requests, and no WebSocket opens, before the sign-in.
+  onMount(() => {
+    void refreshAuth();
+  });
+  $: screen = screenFor($authGate);
 
   // Longer paths first: svelte-spa-router walks insertion order, so `/status/:id` would
   // swallow `/status/:id/torrents` if it were registered first.
@@ -49,9 +62,25 @@
     "/browser": Browser,
     "/gathered": Gathered,
     "/report": Report,
+    "/account": Account,
   };
 </script>
 
-<AppShell>
-  <Router {routes} />
-</AppShell>
+{#if screen === "checking"}
+  <div class="flex min-h-screen items-center justify-center bg-window text-body">
+    <Loading message={m.auth_checking()} />
+  </div>
+{:else if screen === "unreachable"}
+  <div class="flex min-h-screen flex-col items-center justify-center gap-3 bg-window text-body">
+    <p class="text-copy text-danger">{m.auth_unreachable()}</p>
+    <Button on:click={() => refreshAuth()}>{m.auth_retry()}</Button>
+  </div>
+{:else if screen === "setup" && $authGate.state === "ready"}
+  <Setup codeRequired={$authGate.status.setup_code_required} />
+{:else if screen === "signin"}
+  <SignIn />
+{:else}
+  <AppShell>
+    <Router {routes} />
+  </AppShell>
+{/if}

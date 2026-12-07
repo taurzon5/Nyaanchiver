@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect } from './fixtures'
 import { setupStatusPageMocks } from './helpers.js'
 
 // The connection dot sits in the rail on every screen. It used to read a socket that only

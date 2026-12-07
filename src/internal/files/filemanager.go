@@ -1219,9 +1219,12 @@ func (m *FileManager) SaveConfigs(config *Config) error {
 // writeAtomic writes through a temp file + rename, so a reader (or a power loss mid-write) never
 // sees the file truncated. config.json is rewritten whole on every save, so a direct WriteFile
 // leaves a window where the file is half-written — that's how the old episodes file got corrupted.
+// 0600: config.json holds the qBittorrent password and API keys, and other accounts on the machine
+// have no business reading it (decisions/234). The rename keeps the temp file's mode.
 func (m *FileManager) writeAtomic(path string, data []byte) error {
 	tmpPath := path + ".tmp"
-	if err := m.fs.WriteFile(tmpPath, data, 0644); err != nil {
+	_ = m.fs.Remove(tmpPath) // a leftover from a crash keeps its old mode: WriteFile sets it only on create
+	if err := m.fs.WriteFile(tmpPath, data, 0600); err != nil {
 		return fmt.Errorf("failed to write temp file %s: %w", tmpPath, err)
 	}
 

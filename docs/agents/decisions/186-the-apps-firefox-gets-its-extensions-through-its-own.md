@@ -36,3 +36,8 @@ turns signature checking off.
 - Turning signature checking back on: the gathering add-on stops loading.
 - Writing the add-on's `.xpi` at every start unconditionally, or with the current time in the zip:
   Firefox reinstalls an add-on whose file changed.
+
+**Amendment (see [#234](234-the-app-has-one-login-account-in-authjson-signed.md)):** `config.js` also carries the add-on's token (`APP_TOKEN`),
+made once by `Manager.AddonToken` and kept in `<data>/browser/addon-token`. The add-on's bytes stay
+the same from one start to the next only because the token does: don't "fix" by making a token at
+each start, which rewrites the add-on every time.

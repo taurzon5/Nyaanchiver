@@ -21,7 +21,17 @@ const getApiBaseUrl = (): string => {
   return `${window.location.origin}/api/v1`
 }
 
-const API_BASE_URL = getApiBaseUrl()
+export const API_BASE_URL = getApiBaseUrl()
+
+/**
+ * Fired when the daemon answers "sign in first" (a session that expired, a password changed in
+ * another browser): the app goes back to the sign-in page (decisions/234, lib/stores/auth.ts).
+ */
+export const AUTH_REQUIRED_EVENT = 'nyaanchiver:auth-required'
+
+/** The daemon's answers that mean "sign in first", not "something broke". */
+const isSignInRequired = (status: number, code: string | undefined) =>
+  status === 401 && (code === 'AUTH_REQUIRED' || code === 'SETUP_REQUIRED')
 
 /** Error toasts with a Report link stay longer: 4s isn't enough to read one and decide to click. */
 const REPORT_TOAST_MS = 10000
@@ -97,6 +107,9 @@ async function apiRequest<T>(
     const data: ApiResponse<T> = await response.json()
 
     if (!response.ok) {
+      if (isSignInRequired(response.status, data.error?.code) && typeof window !== 'undefined') {
+        window.dispatchEvent(new Event(AUTH_REQUIRED_EVENT))
+      }
       throw new ApiError(
         data.error?.message || `HTTP error! status: ${response.status}`,
         data.error?.code ?? 'UNKNOWN',
@@ -108,6 +121,8 @@ async function apiRequest<T>(
     opts.onResponse?.(response)
     return data.data
   } catch (error) {
+    // Signed out: the sign-in page takes over. Not a failure to toast, nor a sign the daemon is down.
+    if (error instanceof ApiError && isSignInRequired(error.status, error.code)) throw error
     console.error('API request failed:', error)
     // Before any toast: a repeated 5xx on an endpoint with `silent: true` was INVISIBLE — the app
     // degraded silently and the user only saw frozen numbers. Backend health is counted here

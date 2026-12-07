@@ -9,6 +9,7 @@ The CLI (`nyaanchiver`) drives the daemon over the REST API. A bare
 | Flag | Env | Behavior |
 |---|---|---|
 | `--endpoint` / `--url` | `NYAANCHIVER_API_ENDPOINT` (or `AAD_API_ENDPOINT`, its name before the rename) | API URL (default `http://localhost:8091`) |
+| `--api-key` | `NYAANCHIVER_API_KEY` (or `AAD_API_KEY`) | the key for the daemon's login. Unset and the endpoint is this machine (`localhost`, `127.0.0.1`, `[::1]`), the CLI reads it from the daemon's `auth.json` in the data folder (`NYAANCHIVER_DATA_DIR`, or the system service's when run as root). A remote endpoint never gets this machine's key. See [Login](#login) |
 | `--json` | | stdout is the API `data` value (no `{success,data,error}` envelope). stderr is empty on success |
 | `--verbose` / `-v` | | verbose output. Version is `--version` |
 
@@ -21,6 +22,7 @@ Default output (no `--json`) is a human table or a one-line message.
 | success | 0 | table / message; with `--json`, the API data |
 | API / daemon error | 1 | stderr text; with `--json`, stdout `{"error":{"code":"…","message":"…"}}` using the API's `code` |
 | destructive without `--yes` | 2 | code `CONFIRMATION_REQUIRED`, message lists the flags. No stdin, no prompt |
+| not signed in | 1 | code `AUTH_REQUIRED` (no API key, or a wrong one) or `SETUP_REQUIRED` (no account yet), with how to sign in |
 | daemon unreachable | 1 | code `DAEMON_UNREACHABLE`. `report` and `report crash-ack` never take this path |
 
 ## Process
@@ -568,6 +570,41 @@ paths (Docker), map it: `config set shoko_path_map '[{"app":"/mnt/shoko-drop","s
 Each download that finishes in a folder in Shoko keeps seeding, and Shoko is asked to import it;
 any other folder takes what you download outside Shoko.
 
+## Login
+
+The web UI and the API need a sign-in ([decisions/234](../agents/decisions/234-the-app-has-one-login-account-in-authjson-signed.md)).
+The CLI is signed in by the API key (`--api-key`, above), so it has no `login` or `logout`.
+
+```bash
+nyaanchiver auth status
+echo -n "$PASSWORD" | nyaanchiver auth setup --username owner
+echo -n "$PASSWORD" | nyaanchiver auth setup --username owner --setup-code ABCD-EFGH
+echo -n "$NEW_PASSWORD" | nyaanchiver auth password
+nyaanchiver auth mode
+nyaanchiver auth mode disabled_for_local
+nyaanchiver auth api-key
+nyaanchiver auth api-key --regenerate --yes
+```
+
+- `status` (`GET /auth/status`): whether the account exists, how this CLI is signed in
+  (`api_key`, `local`) and who must sign in.
+- `setup` (`POST /auth/setup`) makes the account, once. It reads the password from standard
+  input (piped, or typed after the prompt, where it shows as you type). On the daemon's machine
+  nothing else is needed. From another one, or into a Docker container, pass `--setup-code` with
+  the code in the daemon's log, on the line that starts with "No login account yet"
+  (`docker logs <container>`). Or run the CLI inside the container: `docker exec <container>
+  nyaanchiver auth setup …` counts as the same machine.
+- `password` (`PUT /auth/password`) sets a new password from standard input and signs every
+  browser out. With the API key the current password isn't asked, which is how a forgotten one is
+  reset: run it on the daemon's machine as the daemon's user or root.
+- `mode` (`GET/PUT /auth/settings`) shows or sets who must sign in: `enabled` (everyone, the
+  default) or `disabled_for_local` (a browser or the CLI on the daemon's own machine, at
+  `localhost` or `127.0.0.1`, skips it; a request through a reverse proxy still signs in).
+- `api-key` (`GET/POST /auth/api-key`) prints the key; `--regenerate --yes` makes a new one, and
+  the old one stops working at once.
+
+An `AUTH_REQUIRED` error means the CLI sent no key or a wrong one.
+
 ## Folders
 
 ```bash
@@ -649,6 +686,7 @@ These require `--yes`. Optional flags map 1:1 onto API query params (the param n
 | `animes replace` | `--magnet` (required) |
 | `animes replace-episode` | `--magnet` (required) |
 | `books remove` | |
+| `auth api-key --regenerate` | |
 | `torrents delete` | `--keep-data` `--block` |
 
 ## Examples

@@ -27,6 +27,8 @@ import (
 type TrayManager struct {
 	shutdownChan chan struct{}
 	apiPort      string
+	// internalToken signs the tray's requests in through the app's login (decisions/234).
+	internalToken string
 }
 
 // NewTrayManager creates a new TrayManager instance (stub)
@@ -36,6 +38,9 @@ func NewTrayManager(apiPort string) *TrayManager {
 		apiPort:      apiPort,
 	}
 }
+
+// SetInternalToken gives the tray the daemon's own token, which its requests send.
+func (tm *TrayManager) SetInternalToken(token string) { tm.internalToken = token }
 
 // Start initializes and starts the tray icon (stub - does nothing)
 func (tm *TrayManager) Start() {

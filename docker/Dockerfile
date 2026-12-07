@@ -67,7 +67,7 @@ ENV ENVIRONMENT=prod
 ENV PORT=:8091
 ENV HOME=/app/data
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
-    CMD wget -qO- "http://localhost${PORT}/api/v1/status" >/dev/null || exit 1
+    CMD wget -qO- "http://localhost${PORT}/api/v1/health" >/dev/null || exit 1
 ENTRYPOINT ["/docker-entrypoint.sh"]
 CMD ["./daemon"]
 
@@ -107,7 +107,7 @@ ENV HOME=/app/data
 
 # ${PORT} already includes the colon (":8091"), so the URL becomes http://localhost:8091/...
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
-    CMD wget -qO- "http://localhost${PORT}/api/v1/status" >/dev/null || exit 1
+    CMD wget -qO- "http://localhost${PORT}/api/v1/health" >/dev/null || exit 1
 
 # Use entrypoint script
 ENTRYPOINT ["/docker-entrypoint.sh"]

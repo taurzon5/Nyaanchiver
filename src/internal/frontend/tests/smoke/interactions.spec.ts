@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect } from './fixtures'
 import { setupStatusPageMocks } from './helpers.js'
 
 test('clicking Stop Daemon calls POST /daemon/stop', async ({ page }) => {

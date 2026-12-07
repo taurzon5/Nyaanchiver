@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"github.com/taurzon5/Nyaanchiver/src/internal/auth"
 	"github.com/taurzon5/Nyaanchiver/src/internal/browser"
 	"github.com/taurzon5/Nyaanchiver/src/internal/daemon"
 	"github.com/taurzon5/Nyaanchiver/src/internal/files"
@@ -54,6 +55,9 @@ type Server struct {
 	// don't set them) answers 503 BROWSER_UNAVAILABLE.
 	Browser  *browser.Manager
 	Gathered *browser.Store
+	// Auth is the login (decisions/234). nil (tests that don't set it) leaves every route open
+	// but still refuses changes sent from another site's page.
+	Auth *auth.Store
 
 	mu                 sync.Mutex
 	currentLoopControl *daemon.LoopControl
@@ -100,6 +104,14 @@ func (s *Server) SetupRoutes() *http.ServeMux {
 
 	// API routes - apply JSON middleware only to API routes
 	apiMux := http.NewServeMux()
+	apiMux.HandleFunc("/api/v1/health", handleHealth(s))
+	apiMux.HandleFunc("/api/v1/auth/status", handleAuthStatus(s))
+	apiMux.HandleFunc("/api/v1/auth/login", handleAuthLogin(s))
+	apiMux.HandleFunc("/api/v1/auth/logout", handleAuthLogout(s))
+	apiMux.HandleFunc("/api/v1/auth/setup", handleAuthSetup(s))
+	apiMux.HandleFunc("/api/v1/auth/password", handleAuthPassword(s))
+	apiMux.HandleFunc("/api/v1/auth/settings", handleAuthSettings(s))
+	apiMux.HandleFunc("/api/v1/auth/api-key", handleAuthAPIKey(s))
 	apiMux.HandleFunc("/api/v1/status", handleStatus(s))
 	apiMux.HandleFunc("/api/v1/last-check", handleLastCheck(s))
 	apiMux.HandleFunc("/api/v1/config", handleConfig(s))
@@ -206,21 +218,24 @@ func (s *Server) SetupRoutes() *http.ServeMux {
 	apiMux.HandleFunc("/api/v1/notifications/webhooks/preview", handleNotificationWebhookPreview(s))
 	apiMux.HandleFunc("/api/v1/notifications/webhooks/{name}/test", handleNotificationWebhookTest(s))
 
+	// Every route but the static files goes through the guard: the sign-in, and the refusal of a
+	// change sent from another site's page (decisions/234).
+
 	// WebSocket route (no JSON middleware)
-	mux.HandleFunc("/api/v1/ws", s.handleWebSocket())
+	mux.Handle("/api/v1/ws", s.guard(s.handleWebSocket()))
 
 	// KasmVNC's web client and its WebSocket, for the Browser page's frame (no JSON middleware:
 	// it serves HTML and binary frames).
 	if s.Browser != nil {
-		mux.Handle(BrowserProxyPrefix, s.Browser.ProxyHandler(BrowserProxyPrefix))
+		mux.Handle(BrowserProxyPrefix, s.guard(s.Browser.ProxyHandler(BrowserProxyPrefix)))
 	}
 
 	// Apply middlewares to API routes
-	mux.Handle("/api/", ApplyMiddlewares(apiMux))
+	mux.Handle("/api/", ApplyMiddlewares(s.guard(apiMux)))
 
-	// Static files (frontend) - apply only CORS and logging, not JSON middleware
-	staticHandler := corsMiddleware(loggingMiddleware(s.handleStaticFiles()))
-	mux.Handle("/", staticHandler)
+	// Static files (frontend): open, so the sign-in page can load; only logging. No CORS anywhere:
+	// the dev server proxies the API, so no other origin needs to read it.
+	mux.Handle("/", loggingMiddleware(s.handleStaticFiles()))
 
 	return mux
 }

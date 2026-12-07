@@ -2,6 +2,9 @@ package browser
 
 import (
 	"context"
+	"crypto/rand"
+	"crypto/subtle"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net"
@@ -119,12 +122,72 @@ type Manager struct {
 	idle      *time.Timer
 	lastErr   string
 	uBlockErr string
+
+	tokenMu    sync.Mutex
+	addonToken string
 }
 
 // NewManager makes the manager. dir holds the profile and the run files (<data dir>/browser);
 // appURL is where the gathering add-on posts (http://127.0.0.1:<the app's port>).
 func NewManager(dir, appURL string, settings func() Settings) *Manager {
 	return &Manager{dir: dir, appURL: appURL, settings: settings, find: findInstall, launch: launchInstance}
+}
+
+// addonTokenFile keeps the gathering add-on's token from one start to the next, so the add-on's
+// bytes stay the same and writeIfChanged leaves it alone.
+const addonTokenFile = "addon-token"
+
+// AddonToken is the gathering add-on's key: the only thing it may do with it is
+// POST /api/v1/browser/pages (decisions/234). Made at the first browser start, in <dir>/addon-token.
+func (m *Manager) AddonToken() (string, error) {
+	m.tokenMu.Lock()
+	defer m.tokenMu.Unlock()
+	if m.addonToken != "" {
+		return m.addonToken, nil
+	}
+	path := filepath.Join(m.dir, addonTokenFile)
+	if data, err := os.ReadFile(path); err == nil && len(strings.TrimSpace(string(data))) >= 32 {
+		m.addonToken = strings.TrimSpace(string(data))
+		return m.addonToken, nil
+	}
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	token := hex.EncodeToString(b)
+	if err := os.MkdirAll(m.dir, 0o700); err != nil {
+		return "", err
+	}
+	if err := os.WriteFile(path, []byte(token+"\n"), 0o600); err != nil {
+		return "", err
+	}
+	m.addonToken = token
+	return token, nil
+}
+
+// CheckAddonToken says whether token is the add-on's. It never makes one: before the browser's
+// first start there is none, and nothing passes.
+func (m *Manager) CheckAddonToken(token string) bool {
+	if m == nil || len(token) < 32 {
+		return false
+	}
+	m.tokenMu.Lock()
+	want := m.addonToken
+	m.tokenMu.Unlock()
+	if want == "" {
+		data, err := os.ReadFile(filepath.Join(m.dir, addonTokenFile))
+		if err != nil {
+			return false
+		}
+		want = strings.TrimSpace(string(data))
+		if len(want) < 32 {
+			return false
+		}
+		m.tokenMu.Lock()
+		m.addonToken = want
+		m.tokenMu.Unlock()
+	}
+	return subtle.ConstantTimeCompare([]byte(token), []byte(want)) == 1
 }
 
 // SetOnChange registers what runs after every change of status (the WebSocket broadcast).
@@ -238,7 +301,11 @@ func (m *Manager) Start(ctx context.Context, scale float64) (Status, error) {
 			return m.failStart(fmt.Errorf("creating %s: %w", d, err))
 		}
 	}
-	ublockErr, err := writeProfile(ctx, m.profileDir(), m.appURL, scale)
+	token, err := m.AddonToken()
+	if err != nil {
+		return m.failStart(fmt.Errorf("making the gathering add-on's token: %w", err))
+	}
+	ublockErr, err := writeProfile(ctx, m.profileDir(), m.appURL, token, scale)
 	if err != nil {
 		return m.failStart(fmt.Errorf("preparing the Firefox profile: %w", err))
 	}

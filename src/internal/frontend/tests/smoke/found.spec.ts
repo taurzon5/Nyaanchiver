@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect } from './fixtures'
 import { baseConfig, makeStatusResponse, makeTorrentsResponse } from './helpers'
 
 // Found files (decisions/215): files already on disk matched to their Nyaa torrents.

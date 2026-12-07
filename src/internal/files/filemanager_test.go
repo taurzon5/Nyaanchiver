@@ -348,3 +348,24 @@ func TestEpisodesFileConcurrency(t *testing.T) {
 		}
 	})
 }
+
+// config.json holds the qBittorrent password and API keys: a save leaves it readable by the
+// daemon's user only, even over a leftover temp file from a crash (decisions/234).
+func TestSaveConfigs_FileIsPrivate(t *testing.T) {
+	dir := t.TempDir()
+	m := newTestManagerIn(t, dir)
+	path := filepath.Join(dir, "config.json")
+	if err := os.WriteFile(path+".tmp", []byte("{}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.SaveConfigs(DefaultConfig()); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if perm := info.Mode().Perm(); perm != 0o600 {
+		t.Errorf("config.json mode %o, want 600", perm)
+	}
+}

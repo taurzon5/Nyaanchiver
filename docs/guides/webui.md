@@ -10,6 +10,22 @@ The WebUI is a Svelte single-page app embedded directly in the daemon binary —
 
 After starting the daemon, open **http://localhost:8091** in your browser.
 
+### Signing in
+
+The app has a login. The first visit asks you to **create the account**: a username and a password
+(at least 8 characters). From another machine, or with the app in Docker, it also asks for the
+**setup code** printed in the daemon's log, on the line that starts with "No login account yet"
+(`docker logs <container>`, `journalctl -u nyaanchiver`), so nobody else on the network can make the
+account first. After that, every visit signs in; a sign-in lasts 30 days.
+
+The **Account** page (`/account`, under More) shows who is signed in and signs out, changes the
+password (which signs every other browser out), shows and replaces the **API key** the CLI and
+scripts send, and sets **who must sign in**: everyone (the default), or everyone but a browser on
+the daemon's own machine opened at `localhost` or `127.0.0.1`.
+
+Forgot the password? On the daemon's machine, run `nyaanchiver auth password` as the daemon's user
+or root: the CLI reads the API key there and needs no password.
+
 ## Pages
 
 ### Status (`/` or `/status`)
@@ -255,6 +271,11 @@ Real-time daemon logs over WebSocket:
 - **Export**: downloads every log, redacted, as a zip (everything on disk, the last 24 hours or the
   last 7 days) to hand over when looking for a bug. Debug lines come from Config → General → Log
   Level, which applies without a restart
+
+### Account (`/account`)
+
+The login's settings: sign out, the password, the API key, who must sign in. See
+[Signing in](#signing-in).
 
 ### Report (`/report`)
 

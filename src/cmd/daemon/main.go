@@ -23,6 +23,7 @@ import (
 	"fmt"
 	"github.com/taurzon5/Nyaanchiver/src/internal/anilist"
 	"github.com/taurzon5/Nyaanchiver/src/internal/api"
+	"github.com/taurzon5/Nyaanchiver/src/internal/auth"
 	"github.com/taurzon5/Nyaanchiver/src/internal/browser"
 	"github.com/taurzon5/Nyaanchiver/src/internal/daemon"
 	"github.com/taurzon5/Nyaanchiver/src/internal/datadir"
@@ -402,6 +403,20 @@ func main() {
 	apiServer.Librarian = librarian
 	apiServer.DataDir = dataDir
 
+	// The login (decisions/234). A file that can't be read stops the start: running without the
+	// account would offer the setup page to whoever comes first.
+	authStore, err := auth.Open(dataDir)
+	if err != nil {
+		logger.Logger.Fatal().Err(err).Msg("Failed to read the login")
+	}
+	apiServer.Auth = authStore
+	// Warn, not Info: in production only warnings reach journalctl and docker logs (decisions/225),
+	// which is where the setup page sends the user for the code.
+	if code := authStore.SetupCode(); code != "" {
+		logger.Logger.Warn().Str("setup_code", code).
+			Msg("No login account yet: open the web UI to create it. From another machine (or through Docker) it asks for this setup code")
+	}
+
 	// The in-app browser, started on demand from its page, and what its add-on gathers.
 	browserDir := filepath.Join(dataDir, "browser")
 	apiServer.Browser = browser.NewManager(browserDir, browser.AppURL(apiPort), func() browser.Settings {
@@ -473,6 +488,7 @@ func main() {
 	var trayManager *tray.TrayManager
 	if shouldShowTray() {
 		trayManager = tray.NewTrayManager(apiPort)
+		trayManager.SetInternalToken(authStore.InternalToken())
 		trayManager.Start()
 		logger.Logger.Info().Msg("System tray icon started")
 	}

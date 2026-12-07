@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Page } from './fixtures'
 import { baseConfig, setupStatusPageMocks } from './helpers'
 
 // The Lists page (decisions/199): a list's sources, picked anime and exceptions, saved whole.
