@@ -273,6 +273,32 @@ func TestHandleTorrentFailure_LeavesAFinishedPlacementAlone(t *testing.T) {
 	}
 }
 
+// A re-add of a hash that once finished keeps its placement, Completed included (decisions/136).
+// While qBittorrent fetches it again it is trying, not finished: a stall there is dropped like any
+// stall (decisions/094), and the files on disk stay for the next re-add.
+func TestHandleTorrentFailure_DropsAStalledReAddOfAFinishedHash(t *testing.T) {
+	lib := t.TempDir()
+	configs := directConfig(lib)
+	backend := torrents.NewFakeBackend()
+	backend.LibraryRoot = lib
+	path := placedOnDisk(t, backend, configs, directHash, 1)
+	if err := backend.FinalizePlacement(directHash); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := backend.Add(directMagnet); err != nil { // downloading again, at zero peers
+		t.Fatal(err)
+	}
+
+	HandleTorrentFailure(directHash, errors.New("stalled: no peers for 1h0m"), backend, &lifecycleFM{configs: &files.Config{}})
+
+	if keep, removed := backend.RemovedKeepData[directHash]; !removed || !keep {
+		t.Errorf("removed = %v, keepData = %v; want the stalled re-add dropped with its data kept", removed, keep)
+	}
+	if _, err := os.Stat(path); err != nil {
+		t.Errorf("the library file is gone: %v", err)
+	}
+}
+
 // A partial download a failure kept is re-added, and the magnet waits for its metadata with zero
 // pieces. If that stalls too, the drop keeps the files: before the metadata, zero pieces means
 // qBittorrent can't tell, not that nothing is on disk (decisions/024).

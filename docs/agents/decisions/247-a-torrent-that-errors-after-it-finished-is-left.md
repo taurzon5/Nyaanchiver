@@ -29,10 +29,23 @@ download lost the user's files three ways (review of 2026-12-07):
 - **An episode** came back through a re-add and a full recheck at best.
 
 "Finished" is qBittorrent's complete **or** the placement's `Completed` (set at organize, or at
-planning for files adopted from disk, [#215](215-a-file-already-on-disk-is-tied-to-its-nyaa.md)):
-qBittorrent stops counting a finished torrent complete when it can't see its files, and the
-placement still says it finished. A placement reopened by "Redownload missing files" or a file
-ticked again is not `Completed` while it downloads, so a failure there is a failed download again.
+planning for files adopted from disk, [#215](215-a-file-already-on-disk-is-tied-to-its-nyaa.md))
+while qBittorrent is not fetching the torrent (stopped, or gone from its list): qBittorrent stops
+counting a finished torrent complete when it can't see its files, and the placement still says it
+finished. Two cases are a download again:
+
+- **A re-add of a hash that once finished** (after a delete with `keep_data`, or a release under
+  [#119](119-disable-seeding-means-no-upload-at-all-and-a.md)) keeps its placement, `Completed`
+  included ([#136](136-direct-mode-places-a-torrent-before-the-add-and.md)). While qBittorrent
+  downloads it or fetches its metadata it is trying, so a stall there is dropped like any stall
+  ([#94](094-a-stalled-torrent-is-dropped-through-the-failure.md)), its files kept by the
+  metadata rule of #24. Pinned by `TestHandleTorrentFailure_DropsAStalledReAddOfAFinishedHash`.
+- **A placement reopened** by "Redownload missing files" or a file ticked again is not `Completed`
+  while it downloads. One window is read as finished anyway: right after the reopen, until
+  qBittorrent takes the recheck (at most `qbitRecheckGrace`), it still reports its old complete
+  state ([#140](140-redownloading-missing-files-adds-the-same-torrent.md)), and an error then
+  leaves the torrent stopped instead of dropping it. That errs toward keeping the files; the user
+  starts it again.
 
 What stays: the torrent, stopped with its error in Downloads, its files, its placement and every
 record. No `download_failed` (nothing failed to download), no drop count. The user starts it again
@@ -40,6 +53,7 @@ from Downloads, or removes it.
 
 **Don't "fix" by:** dropping a finished torrent "so the next pass re-adds and rechecks it" (the
 three losses above); forgetting the OP/ED or book record of a finished torrent on an error;
-reading "finished" from qBittorrent's progress alone (the path-map case reports it incomplete);
+reading "finished" from qBittorrent's progress alone (the path-map case reports it incomplete), or
+from the placement alone (a stalled re-add of a finished hash would never be dropped);
 restarting it automatically (an error that repeats would loop, and qBittorrent may start writing
 files it can't see again where it thinks they are).

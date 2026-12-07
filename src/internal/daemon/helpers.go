@@ -313,14 +313,21 @@ func HandleTorrentFailure(hash string, cause error, backend torrents.TorrentBack
 }
 
 // finishedTorrent reports whether the torrent finished downloading: qBittorrent counts it complete,
-// or its placement was finalized. qBittorrent stops counting a finished torrent complete when it
-// can't see its files; the placement still says it finished (decisions/247).
+// or its placement was finalized and qBittorrent is not fetching it. qBittorrent stops counting a
+// finished torrent complete when it can't see its files, and the placement still says it finished.
+// A re-add of the same hash keeps its placement, Completed included (decisions/136): while
+// qBittorrent downloads it again it is trying, and a stall there is a stall (decisions/094,
+// decisions/247).
 func finishedTorrent(backend torrents.TorrentBackend, hash string) bool {
-	if info, ok := backend.Get(hash); ok && info.Completed {
+	info, listed := backend.Get(hash)
+	if listed && info.Completed {
 		return true
 	}
-	p, ok := backend.Placement(hash)
-	return ok && p.Completed
+	p, placed := backend.Placement(hash)
+	if !placed || !p.Completed {
+		return false
+	}
+	return !listed || info.Status == torrents.StatusStopped
 }
 
 // placedDataOnDisk reports whether any wanted file of the torrent's placement is on disk, under any
