@@ -532,6 +532,11 @@ func validateDownloadRoots(roots []files.DownloadRoot, library string) string {
 		if r.Kind != "" && r.Kind != files.RootKindAnime && r.Kind != files.RootKindBooks {
 			return fmt.Sprintf("Download folder %q: the kind must be anime or books", name)
 		}
+		// While no anime folder is listed, the library is a root of that name, and RootNamed would
+		// find it before the books folder (decisions/228).
+		if r.IsBooks() && name == files.LibraryRootName {
+			return fmt.Sprintf("Books folder %q: %q is the anime library's name, give books another", name, files.LibraryRootName)
+		}
 		if r.IsBooks() && strings.TrimSpace(library) != "" && filepath.IsAbs(r.Path) {
 			lib, clean := filepath.Clean(library), filepath.Clean(r.Path)
 			if rel, err := filepath.Rel(lib, clean); err == nil && !strings.HasPrefix(rel, "..") {
