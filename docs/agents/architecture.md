@@ -871,7 +871,9 @@ to `ActiveMaxSearchPages()`. An error is only an error on page 1.
 **Every Nyaa HTML request must go through `fetchNyaaPage`** — search pages and the `/view/<id>`
 detail page alike. That is where `nyaa_request_delay_seconds` waits for the one global request
 slot (`pacing.go`, [decisions/135](decisions/135-the-nyaa-request-gap-is-one-global-slot-held.md));
-a new direct `httpGet` against Nyaa would skip the gap.
+a new direct `httpGet` against Nyaa would skip the gap. `httpGet` itself goes through `nyaaClient`,
+whose 30 s timeout covers reading the body: a Nyaa request with `http.Get` or a client of its own
+would have none, and a stalled answer would hold the check and its lock until a restart.
 
 **Episode search drops batches and movies, and the right guard is `hasMovieMarker`, not `isMovie`**
 (decisions/053) — two similar functions and only one is safe here. A long series (>100 episodes)

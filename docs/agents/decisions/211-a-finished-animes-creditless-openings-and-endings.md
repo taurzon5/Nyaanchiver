@@ -19,6 +19,7 @@ entries; `internal/daemon/placement.go` — `torrentTarget.extras`, `pruneOrphan
 `TestOrganizeTorrent_ReleasesAnOPEDTorrent`, `TestGetOPEDNow_Refusals`,
 `TestUnfinishedTorrentsOnlyOf_IncludesTheOPEDTorrent`, `TestHandleTorrentFailure_ForgetsAFailedOPEDTorrent`, `TestPruneOPED_KeepsTheFilesHandedToShoko`, `TestOrganizeOPED_RecordsTheHandOffToShoko`, `TestSearchOPED_TheButtonsAddIsTheUsers`, `TestForgetReleasedOPED`, `TestIsCreditlessOPED`,
 `TestOPEDFiles_KeepsTheAnimesSeason`, `TestScrapNyaaForOPED_QueriesAndFilters`,
+`TestScrapNyaaForOPED_TitleWithAnOPEDWord`,
 `TestPlanFiles_ExtrasGoToTheExtrasFolder`, `AnimeOPEDPanel.test.ts`.
 
 **What it looks like:** a second way to download a torrent beside the pass, which ignores the

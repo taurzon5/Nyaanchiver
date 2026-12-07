@@ -31,4 +31,5 @@ so a list costs `ceil(N/50)` per fetch. Cheap for watching lists; a big `COMPLET
 **Amendment (2026-12-07):** MyAnimeList's list (`fetchMALList`, `anilist/mal.go`) follows the same rule:
 every page until a short one, all or nothing, and a hard cap (`maxMALListPages`, 100 pages of 300)
 that errors out so a server that keeps sending full pages can't hold the pass in a loop. Pinned by
-`TestGetMALEntries_EndlessPagesFailAtTheCap`.
+`TestGetMALEntries_EndlessPagesFailAtTheCap`. The books' MAL manga list (`fetchMALMangaList`,
+`anilist/books.go`) has the same loop and no cap yet.
