@@ -155,3 +155,59 @@ func TestManualCheck_StopDuringTheCheckLeavesTheDaemonStartable(t *testing.T) {
 		t.Errorf("Start after the check = %d %s, want 200", w.Code, w.Body.String())
 	}
 }
+
+// Start pressed during a manual check with the loop stopped starts the loop instead of answering
+// "already running": the status says checking, but nothing would run the checks after this one.
+func TestManualCheck_StartDuringTheCheckStartsTheStoppedLoop(t *testing.T) {
+	entered, release := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	restoreAniList := anilist.MockAniListDo(func(_ *http.Request) (*http.Response, error) {
+		once.Do(func() { close(entered) })
+		<-release
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Body:       io.NopCloser(strings.NewReader(`{"data":{"Page":{"mediaList":[]}}}`)),
+		}, nil
+	})
+	defer restoreAniList()
+
+	tmp := t.TempDir()
+	state := daemon.NewState()
+	state.SetStatus(daemon.StatusStopped)
+	loopsStarted := 0
+	server := &Server{
+		State: state,
+		FileManager: &mockFileManager{configs: &files.Config{
+			AnilistUsernames:      []string{"testuser"},
+			CompletedAnimePath:    filepath.Join(tmp, "completed"),
+			CheckInterval:         10,
+			DownloadStatuses:      []string{"CURRENT"},
+			DownloadMediaStatuses: []string{"RELEASING"},
+		}},
+		Torrents:  torrents.NewFakeBackend(),
+		Librarian: files.NewLibrarian(files.NewOSFileSystem()),
+		StartLoopFunc: func(p daemon.StartLoopPayload) *daemon.LoopControl {
+			loopsStarted++
+			return &daemon.LoopControl{UpdateInterval: func(time.Duration) {}, Cancel: func() {}}
+		},
+	}
+
+	server.startCheck()
+	<-entered
+	w := httptest.NewRecorder()
+	handleDaemonStart(server)(w, httptest.NewRequest(http.MethodPost, "/api/v1/daemon/start", nil))
+	close(release)
+	server.waitForChecks()
+
+	if w.Code != http.StatusOK || loopsStarted != 1 {
+		t.Fatalf("Start during the check = %d %s, %d loops started; want 200 and the loop started", w.Code, w.Body.String(), loopsStarted)
+	}
+	if got := state.GetStatus(); got != daemon.StatusRunning {
+		t.Errorf("status after the check = %q, want running: the loop was started during the check", got)
+	}
+	w = httptest.NewRecorder()
+	handleDaemonStart(server)(w, httptest.NewRequest(http.MethodPost, "/api/v1/daemon/start", nil))
+	if w.Code != http.StatusBadRequest || loopsStarted != 1 {
+		t.Errorf("a second Start = %d, %d loops started; want 400 ALREADY_RUNNING and no second loop", w.Code, loopsStarted)
+	}
+}

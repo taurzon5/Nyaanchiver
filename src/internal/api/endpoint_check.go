@@ -54,10 +54,15 @@ func (server *Server) startCheck() {
 // idleStatus is the status with no check running: running while the loop is started, stopped
 // otherwise.
 func (server *Server) idleStatus() daemon.Status {
-	server.mu.Lock()
-	defer server.mu.Unlock()
-	if server.currentLoopControl != nil {
+	if server.loopStarted() {
 		return daemon.StatusRunning
 	}
 	return daemon.StatusStopped
+}
+
+// loopStarted is whether the verification loop runs, whatever the status says while a check runs.
+func (server *Server) loopStarted() bool {
+	server.mu.Lock()
+	defer server.mu.Unlock()
+	return server.currentLoopControl != nil
 }
