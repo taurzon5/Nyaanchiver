@@ -885,6 +885,12 @@ is `LastAiredEpisode` (decisions/056).
 (decisions/083): it rejects a resolution tag (`[720-1080p]`), an inverted range
 (`"Euphonium 2 - 01 ~ 13"` → `2..1`), a release year (`(2021-2022)`) and a season range (`S01-05`).
 
+**A number the title owns before the episode is neither its season nor a batch**
+([decisions/251](decisions/251-a-number-the-title-owns-before-the-episode-is.md)): "Kaiju No. 8 -
+05", "Level 99 - 05", "Part 2 - 01" and "22-7 - 05" have no season (`seasonMatch` skips the "2 - 07"
+match), and `IsBatch` counts a number pair only when it goes up, so "Mob Psycho 100 - 05" is an
+episode. "Machikado Mazoku 2 - 07" is still season 2.
+
 **`PackFileRange`** reads the range the pack actually carries from the detail-page file list, on the
 same ruler as the name (decisions/084). Min-max **skips OP/ED, `S00E`, OVA/OAD, `.5` and episode 0**; an
 isolated unmarked `total+1` drops when the AniList total is passed in; a contiguous run past the

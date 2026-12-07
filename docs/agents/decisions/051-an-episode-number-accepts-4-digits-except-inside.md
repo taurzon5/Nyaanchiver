@@ -1,6 +1,6 @@
 # 51. An episode number accepts 4 digits, except inside brackets
 
-**Location:** `nyaa/nyaa_regex.go` — `reEpisodePatterns`, `reBatchRange`, `reHasEpisode`, `reBatchPatterns`; `nyaa/nyaa.go` — `ExtractEpisodeNumber` (ceiling `< 10000`).
+**Location:** `nyaa/nyaa_regex.go` — `reEpisodePatterns`, `reBatchRange`, `reHasEpisode`, `reBatchNumberRanges` (`reBatchPatterns` until [#251](251-a-number-the-title-owns-before-the-episode-is.md) moved the number pairs out); `nyaa/nyaa.go` — `ExtractEpisodeNumber` (ceiling `< 10000`).
 
 **What it looks like:** every episode pattern uses `\d{1,4}`, except `\[(\d{1,3})\]`.
 

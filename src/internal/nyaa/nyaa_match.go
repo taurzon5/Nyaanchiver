@@ -83,7 +83,7 @@ func firstMarkerIndex(name string) int {
 		}
 	}
 	for _, p := range reSeasonPatterns {
-		if loc := p.re.FindStringIndex(name); loc != nil && (earliest == -1 || loc[0] < earliest) {
+		if loc := seasonMatch(p, name); loc != nil && (earliest == -1 || loc[0] < earliest) {
 			earliest = loc[0]
 		}
 	}
