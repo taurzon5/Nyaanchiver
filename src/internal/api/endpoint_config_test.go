@@ -778,6 +778,19 @@ func TestSaveConfig_KeepsTheSavedRankingABodyLeavesOut(t *testing.T) {
 			t.Errorf("bd languages = %v, want the null the body sent", got.Priorities.BD.Languages)
 		}
 	})
+	t.Run("a ranking under a key in other capitals is read, as the decoder reads it", func(t *testing.T) {
+		body, _ := json.Marshal(map[string]any{"completed_anime_path": library, "check_interval": 10, "episode_retry_limit": 5,
+			"Priorities": json.RawMessage(`{"web": {"fansubs": ["subsplease"]}}`)})
+		mockFM := &mockFileManager{configs: saved()}
+		w := httptest.NewRecorder()
+		handleUpdateConfig(&Server{State: daemon.NewState(), FileManager: mockFM})(w, httptest.NewRequest(http.MethodPut, "/api/v1/config", bytes.NewBuffer(body)))
+		if w.Code != http.StatusOK {
+			t.Fatalf("got %d: %s", w.Code, w.Body.String())
+		}
+		if web := mockFM.configs.Priorities.Web; !slices.Equal(web.Fansubs, []string{"subsplease"}) || !slices.Equal(web.Languages, []string{"ja", "en"}) {
+			t.Errorf("web = %+v, want the sent fansubs over the saved ranking", web)
+		}
+	})
 	t.Run("a body without priorities keeps the saved ranking", func(t *testing.T) {
 		got := put(t, "")
 		if !slices.Equal(got.Priorities.Web.Languages, []string{"ja", "en"}) || !slices.Equal(got.Priorities.BD.CriteriaOrder, []string{"language", "health"}) {

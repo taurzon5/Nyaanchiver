@@ -86,10 +86,15 @@ func handleUpdateConfig(server *Server) http.HandlerFunc {
 		}
 		// The ranking is decoded over the saved one, as PUT /config/priorities does: a list the body
 		// leaves out keeps its value. A family sent without "languages" would otherwise save null,
-		// which the next load reads as a ranking stored before that criterion (decisions/233).
+		// which the next load reads as a ranking stored before that criterion (decisions/233). The
+		// decoder finds the key, in any capitals, as it did for config.
+		var sentRanking struct {
+			Priorities json.RawMessage `json:"priorities"`
+		}
+		_ = json.Unmarshal(body, &sentRanking)
 		config.Priorities = previous.Priorities
-		if raw, ok := sent["priorities"]; ok {
-			if err := json.Unmarshal(raw, &config.Priorities); err != nil {
+		if sentRanking.Priorities != nil {
+			if err := json.Unmarshal(sentRanking.Priorities, &config.Priorities); err != nil {
 				JSONError(w, http.StatusBadRequest, "VALIDATION_ERROR", "Invalid priorities: "+err.Error())
 				return
 			}
