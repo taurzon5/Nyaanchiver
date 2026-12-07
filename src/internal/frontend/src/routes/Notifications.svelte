@@ -276,7 +276,7 @@
 <div class="max-w-2xl mx-auto space-y-6">
   <!-- Save sits in the pinned header, in reach below a long list of webhooks. -->
   <PageHeader title={(T && T.title) || ""} subtitle={(T && T.subtitle) || ""}>
-    {#if !loading}
+    {#if !loading && !loadFailed}
       <button
         type="button"
         on:click={saveNotifications}
