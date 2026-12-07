@@ -82,9 +82,10 @@ func (m *mockFileManager) SaveEpisodesToFile(episodes []files.EpisodeStruct) err
 	return nil
 }
 
-// UpsertEpisodes updates in place (matching by EpisodeID) and appends what is new, like the
-// real FileManager — a mock that simply replaced the list would make a "mark episode" test
-// pass by wiping every other episode.
+// UpsertEpisodes updates in place (matching by EpisodeKey: anime and episode) and appends what is
+// new, like the real FileManager. A mock that simply replaced the list would make a "mark episode"
+// test pass by wiping every other episode, and one matching by episode number alone overwrote
+// another anime's record, which hid the migration's leftover copies (decisions/043).
 func (m *mockFileManager) UpsertEpisodes(episodes []files.EpisodeStruct) error {
 	if m.saveEpisodesErr != nil {
 		return m.saveEpisodesErr
@@ -92,7 +93,7 @@ func (m *mockFileManager) UpsertEpisodes(episodes []files.EpisodeStruct) error {
 	for _, updated := range episodes {
 		found := false
 		for i, existing := range m.episodes {
-			if existing.EpisodeNumber == updated.EpisodeNumber {
+			if existing.Key() == updated.Key() {
 				m.episodes[i] = updated
 				found = true
 				break
@@ -904,5 +905,17 @@ func TestSaveConfig_DownloadCustomListsNeedAccountAndName(t *testing.T) {
 				t.Fatalf("got %d: %s", w.Code, w.Body.String())
 			}
 		})
+	}
+}
+
+// The mock's upsert keys a record by anime and episode, like the real FileManager: episode 1 of
+// another anime is a record of its own, not the one to overwrite.
+func TestMockUpsertEpisodesMatchesByAnimeAndEpisode(t *testing.T) {
+	m := &mockFileManager{episodes: []files.EpisodeStruct{{AnimeID: 1, EpisodeNumber: 1, EpisodeHash: "a"}}}
+	if err := m.UpsertEpisodes([]files.EpisodeStruct{{AnimeID: 2, EpisodeNumber: 1, EpisodeHash: "b"}, {AnimeID: 1, EpisodeNumber: 1, EpisodeHash: "c"}}); err != nil {
+		t.Fatal(err)
+	}
+	if len(m.episodes) != 2 || m.episodes[0].EpisodeHash != "c" || m.episodes[1].AnimeID != 2 {
+		t.Errorf("after the upsert: %+v; want anime 1's record updated and anime 2's appended", m.episodes)
 	}
 }

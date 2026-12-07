@@ -34,13 +34,15 @@ func (m *orchestrationFM) LoadSavedEpisodes() ([]files.EpisodeStruct, error) { r
 func (m *orchestrationFM) LoadConfigs() (*files.Config, error)               { return m.configs, nil }
 func (m *orchestrationFM) UpsertEpisodes(eps []files.EpisodeStruct) error {
 	m.upserted = append(m.upserted, eps)
-	// reflect the write-back so subsequent LoadSavedEpisodes sees LibraryPaths.
+	// Reflect the write-back so a later LoadSavedEpisodes sees LibraryPaths, as the real
+	// FileManager does: matched by EpisodeKey (anime and episode), and what is new appended.
 	for _, up := range eps {
-		for i := range m.saved {
-			if m.saved[i].EpisodeNumber == up.EpisodeNumber {
-				m.saved[i] = up
-			}
+		i := slices.IndexFunc(m.saved, func(ep files.EpisodeStruct) bool { return ep.Key() == up.Key() })
+		if i < 0 {
+			m.saved = append(m.saved, up)
+			continue
 		}
+		m.saved[i] = up
 	}
 	return nil
 }
@@ -856,4 +858,16 @@ func TestClearLibraryPathsAfterRootSwap(t *testing.T) {
 			t.Errorf("nothing to clear must mean no write to the episodes file, got %v", fm.upserted)
 		}
 	})
+}
+
+// The mock's upsert keys a record by anime and episode and appends what is new, like the real
+// FileManager.
+func TestOrchestrationFMUpsertMatchesByAnimeAndEpisode(t *testing.T) {
+	m := &orchestrationFM{saved: []files.EpisodeStruct{{AnimeID: 1, EpisodeNumber: 1, EpisodeHash: "a"}}}
+	if err := m.UpsertEpisodes([]files.EpisodeStruct{{AnimeID: 2, EpisodeNumber: 1, EpisodeHash: "b"}, {AnimeID: 1, EpisodeNumber: 1, EpisodeHash: "c"}}); err != nil {
+		t.Fatal(err)
+	}
+	if len(m.saved) != 2 || m.saved[0].EpisodeHash != "c" || m.saved[1].AnimeID != 2 {
+		t.Errorf("after the upsert: %+v; want anime 1's record updated and anime 2's appended", m.saved)
+	}
 }
