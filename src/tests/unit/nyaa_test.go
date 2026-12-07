@@ -2046,6 +2046,45 @@ func TestSortTorrentResults_MovieBDBeatsWEBAtTheSameResolution(t *testing.T) {
 	}
 }
 
+// A title made only of numbers is matched on its numbers, and a title with neither words nor
+// numbers matches nothing: both used to match every release (decisions/250).
+func TestTitleMatchesQuery_TitleMadeOfNumbers(t *testing.T) {
+	cases := []struct {
+		name, query string
+		want        bool
+	}{
+		{"[SubsPlease] 22-7 - 05 (1080p) [A1B2C3D4].mkv", "22/7", true},
+		{"[Group] 22-7 (2020) [BD 1080p] (Batch)", "22/7", true}, // a number the title lacks stays ignored
+		{"[Group] 009-1 - 05 (1080p)", "009-1", true},
+		{"[Erai-raws] 86 - 05 [1080p]", "86", true},
+		{"[SubsPlease] Sousou no Frieren - 05 (1080p) [A1B2C3D4].mkv", "22/7", false},
+		{"[SubsPlease] Sousou no Frieren - 05 (1080p) [A1B2C3D4].mkv", "86", false},
+		{"[SubsPlease] 22-7 - 05 (1080p) [A1B2C3D4].mkv", "86", false},
+		{"[Group] 009-1 - 05 (1080p)", "22/7", false},
+		// The title's numbers are all of it: "86 - Eighty Six" is the English title's release.
+		{"[SubsPlease] 86 - Eighty Six - 05 (1080p)", "86", false},
+		{"[SubsPlease] 86 - Eighty Six - 05 (1080p)", "86 EIGHTY-SIX", true},
+		{"[SubsPlease] Sousou no Frieren - 05 (1080p) [A1B2C3D4].mkv", "!!!", false},
+		// A title with letters is no number title, even when the matcher reads none of its words.
+		{"[Group] 100 - 05 [1080p]", "Зом 100: Список дел", false},
+		{"[Group] 2 - 05 [1080p]", "Movie 2 Special", false},
+		// A title with words still leaves the name's numbers out.
+		{"[Erai-raws] Mob Psycho 100 - 05 [1080p]", "Mob Psycho 100", true},
+	}
+	for _, c := range cases {
+		if got := nyaa.TitleMatchesQuery(c.name, c.query); got != c.want {
+			t.Errorf("TitleMatchesQuery(%q, %q) = %v, want %v", c.name, c.query, got, c.want)
+		}
+	}
+	// A title made of numbers is a title of the set, not skipped as wordless.
+	if got := (nyaa.TitleSet{Titles: []string{"22/7"}}).Verdict("[SubsPlease] 22-7 - 05 (1080p)"); got != nyaa.MatchSure {
+		t.Errorf("TitleSet{22/7}.Verdict = %v, want MatchSure", got)
+	}
+	if got := nyaa.TitleKey("22/7"); got != "22 7" {
+		t.Errorf("TitleKey(22/7) = %q, want %q", got, "22 7")
+	}
+}
+
 func TestTitleMatchesQuery_AcceptsCorrectTorrents(t *testing.T) {
 	tests := []struct {
 		torrent string
@@ -2395,6 +2434,7 @@ func TestExtractSeason_TitleNumberBeforeTheEpisode(t *testing.T) {
 		{"[Group] NieR Automata Ver1.1a Cour 2 - 05 [1080p]", 0},
 		{"[SubsPlease] 22-7 - 05 (1080p)", 0},
 		{"[Group] 009-1 - 05 (1080p)", 0},
+		{"[Erai-raws] 86 - 05 [1080p]", 0},
 		// A bare number that isn't the title's is still the season.
 		{"Machikado Mazoku 2 - 07", 2},
 		{"[Erai-raws] Hibike! Euphonium 2 - 01 ~ 13 [1080p]", 2},

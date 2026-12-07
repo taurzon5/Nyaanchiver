@@ -61,9 +61,8 @@ func (s matchScore) better(o matchScore) bool {
 
 // bestScore walks the same attempts as titleMatchesQuery (the cut name, then each second-attempt
 // candidate, each retried without an optional "x") and keeps the closest.
-func bestScore(torrentName string, queryTokens []string, xOptional bool) matchScore {
-	name := partsOf(torrentName)
-	attempts := append([][]string{name.cut}, name.alts...)
+func bestScore(torrentName string, queryTokens, titleNumbers []string, xOptional bool) matchScore {
+	attempts := partsOf(torrentName).attempts(titleNumbers)
 	isX := func(t string) bool { return t == "x" }
 	bareQuery := slices.DeleteFunc(slices.Clone(queryTokens), isX)
 	var best matchScore
@@ -99,8 +98,11 @@ func titleVerdict(torrentName, query string, band unsureBand) MatchVerdict {
 		}
 		return MatchNone
 	}
-	queryTokens := q.cut
-	if band.holds(bestScore(torrentName, queryTokens, xJoinerOptional(query, queryTokens))) {
+	queryTokens, titleNumbers := q.queryWords()
+	if len(queryTokens) == 0 {
+		return MatchNone
+	}
+	if band.holds(bestScore(torrentName, queryTokens, titleNumbers, xJoinerOptional(query, queryTokens))) {
 		return MatchUnsure
 	}
 	return MatchNone
@@ -116,7 +118,7 @@ type TitleSet struct {
 }
 
 // Verdict is the best verdict of a name over the set. A title with no word the matcher reads (a
-// synonym in Cyrillic or Greek) is skipped: titleMatchesQuery would take it as matching anything.
+// synonym in Cyrillic or Greek) is skipped: it matches nothing (decisions/250).
 func (ts TitleSet) Verdict(name string) MatchVerdict {
 	best := MatchNone
 	for _, title := range ts.Titles {
@@ -173,7 +175,9 @@ func (ts TitleSet) withoutTitleGroup(name string) (string, bool) {
 }
 
 func hasMatchWords(title string) bool {
-	return len(extractTitleTokens(title)) > 0 || len(cjkTitleTokens(title)) > 0
+	p := partsOf(title)
+	words, _ := p.queryWords()
+	return len(words) > 0 || len(p.cjk) > 0
 }
 
 // ReleaseTitle is a release name's title part, readable: the name cut at its first marker, without
@@ -200,7 +204,10 @@ func ReleaseTitle(name string) string {
 	return strings.Trim(strings.Join(strings.Fields(t), " "), " -–|:~")
 }
 
-// TitleKey is what two titles are compared by: their title words, in order, both scripts.
+// TitleKey is what two titles are compared by: their title words, in order, both scripts; for a
+// title made only of numbers, its numbers (decisions/250).
 func TitleKey(title string) string {
-	return strings.Join(append(extractTitleTokens(title), cjkTitleTokens(title)...), " ")
+	p := partsOf(title)
+	words, _ := p.queryWords()
+	return strings.Join(slices.Concat(words, p.cjk), " ")
 }

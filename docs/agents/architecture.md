@@ -887,9 +887,10 @@ is `LastAiredEpisode` (decisions/056).
 
 **A number the title owns before the episode is neither its season nor a batch**
 ([decisions/251](decisions/251-a-number-the-title-owns-before-the-episode-is.md)): "Kaiju No. 8 -
-05", "Level 99 - 05", "Part 2 - 01" and "22-7 - 05" have no season (`seasonMatch` skips the "2 - 07"
-match), and `IsBatch` counts a number pair only when it goes up, so "Mob Psycho 100 - 05" is an
-episode. "Machikado Mazoku 2 - 07" is still season 2.
+05", "Level 99 - 05", "Part 2 - 01", "22-7 - 05" and "[Erai-raws] 86 - 05" (a number that opens
+the name is the title) have no season (`seasonMatch` skips the "2 - 07" match), and `IsBatch` counts
+a number pair only when it goes up, so "Mob Psycho 100 - 05" is an episode. "Machikado Mazoku 2 -
+07" is still season 2.
 
 **`PackFileRange`** reads the range the pack actually carries from the detail-page file list, on the
 same ruler as the name (decisions/084). Min-max **skips OP/ED, `S00E`, OVA/OAD, `.5` and episode 0**; an
@@ -976,6 +977,10 @@ A name with **no** marker (a whole-series release, old anime mostly) gets a seco
 own, `unmarkedCandidates`: its `|` segments and each `(…)`/`{…}` group with title words, one at a
 time; DVD-era tags (and "H.264", "10-bit" glued) are no title words, in every attempt and query
 ([decisions/171](decisions/171-a-name-with-no-episode-marker-gets-a-second.md)).
+A plain number is never a title word, except for a title with no letter at all ("22/7", "86"): it is
+matched on its numbers, and any other title with nothing to match matches **no** release, never
+every release
+([decisions/250](decisions/250-a-title-made-only-of-numbers-is-matched-on-its.md)).
 
 **`nyaa_regex.go`** is package-level precompiled regex, so it is not recompiled inside a
 per-torrent loop. `videoExtEpisodeRegexp` is the one builder (from `videoExtensions` at init).

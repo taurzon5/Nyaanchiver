@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -147,6 +148,47 @@ func TestOfflineScopeJudgesStoredRows(t *testing.T) {
 	got, _ = ScrapNyaa(Scope{Category: CategoryEnglish, TrustedOnly: true}.WithOffline(o), "Sousou no Frieren", 5, nil, nil)
 	if len(got) != 1 || !got[0].Trusted {
 		t.Fatalf("trusted only: %v", torrentSummaries(got))
+	}
+}
+
+// A title made only of numbers ("22/7", "86") is matched on those numbers. With no title word it
+// used to match every stored row of the day, so another anime's episode 5 was a sure match
+// (decisions/250).
+func TestOfflineSearchOfANumberTitleTakesOnlyItsRows(t *testing.T) {
+	restore := MockNyaaHttpGet(func(string) (*http.Response, error) {
+		t.Fatal("an offline search went online")
+		return nil, nil
+	})
+	defer restore()
+	now := time.Now()
+	o := NewOffline([]Row{
+		row(1, "[SubsPlease] Sousou no Frieren - 05 (1080p) [AAAA].mkv", now),
+		row(2, "[SubsPlease] 22-7 - 05 (1080p) [BBBB].mkv", now),
+		row(3, "[SubsPlease] Dandadan - 05 (1080p) [CCCC].mkv", now),
+		row(4, "[Erai-raws] 86 - 05 [1080p][Multiple Subtitle]", now),
+		row(5, "[Group] 22-7 (2020) - 05 [1080p]", now),
+	})
+	for title, want := range map[string][]string{
+		"22/7": {"[SubsPlease] 22-7 - 05 (1080p) [BBBB].mkv", "[Group] 22-7 (2020) - 05 [1080p]"},
+		"86":   {"[Erai-raws] 86 - 05 [1080p][Multiple Subtitle]"},
+		// No word and no number: nothing to match on, so nothing matches.
+		"!!!": nil,
+	} {
+		got, err := ScrapNyaaForAnime(EnglishScope.WithOffline(o), title, []int{5}, nil, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var names []string
+		for _, r := range got {
+			if !r.Unsure {
+				names = append(names, r.Name)
+			}
+		}
+		slices.Sort(names)
+		slices.Sort(want)
+		if !slices.Equal(names, want) {
+			t.Errorf("%q: got %q, want %q", title, names, want)
+		}
 	}
 }
 

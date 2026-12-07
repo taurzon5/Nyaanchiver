@@ -2,7 +2,7 @@
 
 **Location:** `internal/nyaa/nyaa_match.go` — `secondAttemptCandidates`, `unmarkedCandidates`,
 `reCurlyGroup`, the old-release entries of `titleTechnicalTokens`, `reMatchVersion`,
-`reMatchFrameSize`, `reCodecSplit`/`reBitSplit` in `titleTokens`. Pinned by
+`reMatchFrameSize`, `reCodecSplit`/`reBitSplit` in `titleWords` (behind `titleTokens`). Pinned by
 `TestTitleMatchesQuery_OldUnmarkedReleases` (`src/tests/unit/nyaa_test.go`); measured with
 `TestMatchReplayFlips` (`live_match_measure_test.go`).
 

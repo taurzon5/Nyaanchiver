@@ -121,9 +121,10 @@ var (
 
 	// reTitleNumberBefore is what, right before a bare number, makes it the title's own number and
 	// not a season (decisions/251): a word that numbers the thing it follows ("Kaiju No. 8", "Level
-	// 99", "Part 2", which ExtractPart reads, "Cour 2", a part too per decisions/010), or another
-	// number it is joined to ("22/7", "009-1", "Ver1.1").
-	reTitleNumberBefore = regexp.MustCompile(`(?i)(?:\b(?:no|nr|part|cour|level|lvl?|vol)\.?\s*|#\s*|\d[-/.])$`)
+	// 99", "Part 2", which ExtractPart reads, "Cour 2", a part too per decisions/010), another
+	// number it is joined to ("22/7", "009-1", "Ver1.1"), or nothing but the group tag: a season
+	// follows a title, and a number that opens the name is the title ("86 - 05").
+	reTitleNumberBefore = regexp.MustCompile(`(?i)(?:\b(?:no|nr|part|cour|level|lvl?|vol)\.?\s*|#\s*|\d[-/.])$|^\s*(?:\[[^\]]*\]\s*|\([^)]*\)\s*)?$`)
 
 	// reCourMarker is "Cour N" as a place to CUT a torrent name (firstMarkerIndex), not as a
 	// season: a cour is a part (decisions/010, ExtractPart reads it). It used to sit in

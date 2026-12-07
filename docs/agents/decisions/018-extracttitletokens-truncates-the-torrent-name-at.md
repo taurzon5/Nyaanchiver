@@ -1,6 +1,6 @@
 # 18. `extractTitleTokens` truncates the torrent name at the first episode/season marker before tokenizing
 
-**Location:** `internal/nyaa/nyaa_match.go` — `truncateAtFirstMarker`, `reLeadingBracket`, called at the top of `extractTitleTokens`.
+**Location:** `internal/nyaa/nyaa_match.go` — `truncateAtFirstMarker`, `reLeadingBracket`, called at the top of `extractTitleTokens`, which `partsOf` (`name_cache.go`) runs once per name.
 
 **What it looks like:** Tokenizing only the substring before the first `S01E05`/`- 05`/`Episode 3`-style marker, and separately stripping a leading `[Group]`/`(Group)` tag, instead of just tokenizing the whole torrent name. Looks like it would drop legitimate title words.
 
@@ -16,3 +16,8 @@ Japanese markers (`第01話`, `#547`); this Latin cut is unchanged and doesn't u
 **Amendment (see #171):** the "stray split tokens like `h` from `H 264`" example no longer holds:
 `titleTokens` glues "H.264", "x 265" and "10-bit" into the known tag. The cut stays justified by the
 other examples.
+
+**Amendment (see [#250](250-a-title-made-only-of-numbers-is-matched-on-its.md)):** the plain numbers the tokenizer drops
+are kept apart (`titleWords`): a title made only of numbers ("22/7", "86") is matched on them, and
+the name gets back only the numbers that title has. A title with words is cut and tokenized as
+above.

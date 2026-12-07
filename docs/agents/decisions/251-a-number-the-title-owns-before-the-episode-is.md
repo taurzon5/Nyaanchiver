@@ -8,8 +8,8 @@ the title-number cases of `TestIsBatch_DetectsBatchTorrents`, `TestNyaaModule_Ha
 and `TestNyaaModule_NieRCour2_CourTreatedAsPart` (`src/tests/unit/nyaa_test.go`).
 
 **What it looks like:** the "2 - 07" and "2 EP07" season patterns skip a match when a word like
-`No.`, `Level`, `Part` or `Cour`, or another number joined by `-`, `/` or `.`, comes right before the
-number, and walk on to the next match. The three batch patterns made of two numbers moved out of
+`No.`, `Level`, `Part` or `Cour`, another number joined by `-`, `/` or `.`, or nothing but the
+group tag comes right before the number, and walk on to the next match. The three batch patterns made of two numbers moved out of
 `reBatchPatterns` and count only a pair that goes up, scanned by hand instead of with `FindAll`.
 
 **Why it's right:** a number right before ` - NN` is often the title's own, and both readers took it
@@ -22,13 +22,16 @@ for something else (review of 2026-12-07):
 | `Mob Psycho 100 - 05` | a batch `100 - 05` | the episode search drops batches ([#53](053-episode-search-drops-batches-and-movies-and-uses.md)) |
 | `Mushoku Tensei - … Part 2 - 01` | season 2 | the first season's second cour dropped all of Erai-raws' releases |
 | `22-7 - 05`, `009-1 - 05` | season 7, season 1 | a title made of numbers lost its episodes |
+| `[Erai-raws] 86 - 05` | season 86 | the same, for a title that is one number |
 
 - **Skip the match, keep the pattern.** "Machikado Mazoku 2 - 07" and "Hibike! Euphonium 2 - 01 ~ 13"
   ([#83](083-the-pack-names-range-is-the-first-plausible-match.md)) are still season 2: a bare number is the season unless what precedes it says it
   numbers something else. The words are the ones that number the thing they follow; `Part` and
   `Cour` number a part, which `ExtractPart` reads, and a cour was already never a season
-  ([#10](010-cour-n-treated-as-part-n-not-as-a-distinct-concept.md)). The same skip moves
-  `firstMarkerIndex`'s cut past the title's number, so "22-7" keeps both of its numbers.
+  ([#10](010-cour-n-treated-as-part-n-not-as-a-distinct-concept.md)). A season follows a title, so
+  a number that opens the name, after the group tag only, is the title. The same skip moves
+  `firstMarkerIndex`'s cut past the title's number, so "22-7" keeps both of its numbers for the
+  title match ([#250](250-a-title-made-only-of-numbers-is-matched-on-its.md)).
 - **A range goes up.** `batchRange` already threw away an inverted pair ([#83](083-the-pack-names-range-is-the-first-plausible-match.md)); `IsBatch`
   now does the same, so `100 - 05` and `99 - 05` are a title number and an episode. A real batch
   range always goes up.
