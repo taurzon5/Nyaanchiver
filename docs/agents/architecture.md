@@ -601,7 +601,9 @@ blocked list, API routes.
 
 **Trap:** `SaveEpisodesToFile` only **appends** the new ones and **silently discards** an update to
 an existing id (decision 27). To rewrite a record — for example to write `LibraryPaths` after
-organizing — use `UpsertEpisodes`.
+organizing — use `UpsertEpisodes`. To change a record's anime id, which is part of its key, use
+`RekeyEpisodes`: an upsert would add the record beside the old one
+([decisions/043](decisions/043-an-animes-identity-is-mediaid-status-is-a-per.md)).
 
 **`FileManagerInterface` is declared twice**, in `api/server.go` and `daemon/helpers.go`. A new
 method on `files.FileManager` → update **both** (see `conventions.md`).
