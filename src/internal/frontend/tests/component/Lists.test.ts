@@ -86,3 +86,14 @@ describe('Lists page', () => {
     await waitFor(() => expect(client.deleteList).toHaveBeenCalledWith('kids'))
   })
 })
+
+// A list set from the CLI can hold an anime twice: the page still renders (a keyed each threw on
+// the duplicate key and the page stayed blank).
+describe('Lists page with repeated members', () => {
+  it('renders a list that holds an anime twice', async () => {
+    vi.mocked(client.getLists).mockResolvedValue([kids({ members: [21, 21, 154587] })])
+    render(Lists)
+    await screen.findByText('Kids')
+    expect(screen.getAllByText('One Piece').length).toBeGreaterThanOrEqual(2)
+  })
+})
