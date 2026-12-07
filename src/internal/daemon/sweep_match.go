@@ -126,7 +126,7 @@ func (c *checkRows) waitRows(wait time.Duration) pool {
 		c.wait = c.sweep
 		if s := sweepStore.Load(); s != nil {
 			if rows, readAt, err := s.Recent(c.now.Add(-2*sweepRematchWindow - wait)); err == nil {
-				c.wait = newPool(rows, readAt)
+				c.wait = newPool(animeRows(rows), readAt)
 			}
 		}
 	})

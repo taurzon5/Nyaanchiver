@@ -16,7 +16,8 @@
 
 Tests: `TestDownloadBook_KomgaLayout`, `TestDownloadBook_NeedsABooksFolder`,
 `TestBookDownload_Hooks`, `TestPlanFiles_BooksGoFlatIntoTheSeriesFolder`, `TestSearchBookReleases`,
-`TestBookFiles_OneFormatPerVolume`, `TestBookFiles_Kind`, `TestBooks_DownloadNeedsABooksFolder`,
+`TestBookFiles_OneFormatPerVolume`, `TestBookFiles_OneFormatPerVolumeAcrossFolders`,
+`TestBookFiles_FormatsKeepTheOtherKindsDefaults`, `TestBookFiles_Kind`, `TestBooks_DownloadNeedsABooksFolder`,
 `TestBooksDownload`.
 
 **What it looks like:**
@@ -67,8 +68,11 @@ Novels/<Series>/`, one Komga library per kind.
 **The release, and its files:**
 - **The kind comes from the file list** (`BookFiles`, measured: 155 of 160 translated releases).
   A video, an audiobook (until build step 9) or nothing to take is refused.
-- **One format per volume**: files that differ only by extension are one volume, and the most
-  preferred format the release has is taken (`book_formats`). Covers and metadata files are not.
+- **One format per volume**: files whose names differ only by extension are one volume, and the
+  most preferred format the release has is taken (`book_formats`; a kind it doesn't list keeps its
+  defaults, and case doesn't matter). A name that numbers its book is compared without its folder
+  (a pack may keep `EPUB/` and `PDF/` apart); one that doesn't keeps it, the folder then being the
+  volume (`Vol 1/Title.epub`, `Vol 2/Title.pdf`). Covers and metadata files are not taken.
 - **Literature has category names of its own** (`literature-english`…), never the anime ones. An
   unknown anime category reads as `1_2`, and `nyaa_sections` must not accept a books name.
 - **The anime ignore list and ranking don't judge book rows.**
@@ -89,3 +93,7 @@ so book torrents share the app's category untagged.
 - **Searching books through the anime scopes**, or adding the Literature codes to `categoryCodes`.
 - **Pinning a book series with `pinSeriesDir`.**
 - **Handing a book torrent to Shoko.**
+
+**Amendment (see [#240](240-with-books-off-nothing-downloads-on-its-own-but-a.md)):** a release picked
+by hand, and a title's search now, download with `books_enabled` off too: the switch starts the
+app's own book machinery, not the hand actions.

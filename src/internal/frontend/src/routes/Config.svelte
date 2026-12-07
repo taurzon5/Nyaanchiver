@@ -186,7 +186,8 @@
     const roots = [...(config.download_roots ?? [])];
     if (!hasAnimeRows(roots) && config.completed_anime_path?.trim()) {
       roots.push({ name: "library", path: config.completed_anime_path.trim() });
-      libraryRow = 0;
+      // After any books folders: the library row is the one just pushed, not the list's first.
+      libraryRow = roots.length - 1;
     }
     roots.push({ name: "", path: "" });
     config.download_roots = roots;

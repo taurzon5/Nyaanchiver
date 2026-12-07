@@ -1675,6 +1675,8 @@
       }
     }
   ],
+  "procurement_reason_op_ed": "openings and endings",
+  "procurement_reason_book": "book",
   "procurement_more": "and {count} more (nyaanchiver search-queue)",
   "procurement_period_day": "day",
   "procurement_period_week": "week",

@@ -185,4 +185,22 @@ describe('Config — the library among the download folders', () => {
     expect(screen.getAllByTestId('download-root')).toHaveLength(3)
     expect((document.getElementById('download_root_path_1') as HTMLInputElement).value).toBe('/mnt/anime')
   })
+  it('marks the library row added after a books folder, never the books folder (decisions/228)', async () => {
+    vi.mocked(client.getConfig).mockResolvedValue(structuredClone({
+      ...saved,
+      download_roots: [{ name: 'manga', path: '/mnt/books', kind: 'books' }],
+    }) as never)
+    render(Config)
+    await flush()
+    await fireEvent.click(screen.getByRole('button', { name: 'Add Folder' }))
+    await flush()
+    const rows = screen.getAllByTestId('download-root')
+    expect(rows[0].querySelector('[data-testid="download-root-library"]')).toBeNull()
+    expect(rows[1].querySelector('[data-testid="download-root-library"]')).not.toBeNull()
+    await fireEvent.input(document.getElementById('download_root_name_2') as HTMLInputElement, { target: { value: 'hdd' } })
+    await fireEvent.input(document.getElementById('download_root_path_2') as HTMLInputElement, { target: { value: '/mnt/hdd/anime' } })
+    await fireEvent.submit(document.querySelector('form') as HTMLFormElement)
+    await flush()
+    expect(client.updateConfig).toHaveBeenCalledWith(expect.objectContaining({ completed_anime_path: '/mnt/anime' }))
+  })
 })

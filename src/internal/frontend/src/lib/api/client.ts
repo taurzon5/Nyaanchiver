@@ -745,11 +745,13 @@ export interface SweepStatus {
 }
 
 export interface SearchQueueEntry {
+  /** An AniList MANGA id for a book entry, an anime id otherwise. */
   media_id: number
   name: string
   joined_at: string
-  reason: 'new' | 'missing'
-  episodes: number[]
+  reason: 'new' | 'missing' | 'op_ed' | 'book'
+  /** The missing episodes; null for the OP/ED and book entries (decisions/211, decisions/232). */
+  episodes: number[] | null
   misses?: number
   retry_at?: string
   last_search_at?: string

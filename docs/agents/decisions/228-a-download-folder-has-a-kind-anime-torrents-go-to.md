@@ -13,6 +13,7 @@
   hint, the Shoko lines); `components/AnimeRootPicker.svelte`.
 
 Tests: `TestRoots_BooksFoldersNeverTakeAnime`, `TestUpdateConfig_BooksFolderStaysOutOfTheLibrary`,
+`TestUpdateConfig_BooksFolderIsNeverNamedLibrary`,
 `TestPutAnimeSettings_Root`, and the `Config.roots` and `AnimeRootPicker` component tests.
 
 Amends [#154](154-several-download-roots-each-placement-records-its.md).
@@ -39,6 +40,10 @@ Every anime caller of `Roots()` (`availableRoots`, so `rootOrder`, the disk budg
   Books are torrents in the same qBittorrent, and they use the same incomplete folder.
 - **A books folder is not the library, nor inside it, nor around it.** Jellyfin or Shoko scanning
   the library would read `Manga/` as a show. Next to it is fine.
+- **A books folder is never named `library`** (`validateDownloadRoots`). While no anime folder is
+  listed, `Roots()` holds the library under that name, and `RootNamed` (so a title's own folder)
+  would find it before the books folder. Refused always, not only while no anime folder is listed:
+  removing the last anime folder would bring the clash back.
 - **The anime folder override names an anime folder only.** The per-anime picker leaves books
   folders out.
 - **`kind` absent is anime.** Every folder saved before the field keeps its meaning, and the

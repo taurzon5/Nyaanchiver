@@ -301,16 +301,17 @@ type Config struct {
 	// decisions/154.
 	DownloadRoots []DownloadRoot `json:"download_roots"`
 	// BooksEnabled turns books on (the books spec, section 11): the reading lists are read, the titles
-	// checked and their volumes downloaded. Off by default. Titles can be added by hand either way;
-	// nothing downloads while it is off.
+	// checked and their volumes downloaded. Off by default. Titles can be added by hand either way, and
+	// nothing downloads on its own while it is off; a release picked by hand or a title's search now
+	// still does (decisions/240).
 	BooksEnabled bool `json:"books_enabled"`
 	// BookStatuses are the reading-list statuses whose titles are followed, on AniList's MANGA list
 	// and MAL's manga list, as download_statuses for anime. Empty reads no reading list: only the
 	// titles added by hand are followed.
 	BookStatuses []string `json:"book_statuses"`
 	// BookFormats are the formats wanted per kind ("manga", "light_novel"), preferred first: a release
-	// with a volume in several formats takes the first one listed (the books spec, section 2). Empty
-	// is nyaa.DefaultBookFormats.
+	// with a volume in several formats takes the first one listed (the books spec, section 2). A kind
+	// it doesn't list takes nyaa.DefaultBookFormats'; case doesn't matter.
 	BookFormats map[string][]string `json:"book_formats,omitempty"`
 	// BookReadVolumes downloads the volumes already read too (the default: it's a library); false
 	// takes only those past the reading progress (the lowest across the lists the title is on).

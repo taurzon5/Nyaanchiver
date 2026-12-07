@@ -66,3 +66,7 @@ rather than guessed.
 - **Keeping the number in the title** so that `Dementia 21` reads right. Every chapter release
   would then be titled `One Piece 1150` and match no AniList title. The caller puts the number back
   when the AniList title ends with it.
+
+**Amendment (see [#241](241-a-picked-book-pack-takes-its-files-by-volume-a.md)):** the parser still
+reads a file name alone. A pack's file `Title 04.cbz` comes out unmarked, and the fixed rule reads
+it as volume 4 only because the pack's name already gave the span it falls in.

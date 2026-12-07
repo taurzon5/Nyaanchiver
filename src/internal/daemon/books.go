@@ -134,6 +134,14 @@ type bookCheckResult struct {
 
 var lastBookCheck atomic.Pointer[bookCheckResult]
 
+// listsReadInFull says the last book check read every reading list, so a title on none of them is
+// surely on none: false before the first book check, and after one where a list failed to read
+// (decisions/239). An empty MAL manga list counts as read (decisions/230).
+func listsReadInFull() bool {
+	r := lastBookCheck.Load()
+	return r != nil && r.Err == ""
+}
+
 // listedBooks is the last book check's titles; none before the first one or with books off.
 func listedBooks() map[int]listedBook {
 	if r := lastBookCheck.Load(); r != nil {

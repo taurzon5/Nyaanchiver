@@ -13,6 +13,7 @@
     getSearchQueue,
     getSweep,
     runSweep,
+    type SearchQueueEntry,
     type SearchQueueStatus,
     type SweepStatus,
   } from "../lib/api/client.js";
@@ -55,6 +56,20 @@
     timer = setInterval(() => void load(), POLL_MS);
   });
   onDestroy(() => clearInterval(timer));
+
+  // Only an episode search carries episodes: the OP/ED and book entries send none (null).
+  function reasonLabel(e: SearchQueueEntry): string {
+    switch (e.reason) {
+      case "new":
+        return m.procurement_reason_new();
+      case "op_ed":
+        return m.procurement_reason_op_ed();
+      case "book":
+        return m.procurement_reason_book();
+      default:
+        return m.procurement_reason_missing({ count: e.episodes?.length ?? 0 });
+    }
+  }
 
   function rel(iso: string | null | undefined): string {
     return iso ? formatRelative(Date.parse(iso), now, $locale ?? "en") : "";
@@ -122,10 +137,16 @@
 
   {#if waiting > 0 && queue}
     <ul class="mt-2.5 space-y-0.5 border-t border-divider pt-2" data-testid="procurement-entries">
-      {#each queue.entries.slice(0, 5) as e (e.media_id)}
+      <!-- An anime can wait for an episode search and its OP/ED search at once (decisions/211). -->
+      {#each queue.entries.slice(0, 5) as e (e.reason + ":" + e.media_id)}
         <li class="flex justify-between gap-2 text-caption">
-          <a href={"#/status/" + e.media_id} class="truncate text-heading hover:underline">{e.name}</a>
-          <span class="shrink-0 font-mono text-subtle">{e.reason === "new" ? m.procurement_reason_new() : m.procurement_reason_missing({ count: e.episodes.length })}</span>
+          {#if e.reason === "book"}
+            <!-- A MANGA id: no anime page holds it. -->
+            <span class="truncate text-heading">{e.name}</span>
+          {:else}
+            <a href={"#/status/" + e.media_id} class="truncate text-heading hover:underline">{e.name}</a>
+          {/if}
+          <span class="shrink-0 font-mono text-subtle">{$locale && reasonLabel(e)}</span>
         </li>
       {/each}
       {#if waiting > 5}
