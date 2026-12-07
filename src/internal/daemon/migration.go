@@ -97,27 +97,15 @@ func MigrateAnimeIDsToMedia(fm FileManagerInterface) error {
 		time.Sleep(migrateAnimeIDsThrottle)
 	}
 
-	// Copied before the records move: a copy is harmless to repeat, and the move below is the
-	// migration's last step, the one that marks it done. The old keys stay in the settings file:
-	// there is no removal in the interface and an orphan settings entry does not get in the way.
-	for entryID, s := range settings {
-		mediaID, ok := mediaByEntry[entryID]
-		if !ok || mediaID == entryID {
-			continue
-		}
-		if err := fm.SaveAnimeSettings(mediaID, s); err != nil {
-			return fmt.Errorf("anime id migration: failed to rewrite settings for anime %d: %w", mediaID, err)
-		}
-	}
-
 	// Moved, not upserted: the anime id is part of a record's key, so an upsert under the media id
 	// would leave the entry-id record beside it, and the first pass would delete that one with its
-	// library file while the moved one still said the episode was there. One save, with the mark
-	// that the migration is done (decisions/263): a failure leaves nothing half moved, and nothing
-	// moved unmarked.
-	rewritten, err := fm.RekeyEpisodes(mediaByEntry)
+	// library file while the moved one still said the episode was there. One save of the records,
+	// the settings copied to the media ids and the mark that the migration is done
+	// (decisions/263): a failure leaves nothing half moved, and nothing moved or copied unmarked,
+	// which a retry would read as entry ids.
+	rewritten, err := fm.RekeyAnimeIDs(mediaByEntry)
 	if err != nil {
-		return fmt.Errorf("anime id migration: failed to rewrite episodes: %w", err)
+		return fmt.Errorf("anime id migration: failed to rewrite episodes and settings: %w", err)
 	}
 	keepConfigMark(fm, configs)
 

@@ -163,7 +163,8 @@ Change an anime's `AnimeSettings` with `UpdateAnimeSettings(id, change)`, never 
 then `SaveAnimeSettings`: the pair lets a blacklist, an alias and a settings save that overlap undo
 each other, since each writes back the whole struct it read. `change` runs under the file manager's
 lock and returns false to write nothing. Keep slow work (qBittorrent calls) outside it.
-`SaveAnimeSettings` stays for writing a whole set at once (the anime-id migration).
+`SaveAnimeSettings` writes a whole set at once; the anime-id migration, its last caller, now copies
+the settings inside `RekeyAnimeIDs`, in the same save as the records (decisions/263).
 
 ## CLI stays at parity with the API
 

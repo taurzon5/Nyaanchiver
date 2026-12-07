@@ -413,9 +413,9 @@ func TestUpdateAnimeSettings_NoChangeWritesNothing(t *testing.T) {
 	}
 }
 
-// The anime-id migration's move and its mark are one save: the mark is there exactly when the
-// records moved, and a fresh manager reads it (decisions/263).
-func TestRekeyEpisodesMarksTheMediaIDs(t *testing.T) {
+// The anime-id migration's move, its settings copy and its mark are one save: a fresh manager reads
+// the mark and the copied settings (decisions/263).
+func TestRekeyAnimeIDsMarksTheMediaIDs(t *testing.T) {
 	dir := t.TempDir()
 	m := newTestManagerIn(t, dir)
 	if marked, err := m.AnimeIDsAreMediaIDs(); err != nil || marked {
@@ -424,11 +424,18 @@ func TestRekeyEpisodesMarksTheMediaIDs(t *testing.T) {
 	if err := m.SaveEpisodesToFile([]EpisodeStruct{{AnimeID: 488911345, EpisodeNumber: 1, EpisodeHash: "h", DownloadDate: time.Now()}}); err != nil {
 		t.Fatal(err)
 	}
-	if moved, err := m.RekeyEpisodes(map[int]int{488911345: 194829}); err != nil || moved != 1 {
-		t.Fatalf("RekeyEpisodes = %d, %v", moved, err)
+	if err := m.SaveAnimeSettings(488911345, AnimeSettings{Blacklisted: &Blacklisting{Name: "Show"}}); err != nil {
+		t.Fatal(err)
 	}
-	if marked, err := newTestManagerIn(t, dir).AnimeIDsAreMediaIDs(); err != nil || !marked {
+	if moved, err := m.RekeyAnimeIDs(map[int]int{488911345: 194829}); err != nil || moved != 1 {
+		t.Fatalf("RekeyAnimeIDs = %d, %v", moved, err)
+	}
+	again := newTestManagerIn(t, dir)
+	if marked, err := again.AnimeIDsAreMediaIDs(); err != nil || !marked {
 		t.Errorf("after the move, marked = %v, %v; want true", marked, err)
+	}
+	if s, err := again.LoadAnimeSettings(194829); err != nil || s == nil || s.Blacklisted == nil {
+		t.Errorf("the entry's settings under the media id = %+v, %v; want them copied", s, err)
 	}
 }
 

@@ -41,12 +41,17 @@ func (m *animeIDMigrationFM) SaveConfigs(c *files.Config) error {
 func (m *animeIDMigrationFM) LoadSavedEpisodes() ([]files.EpisodeStruct, error) {
 	return m.episodes, nil
 }
-func (m *animeIDMigrationFM) RekeyEpisodes(newIDs map[int]int) (int, error) {
+func (m *animeIDMigrationFM) RekeyAnimeIDs(mediaByEntry map[int]int) (int, error) {
 	moved := 0
 	for i, ep := range m.episodes {
-		if id, ok := newIDs[ep.AnimeID]; ok && id != ep.AnimeID {
+		if id, ok := mediaByEntry[ep.AnimeID]; ok && id != ep.AnimeID {
 			m.episodes[i].AnimeID = id
 			moved++
+		}
+	}
+	for entryID, s := range m.settings {
+		if mediaID, ok := mediaByEntry[entryID]; ok && mediaID != entryID {
+			m.settings[mediaID] = s
 		}
 	}
 	m.mediaIDsMarked = true

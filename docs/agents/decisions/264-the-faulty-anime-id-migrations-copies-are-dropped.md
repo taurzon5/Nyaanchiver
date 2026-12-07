@@ -38,8 +38,8 @@ What goes, and only that:
 - **The records only.** The record that stays has the same files and torrent, so nothing becomes
   unreferenced: the orphan sweep keeps the torrent's files, and no file is deleted.
 - **`DropMigrationCopies` checks again under the file manager's lock,** in the same transaction
-  as the mark: a record changed since the scan stays. A chain (an id that is an entry of one pair
-  and the media id of another) stays whole.
+  as the mark: a record changed since the scan stays, and so does one with no torrent hash. A
+  chain (an id that is an entry of one pair and the media id of another) stays whole.
 
 What stays: a pair AniList can't prove (an entry deleted since, a private list), logged with its
 ids under `unsure`. The mark is written anyway, so the repair doesn't ask AniList again every pass.

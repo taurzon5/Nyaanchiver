@@ -4,12 +4,11 @@
 - `internal/state/table.go` — `SaveTogether`, `TableRows` (`Save` is `SaveTogether` of one
   table).
 - `internal/files/filemanager.go` — the `anime_ids` table (`animeIDsFileName`, `animeIDMark`),
-  `saveEpisodesMarkedLocked`, `RekeyEpisodes` (marks too, also with nothing to move),
-  `AnimeIDsAreMediaIDs`.
-- `internal/daemon/migration.go` — `MigrateAnimeIDsToMedia` (reads the mark first; settings copied
-  before the records move), `keepConfigMark`.
+  `saveMarkedLocked`, `RekeyAnimeIDs` (moves the records, copies the settings and marks, also with
+  nothing to move), `AnimeIDsAreMediaIDs`.
+- `internal/daemon/migration.go` — `MigrateAnimeIDsToMedia` (reads the mark first), `keepConfigMark`.
 
-Tests: `TestSaveTogetherIsOneTransaction` (`state`), `TestRekeyEpisodesMarksTheMediaIDs`
+Tests: `TestSaveTogetherIsOneTransaction` (`state`), `TestRekeyAnimeIDsMarksTheMediaIDs`
 (`files`), `TestMigrateAnimeIDsToMedia_ConfigSaveFailureLeavesTheMoveMarked`,
 `TestMigrateAnimeIDsToMedia_FreshConfigDoesNotMigrateAgain` (`daemon/migration_test.go`).
 
@@ -18,7 +17,7 @@ Refines [#43](043-an-animes-identity-is-mediaid-status-is-a-per.md)'s migration 
 
 **What it looks like:** a one-row table, `anime_ids`, holding `{"media_ids": true}`, next to a
 config field (`anime_ids_are_media_ids`) that says the same thing. The migration ignores the config
-field when the table is marked, and sets the field again when it was lost. `RekeyEpisodes` with
+field when the table is marked, and sets the field again when it was lost. `RekeyAnimeIDs` with
 nothing to move still saves.
 
 **Why it's right:** found in the review of 2026-12-07. The migration moved the records in state.db
@@ -36,9 +35,11 @@ So the mark lives with the records, and the two are written in one SQLite transa
 (`SaveTogether`, which [#218](218-app-state-lives-in-one-sqlite-database-one-row-per.md)'s one
 database per folder was for): the records never move without it, and nothing in config.json can
 undo it.
-- **The order:** resolve every entry, copy the settings (harmless to repeat), then move the records
-  with the mark, the commit point. The config field comes last; a failure to save it is logged, not
-  returned.
+- **One save:** resolve every entry, then move the records, copy the settings to the media ids and
+  write the mark in one transaction (`RekeyAnimeIDs`), the commit point. The settings are in it
+  too: copied before an unmarked failure, the retry would read the copied media-id keys as entries
+  and write their settings (a blacklist, say) onto a stranger's anime. The config field comes last;
+  a failure to save it is logged, not returned.
 - **The config field is kept,** set again when it is off and the table is marked: a version from
   before the mark reads only the field.
 - **An install the field marks and the table doesn't** was migrated by a version before the mark,
@@ -49,7 +50,8 @@ undo it.
 
 **Not covered:** a config.json broken on the very first start of this version, before the table was
 ever marked, and then started fresh: the field is off and the table empty, so the migration runs
-on media ids. The window is one start; afterwards the table holds.
+on media ids. The window lasts until this version's migration (or repair, which waits on AniList
+when there are copies to prove) first succeeds; afterwards the table holds.
 
 **Don't "fix" by:**
 - Marking done in config.json alone, or before the records move: see the two cases above, and a

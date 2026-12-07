@@ -40,7 +40,7 @@ type mockFileManagerForEpisodes struct {
 	savedEpisodes      []files.EpisodeStruct
 	settings           map[int]files.AnimeSettings
 	upsertErr          error
-	// mediaIDsMarked is the anime_ids mark RekeyEpisodes and DropMigrationCopies write.
+	// mediaIDsMarked is the anime_ids mark RekeyAnimeIDs and DropMigrationCopies write.
 	mediaIDsMarked bool
 }
 
@@ -50,7 +50,7 @@ func (m *mockFileManagerForEpisodes) LoadSavedEpisodes() ([]files.EpisodeStruct,
 	return m.savedEpisodes, nil
 }
 func (m *mockFileManagerForEpisodes) SaveEpisodesToFile([]files.EpisodeStruct) error { return nil }
-func (m *mockFileManagerForEpisodes) RekeyEpisodes(newIDs map[int]int) (int, error) {
+func (m *mockFileManagerForEpisodes) RekeyAnimeIDs(newIDs map[int]int) (int, error) {
 	moved := 0
 	for i, ep := range m.savedEpisodes {
 		if id, ok := newIDs[ep.AnimeID]; ok && id != ep.AnimeID {
