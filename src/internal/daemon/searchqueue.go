@@ -586,9 +586,9 @@ func runQueuedSearch(ctx context.Context, p StartLoopPayload, configs *files.Con
 	}
 }
 
-// HoldCheckLock is holdCheckLock for the API's own download actions (Download, Redownload): they
-// wait for a running check, whose final save would otherwise point the episode at the check's own
-// torrent and orphan theirs (decisions/243).
+// HoldCheckLock is holdCheckLock for the API's own download actions (Download, Redownload, Replace,
+// the batch redownload): they wait for a running check, whose final save would otherwise point the
+// episode at the check's own torrent and orphan theirs (decisions/243).
 func HoldCheckLock(ctx context.Context) (unlock func(), ok bool) { return holdCheckLock(ctx) }
 
 // holdCheckLock takes verificationMu for the search queue's worker and the user's download actions

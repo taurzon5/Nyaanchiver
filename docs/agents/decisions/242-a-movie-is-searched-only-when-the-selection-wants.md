@@ -32,6 +32,13 @@ A re-upload was never an upgrade path: the old torrent was orphaned, not replace
 downloaded release with a better one is Find again's job (decisions/208), and the automatic upgrade
 the `upgrade` airing pick names is step 7's, not built yet (decisions/192).
 
+**Not covered:** Find again (`FindAgainAnimeNow`) still takes episode 1 for any movie whose list is
+empty, a watched one included: the user's click asks for it. Two readers still use
+`anilist.EpisodeList` and so don't see the made-up episode: the anime page's episode list
+(`api/endpoint_anime_episodes.go`) and a new anime's local look (`withinStoredWindow`, which for
+such a movie takes the stored sweep's movie rows instead of leaving it to the online search, against
+[#194](194-an-anime-the-app-hasnt-seen-gets-a-local-look.md)); both are older than this entry and were left for a decision.
+
 **Don't "fix" by:**
 - searching a movie every pass "to catch a better release": without the selection it downloads
   again what the user has or watched, and orphans the first torrent;

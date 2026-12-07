@@ -24,3 +24,7 @@
 - Reintroducing a synthetic `EpisodeID` "to not touch on-disk state" (see (c)).
 - Trying to convert the old `blocked_episodes` (see (d)).
 - Making the list start at `Progress + 1` without the walk-back (see (e)).
+
+**Amendment (2026-12-07, see [#242](242-a-movie-is-searched-only-when-the-selection-wants.md)):** the pass and the debug run read
+`daemon.episodeList`, which is this list plus, for a movie AniList lists no episode for, an aired
+episode 1, so the movie goes through the selection like any episode.
