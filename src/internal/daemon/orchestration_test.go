@@ -782,7 +782,7 @@ func TestClearLibraryPathsAfterRootSwap(t *testing.T) {
 			},
 		}
 
-		if cleared := clearLibraryPathsAfterRootSwap(fm, t.TempDir()); cleared != 1 {
+		if cleared := clearLibraryPathsAfterRootSwap(fm, t.TempDir(), nil); cleared != 1 {
 			t.Errorf("cleared = %d, want 1: library_missing tells the user how many will be redownloaded", cleared)
 		}
 
@@ -800,12 +800,37 @@ func TestClearLibraryPathsAfterRootSwap(t *testing.T) {
 		}
 	})
 
+	// The swap is the library's: a record whose files are in another download folder, which
+	// didn't move, keeps its paths, or the pass searches it again (decisions/154).
+	t.Run("records in another download folder are left alone", func(t *testing.T) {
+		library, other := t.TempDir(), t.TempDir()
+		inLibrary := filepath.Join(library, "Show", "E01.mkv")
+		elsewhere := filepath.Join(other, "Other", "E01.mkv")
+		fm := &orchestrationFM{
+			saved: []files.EpisodeStruct{
+				{AnimeID: 1, EpisodeNumber: 1, EpisodeHash: "1111111111111111111111111111111111111111", LibraryPaths: []string{inLibrary}},
+				{AnimeID: 2, EpisodeNumber: 2, EpisodeHash: "2222222222222222222222222222222222222222", LibraryPaths: []string{elsewhere}, TorrentReleased: true},
+			},
+		}
+		configs := directConfig(library)
+		configs.DownloadRoots = []files.DownloadRoot{{Name: "library", Path: library}, {Name: "other", Path: other}}
+
+		clearLibraryPathsAfterRootSwap(fm, library, untouchedRoots(configs))
+
+		if paths := fm.saved[0].LibraryPaths; len(paths) != 0 {
+			t.Errorf("the library's record kept %v", paths)
+		}
+		if got := fm.saved[1]; len(got.LibraryPaths) != 1 || !got.TorrentReleased {
+			t.Errorf("a record in another download folder was cleared: %+v", got)
+		}
+	})
+
 	t.Run("records with nothing organized are left alone", func(t *testing.T) {
 		fm := &orchestrationFM{
 			saved: []files.EpisodeStruct{{EpisodeNumber: 1, EpisodeHash: "8888888888888888888888888888888888888888"}},
 		}
 
-		if cleared := clearLibraryPathsAfterRootSwap(fm, t.TempDir()); cleared != 0 {
+		if cleared := clearLibraryPathsAfterRootSwap(fm, t.TempDir(), nil); cleared != 0 {
 			t.Errorf("cleared = %d, want 0", cleared)
 		}
 

@@ -173,7 +173,7 @@ func AnimeVerification(ctx context.Context, fileManager FileManagerInterface, st
 	// Latched by Ensure, here or in an earlier manual-download call: the folder the backend
 	// was bound to is gone, so the records pointing into it must go too.
 	if backend.ConsumeRootSwap() {
-		refetched := clearLibraryPathsAfterRootSwap(fileManager, configs.CompletedAnimePath)
+		refetched := clearLibraryPathsAfterRootSwap(fileManager, configs.CompletedAnimePath, untouchedRoots(configs))
 		// A released OP/ED torrent's files were in that library too (decisions/211).
 		forgetReleasedOPED(backend)
 		// Even with nothing cleared: an empty library that vanished is still a folder that vanished,
@@ -533,9 +533,13 @@ outer:
 // edge-triggered — Ensure reports the swap once, then rewrites the marker, so this runs a
 // single time per swap and can never become the resurrection loop #29 guards against.
 //
+// The swap is the library's alone: a record whose files all lie in one of the untouched download
+// roots (untouchedRoots) keeps its paths and flags, or the pass would search it again while its
+// files sit where they were (decisions/154).
+//
 // Returns how many of the cleared records are from hardlink mode: the episodes that will be
 // downloaded again.
-func clearLibraryPathsAfterRootSwap(fileManager FileManagerInterface, completedPath string) int {
+func clearLibraryPathsAfterRootSwap(fileManager FileManagerInterface, completedPath string, untouched []string) int {
 	saved, err := fileManager.LoadSavedEpisodes()
 	if err != nil {
 		logger.Logger.Warn().Err(err).Msg("Root swap: failed to load saved episodes; library records left untouched")
@@ -546,6 +550,9 @@ func clearLibraryPathsAfterRootSwap(fileManager FileManagerInterface, completedP
 	var stale []files.EpisodeStruct
 	for _, ep := range saved {
 		if len(ep.LibraryPaths) == 0 && !ep.TorrentReleased {
+			continue
+		}
+		if inUntouchedRoot(ep.LibraryPaths, untouched) {
 			continue
 		}
 		ep.LibraryPaths = nil
@@ -572,6 +579,32 @@ func clearLibraryPathsAfterRootSwap(fileManager FileManagerInterface, completedP
 		Str("completed_anime_path", completedPath).
 		Msg("Root swap: the library folder is gone, cleared the stale library paths; its torrents stop with their files missing, and the episodes from hardlink mode (count) will be downloaded again")
 	return refetched
+}
+
+// untouchedRoots are the download roots of both kinds a library swap leaves alone: every one but
+// the library and the folders inside it, which moved with it (decisions/154).
+func untouchedRoots(configs *files.Config) []string {
+	var out []string
+	for _, r := range configs.AllRoots() {
+		if r.Path == "" || files.UnderFolder(r.Path, configs.CompletedAnimePath) {
+			continue
+		}
+		out = append(out, r.Path)
+	}
+	return out
+}
+
+// inUntouchedRoot reports whether every one of paths lies in one of roots. No paths: no.
+func inUntouchedRoot(paths, roots []string) bool {
+	if len(paths) == 0 {
+		return false
+	}
+	for _, p := range paths {
+		if !slices.ContainsFunc(roots, func(r string) bool { return files.UnderFolder(p, r) }) {
+			return false
+		}
+	}
+	return true
 }
 
 // libraryMissingItem words the library_missing alert. The files lived in the library itself, and
