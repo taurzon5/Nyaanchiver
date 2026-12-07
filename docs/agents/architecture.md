@@ -1133,7 +1133,8 @@ there is no `stopping` slug.
 the user does not move. The pair is how a moved/deleted/swapped library is detected
 (decisions/034). With no id recorded (first run or upgrade) it is **never** a swap, and a marker
 still in `<library>/.torrents/` (hardlink era) is read when the new one is missing, then written
-anew. The swap is latched by `Ensure` and read by `ConsumeRootSwap`, because the manual-download
+anew. The markers never create the library folder, and the id is recorded only once the library
+holds its marker. The swap is latched by `Ensure` and read by `ConsumeRootSwap`, because the manual-download
 endpoints also call `Ensure`. The `placements` table lives **outside** the library (in `state.db`), so
 it survives a library-path swap.
 
