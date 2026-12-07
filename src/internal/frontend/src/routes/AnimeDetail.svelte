@@ -746,7 +746,8 @@
   }
 
   async function confirmReplaceEp() {
-    if (!pendingReplaceEp) return;
+    // Enter on the field skips the disabled button: a second press would add the magnet twice.
+    if (!pendingReplaceEp || replaceLoading) return;
     if (!replaceEpMagnet.startsWith("magnet:")) {
       toast.error(m.detail_replace_invalid_magnet());
       return;
