@@ -872,6 +872,9 @@ type FileManager struct {
 	// readOnly is a manager made in a run that promised to write nothing to the data folder
 	// (state.SetReadOnly, the --debug-anime run): config.json is read and never written.
 	readOnly bool
+	// lastConfig is config.json as this manager last read or wrote it; nil until the first. A file
+	// gone after that is not a first run: it is written back from here (decisions/262).
+	lastConfig []byte
 }
 
 // ApplyNyaaSettings pushes to the nyaa package the config fields it consumes, and to torrents
@@ -1123,7 +1126,8 @@ func (m *FileManager) LoadConfigs() (*Config, error) {
 	config := DefaultConfig()
 
 	_, err := m.fs.Stat(m.configPath)
-	if os.IsNotExist(err) {
+	missing := os.IsNotExist(err)
+	if missing && m.lastConfig == nil {
 		if !m.readOnly {
 			if err := m.saveConfigsLocked(config); err != nil {
 				return nil, fmt.Errorf("failed to save default config: %w", err)
@@ -1131,11 +1135,16 @@ func (m *FileManager) LoadConfigs() (*Config, error) {
 		}
 		applyPushed(config)
 		return config, nil
-	} else if err != nil {
+	} else if err != nil && !missing {
 		return nil, fmt.Errorf("failed to stat config file: %w", err)
 	}
 
-	file, err := m.fs.ReadFile(m.configPath)
+	var file []byte
+	if missing {
+		file, err = m.writeBackVanishedConfigLocked()
+	} else {
+		file, err = m.fs.ReadFile(m.configPath)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("failed to read config file: %w", err)
 	}
@@ -1149,6 +1158,7 @@ func (m *FileManager) LoadConfigs() (*Config, error) {
 	if err := json.Unmarshal(file, config); err != nil {
 		return nil, configParseError(m.configPath, file, err)
 	}
+	m.lastConfig = file
 
 	// Migrate deprecated excluded_list (string) → excluded_lists ([]string)
 	if config.ExcludedList != "" && len(config.ExcludedLists) == 0 {
@@ -1220,6 +1230,24 @@ func (m *FileManager) LoadConfigs() (*Config, error) {
 	return config, nil
 }
 
+// writeBackVanishedConfigLocked puts back the config.json this manager last read or wrote, gone
+// since: a file deleted while the daemon runs is not a first run. The defaults in its place would
+// drop every setting and name the default library, which the next connection reads as a swapped
+// library, clearing every record's library paths (decisions/262, decisions/034). A read-only run
+// keeps it in memory. A failed write is an error, never the defaults: every reader fails until the
+// folder can be written again.
+func (m *FileManager) writeBackVanishedConfigLocked() ([]byte, error) {
+	logger.Logger.Warn().Str("path", m.configPath).
+		Msg("config.json is gone while the daemon runs: writing back the settings it was running on")
+	if m.readOnly {
+		return m.lastConfig, nil
+	}
+	if err := m.writeAtomic(m.configPath, m.lastConfig); err != nil {
+		return nil, fmt.Errorf("%s is gone and the settings in memory couldn't be written back: %w", m.configPath, err)
+	}
+	return m.lastConfig, nil
+}
+
 // configParseError names the file and, when the decoder says where, the line and column: the user
 // fixes config.json in an editor.
 func configParseError(path string, data []byte, err error) error {
@@ -1257,7 +1285,7 @@ type UnreadableConfigError struct {
 func (e *UnreadableConfigError) Error() string {
 	switch {
 	case e.Empty:
-		return fmt.Sprintf("%s is empty: restore it from a backup, or delete it to start over with the default settings", e.Path)
+		return fmt.Sprintf("%s is empty: restore it from a backup, or start fresh", e.Path)
 	case e.Line > 0:
 		return fmt.Sprintf("%s can't be read at line %d, column %d, fix or restore it: %v", e.Path, e.Line, e.Column, e.Err)
 	default:
@@ -1331,7 +1359,11 @@ func (m *FileManager) saveConfigsLocked(config *Config) error {
 		return fmt.Errorf("failed to marshal config: %w", err)
 	}
 
-	return m.writeAtomic(m.configPath, data)
+	if err := m.writeAtomic(m.configPath, data); err != nil {
+		return err
+	}
+	m.lastConfig = data
+	return nil
 }
 
 // The episode routines below do read-modify-write on the same table. The UI fires several of them in

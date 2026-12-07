@@ -33,7 +33,9 @@ So the file is never written while it can't be read:
   `docker logs`, and in `daemon.log`. A file broken while the daemon runs makes each reader fail
   (the pass, `GET /config`, a save) until it is fixed; nothing saves over it, since every save
   starts from a successful load.
-- **A missing file** is still the first run: the defaults are written, as before.
+- **A missing file** is still the first run: the defaults are written, as before. Only before the
+  daemon has read or written one: a file gone while it runs is written back from the copy it last
+  read ([#262](262-a-configjson-that-vanishes-while-the-daemon-runs.md)).
 
 A save is flushed: `writeAtomic` syncs the temp file before the rename and the folder after it.
 Without the first sync, a power loss after the rename can leave `config.json` empty on file

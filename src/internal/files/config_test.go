@@ -212,6 +212,92 @@ func TestUnreadableConfigIsRefusedAndKept(t *testing.T) {
 	}
 }
 
+// A config.json deleted while the daemon runs is not a first run: the defaults would name the
+// default library, read as a swapped library on the next connection (decisions/034). The settings
+// the daemon last read come back, on disk and in the load (decisions/262).
+func TestConfigDeletedWhileRunningIsWrittenBackFromMemory(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.json")
+	library := filepath.Join(dir, "my-library")
+	body := `{"completed_anime_path": "` + library + `", "anilist_usernames": ["someone"], "check_interval": 25}`
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m := newTestManagerIn(t, dir)
+	if _, err := m.LoadConfigs(); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	c, err := m.LoadConfigs()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.CompletedAnimePath != library || c.CheckInterval != 25 || len(c.AnilistUsernames) != 1 {
+		t.Errorf("loaded %q, every %d min, accounts %v; want the settings the daemon ran on",
+			c.CompletedAnimePath, c.CheckInterval, c.AnilistUsernames)
+	}
+	saved, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("config.json was not written back: %v", err)
+	}
+	if string(saved) != body {
+		t.Errorf("config.json written back as:\n%s\nwant the file the daemon read:\n%s", saved, body)
+	}
+}
+
+// The same after a save: what comes back is the last thing written, not the defaults.
+func TestConfigDeletedAfterASaveComesBackAsSaved(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.json")
+	m := newTestManagerIn(t, dir)
+	c, err := m.LoadConfigs() // the first run: the defaults
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.CompletedAnimePath = filepath.Join(dir, "chosen")
+	if err := m.SaveConfigs(c); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	got, err := m.LoadConfigs()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.CompletedAnimePath != c.CompletedAnimePath {
+		t.Errorf("library after the file vanished = %q, want the saved %q", got.CompletedAnimePath, c.CompletedAnimePath)
+	}
+}
+
+// A config.json that can't be written back is an error for every reader, never the defaults.
+func TestConfigDeletedAndFolderGoneIsAnError(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "data")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "config.json")
+	if err := os.WriteFile(path, []byte(`{"check_interval": 25}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m := newTestManagerIn(t, dir)
+	if _, err := m.LoadConfigs(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(dir); err != nil {
+		t.Fatal(err)
+	}
+	if c, err := m.LoadConfigs(); err == nil {
+		t.Fatalf("loaded %+v from a config.json that is gone and can't be written back", c.CheckInterval)
+	}
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Errorf("the data folder was created again: %v", err)
+	}
+}
+
 // The place of a syntax or type error is given as line and column, for an editor.
 func TestUnreadableConfigNamesTheLine(t *testing.T) {
 	dir := t.TempDir()
