@@ -144,3 +144,7 @@ the queue) or by reading an empty unanswered search as "no torrent".
 the online search judges no release by the download limits: a pack over the ceiling, a dead one
 or one the anime's filters refuse ends the category walk like any release, so it becomes a
 candidate. Adopting one needs no `ask_first` OK: nothing of it downloads.
+
+**Amendment (2026-12-07, see [#271](271-an-animes-found-file-candidates-live-in-the-found.md)):**
+"the candidates of a search made in the last 12 hours" are kept in the `found_candidates` table,
+not only in memory: a restart within the 12 hours doesn't search Nyaa again.

@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/taurzon5/Nyaanchiver/src/internal/anilist"
 	"github.com/taurzon5/Nyaanchiver/src/internal/files"
@@ -402,6 +403,151 @@ func TestSearchFoundAnime_PacksOverTheCeilingAreCandidates(t *testing.T) {
 	}
 	if !ids[900] || !ids[902] {
 		t.Errorf("candidates %+v, want the pack over the ceiling (900) and the dead one (902)", got)
+	}
+}
+
+// forgetFoundCandidatesInMemory is a restart, as far as the candidates go.
+func forgetFoundCandidatesInMemory() {
+	foundSearches.Lock()
+	foundSearches.byAnime = nil
+	foundSearches.Unlock()
+}
+
+// An anime's online search answers for 12 hours across a restart: its candidates come back from the
+// found_candidates table, and the files are matched against them with no second search
+// (decisions/271).
+func TestFoundCandidates_ARestartDoesNotSearchAgain(t *testing.T) {
+	store := withFoundStore(t)
+	t.Cleanup(nyaa.SetRequestDelay(0))
+	path := waitingFoundFile(t, store)
+	markOfflineTried(store, []files.FoundFile{foundByPath(t, store, path)})
+	searches, metafiles := 0, 0
+	restore := nyaa.MockNyaaHttpGet(func(u string) (*http.Response, error) {
+		if strings.Contains(u, "/download/") {
+			metafiles++
+			return &http.Response{StatusCode: 404, Body: io.NopCloser(strings.NewReader(""))}, nil
+		}
+		searches++
+		var rows []string
+		if q, _ := url.Parse(u); q.Query().Get("p") == "" {
+			rows = []string{previewListingRow(900, "[Grp] Sousou no Frieren (01-28) [1080p]", "20.0 GiB", "5", "1")}
+		}
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(previewListingHTML(rows...)))}, nil
+	})
+	t.Cleanup(restore)
+	p := StartLoopPayload{FileManager: &mockFileManagerForEpisodes{}, Backend: torrents.NewFakeBackend()}
+
+	if !foundStep(context.Background(), p, &files.Config{}, true) {
+		t.Fatal("the online search was the step's work")
+	}
+	asked := searches
+	if asked == 0 || metafiles != 1 {
+		t.Fatalf("searches %d, .torrent files %d: want the search and its one candidate read", searches, metafiles)
+	}
+	forgetFoundCandidatesInMemory()
+	for range 3 {
+		if !foundStep(context.Background(), p, &files.Config{}, true) {
+			break
+		}
+	}
+
+	if searches != asked {
+		t.Errorf("Nyaa was searched again after the restart (%d requests, want %d)", searches, asked)
+	}
+	if metafiles != 2 {
+		t.Errorf(".torrent requests %d, want the stored candidate read once more", metafiles)
+	}
+	if f := foundByPath(t, store, path); f.State != files.FoundUnmatched {
+		t.Errorf("the stored online search answered for the file: %+v", f)
+	}
+}
+
+// The row is written when the list or the online mark changes, and never for a set that didn't
+// change (decisions/225).
+func TestFoundCandidates_WrittenOnlyWhenTheListChanges(t *testing.T) {
+	store := withFoundStore(t)
+	stored := func() (files.FoundCandidates, bool) {
+		t.Helper()
+		all, err := store.Candidates()
+		if err != nil {
+			t.Fatal(err)
+		}
+		c, ok := all[1]
+		return c, ok
+	}
+	c := candidatesOf(1)
+	c.persist()
+	if _, ok := stored(); ok {
+		t.Fatal("an empty new set was written")
+	}
+	c.add([]foundCandidate{{nyaaID: 7, name: "x", size: 19}})
+	c.persist()
+	if got, ok := stored(); !ok || len(got.List) != 1 || got.List[0].NyaaID != 7 || got.Online {
+		t.Fatalf("after a new candidate: %+v %v", got, ok)
+	}
+
+	// Gone behind its back: a persist with nothing new must not write it again.
+	if err := store.DeleteCandidates(1); err != nil {
+		t.Fatal(err)
+	}
+	c.add([]foundCandidate{{nyaaID: 7, name: "x", size: 19}})
+	c.persist()
+	if _, ok := stored(); ok {
+		t.Fatal("a set that didn't change was written")
+	}
+	c.searchedOnline()
+	c.persist()
+	if got, ok := stored(); !ok || !got.Online {
+		t.Fatalf("after the online search: %+v %v", got, ok)
+	}
+}
+
+// A stored set older than 12 hours is dropped at the first use after a start, its row too: the
+// same freshness rule as in memory.
+func TestFoundCandidates_AStaleSetIsDroppedAtLoad(t *testing.T) {
+	store := withFoundStore(t)
+	old := files.FoundCandidates{AnimeID: 1, List: []files.FoundCandidate{{NyaaID: 7}}, Online: true,
+		SearchedAt: time.Now().Add(-foundSearchFresh - time.Minute)}
+	fresh := files.FoundCandidates{AnimeID: 2, List: []files.FoundCandidate{{NyaaID: 8}}, SearchedAt: time.Now()}
+	for _, c := range []files.FoundCandidates{old, fresh} {
+		if err := store.PutCandidates(c); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if c := candidatesOf(1); len(c.list) != 0 || c.online {
+		t.Errorf("the stale set came back: %+v", c)
+	}
+	if c := candidatesOf(2); len(c.list) != 1 || c.list[0].nyaaID != 8 {
+		t.Errorf("the fresh set: %+v", c)
+	}
+	all, err := store.Candidates()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := all[1]; ok {
+		t.Error("the stale row is still stored")
+	}
+}
+
+// Retry asks for a new search: the stored set goes too, or a restart would bring it back.
+func TestRetryFound_DropsTheStoredCandidates(t *testing.T) {
+	store := withFoundStore(t)
+	path := waitingFoundFile(t, store)
+	c := candidatesOf(1)
+	c.add([]foundCandidate{{nyaaID: 7, size: 19}})
+	c.persist()
+	setFoundState(store, []files.FoundFile{foundByPath(t, store, path)}, files.FoundUnmatched, "x")
+
+	if _, err := RetryFound(files.FoundFileID(path)); err != nil {
+		t.Fatal(err)
+	}
+	all, err := store.Candidates()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := all[1]; ok {
+		t.Error("the stored candidates outlived the retry")
 	}
 }
 

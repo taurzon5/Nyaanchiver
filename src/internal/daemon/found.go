@@ -370,17 +370,24 @@ type foundCandidate struct {
 	size   int64
 }
 
-// foundCandidates are an anime's candidates and which of them were read already.
+// foundCandidates are an anime's candidates and which of them were read already. The candidates,
+// their age and online live in the found_candidates table too, so a restart within
+// foundSearchFresh doesn't search Nyaa again; tried stays in memory, since every .torrent file read
+// is kept in nyaa-files/ and reading it again costs no request (decisions/271).
 type foundCandidates struct {
+	animeID    int
 	list       []foundCandidate
 	tried      map[int]bool
 	searchedAt time.Time
 	// online marks a set an online search filled: once it is all tried, what's left is unmatched.
 	online bool
+	// dirty marks a change of list or online not written yet (persist).
+	dirty bool
 }
 
 var foundSearches struct {
 	sync.Mutex
+	// byAnime is nil until the first use, which reads the found_candidates table.
 	byAnime map[int]*foundCandidates
 }
 
@@ -388,22 +395,90 @@ func candidatesOf(animeID int) *foundCandidates {
 	foundSearches.Lock()
 	defer foundSearches.Unlock()
 	if foundSearches.byAnime == nil {
-		foundSearches.byAnime = map[int]*foundCandidates{}
+		foundSearches.byAnime = loadFoundCandidates(time.Now())
 	}
 	c := foundSearches.byAnime[animeID]
 	if c == nil || time.Since(c.searchedAt) > foundSearchFresh {
-		c = &foundCandidates{tried: map[int]bool{}, searchedAt: time.Now()}
+		// A stale set's row is overwritten once the new one finds something, else dropped at the next
+		// start (loadFoundCandidates): an empty set holds nothing worth a write.
+		c = &foundCandidates{animeID: animeID, tried: map[int]bool{}, searchedAt: time.Now()}
 		foundSearches.byAnime[animeID] = c
 	}
 	return c
 }
 
+// loadFoundCandidates reads the stored candidates. A set older than foundSearchFresh is dropped,
+// its row too, the same rule as in memory. An unreadable table starts empty: the price is a search.
+func loadFoundCandidates(now time.Time) map[int]*foundCandidates {
+	out := map[int]*foundCandidates{}
+	store := foundStore.Load()
+	if store == nil {
+		return out
+	}
+	stored, err := store.Candidates()
+	if err != nil {
+		logger.Logger.Warn().Err(err).Msg("Found files: failed to read the stored candidates; their anime are searched again")
+		return out
+	}
+	var stale []int
+	for id, s := range stored {
+		if now.Sub(s.SearchedAt) > foundSearchFresh {
+			stale = append(stale, id)
+			continue
+		}
+		c := &foundCandidates{animeID: id, tried: map[int]bool{}, searchedAt: s.SearchedAt, online: s.Online}
+		for _, f := range s.List {
+			c.list = append(c.list, foundCandidate{nyaaID: f.NyaaID, name: f.Name, size: f.Size})
+		}
+		out[id] = c
+	}
+	if len(stale) > 0 {
+		if err := store.DeleteCandidates(stale...); err != nil {
+			logger.Logger.Warn().Err(err).Msg("Found files: failed to drop the stale candidates")
+		}
+	}
+	return out
+}
+
+// add appends the candidates not in the set yet.
 func (c *foundCandidates) add(list []foundCandidate) {
 	for _, n := range list {
 		if n.nyaaID > 0 && !slices.ContainsFunc(c.list, func(o foundCandidate) bool { return o.nyaaID == n.nyaaID }) {
 			c.list = append(c.list, n)
+			c.dirty = true
 		}
 	}
+}
+
+// searchedOnline marks the set as filled by the anime's online search.
+func (c *foundCandidates) searchedOnline() {
+	if !c.online {
+		c.online, c.dirty = true, true
+	}
+}
+
+// persist writes the set's row when its list or online changed since the last write, and nothing
+// otherwise (decisions/225). A set RetryFound dropped meanwhile is not written back: the check and
+// the write hold foundSearches, as RetryFound's drop and delete do.
+func (c *foundCandidates) persist() {
+	store := foundStore.Load()
+	if store == nil || !c.dirty {
+		return
+	}
+	foundSearches.Lock()
+	defer foundSearches.Unlock()
+	if foundSearches.byAnime[c.animeID] != c {
+		return
+	}
+	rec := files.FoundCandidates{AnimeID: c.animeID, SearchedAt: c.searchedAt, Online: c.online}
+	for _, f := range c.list {
+		rec.List = append(rec.List, files.FoundCandidate{NyaaID: f.nyaaID, Name: f.name, Size: f.size})
+	}
+	if err := store.PutCandidates(rec); err != nil {
+		logger.Logger.Warn().Err(err).Msg("Found files: failed to save the candidates")
+		return
+	}
+	c.dirty = false
 }
 
 // sizeTolerance is how far a size Nyaa shows ("1.4 GiB", one decimal) can be from the exact one.
@@ -544,6 +619,7 @@ func foundStep(ctx context.Context, p StartLoopPayload, configs *files.Config, s
 				return true
 			}
 			cands.add(sweepCandidates(ml))
+			cands.persist()
 			left, nyaaDown := matchFoundCandidates(ctx, p, configs, ml, targets, cands.list, cands.tried, foundFetchesPerStep)
 			markOfflineTried(store, left)
 			return !nyaaDown
@@ -577,10 +653,12 @@ func foundStep(ctx context.Context, p StartLoopPayload, configs *files.Config, s
 		if !answered {
 			// What Nyaa didn't answer is unknown, not "no torrent holds the files": the search runs
 			// again after the wait.
+			cands.persist()
 			waitOutNyaaOutage(time.Now())
 			return false
 		}
-		cands.online = true
+		cands.searchedOnline()
+		cands.persist()
 		logger.Logger.Info().Str("anime", getAnimeTitleSafe(ml)).Int("candidates", len(results)).Int("files", len(targets)).
 			Msg("Found files: searched Nyaa for the anime's torrents")
 		_, nyaaDown := matchFoundCandidates(ctx, p, configs, ml, targets, cands.list, cands.tried, foundFetchesPerStep)
@@ -1100,8 +1178,13 @@ func RetryFound(id string) (files.FoundFile, error) {
 		return nil
 	})
 	if err == nil {
+		// The stored set too, or a restart would bring it back instead of the new search; under the
+		// lock, so a persist of the old set can't write it back in between.
 		foundSearches.Lock()
 		delete(foundSearches.byAnime, out.AnimeID)
+		if err := store.DeleteCandidates(out.AnimeID); err != nil {
+			logger.Logger.Warn().Err(err).Msg("Found files: failed to drop the anime's stored candidates")
+		}
 		foundSearches.Unlock()
 		WakeSearchQueue()
 	}

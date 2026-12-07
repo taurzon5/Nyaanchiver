@@ -32,9 +32,10 @@ func stateSnapshotter(dataDir string) backup.Snapshotter {
 }
 
 // volatileTables change without the user doing anything (the AniList cache, Nyaa's stored sweeps
-// and file lists, the search queue's counters, the job queue, what the alerts said): a backup's
-// fingerprint leaves them out, or nearly every day would count as a change (decisions/261).
-var volatileTables = []string{"anilist_cache", "sweeps", "nyaa_files", "search_queue", "pending_jobs", "notification_state"}
+// and file lists, the found files' Nyaa candidates, the search queue's counters, the job queue,
+// what the alerts said): a backup's fingerprint leaves them out, or nearly every day would count as
+// a change (decisions/261).
+var volatileTables = []string{"anilist_cache", "sweeps", "nyaa_files", "found_candidates", "search_queue", "pending_jobs", "notification_state"}
 
 // stateHasher sums the records for the backup fingerprint, caches left out.
 func stateHasher(dataDir string) func() (string, error) {

@@ -57,8 +57,8 @@ When one is made:
   since the newest backup ([#225](225-the-app-writes-to-disk-only-what-it-needs-to-run.md)).
   The check is a fingerprint: the two small files' bytes and the records' sum
   (`state.DB.ContentHash`), which leaves out the tables that change on their own (`volatileTables`:
-  the AniList cache rewritten daily by #225, Nyaa's sweeps and file lists, the search queue's
-  counters, the job queue, the alerts' memory). With the database's mtime instead, that daily cache
+  the AniList cache rewritten daily by #225, Nyaa's sweeps and file lists, the found files'
+  candidates, the search queue's counters, the job queue, the alerts' memory). With the database's mtime instead, that daily cache
   write made nearly every day a backup. The sum is read only once the interval has passed.
 - **Before a new version's first run,** before `LoadConfigs` and the records' migrations run, even
   with scheduled backups off: one per version, and the migrations are what a backup is most often
@@ -128,3 +128,6 @@ Config saves:
 - **Deleting a replaced or broken file instead of setting it aside.**
 - **Leaving `backup-location` out:** with a custom folder, the recovery page would find no backups
   exactly when they're needed.
+
+**Amendment (see [#271](271-an-animes-found-file-candidates-live-in-the-found.md)):** the found
+files' candidates (`found_candidates`) are a cache too, and among `volatileTables`.
