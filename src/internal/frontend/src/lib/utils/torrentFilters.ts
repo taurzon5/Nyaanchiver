@@ -325,6 +325,17 @@ export function groupTorrents(list: TorrentInfo[]): TorrentGroup[] {
 }
 
 /**
+ * The group's anime when the group shows every torrent that anime has, else undefined. A filter
+ * or a search can hide some of them, and deleting what is left on screen is then deleting those
+ * torrents, not the anime: a standalone's "Stop tracking" there would leave the hidden ones.
+ */
+export function wholeAnimeId(group: TorrentGroup, all: TorrentInfo[]): number | undefined {
+  if (group.animeId === undefined) return undefined
+  const animeTorrents = all.filter((t) => groupKey(t) === group.key).length
+  return group.torrents.length === animeTorrents ? group.animeId : undefined
+}
+
+/**
  * Order in which a group's episodes should be prioritized: ascending by `episode_number`,
  * with batch and unnumbered episodes at the end, preserving display order among them. The
  * backend applies the list IN THE ORDER RECEIVED, so the decision lives here.
