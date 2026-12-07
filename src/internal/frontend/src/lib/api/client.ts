@@ -112,7 +112,7 @@ async function apiRequest<T>(
     // Before any toast: a repeated 5xx on an endpoint with `silent: true` was INVISIBLE — the app
     // degraded silently and the user only saw frozen numbers. Backend health is counted here
     // precisely because this is the only point every request goes through.
-    backendHealth.recordFailure(endpoint, responseStatus)
+    backendHealth.recordFailure(endpoint, responseStatus, error)
     if (!opts.silent) {
       const isAnilistEndpoint = /\/animes\/\d+\/episodes$/.test(endpoint)
       const message =
