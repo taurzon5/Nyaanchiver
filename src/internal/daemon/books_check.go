@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -45,13 +47,26 @@ var lastBookSearches sync.Map // media id → bookSearchResult
 
 // ownedBookVolumes are the volumes a title has: those its book torrents hold (still in qBittorrent
 // or released into the folder) and, with book_count_existing, those whose files are in its series
-// folders already, read from the file names.
-func ownedBookVolumes(configs *files.Config, backend torrents.TorrentBackend, mediaID int, kind, name string) map[int]bool {
-	owned := map[int]bool{}
-	_, vols := bookDownloadsOf(backend, mediaID)
+// folders already, read from the file names. side are its side volumes (volume 0, a decimal one),
+// read file by file: the records' merged ranges lose a decimal next to its volume (decisions/241).
+func ownedBookVolumes(configs *files.Config, backend torrents.TorrentBackend, mediaID int, kind, name string) (owned map[int]bool, side map[float64]bool) {
+	owned, side = map[int]bool{}, map[float64]bool{}
+	downloads, vols := bookDownloadsOf(backend, mediaID)
 	addRanges(owned, vols)
+	for _, d := range downloads {
+		if d.State == "gone" {
+			continue
+		}
+		for _, f := range d.Files {
+			rel := nyaa.ParseBookRelease(path.Base(f))
+			if len(rel.Volumes) == 0 {
+				rel.Volumes = rel.Unmarked
+			}
+			addSideVolumes(side, rel.Volumes)
+		}
+	}
 	if !configs.BookCountExisting {
-		return owned
+		return owned, side
 	}
 	var dirs []string
 	for _, r := range configs.BookRoots() {
@@ -67,11 +82,50 @@ func ownedBookVolumes(configs *files.Config, backend torrents.TorrentBackend, me
 		}
 		for _, e := range entries {
 			if !e.IsDir() && !strings.HasSuffix(e.Name(), ".part") {
-				addRanges(owned, nyaa.ParseBookRelease(e.Name()).Volumes)
+				vols := nyaa.ParseBookRelease(e.Name()).Volumes
+				addRanges(owned, vols)
+				addSideVolumes(side, vols)
 			}
 		}
 	}
-	return owned
+	return owned, side
+}
+
+// addSideVolumes adds the side volumes among ranges to set: a single volume 0, or a decimal one
+// (v10.5), which AniList's count leaves out (decisions/241).
+func addSideVolumes(set map[float64]bool, ranges []nyaa.NumberRange) {
+	for _, r := range ranges {
+		if r.From == r.To && (r.From == 0 || r.From != math.Trunc(r.From)) {
+			set[r.From] = true
+		}
+	}
+}
+
+// bareNumbersAreVolumes says a picked release's files that number themselves with bare numbers
+// only number its volumes: there are some, and each number is within the release's volumes (or a
+// volume 0). Then each such file is skipped or taken by its volume, as a marked one is. Otherwise
+// the numbers may be chapters, and those files are taken as the release's name says
+// (decisions/241).
+func bareNumbersAreVolumes(bookFiles []nyaa.BookFile, releaseVolumes map[int]bool) bool {
+	vols := sortedKeys(releaseVolumes)
+	if len(vols) == 0 {
+		return false
+	}
+	first, last := float64(vols[0]), float64(vols[len(vols)-1])
+	found := false
+	for _, f := range bookFiles {
+		if !f.Ticked || len(f.Volumes) > 0 || len(f.Unmarked) == 0 {
+			continue
+		}
+		found = true
+		for _, r := range f.Unmarked {
+			isVolumeZero := r.From == 0 && r.To == 0
+			if (r.From < first && !isVolumeZero) || r.To > last {
+				return false
+			}
+		}
+	}
+	return found
 }
 
 // addRanges adds every whole volume of the ranges to set (a range of more than 1000 is no volume
@@ -190,9 +244,10 @@ type bookPick struct {
 // (the title's kind, a wanted volume, seeders, the pack ceiling), the one covering the most wanted
 // volumes, then the most bytes per volume; then again for what is still wanted, until nothing covers
 // a wanted volume. filesOf reads a release's file list (at most maxBookListReads of them); a file
-// holding only volumes not wanted is skipped. Pure but for filesOf: the tests drive it.
+// holding only volumes not wanted is skipped, but a side volume (0, a decimal) the title doesn't
+// have in ownedSide comes along (decisions/241). Pure but for filesOf: the tests drive it.
 func pickBookReleases(configs *files.Config, media anilist.BookMedia, cands []nyaa.BookCandidate, want map[int]bool,
-	filesOf func(nyaaID int) ([]nyaa.TorrentFile, error)) []bookPick {
+	ownedSide map[float64]bool, filesOf func(nyaaID int) ([]nyaa.TorrentFile, error)) []bookPick {
 	kind := nyaa.BookFileManga
 	if media.Kind() == anilist.BookKindLightNovel {
 		kind = nyaa.BookFileLightNovel
@@ -223,6 +278,10 @@ func pickBookReleases(configs *files.Config, media anilist.BookMedia, cands []ny
 			}
 		}
 		return n
+	}
+	haveSide := maps.Clone(ownedSide)
+	if haveSide == nil {
+		haveSide = map[float64]bool{}
 	}
 	var picks []bookPick
 	reads := 0
@@ -256,13 +315,19 @@ func pickBookReleases(configs *files.Config, media anilist.BookMedia, cands []ny
 			continue
 		}
 		p := bookPick{cand: best.c, kind: kind, files: bookFiles}
+		bareAreVolumes := bareNumbersAreVolumes(bookFiles, best.vols)
 		var vols []nyaa.NumberRange
 		for _, f := range bookFiles {
 			take := f.Ticked
-			if take && len(f.Volumes) > 0 {
-				fv := map[int]bool{}
-				addRanges(fv, f.Volumes)
-				take = slices.ContainsFunc(sortedKeys(fv), func(v int) bool { return want[v] })
+			fileVols := f.Volumes
+			if len(fileVols) == 0 && bareAreVolumes {
+				fileVols = f.Unmarked
+			}
+			if take && len(fileVols) > 0 {
+				take = takesBookFile(fileVols, want, haveSide)
+				if take {
+					addSideVolumes(haveSide, fileVols)
+				}
 			}
 			if !take {
 				p.skip = append(p.skip, f.Name)
@@ -270,7 +335,7 @@ func pickBookReleases(configs *files.Config, media anilist.BookMedia, cands []ny
 			}
 			p.taken = append(p.taken, f.Name)
 			p.size += f.SizeBytes
-			vols = append(vols, f.Volumes...)
+			vols = append(vols, fileVols...)
 			if p.format == "" {
 				p.format = f.Format
 			}
@@ -296,6 +361,24 @@ func pickBookReleases(configs *files.Config, media anilist.BookMedia, cands []ny
 		picks = append(picks, p)
 	}
 	return picks
+}
+
+// takesBookFile says a picked release's file is taken: it holds a wanted volume, or a side volume
+// the title doesn't have yet (decisions/241).
+func takesBookFile(fileVols []nyaa.NumberRange, want map[int]bool, haveSide map[float64]bool) bool {
+	whole := map[int]bool{}
+	addRanges(whole, fileVols)
+	if slices.ContainsFunc(sortedKeys(whole), func(v int) bool { return want[v] }) {
+		return true
+	}
+	side := map[float64]bool{}
+	addSideVolumes(side, fileVols)
+	for v := range side {
+		if !haveSide[v] {
+			return true
+		}
+	}
+	return false
 }
 
 func sortedKeys(m map[int]bool) []int {
@@ -344,7 +427,7 @@ func applyBookRule(configs *files.Config, backend torrents.TorrentBackend, t boo
 	if t.media.Kind() == anilist.BookKindLightNovel {
 		kind = nyaa.BookFileLightNovel
 	}
-	owned := ownedBookVolumes(configs, backend, t.media.Id, kind, t.media.Name())
+	owned, ownedSide := ownedBookVolumes(configs, backend, t.media.Id, kind, t.media.Name())
 	offered := map[int]bool{}
 	for _, c := range cands {
 		for v := range candidateVolumes(t.media, c) {
@@ -357,7 +440,7 @@ func applyBookRule(configs *files.Config, backend torrents.TorrentBackend, t boo
 	}
 	var added []string
 	var failed error
-	picks := pickBookReleases(configs, t.media, cands, want, nyaa.TorrentFileList)
+	picks := pickBookReleases(configs, t.media, cands, want, ownedSide, nyaa.TorrentFileList)
 	for _, p := range picks {
 		rec := files.BookDownload{MediaID: t.media.Id, Name: t.media.Name(), Kind: p.kind, Release: p.cand.Name, NyaaID: p.cand.NyaaID,
 			Files: p.taken, Volumes: p.volumes, Format: p.format, SizeBytes: p.size, Origin: files.BookOriginAuto, AddedAt: time.Now().UTC()}
@@ -463,7 +546,7 @@ func observeBooks(configs *files.Config, backend torrents.TorrentBackend, titles
 			if t.media.Kind() == anilist.BookKindLightNovel {
 				kind = nyaa.BookFileLightNovel
 			}
-			owned := ownedBookVolumes(configs, backend, t.media.Id, kind, t.media.Name())
+			owned, _ := ownedBookVolumes(configs, backend, t.media.Id, kind, t.media.Name())
 			if len(wantedBookVolumes(configs, t.media, t.lists, owned, nil)) == 0 {
 				continue
 			}

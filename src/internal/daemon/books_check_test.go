@@ -57,7 +57,7 @@ func TestPickBookReleases_FixedRule(t *testing.T) {
 		bookCand(13, "Drops of God v07-10 (Digital) (Rillant)", 600<<20, 10),
 		bookCand(14, "Drops of God - Chapter 99 (Digital)", 30<<20, 50),
 	}
-	picks := pickBookReleases(cfg, media, cands, want, func(id int) ([]nyaa.TorrentFile, error) { return lists[id], nil })
+	picks := pickBookReleases(cfg, media, cands, want, nil, func(id int) ([]nyaa.TorrentFile, error) { return lists[id], nil })
 	if len(picks) != 1 || picks[0].cand.NyaaID != 11 {
 		t.Fatalf("picks = %+v, want the pack alone", picks)
 	}
@@ -90,12 +90,92 @@ func TestPickBookReleases_Filters(t *testing.T) {
 		bookCand(23, "Liar Liar v01-05 [EPUB]", 3<<30, 10),
 		bookCand(24, "[EHJR] Liar Liar 01 (LN) EPUB", 5<<20, 10),
 	}
-	picks := pickBookReleases(cfg, novel, cands, want, func(id int) ([]nyaa.TorrentFile, error) { return lists[id], nil })
+	picks := pickBookReleases(cfg, novel, cands, want, nil, func(id int) ([]nyaa.TorrentFile, error) { return lists[id], nil })
 	if len(picks) != 1 || picks[0].cand.NyaaID != 24 || !slices.Equal(picks[0].covers, []int{1}) {
 		t.Fatalf("picks = %+v, want only the bare-numbered EPUB as volume 1", picks)
 	}
 	if !want[2] {
 		t.Error("volume 2 came from a release with too few seeders")
+	}
+}
+
+// bareFiles names a pack's files with bare numbers, as many Komga-ready packs do.
+func bareFiles(prefix string, from, to int, size int64) []nyaa.TorrentFile {
+	var out []nyaa.TorrentFile
+	for v := from; v <= to; v++ {
+		out = append(out, nyaa.TorrentFile{Name: fmt.Sprintf("%s %02d (Digital).cbz", prefix, v), SizeBytes: size})
+	}
+	return out
+}
+
+// A pack whose files carry bare numbers within its volumes: each file is its volume, so the files of
+// volumes the title has are skipped, as marked ones are. Numbers past the pack's volumes may be
+// chapters: those files are all taken, as the release's name says (decisions/241).
+func TestPickBookReleases_BareNumberedFilesSkipOwnedVolumes(t *testing.T) {
+	cfg := files.DefaultConfig()
+	media := finishedManga(10)
+	want := map[int]bool{}
+	for v := 4; v <= 10; v++ {
+		want[v] = true
+	}
+	cands := []nyaa.BookCandidate{bookCand(11, "Drops of God v01-10 (Digital) (Rillant)", 1500<<20, 10)}
+	files := func(int) ([]nyaa.TorrentFile, error) { return bareFiles("Drops of God", 1, 10, 150<<20), nil }
+	picks := pickBookReleases(cfg, media, cands, want, nil, files)
+	if len(picks) != 1 || len(picks[0].taken) != 7 || len(picks[0].skip) != 3 {
+		t.Fatalf("picks = %+v, want volumes 4-10 taken and 1-3 skipped", picks)
+	}
+	if picks[0].volumes[0] != (nyaa.NumberRange{From: 4, To: 10}) {
+		t.Errorf("recorded volumes %v, want 4-10", picks[0].volumes)
+	}
+
+	chapters := func(int) ([]nyaa.TorrentFile, error) { return bareFiles("Drops of God", 1, 25, 30<<20), nil }
+	cands = []nyaa.BookCandidate{bookCand(12, "Drops of God v01-03 (Digital)", 750<<20, 10)}
+	picks = pickBookReleases(cfg, media, cands, map[int]bool{2: true, 3: true}, nil, chapters)
+	if len(picks) != 1 || len(picks[0].taken) != 25 {
+		t.Fatalf("picks = %+v, want every file of a pack whose bare numbers aren't its volumes", picks)
+	}
+}
+
+// A picked pack's side volumes (volume 0, a decimal one) come along, outside AniList's count,
+// unless the title has them already (decisions/241).
+func TestPickBookReleases_SideVolumesComeAlongUnlessOwned(t *testing.T) {
+	cfg := files.DefaultConfig()
+	list := append(volumeFiles("Drops of God", 0, 10, 150<<20), nyaa.TorrentFile{Name: "Drops of God v10.5 (Digital).cbz", SizeBytes: 60 << 20})
+	cands := []nyaa.BookCandidate{bookCand(11, "Drops of God v00-10.5 (Digital) (Rillant)", 1800<<20, 10)}
+	wantAll := func() map[int]bool {
+		w := map[int]bool{}
+		for v := 1; v <= 10; v++ {
+			w[v] = true
+		}
+		return w
+	}
+	files := func(int) ([]nyaa.TorrentFile, error) { return list, nil }
+	picks := pickBookReleases(cfg, finishedManga(10), cands, wantAll(), nil, files)
+	if len(picks) != 1 || len(picks[0].taken) != 12 {
+		t.Fatalf("picks = %+v, want volumes 0-10 and 10.5 taken", picks)
+	}
+	picks = pickBookReleases(cfg, finishedManga(10), cands, wantAll(), map[float64]bool{10.5: true}, files)
+	if len(picks) != 1 || len(picks[0].taken) != 11 || !slices.Equal(picks[0].skip, []string{"Drops of God v10.5 (Digital).cbz"}) {
+		t.Fatalf("picks = %+v, want the owned volume 10.5 skipped", picks)
+	}
+}
+
+// The side volumes a title has are read file by file from its book torrents' records: their merged
+// volume ranges fold 10.5 into 10 (decisions/241).
+func TestOwnedBookVolumes_SideVolumesFromTheRecordsFiles(t *testing.T) {
+	downloads := withBookStores(t)
+	if err := downloads.Update(func(all map[string]files.BookDownload) error {
+		all["aa"] = files.BookDownload{Hash: "aa", MediaID: 1, Released: true, Volumes: []nyaa.NumberRange{{From: 0, To: 10.5}},
+			Files: []string{"Pack/Drops of God v00.cbz", "Pack/Drops of God v10 (Digital).cbz", "Pack/Drops of God v10.5 (Digital).cbz"}}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	cfg := files.DefaultConfig()
+	cfg.BookCountExisting = false
+	owned, side := ownedBookVolumes(cfg, torrentsFake(t), 1, nyaa.BookFileManga, "Drops of God")
+	if !owned[10] || !owned[0] || !side[0] || !side[10.5] || side[10] {
+		t.Errorf("owned %v, side %v; want side volumes 0 and 10.5 only", sortedKeys(owned), side)
 	}
 }
 

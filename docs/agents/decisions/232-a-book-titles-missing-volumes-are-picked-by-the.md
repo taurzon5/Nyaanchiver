@@ -59,7 +59,10 @@ Tests: `TestPickBookReleases_FixedRule`, `TestPickBookReleases_Filters`, `TestWa
     half of [#226](226-a-book-releases-bare-number-is-left-unmarked-the.md).
   - **The order:** the most wanted volumes covered, then the most bytes per volume, repeated for what
     is still wanted. The pack wins over three singles because it covers more of what is missing.
-    Its files of owned volumes are skipped, so only what is missing is downloaded.
+    Its files of owned volumes are skipped, so only what is missing is downloaded: a file is
+    judged by its marked volumes, or by its bare number when that lies within the pack's volumes,
+    and a side volume (0, a decimal) comes along unless owned
+    ([#241](241-a-picked-book-pack-takes-its-files-by-volume-a.md)).
   - **At most `maxBookListReads` file lists per search**, each kept once read
     ([#163](163-a-megapack-is-a-torrent-whose-files-map-onto-two.md)).
   - **The automatic adds are not prioritized**; a title's auto-download off computes what is missing
@@ -102,6 +105,11 @@ Tests: `TestPickBookReleases_FixedRule`, `TestPickBookReleases_Filters`, `TestWa
 - **Acting on `book_left_list` from the record alone** (a title with downloads and no list): a title
   removed by hand, or one that left while the app was off, would be deleted.
 - **Prioritizing the automatic adds.**
+
+**Amendment (see [#241](241-a-picked-book-pack-takes-its-files-by-volume-a.md)):** a picked pack's
+files are read by volume: a bare number within the pack's volumes is that volume, so a pack named
+`Title 01.cbz`… no longer brings the owned volumes again, and its side volumes (0, decimals) come
+along unless owned.
 
 **Amendment (see [#239](239-a-book-titles-search-queue-entry-outlives-an.md)):** a title's entry
 is dropped only for what is known: a followed title that needs no search, or a title not followed
