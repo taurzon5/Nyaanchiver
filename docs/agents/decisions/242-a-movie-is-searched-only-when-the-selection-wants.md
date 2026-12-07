@@ -1,11 +1,15 @@
 # 242. A movie is searched only when the selection wants its episode 1, and a movie AniList lists no episode for gets one
 
-**Location:** `internal/daemon/episodes.go` — `episodeList` (the movie branch), the
+**Location:** `internal/daemon/episodes.go` — `EpisodeList` (the movie branch), the
 `len(sel.toDownload) > 0` guard before `resolveMovie` in `processAnimeEpisodes`, and `resolveMovie`
-(no made-up episode any more); `internal/daemon/debug.go` — `RunAnimeDebug` uses `episodeList` too
-(decisions/058). Tests: `TestMovie_InQBittorrentGetsNoNewTorrent`,
+(no made-up episode any more); `internal/daemon/debug.go` — `RunAnimeDebug` uses `EpisodeList` too
+(decisions/058); `internal/daemon/sweep_match.go` — `withinStoredWindow`;
+`internal/daemon/manual_download.go` — `findEpisodeNode`; `internal/api/endpoint_anime_episodes.go`
+— the anime page's list. Tests: `TestMovie_InQBittorrentGetsNoNewTorrent`,
 `TestMovie_ReleasedGetsNoNewTorrent`, `TestMovie_WatchedIsNotDownloaded`,
-`TestMovie_WithNoEpisodeOnAniListDownloadsOnce`.
+`TestMovie_WithNoEpisodeOnAniListDownloadsOnce`, `TestMovie_WithNoEpisodeOnAniListIsLeftForTheOnlineSearch`,
+`TestMovie_WithNoEpisodeOnAniListTakesAMagnetForItsEpisode`,
+`TestHandleAnimeEpisodes_ListsTheEpisodeOfAMovieAniListListsNoneFor`.
 
 **What it looks like:**
 - the episode list gets an episode 1 AniList never listed, "aired", for a movie in theaters;
@@ -22,7 +26,7 @@ new upload appeared, and its record moved to the new hash, orphaning the first; 
 episodes, so with `delete_watched_episodes` on the off-list cleanup deleted it the pass after it
 downloaded, and the next pass downloaded it again.
 
-So the movie's one episode goes through the same selection as every episode: `episodeList` gives the
+So the movie's one episode goes through the same selection as every episode: `EpisodeList` gives the
 movie an aired episode 1 when AniList lists none and the list starts at 1 (a watched movie's list
 starts past it), and `resolveMovie` runs only when the selection wants that episode. Saved and in
 qBittorrent, released (decisions/119) or watched: nothing is searched. Saved but gone from
@@ -33,11 +37,16 @@ downloaded release with a better one is Find again's job (decisions/208), and th
 the `upgrade` airing pick names is step 7's, not built yet (decisions/192).
 
 **Not covered:** Find again (`FindAgainAnimeNow`) still takes episode 1 for any movie whose list is
-empty, a watched one included: the user's click asks for it. Two readers still use
-`anilist.EpisodeList` and so don't see the made-up episode: the anime page's episode list
-(`api/endpoint_anime_episodes.go`) and a new anime's local look (`withinStoredWindow`, which for
-such a movie takes the stored sweep's movie rows instead of leaving it to the online search, against
-[#194](194-an-anime-the-app-hasnt-seen-gets-a-local-look.md)); both are older than this entry and were left for a decision.
+empty, a watched one included: the user's click asks for it. The anime-level Replace
+(`ManualDownloadAnimeWithMagnet`) still reads `anilist.EpisodeList`, so it records nothing for such a
+movie and answers that no episode aired.
+
+**Amendment (2026-12-07):** two more readers take `EpisodeList`. A new anime's local look
+(`withinStoredWindow`) took the stored sweep's movie rows for such a movie instead of leaving it to
+the online search, against [#194](194-an-anime-the-app-hasnt-seen-gets-a-local-look.md): its episode 1 has no airing date, so it is
+left missing for the search queue, as every movie is. The anime page's episode list showed no row
+for it, so the movie the check downloaded had nowhere to show; it shows episode 1 now, and the
+row's buttons find it (`findEpisodeNode`).
 
 **Don't "fix" by:**
 - searching a movie every pass "to catch a better release": without the selection it downloads

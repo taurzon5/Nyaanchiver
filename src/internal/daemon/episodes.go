@@ -202,7 +202,7 @@ func processAnimeEpisodes(
 	savedEpisodesMap := buildSavedEpisodesMap(savedEpisodes)
 	savedEpisodesFullMap := buildSavedEpisodesFullMap(savedEpisodes)
 
-	episodes := episodeList(anime, firstEpisodeToConsider(anime, savedEpisodes))
+	episodes := EpisodeList(anime, firstEpisodeToConsider(anime, savedEpisodes))
 	keepSet := buildWatchedKeepSet(configs.WatchedEpisodesToKeep, anime.Media.Id, episodes, savedEpisodesFullMap, anime.Progress)
 
 	totalEpisodes := mediaTotalEpisodes(anime)
@@ -593,7 +593,7 @@ type resolvedMagnets struct {
 // resolveMovie is the movie path: when the movie is found, every pending episode gets its magnet.
 // It returns (episodes, nil) when there's no movie, and the flow falls into the anime search — the
 // fallback that always existed. episodes is never empty: a movie AniList lists no episode for has
-// its episode 1 from episodeList, and the selection decided it is wanted (decisions/242).
+// its episode 1 from EpisodeList, and the selection decided it is wanted (decisions/242).
 // Its third result is the unsure movie rows that passed the size and seeder floors, for review.
 func resolveMovie(configs *files.Config, anime anilist.MediaList, animeTitle string, episodes []anilist.AiringNode, searcher nyaaSearcher) ([]anilist.AiringNode, map[int]resolvedMagnets, []nyaa.TorrentResult) {
 	logger.Logger.Info().
@@ -624,12 +624,12 @@ func resolveMovie(configs *files.Config, anime anilist.MediaList, animeTitle str
 	return episodes, result, nil
 }
 
-// episodeList is anilist.EpisodeList plus, for a movie AniList lists no episode for (in theaters:
+// EpisodeList is anilist.EpisodeList plus, for a movie AniList lists no episode for (in theaters:
 // no total, no airing node), its one episode, 1, as aired. The movie then goes through the selection
 // like any episode: one saved, in qBittorrent, released or watched is not searched again, and its
 // record is checked, so the off-list cleanup leaves it alone (decisions/242). A watched movie
 // (fromEpisode past 1) gets none.
-func episodeList(anime anilist.MediaList, fromEpisode int) []anilist.AiringNode {
+func EpisodeList(anime anilist.MediaList, fromEpisode int) []anilist.AiringNode {
 	episodes := anilist.EpisodeList(anime, fromEpisode)
 	if isAnimeMovie(anime) && len(episodes) == 0 && fromEpisode <= 1 {
 		return []anilist.AiringNode{{Episode: 1, TimeUntilAiring: -1}}
