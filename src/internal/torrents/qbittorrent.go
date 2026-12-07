@@ -377,20 +377,26 @@ func checkRootMarkers(idPath, library string) (swapped bool, id string, err erro
 // <library>/.torrents (files.LegacyDownloadDirName, hardlink mode).
 const legacyMarkerDir = ".torrents"
 
+// writeRootMarkers writes the library's marker, and records its id in the data folder only once the
+// library holds it: a library that isn't there yet (a first run whose folder the pass creates
+// later, an unmounted drive) gets neither, since writeRootID never creates it, and an id recorded
+// without its marker would read as a swap as soon as the folder appears (decisions/034).
 func writeRootMarkers(idPath, savePath, id string) {
 	if id == "" {
+		return
+	}
+	if err := writeRootID(filepath.Join(savePath, RootMarkerName), id); err != nil {
+		logger.Logger.Warn().Err(err).Str("save_path", savePath).Msg("Failed to write the download root marker")
 		return
 	}
 	if err := writeRootID(idPath, id); err != nil {
 		logger.Logger.Warn().Err(err).Str("path", idPath).Msg("Failed to record the download root id")
 	}
-	if err := writeRootID(filepath.Join(savePath, RootMarkerName), id); err != nil {
-		logger.Logger.Warn().Err(err).Str("save_path", savePath).Msg("Failed to write the download root marker")
-	}
 }
 
-// checkSwap latches a download-root swap and writes the expected id into the new folder, so the
-// swap is reported once.
+// checkSwap latches a download-root swap, and writes the markers when they differ from what they
+// should hold: the expected id into a swapped folder, so the swap is reported once, and a first id
+// into a library the connect couldn't mark because it wasn't there yet.
 func (b *QBitBackend) checkSwap(savePath string) {
 	swapped, id, err := checkRootMarkers(b.idPath, savePath)
 	if err != nil {
@@ -398,12 +404,11 @@ func (b *QBitBackend) checkSwap(savePath string) {
 			Msg("Could not read the download root markers; skipping the swap check for this pass")
 		return
 	}
-	if !swapped {
-		return
+	if swapped {
+		b.mu.Lock()
+		b.pendingSwap = true
+		b.mu.Unlock()
 	}
-	b.mu.Lock()
-	b.pendingSwap = true
-	b.mu.Unlock()
 	writeRootMarkers(b.idPath, savePath, id)
 }
 

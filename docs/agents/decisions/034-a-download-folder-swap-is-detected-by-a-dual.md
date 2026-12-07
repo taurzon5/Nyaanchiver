@@ -6,7 +6,9 @@
 (`clearLibraryPathsAfterRootSwap`, `libraryMissingItem`). Pinned by
 `TestRootSwapIsDetectedAndReportedOnce`, `TestRootMovedAndRepointedIsNotASwap`,
 `TestRootFirstRunAdoptsExistingFolder`, `TestRootSwapSurvivesAnotherEnsure`,
-`TestRootMarkerInTheOldTorrentsFolderIsNotASwap` (`internal/torrents/rootmarker_test.go`),
+`TestRootMarkerInTheOldTorrentsFolderIsNotASwap`, `TestRootMarkersNeverCreateTheLibraryFolder`,
+`TestMissingLibraryIsMarkedOnceItAppearsWithoutASwap`, `TestVanishedLibraryIsASwapAndNotCreatedAgain`
+(`internal/torrents/rootmarker_test.go`),
 `TestClearLibraryPathsAfterRootSwap` (`internal/daemon/orchestration_test.go`) and
 `TestClearLibraryPathsAfterRootSwap_ClearsReleased` (`internal/daemon/disable_seeding_test.go`).
 
@@ -112,3 +114,16 @@ library (`forgetReleasedOPED`), the way it clears `TorrentReleased`: their files
 a released record would otherwise read as "taken" forever. Only placements in the library (not on
 another download root, not Kept), and each placement is forgotten first, deleting nothing: with no
 record, the orphan sweep would delete same-named files in the folder that replaced the library.
+
+**Amendment (2026-12-07): the markers never create the library folder.** `writeRootID` used to
+`MkdirAll` the folder it wrote into, so connecting to a library whose drive wasn't mounted created
+the library under the empty mount point, on the system disk. It now writes only into a folder that
+exists. Two changes keep that from reading as a swap: `writeRootMarkers` writes the library's marker
+first and records its id in the data folder only once the library holds it (an id recorded without
+its marker would read as a swap as soon as the folder appears), and `checkSwap` writes the markers
+on every pass when they differ, so a first run whose library didn't exist at the connect is marked
+on the pass that finds it (no write when they already match, #225). A library on record that is
+gone is still a swap. The pass's writable check (`files.CheckWritable`,
+[#26](026-the-hardlink-probe-runs-on-every-verification-pass.md)) still creates a missing library
+before it connects, so the pass marks it and the swap stays reported once; what no longer creates
+it is a connect outside the pass (at start, a download by hand).

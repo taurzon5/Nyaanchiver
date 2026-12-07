@@ -8,7 +8,7 @@ import (
 )
 
 // newSwapTest is a backend on a fake qBittorrent that has NOT connected yet, with two download
-// paths a test can move a folder between.
+// paths a test can move a folder between: the first exists, the second doesn't yet.
 func newSwapTest(t *testing.T) (*QBitBackend, string, string) {
 	t.Helper()
 	fake := newFakeQBit(t)
@@ -18,7 +18,11 @@ func newSwapTest(t *testing.T) (*QBitBackend, string, string) {
 	})
 	b.pollInterval = time.Hour
 	t.Cleanup(func() { _ = b.Close() })
-	return b, filepath.Join(lib, "a"), filepath.Join(lib, "b")
+	first := filepath.Join(lib, "a")
+	if err := os.Mkdir(first, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return b, first, filepath.Join(lib, "b")
 }
 
 // moveAway simulates what the user does in a file manager: the download folder (marker
@@ -150,6 +154,9 @@ func TestRootMarkerInTheOldTorrentsFolderIsNotASwap(t *testing.T) {
 	if err := writeRootID(b.idPath, id); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.Mkdir(filepath.Join(library, legacyMarkerDir), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	if err := writeRootID(filepath.Join(library, legacyMarkerDir, RootMarkerName), id); err != nil {
 		t.Fatal(err)
 	}
@@ -211,5 +218,70 @@ func TestRootMarkersAreWrittenOnlyWhenTheyChange(t *testing.T) {
 	}
 	if entries, _ := os.ReadDir(library); len(entries) != 1 {
 		t.Errorf("the library holds %d entries after the writes, want only the marker", len(entries))
+	}
+}
+
+// A library folder that isn't there may be a drive that isn't mounted: the markers never create it,
+// and no id is recorded without the marker it pairs with (decisions/034).
+func TestRootMarkersNeverCreateTheLibraryFolder(t *testing.T) {
+	data := t.TempDir()
+	idPath := filepath.Join(data, rootIDFileName)
+	library := filepath.Join(t.TempDir(), "unmounted", "Animes")
+	writeRootMarkers(idPath, library, "abc")
+	if _, err := os.Stat(library); !os.IsNotExist(err) {
+		t.Fatalf("the library folder was created: %v", err)
+	}
+	if _, err := os.Stat(idPath); !os.IsNotExist(err) {
+		t.Errorf("the id was recorded without the library's marker: %v", err)
+	}
+}
+
+// A first connect to a library that doesn't exist yet creates nothing; once the folder appears, the
+// next pass marks it as a first run, not as a swapped library.
+func TestMissingLibraryIsMarkedOnceItAppearsWithoutASwap(t *testing.T) {
+	b, _, library := newSwapTest(t)
+	if _, err := b.Ensure(library); err != nil {
+		t.Fatalf("Ensure on a missing library: %v", err)
+	}
+	if _, err := os.Stat(library); !os.IsNotExist(err) {
+		t.Fatalf("connecting created the library folder: %v", err)
+	}
+	if b.ConsumeRootSwap() {
+		t.Fatal("a library with no id on record is no swap")
+	}
+
+	if err := os.Mkdir(library, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Ensure(library); err != nil {
+		t.Fatalf("Ensure once the library exists: %v", err)
+	}
+	if b.ConsumeRootSwap() {
+		t.Fatal("the folder appearing after the connect was read as a swapped library")
+	}
+	id := readMarker(t, filepath.Join(library, RootMarkerName))
+	if id == "" || readMarker(t, b.idPath) != id {
+		t.Errorf("marker %q, recorded id %q: want the library marked and its id recorded", id, readMarker(t, b.idPath))
+	}
+}
+
+// A library on record that is gone (its drive unmounted) is a swap, and the folder isn't created
+// under the mount point.
+func TestVanishedLibraryIsASwapAndNotCreatedAgain(t *testing.T) {
+	b, library, _ := newSwapTest(t)
+	if _, err := b.Ensure(library); err != nil {
+		t.Fatalf("first Ensure: %v", err)
+	}
+	if err := os.RemoveAll(library); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Ensure(library); err != nil {
+		t.Fatalf("Ensure after the library vanished: %v", err)
+	}
+	if !b.ConsumeRootSwap() {
+		t.Error("a library on record that vanished must be reported as swapped")
+	}
+	if _, err := os.Stat(library); !os.IsNotExist(err) {
+		t.Errorf("the vanished library folder was created again: %v", err)
 	}
 }
