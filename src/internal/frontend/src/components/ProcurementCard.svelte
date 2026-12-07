@@ -137,7 +137,8 @@
 
   {#if waiting > 0 && queue}
     <ul class="mt-2.5 space-y-0.5 border-t border-divider pt-2" data-testid="procurement-entries">
-      {#each queue.entries.slice(0, 5) as e (e.media_id)}
+      <!-- An anime can wait for an episode search and its OP/ED search at once (decisions/211). -->
+      {#each queue.entries.slice(0, 5) as e (e.reason + ":" + e.media_id)}
         <li class="flex justify-between gap-2 text-caption">
           {#if e.reason === "book"}
             <!-- A MANGA id: no anime page holds it. -->
