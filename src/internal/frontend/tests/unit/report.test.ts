@@ -42,6 +42,17 @@ describe('report helpers', () => {
     expect(url.toString().length).toBeLessThan(6000)
   })
 
+  // Cutting between the two halves of an emoji left a lone surrogate, which encodeURIComponent
+  // refuses: "Open GitHub issue" threw on a long report with one.
+  it('issueUrl cuts a long report with emoji on a whole character', () => {
+    const report = 'a' + '😀'.repeat(2000)
+    const url = new URL(issueUrl(report, 'Version: 2.5.0'))
+    const text = url.searchParams.get('what-happened')!.replace(/\n\n\[truncated[^\]]*\]$/, '')
+    expect(text.length).toBeGreaterThan(0)
+    expect(report.startsWith(text)).toBe(true)
+    expect(url.searchParams.get('title')).toBe('a' + '😀'.repeat(39))
+  })
+
   it('reportFileName carries the version and the minute', () => {
     expect(reportFileName('2.5.0', new Date(2026, 9, 14, 9, 5))).toBe('aad-report-2.5.0-20261014-0905.txt')
   })

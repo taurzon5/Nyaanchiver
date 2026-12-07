@@ -1,8 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { get } from 'svelte/store'
-import { getStatus, getAnimes, getTorrents, getAnimeDetail } from '../../src/lib/api/client.js'
+import { getStatus, getAnimes, getTorrents, getAnimeDetail, addStandaloneAnime } from '../../src/lib/api/client.js'
 import { toasts } from '../../src/lib/stores/toast.js'
 import { locale } from '../../src/lib/stores/locale.js'
+import { backendHealth } from '../../src/lib/stores/backendHealth.js'
 
 describe('api client', () => {
   const mockFetch = vi.fn()
@@ -125,6 +126,27 @@ describe('api client', () => {
     const last = get(toasts).at(-1)!
     expect(last.message).toBe('Bad input')
     expect(last.link).toBeUndefined()
+  })
+
+  // The picker's Raw or Non-English pick is read with its category's defaults (decisions/181); a
+  // body without it was recorded as English-translated for good.
+  it('addStandaloneAnime sends the picked release\'s category', async () => {
+    mockFetch.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ success: true, data: { added: 1 } }) })
+    await addStandaloneAnime(21, { magnet: 'magnet:?xt=urn:btih:aa', nyaa_id: 7, category: 'raw' })
+    const body = JSON.parse(mockFetch.mock.calls[0][1].body)
+    expect(body).toMatchObject({ media_id: 21, magnet: 'magnet:?xt=urn:btih:aa', nyaa_id: 7, category: 'raw' })
+  })
+
+  // The add screen aborts its previous search on every submit: two in a row lit "Backend
+  // unreachable" with the daemon fine.
+  it('an aborted request does not count against the backend\'s health', async () => {
+    backendHealth.reset()
+    const abort = new Error('aborted')
+    abort.name = 'AbortError'
+    mockFetch.mockRejectedValueOnce(abort).mockRejectedValueOnce(abort)
+    await expect(getAnimes()).rejects.toThrow('aborted')
+    await expect(getAnimes()).rejects.toThrow('aborted')
+    expect(get(backendHealth)).toBe('ok')
   })
 
   it('an aborted request toasts without a report link', async () => {

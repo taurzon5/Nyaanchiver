@@ -15,8 +15,8 @@ const getConfig = vi.mocked(client.getConfig)
 const updateNotifications = vi.mocked(client.updateNotifications)
 
 const btn = (re: RegExp) => screen.getByRole('button', { name: re })
-const CONFIRM = /Confirmar|Confirm/
-const SAVE = /^(Salvar|Save)$/
+const CONFIRM = /Confirm/
+const SAVE = /^Save$/
 const NAME = 'e.g. ntfy'
 
 const ntfy: WebhookPreset = {
@@ -48,7 +48,7 @@ describe('Notifications — duplicate', () => {
     await fireEvent.click(btn(/^(Duplicar|Duplicate)$/))
 
     const name = screen.getByPlaceholderText(NAME) as HTMLInputElement
-    expect(name.value).toMatch(/^ntfy \((cópia|copy)\)$/)
+    expect(name.value).toMatch(/^ntfy \(copy\)$/)
     expect((screen.getByPlaceholderText('Value') as HTMLInputElement).value).toBe('Bearer secret')
 
     await fireEvent.input(name, { target: { value: 'ntfy alerts' } })
@@ -65,7 +65,7 @@ describe('Notifications — duplicate', () => {
   it('cancel adds nothing', async () => {
     await renderWith([ntfy])
     await fireEvent.click(btn(/^(Duplicar|Duplicate)$/))
-    await fireEvent.click(btn(/^(Cancelar|Cancel)$/))
+    await fireEvent.click(btn(/^Cancel$/))
     await fireEvent.click(btn(SAVE))
 
     expect(await savedWebhooks()).toEqual([ntfy])
@@ -116,7 +116,7 @@ describe('Notifications — unsaved changes', () => {
 
   it('a confirmed but unsaved change is dirty until Save', async () => {
     await renderWith([ntfy])
-    await fireEvent.click(btn(/^(Remover|Remove)$/))
+    await fireEvent.click(btn(/^Remove$/))
     expect(await dirty()).toBe(true)
 
     await fireEvent.click(btn(SAVE))

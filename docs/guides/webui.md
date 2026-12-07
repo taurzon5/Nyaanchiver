@@ -297,7 +297,8 @@ the crash banner on Status also land here. See [decisions/102](../agents/decisio
 
 **Status/logs not updating live**
 - Check the WebSocket connection isn't blocked by a firewall or proxy
-- Refresh the page to reconnect
+- The app reconnects on its own, trying at least every 30 seconds; **Reconnect** on the Downloads
+  banner, opening Status, Downloads or the in-app browser, or refreshing the page tries at once
 
 ## See Also
 

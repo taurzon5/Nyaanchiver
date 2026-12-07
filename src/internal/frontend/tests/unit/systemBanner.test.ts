@@ -106,6 +106,35 @@ describe('backendHealth', () => {
     expect(get(backendHealth)).toBe('server_error')
   })
 
+  // A daemon that answers anything is reachable: an "unreachable" left on an endpoint no longer
+  // called (a closed page, a search not repeated) kept the banner up for the tab's life.
+  it('an answer on any endpoint clears the unreachable left on another', () => {
+    backendHealth.reset()
+    backendHealth.recordFailure('/animes/42/torrent-candidates?q=x', 0)
+    backendHealth.recordFailure('/animes/42/torrent-candidates?q=x', 0)
+    expect(get(backendHealth)).toBe('unreachable')
+    backendHealth.recordSuccess('/status')
+    expect(get(backendHealth)).toBe('ok')
+  })
+
+  it('a 5xx answer clears the unreachable left on another endpoint and shows as a 5xx', () => {
+    backendHealth.reset()
+    backendHealth.recordFailure('/animes/42/torrents', 0)
+    backendHealth.recordFailure('/animes/42/torrents', 0)
+    backendHealth.recordFailure('/status', 500)
+    backendHealth.recordFailure('/status', 500)
+    expect(get(backendHealth)).toBe('server_error')
+  })
+
+  it('an aborted request is not a failure', () => {
+    backendHealth.reset()
+    const abort = new Error('aborted')
+    abort.name = 'AbortError'
+    backendHealth.recordFailure('/anilist/search?q=x', 0, abort)
+    backendHealth.recordFailure('/anilist/search?q=x', 0, abort)
+    expect(get(backendHealth)).toBe('ok')
+  })
+
   it('unreachable beats 5xx when both are lit', () => {
     backendHealth.reset()
     backendHealth.recordFailure('/last-check', 500)

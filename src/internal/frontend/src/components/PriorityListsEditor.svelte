@@ -125,9 +125,18 @@
    */
   function rows(key: ListKey, list: string[], def: Priorities | null) {
     const canon = canonical(key, def);
+    // The row's key is the token and which copy of it this is: a list set outside the page (the
+    // CLI, config.json) can repeat a token, and a repeated key throws and blanks the page. Keyed
+    // by token, not by position, so ↑/↓ keeps the focus on the row that moved.
+    const copies = new Map<string, number>();
+    const rowKey = (item: string) => {
+      const copy = copies.get(item) ?? 0;
+      copies.set(item, copy + 1);
+      return `${copy}:${item}`;
+    };
     return [
-      ...list.map((item) => ({ item, on: true, custom: !canon.includes(item) })),
-      ...canon.filter((v) => !list.includes(v)).map((item) => ({ item, on: false, custom: false })),
+      ...list.map((item) => ({ key: rowKey(item), item, on: true, custom: !canon.includes(item) })),
+      ...canon.filter((v) => !list.includes(v)).map((item) => ({ key: rowKey(item), item, on: false, custom: false })),
     ];
   }
 
@@ -209,7 +218,7 @@
 
         {#if items.length > 0}
           <ol class="flex flex-col gap-1.5">
-            {#each items as row, i (row.item)}
+            {#each items as row, i (row.key)}
               {@const shown = shownItem(key, row.item)}
               <li class="flex items-center gap-2 bg-card rounded-md px-3 py-1.5 {row.on ? '' : 'opacity-50'}">
                 <Checkbox

@@ -66,8 +66,8 @@
     draft = ''
   }
 
-  function remove(item: string) {
-    set(values.filter((v) => v !== item))
+  function remove(index: number) {
+    set(values.filter((_, i) => i !== index))
   }
 
   function handleKeydown(event: KeyboardEvent) {
@@ -112,7 +112,9 @@
       : ''}"
     on:click={() => !disabled && inputEl?.focus()}
   >
-    {#each values as item (item)}
+    <!-- Not keyed by value: a list set outside the form (the CLI, config.json) can repeat one,
+         and a repeated key throws and takes the whole screen down with it. -->
+    {#each values as item, i}
       <span
         class="inline-flex items-center gap-1 rounded-pill border border-accent-tint/28 bg-accent-tint/12 px-2 py-0.5 text-caption font-semibold text-accent"
       >
@@ -122,7 +124,7 @@
           {disabled}
           class="text-accent/70 transition-colors hover:text-accent disabled:cursor-not-allowed"
           aria-label={removeLabel(item)}
-          on:click|stopPropagation={() => remove(item)}
+          on:click|stopPropagation={() => remove(i)}
         >
           <X size={12} strokeWidth={2.5} />
         </button>

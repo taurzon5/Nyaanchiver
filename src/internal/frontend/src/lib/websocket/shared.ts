@@ -32,9 +32,9 @@ function open(): void {
 }
 
 /**
- * Opens the connection unless one is already up or retrying. The client gives up after ~30s of
- * failed retries ('disconnected'); calling this from a screen's onMount is what revives it, as
- * navigating back to Status did when each screen owned its own socket.
+ * Opens the connection unless one is already up or retrying. The client never stops retrying, but
+ * after a few failed tries it reports 'disconnected' and waits up to 30s between tries
+ * (decisions/258); calling this from a screen's onMount starts over at once, with a fresh client.
  */
 export function ensureWsConnected(): void {
   if (client && get(wsConnectionState) !== 'disconnected') return

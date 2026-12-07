@@ -88,19 +88,19 @@ describe('AnimeDetail — last-check reason', () => {
 
     // The mark lives on episode 2's row and NOT on episode 1's. Desktop and mobile render the
     // same definition, so each row appears twice in the DOM.
-    const marks = await screen.findAllByText(/not downloaded in the last check|não baixou na última verificação/i)
+    const marks = await screen.findAllByText(/not downloaded in the last check/i)
     expect(marks.length).toBeGreaterThan(0)
     // Two episodes × (desktop + mobile) = 4 rows, and only episode 2's are marked.
     const rows = Array.from(container.querySelectorAll('[data-episode-row]'))
     expect(rows.length).toBe(4)
-    const marked = rows.filter((r) => /not downloaded in the last check|não baixou na última verificação/i.test(r.textContent ?? ''))
+    const marked = rows.filter((r) => /not downloaded in the last check/i.test(r.textContent ?? ''))
     expect(marked.length).toBe(2)
     // The mark is on episode 2's row, never on episode 1's: the number comes from the row
     // TITLE, not from a loose "2" anywhere in its text. (It used to be the "#" column's
     // <span>, which left the screen — it repeated in another typeface the number the title
     // already says.)
     for (const row of marked) {
-      expect(row.querySelector('p.text-heading')?.textContent?.trim()).toMatch(/^(Episode|Episódio) 2$/)
+      expect(row.querySelector('p.text-heading')?.textContent?.trim()).toMatch(/^Episode 2$/)
     }
   })
 })

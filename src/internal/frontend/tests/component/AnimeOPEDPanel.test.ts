@@ -57,6 +57,20 @@ describe('AnimeOPEDPanel (decisions/211)', () => {
     await waitFor(() => expect(updateAnimeOPED).toHaveBeenCalledWith(21, 'off'))
   })
 
+  // The select's value only follows `chosen` when it changes: a failed save left it showing the
+  // value that wasn't saved.
+  it('puts the select back on the saved setting when a change fails to save', async () => {
+    getAnimeOPED.mockResolvedValue({ ...empty, enabled: true, source: 'queue', inherited: true })
+    updateAnimeOPED.mockRejectedValue(new Error('daemon unreachable'))
+    render(AnimeOPEDPanel, { animeId: 21 })
+
+    const select = (await screen.findByLabelText('Download them')) as HTMLSelectElement
+    await fireEvent.change(select, { target: { value: 'off' } })
+    await waitFor(() => expect(updateAnimeOPED).toHaveBeenCalledWith(21, 'off'))
+    await waitFor(() => expect(select).not.toBeDisabled())
+    expect(select.value).toBe('default')
+  })
+
   it('says a downloaded pack already holds them', async () => {
     getAnimeOPED.mockResolvedValue({ ...empty, in_pack: true })
     render(AnimeOPEDPanel, { animeId: 21 })

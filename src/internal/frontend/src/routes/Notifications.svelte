@@ -11,6 +11,7 @@
     type WebhookPreset,
   } from "../lib/api/client.js";
   import Loading from "../components/Loading.svelte";
+  import Button from "../components/ui/Button.svelte";
   import Input from "../components/Input.svelte";
   import { toast } from "../lib/stores/toast.js";
   import * as m from "../lib/i18n/messages.js";
@@ -109,6 +110,9 @@
     savedWebhookJSON = new Map(hooks.map(h => [h.name, snapshot(h)]));
   };
   let loading = true;
+  // The form's starting values are empty placeholders, not the saved webhooks: showing it after a
+  // failed load let a Save replace every webhook with nothing, so the page offers a retry instead.
+  let loadFailed = false;
   let saving = false;
 
   let showWebhookForm = false;
@@ -235,11 +239,15 @@
 
   async function loadNotifications() {
     loading = true;
+    loadFailed = false;
     try {
       fullConfig = await getConfig();
       notifications = fullConfig.notifications ?? { webhooks: [], batch_window_seconds: 0 };
       rememberSaved(notifications.webhooks);
       baseline = snapshot(notifications);
+    } catch {
+      // The client already toasted the error.
+      loadFailed = true;
     } finally {
       loading = false;
     }
@@ -282,6 +290,11 @@
 
   {#if loading}
     <Loading />
+  {:else if loadFailed}
+    <div class="flex flex-wrap items-center gap-3 rounded-card border border-default bg-card p-4.5" role="alert">
+      <p class="text-copy text-body">{$locale && m.config_error_load()}</p>
+      <Button variant="ghost" on:click={loadNotifications}>{$locale && m.config_btn_retry_load()}</Button>
+    </div>
   {:else}
     <div class="flex flex-col gap-6">
       <div class="flex flex-col rounded-card border border-default bg-sunken">

@@ -99,7 +99,7 @@ describe('AnimeDetail — a pack is one row', () => {
 
     // Scoped to episode rows, not the whole document: the standalone-episode "Redownload"
     // ConfirmDialog stays always mounted (closed, but present in the DOM for accessibility —
-    // see the comment in ConfirmDialog.svelte), so its static "Redownload"/"Rebaixar" text
+    // see the comment in ConfirmDialog.svelte), so its static "Redownload" text
     // would show even on a screen with no redownload action offered.
     const { container } = render(AnimeDetail, { props: { params: { id: '42' } } })
     await tick(); await tick()
@@ -107,7 +107,7 @@ describe('AnimeDetail — a pack is one row', () => {
     const rows = Array.from(container.querySelectorAll('[data-episode-row]'))
     expect(rows.length).toBeGreaterThan(0)
     for (const row of rows) {
-      expect(within(row as HTMLElement).queryByText(/rebaixar|redownload/i)).toBeNull()
+      expect(within(row as HTMLElement).queryByText(/redownload/i)).toBeNull()
     }
   })
 
@@ -138,7 +138,7 @@ describe('AnimeDetail — a pack is one row', () => {
         (b) => !b.getAttribute('aria-haspopup') && !b.hasAttribute('aria-expanded'),
       )
       expect(buttons).toHaveLength(0)
-      expect(within(row as HTMLElement).queryByText(/substituir|replace/i)).toBeNull()
+      expect(within(row as HTMLElement).queryByText(/replace/i)).toBeNull()
     }
   })
 
@@ -160,10 +160,10 @@ describe('AnimeDetail — a pack is one row', () => {
     const { getAllByRole, getByRole, container } = render(AnimeDetail, { props: { params: { id: '42' } } })
     await tick(); await tick()
 
-    const menuTrigger = getAllByRole('button', { name: /mais ações do pack|more actions for the pack/i })[0]
+    const menuTrigger = getAllByRole('button', { name: /more actions for the pack/i })[0]
     await fireEvent.click(menuTrigger)
 
-    const deleteItem = getByRole('menuitem', { name: /excluir|delete/i })
+    const deleteItem = getByRole('menuitem', { name: /delete/i })
     await fireEvent.click(deleteItem)
     await tick()
 
@@ -175,7 +175,7 @@ describe('AnimeDetail — a pack is one row', () => {
     expect(openDialog).toBeTruthy()
     expect(within(openDialog).queryByText(/deixar de rastrear|stop tracking/i)).toBeNull()
 
-    const confirmButton = within(openDialog).getAllByRole('button').find((b) => /^(delete|excluir)$/i.test(b.textContent?.trim() ?? ''))
+    const confirmButton = within(openDialog).getAllByRole('button').find((b) => /^delete$/i.test(b.textContent?.trim() ?? ''))
     expect(confirmButton).toBeTruthy()
     await fireEvent.click(confirmButton as HTMLElement)
 
@@ -352,11 +352,11 @@ describe('AnimeDetail — header replace', () => {
     render(AnimeDetail, { props: { params: { id: '42' } } })
     await tick(); await tick()
 
-    await fireEvent.click(screen.getByRole('button', { name: /replace torrent|substituir torrent/i }))
+    await fireEvent.click(screen.getByRole('button', { name: /replace torrent/i }))
 
     expect(push).toHaveBeenCalledWith('/status/42/torrents')
     expect(client.replaceAnimeWithMagnet).not.toHaveBeenCalled()
-    expect(screen.queryByText(/replace anime with magnet|substituir anime com magnet/i)).toBeNull()
+    expect(screen.queryByText(/replace anime with magnet/i)).toBeNull()
     expect(screen.queryByPlaceholderText(/magnet/i)).toBeNull()
   })
 
@@ -367,6 +367,6 @@ describe('AnimeDetail — header replace', () => {
     render(AnimeDetail, { props: { params: { id: '42' } } })
     await tick(); await tick()
     expect(screen.getByRole('button', { name: /choose torrent|escolher torrent/i })).toBeTruthy()
-    expect(screen.queryByRole('button', { name: /replace torrent|substituir torrent/i })).toBeNull()
+    expect(screen.queryByRole('button', { name: /replace torrent/i })).toBeNull()
   })
 })

@@ -143,4 +143,22 @@ describe('AnimeDetail — torrent poll cadence across anime switches', () => {
     await vi.advanceTimersByTimeAsync(2000)
     expect(client.getTorrents).toHaveBeenCalledTimes(3)
   })
+
+  it('stops polling when the page closes while a poll is still in flight', async () => {
+    vi.mocked(client.getAnimeDetail).mockResolvedValueOnce(detailWith(1, 'HASH-A'))
+    let answerPoll: (list: TorrentInfo[]) => void = () => {}
+    vi.mocked(client.getTorrents).mockReturnValueOnce(new Promise((resolve) => { answerPoll = resolve }))
+
+    const { unmount } = render(AnimeDetail, { props: { params: { id: '1' } } })
+    await flushMicrotasks()
+    expect(client.getTorrents).toHaveBeenCalledTimes(1)
+
+    unmount()
+    vi.mocked(client.getTorrents).mockResolvedValue([activeTorrent('HASH-A')])
+    answerPoll([activeTorrent('HASH-A')])
+    await flushMicrotasks()
+    await vi.advanceTimersByTimeAsync(60000)
+
+    expect(client.getTorrents).toHaveBeenCalledTimes(1)
+  })
 })

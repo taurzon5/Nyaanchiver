@@ -42,17 +42,27 @@ export function animeIdFromEndpoint(endpoint: string): string | undefined {
   return /^\/animes\/(\d+)(?:\/|$)/.exec(endpoint)?.[1]
 }
 
+/**
+ * The first `end` UTF-16 units, one fewer when the cut would split an emoji's surrogate pair: a
+ * lone half makes encodeURIComponent throw, and "Open GitHub issue" with it.
+ */
+function cutAt(text: string, end: number): string {
+  const last = text.charCodeAt(end - 1)
+  const splitsAPair = last >= 0xd800 && last <= 0xdbff && end < text.length
+  return text.slice(0, splitsAPair ? end - 1 : end)
+}
+
 function truncateForUrl(text: string, budget: number): string {
   let out = text
   while (out && encodeURIComponent(out).length > budget) {
-    out = out.slice(0, Math.floor(out.length * 0.9))
+    out = cutAt(out, Math.floor(out.length * 0.9))
   }
   return out === text ? out : `${out}\n\n[truncated — the full text is in the attached file]`
 }
 
 /** The issue form, pre-filled by field id (see .github/ISSUE_TEMPLATE/bug_report.yml). */
 export function issueUrl(whatHappened: string, environment: string): string {
-  const firstLine = whatHappened.trim().split('\n')[0].slice(0, 80)
+  const firstLine = cutAt(whatHappened.trim().split('\n')[0], 80)
   const params = new URLSearchParams({
     template: 'bug_report.yml',
     title: firstLine,

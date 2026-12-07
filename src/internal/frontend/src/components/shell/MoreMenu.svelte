@@ -53,8 +53,9 @@
           : T.wsDisconnected
     : ''
 
+  // Silent: with the daemon down the banner already says so, and a toast on top repeats it.
   $: if (open && showFooterControls && !appVersion) {
-    getStatus()
+    getStatus({ silent: true })
       .then((status) => {
         appVersion = status.version
         latestVersion = status.latest_version ?? ''

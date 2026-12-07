@@ -1,6 +1,6 @@
 # 66. A banner is degraded state; a toast is an action failure — and the banner has three sources with precedence, not three banners
 
-**Location:** policy for `components/shell/AppShell.svelte` (single banner slot) and `lib/api/client.ts` (`ApiError`, `silent` option).
+**Location:** policy for `components/shell/AppShell.svelte` (single banner slot), `lib/api/client.ts` (`ApiError`, `silent` option) and `lib/stores/backendHealth.ts` (the per-endpoint counts).
 
 **What it looks like:** each error origin wants its own notice, and the obvious way out is to stack — an AniList banner, a backend one, the WebSocket one that already exists in `routes/Downloads.svelte`.
 
@@ -26,6 +26,11 @@ The sources are independent, but **stacking is wrong**: if the backend does not 
 
 **Blind spot this closes:** `getLastCheck` and `getTorrents` pass `silent: true` so they do not toast every tick. Correct for toast — but today it means a repeated 5xx on those endpoints is **invisible forever**. Backend health is derived from *consecutive* failures per endpoint (≥2), not from an isolated failure, and that is why it coexists with `silent` without reintroducing the spam.
 
+**Amendment (see [#259](259-any-answer-clears-backend-unreachable-a-5xx-clears.md)):** the
+counts are still per endpoint and a 5xx still clears only on its own endpoint's success, but any
+answer from the daemon clears every `unreachable` count (it is a fact about the daemon, and a URL
+the app no longer calls kept it lit for the tab's life), and an aborted request counts as nothing.
+
 **`pass_error` follows the same rule.** The aborted-pass banner on the Status screen showed raw `err.Error()` — which, with AniList down, was the entire response JSON body (`{"errors":[{"message":…,"locations":[{"line":1,"column":1}]}]}`) in the user's face. `CheckReport` gained `pass_error_code`, classified in `daemon/passerror.go`, and the phrase is built in `lib/domain/passError.ts`. The raw text stays in `pass_error` and is shown **collapsed** in a `<details>`: it is the only thing pasteable into an issue, but it cannot be the first thing you read.
 
 The cause travels **inside** the error (sentinels wrapped with `%w`), not in a new `SetLastCheckError` parameter: there are ~15 call sites, most passing `nil` to clear, and none of them needed to change. A new abort site that forgets to wrap falls into `unknown`, which has its own phrase — degrades, does not break.
@@ -33,6 +38,8 @@ The cause travels **inside** the error (sentinels wrapped with `%w`), not in a n
 **Don't "fix" by:**
 - Stacking the banners "because they are different problems" — with the backend down, AniList state on screen is a dated lie.
 - Making the banner vanish by timer — the state either ended (a 200 arrived) or it did not.
+- Clearing a 5xx on another endpoint's success — only `unreachable` is cleared by any answer
+  ([#259](259-any-answer-clears-backend-unreachable-a-5xx-clears.md)).
 - Putting a report button on every banner "for symmetry" — reporting a rate limit is reporting normal behaviour.
 - Swapping the outage banner for a toast "because it's an error" — a toast goes away, the outage does not; the screen stays wrong after it vanished.
 - Sending a ready-made phrase from Go instead of a code, "because it's just one string" — the frontend owns the wording (its message file, decisions/156), and that is how the raw JSON reached the screen.

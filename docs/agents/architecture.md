@@ -1473,8 +1473,9 @@ written a tracked anime yet, so `GET /animes/{id}` cannot be the source.
 - **No screen opens its own WebSocket.** There is one connection for the app,
   `lib/websocket/shared.ts`, opened by `AppShell` on mount: the connection dot (NavRail/MoreMenu)
   is on every screen, so the socket has to outlive any one of them. Screens subscribe with
-  `onDaemonStatus` and call `ensureWsConnected()` on mount, which only revives a client that gave
-  up after its retries. When each screen owned a socket and closed it in `onDestroy`, leaving
+  `onDaemonStatus` and call `ensureWsConnected()` on mount, which starts over at once when the
+  client reports `disconnected`; the client itself never stops retrying, waiting up to 30 s
+  between tries ([decisions/258](decisions/258-the-websocket-never-stops-reconnecting-the-wait.md)). When each screen owned a socket and closed it in `onDestroy`, leaving
   Status turned the dot red and landing on `#/config` showed it red with the daemon fine.
   `wsConnectionState` starts at `'connecting'`, not `'disconnected'`, for the same reason
 
@@ -1509,5 +1510,9 @@ lives only there).
   opens `#/report?crash=1` on a fresh page load and only toasts in a tab that was already open (a
   route change could throw away an unsaved form). The last crash reacted to is remembered in
   `localStorage` (`aad.lastPendingCrash`)
+- **Every `localStorage` touch is caught.** Firefox with site storage blocked throws on a read, and
+  a store that read it at module load blanked the whole app: stores go through
+  `lib/utils/browserStorage.ts` and keep the value in memory when storage refuses
+  ([decisions/260](decisions/260-a-store-reads-and-writes-localstorage-only-through.md))
 - Progress comes from **one** `Stats()` per torrent, pulled only while a screen is open
   (decisions/030) — `speedHistory` and `stallTracker` don't poll on their own: the owning screen pushes them

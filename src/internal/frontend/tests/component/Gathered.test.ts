@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/svelte'
 import Gathered from '../../src/routes/Gathered.svelte'
 import * as client from '../../src/lib/api/client.js'
 import * as router from 'svelte-spa-router'
+import { ensureWsConnected } from '../../src/lib/websocket/shared.js'
 import type { GatheredRelease } from '../../src/lib/api/client.js'
 
 vi.mock('../../src/lib/api/client.js', () => ({
@@ -14,7 +15,7 @@ vi.mock('../../src/lib/api/client.js', () => ({
   clearGathered: vi.fn(),
   searchAniList: vi.fn(),
 }))
-vi.mock('../../src/lib/websocket/shared.js', () => ({ onWsMessage: vi.fn(() => () => {}) }))
+vi.mock('../../src/lib/websocket/shared.js', () => ({ onWsMessage: vi.fn(() => () => {}), ensureWsConnected: vi.fn() }))
 vi.mock('svelte-spa-router', async () => {
   const actual = await vi.importActual<typeof router>('svelte-spa-router')
   return { ...actual, push: vi.fn().mockResolvedValue(undefined) }
@@ -40,6 +41,14 @@ beforeEach(() => {
 })
 
 describe('Gathered page (the in-app browser spec, step 4)', () => {
+  // The list follows the pushes: opening the page retries a connection that kept failing
+  // (decisions/258).
+  it('revives the WebSocket when it opens', async () => {
+    render(Gathered)
+    await screen.findByText('[Erai-raws] Frieren - 02')
+    expect(ensureWsConnected).toHaveBeenCalled()
+  })
+
   it('lists the releases; one without a magnet can\'t be sent', async () => {
     render(Gathered)
     await screen.findByText('[Erai-raws] Frieren - 02')

@@ -231,3 +231,6 @@ do not edit by hand.
 - [**#235** — A page's actions live in a header pinned to the top of the pane, never at the bottom of the page](235-a-pages-actions-live-in-a-header-pinned-to-the-top.md)
 - [**#254** — An unreadable config.json stops the daemon and is never written over, and a save is flushed to the disk](254-an-unreadable-configjson-stops-the-daemon-and-is.md)
 - [**#255** — One daemon per data folder: the daemon holds daemon.lock, and the CLI trusts daemon.pid only while that lock is held](255-one-daemon-per-data-folder-the-daemon-holds.md)
+- [**#258** — The WebSocket never stops reconnecting: the wait doubles up to 30 seconds, and after three failed tries it reports disconnected while it keeps trying](258-the-websocket-never-stops-reconnecting-the-wait.md)
+- [**#259** — Any answer clears "backend unreachable", a 5xx clears only on its own endpoint, and an aborted request is not a failure](259-any-answer-clears-backend-unreachable-a-5xx-clears.md)
+- [**#260** — A store reads and writes localStorage only through a guard that never throws, and with storage blocked a preference lives in memory for the tab](260-a-store-reads-and-writes-localstorage-only-through.md)

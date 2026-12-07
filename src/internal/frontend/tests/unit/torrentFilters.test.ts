@@ -9,6 +9,7 @@ import {
   isProblemTorrent,
   prioritizeOrder,
   selectionPrioritizeOrder,
+  wholeAnimeId,
   DEFAULT_VIEW_STATE,
 } from '../../src/lib/utils/torrentFilters'
 import type { SortKey, SortDir, ViewState } from '../../src/lib/utils/torrentFilters'
@@ -299,6 +300,29 @@ describe('groupTorrents', () => {
     ])
     expect(groups[0].problemCount).toBe(1)
     expect(groups[0].downloadingCount).toBe(2)
+  })
+})
+
+// Deleting a group is deleting the anime only when no filter hides one of its torrents.
+describe('wholeAnimeId', () => {
+  const seeding = makeTorrent({ hash: 'a', anime_id: 7, anime_name: 'Show', status: 'seeding' })
+  const downloading = makeTorrent({ hash: 'b', anime_id: 7, anime_name: 'Show', status: 'downloading' })
+  const other = makeTorrent({ hash: 'c', anime_id: 8, anime_name: 'Other' })
+
+  it('is the anime when the group shows all its torrents', () => {
+    const [group] = groupTorrents([seeding, downloading])
+    expect(wholeAnimeId(group, [seeding, downloading, other])).toBe(7)
+  })
+
+  it('is undefined when a filter hides one of them', () => {
+    const [group] = groupTorrents([seeding])
+    expect(wholeAnimeId(group, [seeding, downloading, other])).toBeUndefined()
+  })
+
+  it('is undefined for a group with no anime', () => {
+    const loose = makeTorrent({ hash: 'd', anime_name: 'Manual magnet' })
+    const [group] = groupTorrents([loose])
+    expect(wholeAnimeId(group, [loose])).toBeUndefined()
   })
 })
 

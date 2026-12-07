@@ -137,7 +137,10 @@
   $: skipFiles = canChoose ? [...skip] : [];
 
   $: selected = items[selectedIndex];
-  $: canDownloadThis = Boolean(selected?.magnet) && !confirming && !loading && (!choice || choice.count > 0);
+  // The boxes' defaults come with the release's details: a click before they load would download
+  // the extras the picker leaves unticked (decisions/165).
+  $: filesLoading = mode !== "episode" && detailLoading;
+  $: canDownloadThis = Boolean(selected?.magnet) && !confirming && !loading && !filesLoading && (!choice || choice.count > 0);
   // With nothing to pick (no packs, or Nyaa failed) the list stands alone: no detail panel and no
   // "Download this" — both would only repeat the empty state or offer an action with no target.
   $: hasCandidates = loading || items.length > 0;
