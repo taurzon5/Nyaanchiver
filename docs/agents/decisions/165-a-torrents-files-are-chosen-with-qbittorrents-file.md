@@ -57,7 +57,8 @@ files and whole entries in the picker before and after the download", decided wi
   unmapped videos unticked (the spec's decision 3); any other pack starts with everything ticked.
   The defaults come with the release's details, so **Download this** stays disabled while they
   load: a click before them downloaded the unticked extras too (`filesLoading` in
-  `TorrentPicker.svelte`, found in the 2026-12-07 review).
+  `TorrentPicker.svelte`, found in the 2026-12-07 review). When the details fail to load there
+  are no boxes and no defaults, and the pick still downloads, every file included.
 - **The disk guard counts what downloads.** The pick's size minus the unticked files from the
   cached list (spec §6). Replace used to send size 0 to the guard; it now sends the selected size,
   as the standalone add always sent its size (#93's size trigger).

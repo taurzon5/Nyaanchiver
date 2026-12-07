@@ -117,6 +117,15 @@ describe('backendHealth', () => {
     expect(get(backendHealth)).toBe('ok')
   })
 
+  it('a 5xx answer clears the unreachable left on another endpoint and shows as a 5xx', () => {
+    backendHealth.reset()
+    backendHealth.recordFailure('/animes/42/torrents', 0)
+    backendHealth.recordFailure('/animes/42/torrents', 0)
+    backendHealth.recordFailure('/status', 500)
+    backendHealth.recordFailure('/status', 500)
+    expect(get(backendHealth)).toBe('server_error')
+  })
+
   it('an aborted request is not a failure', () => {
     backendHealth.reset()
     const abort = new Error('aborted')

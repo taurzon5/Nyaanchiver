@@ -29,6 +29,20 @@ const failures = new Map<string, { count: number; state: Exclude<BackendState, '
 
 const store = writable<BackendState>('ok')
 
+/**
+ * Any response, whatever its status, proves the daemon answers, so no endpoint stays
+ * "unreachable": one the app no longer calls (a closed page, a search not repeated) kept the
+ * banner up for the tab's life. A 5xx stays per endpoint, because a broken endpoint among working
+ * ones is our bug (decisions/259).
+ */
+function forgetUnreachable(): boolean {
+  let changed = false
+  for (const [key, failure] of failures) {
+    if (failure.state === 'unreachable') changed = failures.delete(key) || changed
+  }
+  return changed
+}
+
 function recompute() {
   let next: BackendState = 'ok'
   for (const f of failures.values()) {
@@ -49,15 +63,8 @@ export const backendHealth = {
 
   /** A useful response zeros the endpoint. The banner disappears on the first success, never on a timer. */
   recordSuccess(endpoint: string) {
-    let changed = failures.delete(endpoint)
-    // Any answer proves the daemon is reachable, so no endpoint stays "unreachable": one the app no
-    // longer calls (a closed page, a search not repeated) kept the banner up for the tab's life.
-    // A 5xx stays per endpoint, because a broken endpoint among working ones is our bug
-    // (decisions/259).
-    for (const [key, failure] of failures) {
-      if (failure.state === 'unreachable') changed = failures.delete(key) || changed
-    }
-    if (changed) recompute()
+    const changed = failures.delete(endpoint)
+    if (forgetUnreachable() || changed) recompute()
   },
 
   /** `status` 0 means the fetch never even received a response. */
@@ -71,6 +78,7 @@ export const backendHealth = {
       this.recordSuccess(endpoint)
       return
     }
+    if (status !== 0) forgetUnreachable()
     const state = status === 0 ? 'unreachable' : 'server_error'
     const prev = failures.get(endpoint)
     failures.set(endpoint, { count: prev && prev.state === state ? prev.count + 1 : 1, state })
