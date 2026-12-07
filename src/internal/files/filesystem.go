@@ -63,3 +63,37 @@ func (osfs *OSFileSystem) Mkdir(dirname string, perm fs.FileMode) error {
 func (osfs *OSFileSystem) MkdirAll(dirname string, perm fs.FileMode) error {
 	return os.MkdirAll(dirname, perm)
 }
+
+// durableFS is a FileSystem whose writes can be flushed to the disk: OSFileSystem. writeAtomic uses
+// it when there is one; a test's in-memory file system has nothing to flush.
+type durableFS interface {
+	WriteFileSynced(filename string, data []byte, perm fs.FileMode) error
+	SyncDir(dirname string) error
+}
+
+// WriteFileSynced is WriteFile flushed to the disk before it returns.
+func (osfs *OSFileSystem) WriteFileSynced(filename string, data []byte, perm fs.FileMode) error {
+	f, err := os.OpenFile(filename, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, perm)
+	if err != nil {
+		return err
+	}
+	if _, err := f.Write(data); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Sync(); err != nil {
+		f.Close()
+		return err
+	}
+	return f.Close()
+}
+
+// SyncDir flushes the folder's entries, which is what makes a rename in it survive a power loss.
+func (osfs *OSFileSystem) SyncDir(dirname string) error {
+	d, err := os.Open(dirname)
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	return d.Sync()
+}

@@ -49,7 +49,9 @@ one transaction that writes only the records that changed.
 - **The debug run never writes.** `--debug-anime` reads the real data folder, maybe beside an
   installed daemon of another version. Importing there would move the JSON files out from under that
   daemon, so it calls `SetReadOnly`: an imported table is read from `state.db`, one that isn't from
-  its JSON file in memory, nothing is created or renamed, and a write fails.
+  its JSON file in memory, nothing is created or renamed, and a write fails. **Amendment (see
+  #254):** the promise covers `config.json` too: a `FileManager` made in that run never writes it,
+  neither the defaults of a missing file nor a `LoadConfigs` migration, which stays in memory.
 - **Older entries' file names.** An entry written before this one that names `<name>.json` or a
   `<name>` file (`queues.json`, `lists.json`, `downloaded_episodes`…) now means the `<name>` table,
   and `<name>.migrated` its backup; the reasoning about what is kept apart (out of `config.json`,

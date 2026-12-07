@@ -148,7 +148,9 @@ Windows uses `%APPDATA%\.nyaanchiver\` for **all** the config/state files above 
   startup block: `LoadConfigs` unmarshals **over** `DefaultConfig()`, so an added or removed field
   needs no migration at all, and the two legacy renames (and `library_mode: "hardlink"`, which turns
   `auto_delete_downloads` on) are detected by **shape**, in `LoadConfigs` only — `PUT /config` does
-  not repeat them. See decisions/090.
+  not repeat them. See decisions/090. What does stop the start is a `config.json` that is empty or
+  not JSON: `main` loads it once before the stores and exits with the file, line and column, and
+  nothing ever writes the defaults over it ([decisions/254](decisions/254-an-unreadable-configjson-stops-the-daemon-and-is.md)).
 - **No `save_path` migration.** `daemon.MigrateSavePath` used to move a legacy `save_path`'s torrent folders into the derived download path at boot and at the top of every pass; it was removed along with the `Config.SavePath` field. An old `config.json` still carrying the key loads (JSON ignores unknown fields) but its data is **not** moved — moving it is a manual pre-upgrade step. See decisions/031.
 
 ## API

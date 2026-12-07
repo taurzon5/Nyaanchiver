@@ -4,6 +4,11 @@ All fields in `config.json` (`~/.nyaanchiver/config.json` on Linux, `%APPDATA%\.
 
 Struct defined in `src/internal/files/filemanager.go`. Defaults set in `DefaultConfig()`.
 
+A missing `config.json` is the first run: the defaults are written. One that is empty or doesn't
+parse is never written over: the daemon refuses to start, naming the file and the line and column,
+and a broken edit while it runs makes every read fail until the file is fixed
+([decisions/254](decisions/254-an-unreadable-configjson-stops-the-daemon-and-is.md)).
+
 ## Fields
 
 | Field | JSON key | Type | Default | Description |

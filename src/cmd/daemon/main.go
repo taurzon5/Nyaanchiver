@@ -247,18 +247,6 @@ func main() {
 		logger.Logger.Warn().Err(crashCaptureErr).Msg("Crash capture is off; a panic will only reach stderr")
 	}
 
-	// Create PID file when daemon starts
-	if err := createPIDFile(); err != nil {
-		logger.Logger.Warn().Err(err).Msg("Failed to create PID file, continuing anyway")
-	}
-
-	// Ensure PID file is removed on exit
-	defer func() {
-		if err := removePIDFile(); err != nil {
-			logger.Logger.Warn().Err(err).Msg("Failed to remove PID file")
-		}
-	}()
-
 	fileManager, err := files.NewDefaultFileManager()
 	if err != nil {
 		logger.Logger.Fatal().Err(err).Msg("Failed to initialize files manager")
@@ -270,6 +258,23 @@ func main() {
 	// Before anything can rewrite config.json without the key: which client an install ran before
 	// rain was dropped decides what RetireRain does with its records.
 	legacyClient := fileManager.LegacyTorrentClient()
+	// An unreadable config.json stops the start before anything runs on the defaults in its place
+	// (decisions/254). The error names the file and the line.
+	if _, err := fileManager.LoadConfigs(); err != nil {
+		logger.Logger.Fatal().Err(err).Msg("Not starting: config.json can't be read")
+	}
+
+	// Create PID file when daemon starts
+	if err := createPIDFile(); err != nil {
+		logger.Logger.Warn().Err(err).Msg("Failed to create PID file, continuing anyway")
+	}
+
+	// Ensure PID file is removed on exit
+	defer func() {
+		if err := removePIDFile(); err != nil {
+			logger.Logger.Warn().Err(err).Msg("Failed to remove PID file")
+		}
+	}()
 
 	// AniList cache on disk. Before anything that talks to AniList: it's what keeps the screens and
 	// the pass standing while it's down, restart included.
