@@ -513,7 +513,25 @@ func searchQueueStep(ctx context.Context, p StartLoopPayload, now time.Time) tim
 		return idle
 	}
 	runQueuedSearch(ctx, p, configs, *entry)
+	// An entry still due right after its search was never rescheduled: the queue's save failed (a
+	// full disk). Looking again a second later would run the same whole search back to back.
+	if stillDue(s, *entry, time.Now()) {
+		logger.Logger.Warn().Str("anime", entry.Name).Dur("retry_in", queueErrorWait).
+			Msg("Search queue: the search's result couldn't be saved; the queue waits before the next search")
+		return queueErrorWait
+	}
 	return time.Second
+}
+
+// stillDue reports whether the queue still holds entry due at now, or can't be read.
+func stillDue(s *files.SearchQueueStore, entry files.SearchQueueEntry, now time.Time) bool {
+	st, err := s.Load()
+	if err != nil {
+		return true
+	}
+	return slices.ContainsFunc(st.Entries, func(e files.SearchQueueEntry) bool {
+		return e.MediaID == entry.MediaID && e.Reason == entry.Reason && !e.RetryAt.After(now)
+	})
 }
 
 // runQueuedSearch is one search of the queue: the anime's whole online search and download, as a

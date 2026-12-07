@@ -47,7 +47,9 @@ doubling to 24 h, reset when the search finds any of the episodes it was for).
 - **A search that couldn't run costs nothing.** qBittorrent down or `episodes.json` unreadable stops
   a queued search before any Nyaa request: it doesn't count against the budget or the spacing, and
   the entry waits 30 minutes (`queueErrorWait`, the sweep's own retry wait) so the next anime goes
-  first instead of the same one taking every slot.
+  first instead of the same one taking every slot. A search whose result the queue can't save (a
+  full disk) leaves its entry due: the worker then waits `queueErrorWait` itself (`stillDue`,
+  2026-12-07) instead of running the same whole search a second later, back to back.
 - **Only the queue's episodes.** A search returns every episode still missing, one that aired an
   hour ago included; the entry keeps only those past `search_queue_after_hours`, the others are the
   next sweep's. The backoff resets when the search found any of the episodes the entry was for.
