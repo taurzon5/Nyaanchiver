@@ -28,6 +28,7 @@ import (
 	"github.com/taurzon5/Nyaanchiver/src/internal/datadir"
 	"github.com/taurzon5/Nyaanchiver/src/internal/diagnostics"
 	"github.com/taurzon5/Nyaanchiver/src/internal/files"
+	"github.com/taurzon5/Nyaanchiver/src/internal/instance"
 	"github.com/taurzon5/Nyaanchiver/src/internal/logger"
 	"github.com/taurzon5/Nyaanchiver/src/internal/notifications"
 	"github.com/taurzon5/Nyaanchiver/src/internal/nyaa"
@@ -119,6 +120,40 @@ func removePIDFile() error {
 	}
 
 	return nil
+}
+
+// claimDataDir makes this process the data folder's daemon: it takes the folder's lock, then writes
+// daemon.pid right away, since the CLI signals the PID that file names while the lock is held. A
+// second daemon (the menu entry while the service runs) is refused before it writes anything, the
+// PID file included (decisions/255). release removes the PID file, then drops the lock.
+//
+// warnErr is not fatal: a PID file that couldn't be written, or a folder the system can't lock (a
+// network file system without locks), where the daemon runs as it did before the lock existed.
+func claimDataDir() (release func(), warnErr error, err error) {
+	dir, err := datadir.Path()
+	if err != nil {
+		return nil, nil, err
+	}
+	unlock, lockErr := instance.Lock(dir)
+	if errors.Is(lockErr, instance.ErrHeld) {
+		running := ""
+		if pid, readErr := os.ReadFile(filepath.Join(dir, pidFileName)); readErr == nil {
+			running = fmt.Sprintf(" (pid %s)", strings.TrimSpace(string(pid)))
+		}
+		return nil, nil, fmt.Errorf("another daemon is already running on %s%s: stop it first, or open its web UI", dir, running)
+	}
+	if lockErr != nil {
+		unlock = func() {}
+		lockErr = fmt.Errorf("a second daemon on this data folder won't be noticed: %w", lockErr)
+	}
+	pidErr := createPIDFile()
+	release = func() {
+		if err := removePIDFile(); err != nil {
+			logger.Logger.Warn().Err(err).Msg("Failed to remove PID file")
+		}
+		unlock()
+	}
+	return release, errors.Join(lockErr, pidErr), nil
 }
 
 // shouldShowTray: the tray needs a desktop, the same test the browser opens use (daemon.HasDisplay).
@@ -234,6 +269,16 @@ func main() {
 		return
 	}
 
+	// One daemon per data folder (decisions/255). First of all: a second daemon, such as the menu
+	// entry while the service runs, leaves before it touches the crash file, the log or daemon.pid.
+	// After the --debug-anime branch, which runs beside a daemon and takes no lock.
+	releaseDataDir, claimWarning, err := claimDataDir()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Not starting: %v\n", err)
+		os.Exit(1)
+	}
+	defer releaseDataDir()
+
 	// Before anything else that can panic. After the --debug-anime branch, which promises not to
 	// touch the data dir.
 	crashPromoted, crashCaptureErr := startCrashCapture()
@@ -246,6 +291,9 @@ func main() {
 		Msg("Starting Nyaanchiver...")
 	if crashCaptureErr != nil {
 		logger.Logger.Warn().Err(crashCaptureErr).Msg("Crash capture is off; a panic will only reach stderr")
+	}
+	if claimWarning != nil {
+		logger.Logger.Warn().Err(claimWarning).Msg("Failed to lock the data folder or write the PID file, continuing anyway")
 	}
 
 	fileManager, err := files.NewDefaultFileManager()
@@ -264,18 +312,6 @@ func main() {
 	if _, err := fileManager.LoadConfigs(); err != nil {
 		logger.Logger.Fatal().Err(err).Msg("Not starting: config.json can't be read")
 	}
-
-	// Create PID file when daemon starts
-	if err := createPIDFile(); err != nil {
-		logger.Logger.Warn().Err(err).Msg("Failed to create PID file, continuing anyway")
-	}
-
-	// Ensure PID file is removed on exit
-	defer func() {
-		if err := removePIDFile(); err != nil {
-			logger.Logger.Warn().Err(err).Msg("Failed to remove PID file")
-		}
-	}()
 
 	// AniList cache on disk. Before anything that talks to AniList: it's what keeps the screens and
 	// the pass standing while it's down, restart included.

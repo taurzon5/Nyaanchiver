@@ -27,7 +27,7 @@ So the file is never written while it can't be read:
   line and column the decoder stopped at, for an editor.
 - **Empty or blank:** refused too. No version of the app writes an empty `config.json`; one is
   most likely a save cut short by a power loss, and the defaults would do the same damage.
-- **At start**, `main` loads the config once before the PID file, the stores and the job queue, and
+- **At start**, `main` loads the config once before the stores, the migrations and the job queue, and
   a failure ends the process with that error. The console keeps errors
   ([#225](225-the-app-writes-to-disk-only-what-it-needs-to-run.md)), so it is in `journalctl` and
   `docker logs`, and in `daemon.log`. A file broken while the daemon runs makes each reader fail

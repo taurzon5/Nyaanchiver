@@ -31,7 +31,7 @@ nyaanchiver stop
 nyaanchiver open
 ```
 
-`start` / `stop` manage the daemon process (systemd user unit or PID file). `open` opens the web UI.
+`start` / `stop` manage the daemon process (systemd user unit or PID file). Without the systemd unit they trust `daemon.pid` only while a daemon holds the data folder's `daemon.lock`: a PID file a crashed daemon left is reported, never signalled. `open` opens the web UI.
 
 ## Loop
 
