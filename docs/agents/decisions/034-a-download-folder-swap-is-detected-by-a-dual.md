@@ -56,6 +56,14 @@ cleared (`!DirectLibrary`), and the `library_missing` alert (`libraryMissingItem
 alert goes out even when nothing was cleared: an empty library that vanished, or an unmounted
 drive, is worth knowing about before the redownloads fill the disk under it.
 
+**An empty marker is a write cut short, not a swap (2026-12-07).** Both markers used to be
+rewritten in place on every connect, so a crash between the truncate and the write left an empty
+`.aad_root`, which read as a folder with no marker: a false swap, every record's paths cleared.
+`writeRootID` now writes only when the content differs, through a temp file and a rename, and
+`checkRootMarkers` reads a marker that is there but empty (`readRootMarker`'s `present`) as no swap;
+the connect then writes it whole. A missing marker is still the swap signal. Pinned by
+`TestEmptyRootMarkerIsNotASwap` and `TestRootMarkersAreWrittenOnlyWhenTheyChange`.
+
 **Why the signal is a latch and not `Ensure`'s return:** the manual-download endpoints also call
 `Ensure`. If the flag came back in the return, one of those calls would swallow the swap — the
 orphan library records would never be cleared, and recovery would be left half-done with no

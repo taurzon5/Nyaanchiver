@@ -344,12 +344,12 @@ func checkRootMarkers(idPath, library string) (swapped bool, id string, err erro
 	if err != nil {
 		return false, "", err
 	}
-	actual, err := readRootID(filepath.Join(library, RootMarkerName))
+	actual, present, err := readRootMarker(filepath.Join(library, RootMarkerName))
 	if err != nil {
 		return false, "", err
 	}
-	if actual == "" {
-		if actual, err = readRootID(filepath.Join(library, legacyMarkerDir, RootMarkerName)); err != nil {
+	if !present {
+		if actual, present, err = readRootMarker(filepath.Join(library, legacyMarkerDir, RootMarkerName)); err != nil {
 			return false, "", err
 		}
 	}
@@ -359,6 +359,12 @@ func checkRootMarkers(idPath, library string) (swapped bool, id string, err erro
 			return false, "", err
 		}
 		return false, fresh, nil
+	}
+	// A marker that is there but empty is a write cut short (versions before 2026-12-07 wrote it
+	// in place on every connect), not a folder that lost its marker: no swap, and the connect
+	// writes it whole (decisions/034).
+	if present && actual == "" {
+		return false, expected, nil
 	}
 	return actual != expected, expected, nil
 }
