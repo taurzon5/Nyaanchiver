@@ -146,7 +146,7 @@ func AnimeVerification(ctx context.Context, fileManager FileManagerInterface, st
 	// every one of them as a lost download and fetch the whole library again. Before Ensure, whose
 	// folder-swap handling would clear their library paths and make the retry drop them instead of
 	// releasing them.
-	if err := retryRainRetirement(); err != nil {
+	if err := retryRainRetirement(backend); err != nil {
 		logger.Logger.Error().Err(err).Msg("Failed to retire the built-in torrent client's records; skipping verification")
 		state.SetLastCheckError(fmt.Errorf("%w: %w", errCauseStorage, err))
 		return
