@@ -1102,8 +1102,10 @@ writes a byte under the torrent's own names. What bites:
   `SearchReasonBook` entries, kept by `observeBooks` and left alone by `observeQueue`; `dueEntry`
   runs them after the anime entries (checked against the followed titles, not the anime snapshot)
   when `book_search_queue` is on, and the books worker (`runBookSearchWorker`) from its own daily
-  budget. The book check also matches the daily sweep's English Literature rows offline. The fixed
-  rule is `pickBookReleases`.
+  budget. An entry leaves only for what is known: a title that is followed with nothing to search,
+  or one not followed after a book check that read every list. AniList down keeps every schedule
+  ([decisions/239](decisions/239-a-book-titles-search-queue-entry-outlives-an.md)). The book check also
+  matches the daily sweep's English Literature rows offline. The fixed rule is `pickBookReleases`.
 - **A book torrent is the OP/ED pattern again** ([decisions/231-a-book-torrent-follows-the-oped-pattern-and-lands.md](decisions/231-a-book-torrent-follows-the-oped-pattern-and-lands.md)):
   `PlacementBook` puts every taken file flat in `<books folder>/Manga|Light Novels/<Series>/`
   (Komga reads a subfolder as a series), and its `book_downloads` record stands in for episode

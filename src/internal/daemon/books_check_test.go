@@ -3,7 +3,10 @@ package daemon
 import (
 	"errors"
 	"fmt"
+	"io"
+	"net/http"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -134,6 +137,144 @@ func TestSearchQueue_BookEntries(t *testing.T) {
 	rememberSnapshotForTest(t, 9)
 	if e, _ := dueEntry(st, nil, now); e == nil || e.MediaID != 500 {
 		t.Fatalf("due = %+v, want the followed book title before the OP/ED entry", e)
+	}
+	// The books worker skips the older entry of a title not followed now, as the shared one does.
+	if e, _ := dueBookEntry(st, map[int]bool{500: true}, now); e == nil || e.MediaID != 500 {
+		t.Fatalf("books worker due = %+v, want the followed title's entry", e)
+	}
+}
+
+// aniListDown answers every AniList request with a 500, as when AniList is down.
+func aniListDown(t *testing.T) {
+	t.Helper()
+	restore := anilist.MockAniListDo(func(*http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: http.StatusInternalServerError, Body: io.NopCloser(strings.NewReader(`{}`))}, nil
+	})
+	t.Cleanup(restore)
+	lastBookCheck.Store(nil)
+	t.Cleanup(func() { lastBookCheck.Store(nil) })
+}
+
+// followByHand follows the titles by hand, as `books add` does.
+func followByHand(t *testing.T, ids ...int) {
+	t.Helper()
+	if _, err := bookStore.Load().Update(func(all map[int]files.BookTitle) error {
+		for _, id := range ids {
+			all[id] = files.BookTitle{MediaID: id, Name: fmt.Sprint("Title ", id), ByHand: true}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func bookEntries(t *testing.T, sq *files.SearchQueueStore) map[int]files.SearchQueueEntry {
+	t.Helper()
+	st, err := sq.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[int]files.SearchQueueEntry{}
+	for _, e := range st.Entries {
+		if e.Reason == files.SearchReasonBook {
+			out[e.MediaID] = e
+		}
+	}
+	return out
+}
+
+// AniList down at start: the titles' media can't be read and the reading lists weren't read. Their
+// book entries keep their schedules, instead of being dropped and all searched at once when AniList
+// is back. Once every list was read, a title on none of them and not followed by hand loses its entry
+// (decisions/239).
+func TestObserveBooks_KeepsTheSchedulesWhileAniListIsDown(t *testing.T) {
+	_, sq := withSweepStores(t)
+	withBookStores(t)
+	aniListDown(t)
+	followByHand(t, 500)
+	now := time.Now()
+	week := now.Add(5 * 24 * time.Hour)
+	if _, err := sq.Update(func(st *files.SearchQueueState) {
+		st.Entries = []files.SearchQueueEntry{
+			{MediaID: 500, Reason: files.SearchReasonBook, JoinedAt: now.Add(-48 * time.Hour), RetryAt: week},
+			{MediaID: 600, Reason: files.SearchReasonBook, JoinedAt: now.Add(-48 * time.Hour), RetryAt: week}, // a list title
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	cfg := files.DefaultConfig()
+	observeBooks(cfg, nil, followedBookStates(), now)
+	got := bookEntries(t, sq)
+	for _, id := range []int{500, 600} {
+		if e, ok := got[id]; !ok || !e.RetryAt.Equal(week) {
+			t.Errorf("title %d's entry = %+v (kept %v), want it kept with its schedule", id, e, ok)
+		}
+	}
+
+	lastBookCheck.Store(&bookCheckResult{At: now, Titles: map[int]listedBook{}})
+	observeBooks(cfg, nil, followedBookStates(), now)
+	got = bookEntries(t, sq)
+	if _, ok := got[600]; ok {
+		t.Error("every list read and the title on none: its entry stayed")
+	}
+	if _, ok := got[500]; !ok {
+		t.Error("a title followed by hand lost its entry while AniList is down")
+	}
+}
+
+// A queued book search whose title AniList can't read now keeps the entry, waits queueErrorWait and
+// costs no budget (decisions/239).
+func TestRunQueuedBookSearch_WaitsWhileAniListIsDown(t *testing.T) {
+	_, sq := withSweepStores(t)
+	withBookStores(t)
+	aniListDown(t)
+	followByHand(t, 500)
+	entry := files.SearchQueueEntry{MediaID: 500, Reason: files.SearchReasonBook, JoinedAt: time.Now().Add(-time.Hour)}
+	if _, err := sq.Update(func(st *files.SearchQueueState) { st.Entries = []files.SearchQueueEntry{entry} }); err != nil {
+		t.Fatal(err)
+	}
+	cfg := files.DefaultConfig()
+	runQueuedBookSearch(t.Context(), StartLoopPayload{Backend: torrentsFake(t)}, cfg, entry, true)
+	st, _ := sq.Load()
+	got, ok := bookEntries(t, sq)[500]
+	if !ok {
+		t.Fatal("the entry of a followed title was dropped while AniList is down")
+	}
+	if wait := time.Until(got.RetryAt); wait < queueErrorWait-time.Minute || wait > queueErrorWait {
+		t.Errorf("retry in %v, want about %v", wait, queueErrorWait)
+	}
+	if st.Used != 0 || st.BookUsed != 0 {
+		t.Errorf("budgets charged: shared %d, books %d", st.Used, st.BookUsed)
+	}
+}
+
+// Both workers can pick the same due entry. The one that waited for the lock finds it already run
+// (its next search a week on) and searches nothing, charging neither budget (decisions/232).
+func TestRunQueuedBookSearch_SkipsAnEntryTheOtherWorkerRan(t *testing.T) {
+	_, sq := withSweepStores(t)
+	withBookStores(t)
+	followByHand(t, 1)
+	media := finishedManga(10)
+	lastBookCheck.Store(&bookCheckResult{At: time.Now(), Titles: map[int]listedBook{1: {Media: media}}})
+	t.Cleanup(func() { lastBookCheck.Store(nil) })
+	nyaaCalls := 0
+	t.Cleanup(nyaa.MockNyaaHttpGet(func(string) (*http.Response, error) {
+		nyaaCalls++
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(""))}, nil
+	}))
+	stale := files.SearchQueueEntry{MediaID: 1, Reason: files.SearchReasonBook, JoinedAt: time.Now().Add(-time.Hour)}
+	ran := stale
+	ran.LastSearchAt, ran.RetryAt = time.Now(), time.Now().Add(bookSearchEvery)
+	if _, err := sq.Update(func(st *files.SearchQueueState) { st.Entries = []files.SearchQueueEntry{ran} }); err != nil {
+		t.Fatal(err)
+	}
+	cfg := files.DefaultConfig()
+	runQueuedBookSearch(t.Context(), StartLoopPayload{Backend: torrentsFake(t)}, cfg, stale, false)
+	if nyaaCalls != 0 {
+		t.Errorf("searched Nyaa %d times for an entry the other worker just ran", nyaaCalls)
+	}
+	if st, _ := sq.Load(); st.Used != 0 || st.BookUsed != 0 {
+		t.Errorf("budgets charged: shared %d, books %d", st.Used, st.BookUsed)
 	}
 }
 

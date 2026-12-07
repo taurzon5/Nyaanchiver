@@ -32,7 +32,9 @@ Tests: `TestPickBookReleases_FixedRule`, `TestPickBookReleases_Filters`, `TestWa
   - **`book_search_budget`** (0 = off): the books worker runs the same entries, spaced over the day,
     from a budget of its own (`BookDay`, `BookUsed`). Both on, whichever reaches a due entry first
     runs it, and its next search moves a week on, so the other skips it. Both take
-    `verificationMu`, so they never overlap a check or each other.
+    `verificationMu`, so they never overlap a check or each other, and each reads the entry again
+    once it holds the lock (`bookEntryDue`): both may have picked it while it was due, and the one
+    that waited searches nothing (`TestRunQueuedBookSearch_SkipsAnEntryTheOtherWorkerRan`).
   - **`book_sweep_literature`** (on): the daily sweep also reads English Literature (`3_1`). Each
     book check matches its rows offline, so a running title's new volume needs no search.
 - **One entry per followed title with auto-download.** It is due at once when new, then a week
@@ -100,6 +102,11 @@ Tests: `TestPickBookReleases_FixedRule`, `TestPickBookReleases_Filters`, `TestWa
 - **Acting on `book_left_list` from the record alone** (a title with downloads and no list): a title
   removed by hand, or one that left while the app was off, would be deleted.
 - **Prioritizing the automatic adds.**
+
+**Amendment (see [#239](239-a-book-titles-search-queue-entry-outlives-an.md)):** a title's entry
+is dropped only for what is known: a followed title that needs no search, or a title not followed
+after a book check that read every list. A followed title AniList can't read now keeps its entry,
+and its queued search waits `queueErrorWait`, charged nothing.
 
 **Amendment (see [#238](238-a-title-leaves-the-reading-lists-only-when-taken.md)):** `book_left_list`
 acts only on a title taken off a list the app still reads. A title gone because `book_statuses` or

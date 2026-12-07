@@ -438,14 +438,23 @@ func matchSweptBooks(configs *files.Config, backend torrents.TorrentBackend, tit
 
 // observeBooks keeps one search-queue entry per followed title with auto-download on, and drops the
 // entries of titles no longer followed. A new title's entry is due at once; a finished title that
-// has every volume needs no search and has none.
+// has every volume needs no search and has none. titles are those AniList could be read for: a
+// followed title missing from them keeps its entry as it is, and a title that seems unfollowed loses
+// its entry only once every reading list was read (decisions/239).
 func observeBooks(configs *files.Config, backend torrents.TorrentBackend, titles []bookTitleState, now time.Time) {
 	s := searchQueueStore.Load()
 	if s == nil {
 		return
 	}
+	followed, err := FollowedBookIDs()
+	if err != nil {
+		return
+	}
+	surelyGone := func(id int) bool { return !followed[id] && listsReadInFull() }
+	known := map[int]bool{}
 	wantEntry := map[int]bookTitleState{}
 	for _, t := range titles {
+		known[t.media.Id] = true
 		if !t.title.AutoDownloads() {
 			continue
 		}
@@ -468,8 +477,10 @@ func observeBooks(configs *files.Config, backend torrents.TorrentBackend, titles
 				return false
 			}
 			have[e.MediaID] = true
-			_, keep := wantEntry[e.MediaID]
-			return !keep
+			if _, keep := wantEntry[e.MediaID]; keep {
+				return false
+			}
+			return known[e.MediaID] || surelyGone(e.MediaID)
 		})
 		for id, t := range wantEntry {
 			if !have[id] {
@@ -499,7 +510,13 @@ func bookStateOf(mediaID int) (bookTitleState, bool) {
 func runQueuedBookSearch(ctx context.Context, p StartLoopPayload, configs *files.Config, entry files.SearchQueueEntry, shared bool) {
 	t, ok := bookStateOf(entry.MediaID)
 	if !ok {
-		dropBookEntry(entry.MediaID)
+		if followed, err := FollowedBookIDs(); err == nil && !followed[entry.MediaID] && listsReadInFull() {
+			dropBookEntry(entry.MediaID)
+			return
+		}
+		// Followed, but AniList can't be read for it now, or the lists weren't read yet: its
+		// schedule stays, and it waits as a search that couldn't run, charged nothing (decisions/239).
+		delayBookEntry(entry.MediaID, time.Now().Add(queueErrorWait))
 		return
 	}
 	unlock, ok := holdCheckLock(ctx)
@@ -507,6 +524,11 @@ func runQueuedBookSearch(ctx context.Context, p StartLoopPayload, configs *files
 		return
 	}
 	defer unlock()
+	// Both workers can pick the same due entry: the one that waited for the lock finds it run and
+	// moved a week on, and searches nothing (decisions/232).
+	if !bookEntryDue(entry.MediaID, time.Now()) {
+		return
+	}
 	// qBittorrent down stops the search before any Nyaa request: it costs no budget and the entry
 	// waits queueErrorWait, as an anime entry's (decisions/191).
 	ran := true
@@ -555,6 +577,41 @@ func runQueuedBookSearch(ctx context.Context, p StartLoopPayload, configs *files
 	}
 }
 
+// bookEntryDue says a title's book entry is still in the search queue and due now.
+func bookEntryDue(mediaID int, now time.Time) bool {
+	s := searchQueueStore.Load()
+	if s == nil {
+		return false
+	}
+	st, err := s.Load()
+	if err != nil {
+		return false
+	}
+	for _, e := range st.Entries {
+		if e.MediaID == mediaID && e.Reason == files.SearchReasonBook {
+			return !e.RetryAt.After(now)
+		}
+	}
+	return false
+}
+
+// delayBookEntry moves a title's book entry to at, nothing else changed.
+func delayBookEntry(mediaID int, at time.Time) {
+	s := searchQueueStore.Load()
+	if s == nil {
+		return
+	}
+	if _, err := s.Update(func(st *files.SearchQueueState) {
+		for i := range st.Entries {
+			if st.Entries[i].MediaID == mediaID && st.Entries[i].Reason == files.SearchReasonBook {
+				st.Entries[i].RetryAt = at
+			}
+		}
+	}); err != nil {
+		logger.Logger.Warn().Err(err).Msg("Failed to save the search queue")
+	}
+}
+
 // dropBookEntry takes a title's book entry out of the search queue.
 func dropBookEntry(mediaID int) {
 	s := searchQueueStore.Load()
@@ -570,13 +627,14 @@ func dropBookEntry(mediaID int) {
 	}
 }
 
-// dueBookEntry is the book entry the books worker runs next: the oldest due one.
-func dueBookEntry(st files.SearchQueueState, now time.Time) (*files.SearchQueueEntry, time.Time) {
+// dueBookEntry is the book entry the books worker runs next: the oldest due one of a followed
+// title, as dueEntry picks them for the shared worker.
+func dueBookEntry(st files.SearchQueueState, followed map[int]bool, now time.Time) (*files.SearchQueueEntry, time.Time) {
 	var best *files.SearchQueueEntry
 	var soonest time.Time
 	for i := range st.Entries {
 		e := st.Entries[i]
-		if e.Reason != files.SearchReasonBook {
+		if e.Reason != files.SearchReasonBook || !followed[e.MediaID] {
 			continue
 		}
 		if e.RetryAt.After(now) {
@@ -631,7 +689,8 @@ func bookSearchStep(ctx context.Context, p StartLoopPayload, now time.Time) time
 	if next := st.BookLastSearchAt.Add(spacing); next.After(now) {
 		return min(next.Sub(now), time.Hour)
 	}
-	entry, soonest := dueBookEntry(st, now)
+	followed, _ := FollowedBookIDs()
+	entry, soonest := dueBookEntry(st, followed, now)
 	if entry == nil {
 		if !soonest.IsZero() {
 			return min(max(soonest.Sub(now), time.Second), time.Hour)
