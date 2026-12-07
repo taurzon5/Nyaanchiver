@@ -154,6 +154,7 @@
   let torrentPollTimer: ReturnType<typeof setTimeout> | null = null;
   let torrentPollStarted = false;
   let torrentPollAnimeId: number | null = null;
+  let destroyed = false;
   // Stamp of the last successful poll. `deriveAnimeChip` only uses `now` for the "no seeds"
   // threshold; updating on a clock tick would make the whole screen recalculate every second
   // without any data having changed.
@@ -816,6 +817,9 @@
   }
 
   function scheduleNextTorrentPoll() {
+    // A poll still in flight when the page closes lands here after onDestroy cleared the timer:
+    // a new one would run until the tab reloads, one more loop per visit.
+    if (destroyed) return;
     if (torrentPollTimer) clearTimeout(torrentPollTimer);
     const map = indexTorrentsByEpisode(torrents, allEpisodes);
     const hasActiveTorrent = Array.from(map.values()).some((t) => !t.completed);
@@ -855,6 +859,7 @@
   }
 
   onDestroy(() => {
+    destroyed = true;
     if (torrentPollTimer) clearTimeout(torrentPollTimer);
   });
 
