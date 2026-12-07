@@ -56,6 +56,9 @@ doubling to 24 h, reset when the search finds any of the episodes it was for).
 - **Rechecks the blacklist.** The snapshot is the last check's; blacklisting or removing an anime
   takes it out of the queue at once, and the worker reads the blacklist again before each search
   ([decisions/155](155-the-apps-blacklist-stops-checking-and-downloading.md)).
+- **An entry leaves with its anime,** when a check that read every list no longer tracks it. A
+  check that couldn't read an account's list (or the download custom lists) keeps the entries of
+  the anime it didn't see ([#43](043-an-animes-identity-is-mediaid-status-is-a-per.md)).
 - **Never deletes.** Pruning and the status rules compare every saved episode against what one pass
   checked (`handleSavedEpisodes`): a single anime's search would delete the rest of the library, the
   same reason `DownloadStandaloneAnime` doesn't.
