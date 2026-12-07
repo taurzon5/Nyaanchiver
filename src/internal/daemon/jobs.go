@@ -9,6 +9,7 @@ import (
 	"github.com/taurzon5/Nyaanchiver/src/internal/state"
 	"github.com/taurzon5/Nyaanchiver/src/internal/torrents"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -70,6 +71,19 @@ type ShokoImporter interface {
 }
 
 func jobKey(_ int, j *Job) string { return j.ID }
+
+// jobSeq numbers the jobs of this process: with the clock alone, a burst enqueued within one tick
+// of a coarse clock (Windows) shared an id, and finishing one job removed its siblings
+// (removeJobLocked) until the next pass enqueued them again.
+var jobSeq atomic.Uint64
+
+// jobIDClock is the clock in a job's id; the tests make it coarse.
+var jobIDClock = time.Now
+
+// newJobID is unique across restarts by the clock and within the process by jobSeq.
+func newJobID() string {
+	return fmt.Sprintf("%d-%d", jobIDClock().UnixNano(), jobSeq.Add(1))
+}
 
 // NewJobQueue creates a JobQueue, persisted in the database of jobsPath's folder; jobsPath is the
 // pending_jobs.json it imports once. Call SetOrchestration to inject the torrent backend and
@@ -137,7 +151,7 @@ func (q *JobQueue) enqueue(jobType JobType, payload any, maxRetries int) {
 	}
 
 	job := &Job{
-		ID:         fmt.Sprintf("%d", time.Now().UnixNano()),
+		ID:         newJobID(),
 		Type:       jobType,
 		Payload:    raw,
 		MaxRetries: maxRetries,
