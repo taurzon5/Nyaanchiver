@@ -99,5 +99,6 @@ so book torrents share the app's category untagged.
 - **Handing a book torrent to Shoko.**
 
 **Amendment (see [#240](240-with-books-off-nothing-downloads-on-its-own-but-a.md)):** a release picked
-by hand, and a title's search now, download with `books_enabled` off too: the switch starts the
-app's own book machinery, not the hand actions.
+by hand, and a title's search now, download with `books_enabled` off too, unless
+`books_hand_downloads` is off as well: the switch starts the app's own book machinery, not the hand
+actions.

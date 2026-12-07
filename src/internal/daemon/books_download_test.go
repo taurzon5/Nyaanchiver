@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"context"
 	"errors"
 	"io"
 	"net/http"
@@ -175,5 +176,29 @@ func TestBookDownload_Hooks(t *testing.T) {
 	}
 	if _, ok := bookDownloadByHash("book1"); ok {
 		t.Error("a removed book torrent kept its record")
+	}
+}
+
+// With books off and books_hand_downloads off too, nothing of books downloads: neither a release
+// picked by hand nor a title's search now (decisions/240). With books on the switch changes nothing.
+func TestBooksOff_HandDownloadsOffRefusesEveryDownload(t *testing.T) {
+	withBookStores(t)
+	cfg, _ := booksConfig(t)
+	cfg.BooksEnabled = false
+	cfg.BooksHandDownloads = false
+	backend := torrents.NewFakeBackend()
+	req := BookDownloadRequest{NyaaID: 555, Magnet: bookMagnet, Name: "One Piece v01-02 (Digital)", SizeBytes: 301 << 20}
+	if _, err := DownloadBook(cfg, backend, 30013, req); !errors.Is(err, ErrBooksOff) {
+		t.Errorf("hand download: %v, want ErrBooksOff", err)
+	}
+	if _, err := GetBookNow(context.Background(), cfg, backend, 30013); !errors.Is(err, ErrBooksOff) {
+		t.Errorf("search now: %v, want ErrBooksOff", err)
+	}
+	if got := backend.List(); len(got) != 0 {
+		t.Errorf("torrents added: %v", got)
+	}
+	cfg.BooksEnabled = true
+	if _, err := DownloadBook(cfg, backend, 30013, req); errors.Is(err, ErrBooksOff) {
+		t.Error("books on still refused as off")
 	}
 }

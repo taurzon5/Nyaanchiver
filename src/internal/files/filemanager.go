@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/taurzon5/Nyaanchiver/src/internal/backup"
 	"github.com/taurzon5/Nyaanchiver/src/internal/datadir"
 	"github.com/taurzon5/Nyaanchiver/src/internal/logger"
 	"github.com/taurzon5/Nyaanchiver/src/internal/nyaa"
@@ -251,6 +252,14 @@ type Config struct {
 	// decisions/144), and leaves qBittorrent as soon as it is organized, its files kept: they are
 	// the library. See decisions/119.
 	DisableSeeding bool `json:"disable_seeding"`
+	// Backups (decisions/261): config.json, auth.json and state.db in one zip, every
+	// BackupIntervalHours while something changed, before a new version first runs, before a
+	// restore, and by hand. BackupKeep newest are kept (0 keeps all). BackupFolder empty is
+	// <data folder>/backups; another disk gives a copy that survives the data folder's.
+	BackupEnabled       bool   `json:"backup_enabled"`
+	BackupIntervalHours int    `json:"backup_interval_hours"`
+	BackupKeep          int    `json:"backup_keep"`
+	BackupFolder        string `json:"backup_folder"`
 	// CheckForUpdates lets the daemon ask GitHub once a day for the latest release (the update badge
 	// and update_available). false = no request ever leaves; whoever installs from a container image
 	// already hears about updates from there.
@@ -303,8 +312,12 @@ type Config struct {
 	// BooksEnabled turns books on (the books spec, section 11): the reading lists are read, the titles
 	// checked and their volumes downloaded. Off by default. Titles can be added by hand either way, and
 	// nothing downloads on its own while it is off; a release picked by hand or a title's search now
-	// still does (decisions/240).
+	// still does, unless BooksHandDownloads is off too (decisions/240).
 	BooksEnabled bool `json:"books_enabled"`
+	// BooksHandDownloads lets a book release picked by hand, and a title's search now, download while
+	// books are off. On by default; off with books off, no book downloads at all (decisions/240). With
+	// books on it changes nothing.
+	BooksHandDownloads bool `json:"books_hand_downloads"`
 	// BookStatuses are the reading-list statuses whose titles are followed, on AniList's MANGA list
 	// and MAL's manga list, as download_statuses for anime. Empty reads no reading list: only the
 	// titles added by hand are followed.
@@ -465,6 +478,11 @@ const SecretPlaceholder = "__saved__"
 // DiskCheckOn reports the disk guard's switch: on unless disk_check is saved as false
 // (decisions/198).
 func (c *Config) DiskCheckOn() bool { return c.DiskCheck == nil || *c.DiskCheck }
+
+// BackupSettings are the backup_* fields, as the backup package reads them (decisions/261).
+func (c *Config) BackupSettings() backup.Settings {
+	return backup.Settings{Enabled: c.BackupEnabled, IntervalHours: c.BackupIntervalHours, Keep: c.BackupKeep, Folder: c.BackupFolder}
+}
 
 // CustomListSource is one AniList custom list whose anime download: the account as
 // "anilist:<username>" (the key the webhook sources and the dashboard filter use) and the list's
@@ -942,6 +960,10 @@ func DefaultConfig() *Config {
 		DeleteWatchedEpisodes:  true,
 		CheckForUpdates:        true,
 		KeepFoundFiles:         true,
+		BooksHandDownloads:     true,
+		BackupEnabled:          true,
+		BackupIntervalHours:    24,
+		BackupKeep:             10,
 		LogMaxSizeMB:           logger.DefaultRotation.MaxSizeMB,
 		LogMaxFiles:            logger.DefaultRotation.MaxFiles,
 		LogMaxAgeDays:          logger.DefaultRotation.MaxAgeDays,
@@ -1122,7 +1144,7 @@ func (m *FileManager) LoadConfigs() (*Config, error) {
 	// written over it would lose them, and their library path would wipe every record's library
 	// paths (decisions/254, decisions/034). An empty one is most likely a save cut short.
 	if len(strings.TrimSpace(string(file))) == 0 {
-		return nil, fmt.Errorf("%s is empty: restore it from a backup, or delete it to start over with the default settings", m.configPath)
+		return nil, &UnreadableConfigError{Path: m.configPath, Empty: true}
 	}
 	if err := json.Unmarshal(file, config); err != nil {
 		return nil, configParseError(m.configPath, file, err)
@@ -1210,15 +1232,40 @@ func configParseError(path string, data []byte, err error) error {
 	case errors.As(err, &typeErr):
 		offset = typeErr.Offset
 	}
-	if offset < 1 || offset > int64(len(data)) {
-		return fmt.Errorf("%s can't be read, fix or restore it: %w", path, err)
+	bad := &UnreadableConfigError{Path: path, Err: err}
+	if offset >= 1 && offset <= int64(len(data)) {
+		// Offset counts the bytes read up to and including the one in error.
+		before := data[:offset-1]
+		bad.Line = 1 + strings.Count(string(before), "\n")
+		bad.Column = len(before) - strings.LastIndex(string(before), "\n")
 	}
-	// Offset counts the bytes read up to and including the one in error.
-	before := data[:offset-1]
-	line := 1 + strings.Count(string(before), "\n")
-	column := len(before) - strings.LastIndex(string(before), "\n")
-	return fmt.Errorf("%s can't be read at line %d, column %d, fix or restore it: %w", path, line, column, err)
+	return bad
 }
+
+// UnreadableConfigError is a config.json that exists but can't be read: empty, or not JSON the
+// Config takes. The daemon doesn't run on the defaults in its place (decisions/254): it opens the
+// recovery page, where the user restores a backup or starts fresh (decisions/261).
+type UnreadableConfigError struct {
+	Path string
+	// Empty: the file is empty or only spaces, most likely a save cut short.
+	Empty bool
+	// Line and Column of the error, 0 when the decoder doesn't say.
+	Line, Column int
+	Err          error
+}
+
+func (e *UnreadableConfigError) Error() string {
+	switch {
+	case e.Empty:
+		return fmt.Sprintf("%s is empty: restore it from a backup, or delete it to start over with the default settings", e.Path)
+	case e.Line > 0:
+		return fmt.Sprintf("%s can't be read at line %d, column %d, fix or restore it: %v", e.Path, e.Line, e.Column, e.Err)
+	default:
+		return fmt.Sprintf("%s can't be read, fix or restore it: %v", e.Path, e.Err)
+	}
+}
+
+func (e *UnreadableConfigError) Unwrap() error { return e.Err }
 
 // saveMigratedLocked writes a config LoadConfigs migrated, once. A read-only run keeps the migration
 // in memory: config.json may belong to a daemon of another version (decisions/218).

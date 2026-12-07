@@ -1,6 +1,7 @@
 package state
 
 import (
+	"database/sql"
 	"errors"
 	"os"
 	"path/filepath"
@@ -437,5 +438,68 @@ func TestCodecRoundTrips(t *testing.T) {
 	list, err := Decode[string](rows)
 	if err != nil || strings.Join(list, ",") != "a,c" {
 		t.Errorf("Decode = %v, %v", list, err)
+	}
+}
+
+// A snapshot holds what was written, WAL included, and leaves the live database as it was.
+func TestSnapshotTo(t *testing.T) {
+	dir := t.TempDir()
+	db, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.sql.Exec(`CREATE TABLE things (name TEXT)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.sql.Exec(`INSERT INTO things VALUES ('kept')`); err != nil {
+		t.Fatal(err)
+	}
+	dest := filepath.Join(t.TempDir(), "copy.db")
+	if err := db.SnapshotTo(dest); err != nil {
+		t.Fatal(err)
+	}
+	copyDB, err := sql.Open("sqlite", dest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer copyDB.Close()
+	var name string
+	if err := copyDB.QueryRow(`SELECT name FROM things`).Scan(&name); err != nil || name != "kept" {
+		t.Errorf("snapshot row %q, err %v", name, err)
+	}
+	if err := db.SnapshotTo(dest); err == nil {
+		t.Error("a snapshot over an existing file was written")
+	}
+}
+
+// The content hash changes with a store's rows, not with a skipped cache's.
+func TestContentHash(t *testing.T) {
+	dir := t.TempDir()
+	db, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, table := range []string{"records", "cache"} {
+		if _, err := db.sql.Exec(`CREATE TABLE ` + table + ` (key TEXT PRIMARY KEY, pos INTEGER NOT NULL DEFAULT 0, body TEXT NOT NULL)`); err != nil {
+			t.Fatal(err)
+		}
+	}
+	first, err := db.ContentHash([]string{"cache"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = db.sql.Exec(`INSERT INTO cache VALUES ('a', 0, 'x')`)
+	if again, _ := db.ContentHash([]string{"cache"}); again != first {
+		t.Error("a skipped cache changed the hash")
+	}
+	_, _ = db.sql.Exec(`INSERT INTO records VALUES ('a', 0, 'x')`)
+	if changed, _ := db.ContentHash([]string{"cache"}); changed == first {
+		t.Error("a new record left the hash as it was")
+	}
+	if err := Close(dir); err != nil {
+		t.Fatal(err)
+	}
+	if reopened, err := Open(dir); err != nil || reopened == db {
+		t.Errorf("Close didn't forget the database: %v", err)
 	}
 }

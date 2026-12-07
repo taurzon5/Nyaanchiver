@@ -1,10 +1,10 @@
-# 254. An unreadable config.json stops the daemon and is never written over, and a save is flushed to the disk
+# 254. An unreadable config.json is never run on or written over: it opens the recovery page, and a save is flushed to the disk
 
 **Location:**
 - `internal/files/filemanager.go` — `LoadConfigs` (the empty and unparseable cases),
   `configParseError`, `writeAtomic`, `saveMigratedLocked`, `saveConfigsLocked`;
 - `internal/files/filesystem.go` — `durableFS`, `OSFileSystem.WriteFileSynced`, `SyncDir`;
-- `cmd/daemon/main.go` — the `LoadConfigs` right after `LegacyTorrentClient`, which ends the start.
+- `cmd/daemon/main.go` — the `LoadConfigs` right after `LegacyTorrentClient`, which opens the recovery page (decisions/261).
 
 Tests: `TestUnreadableConfigIsRefusedAndKept`, `TestUnreadableConfigNamesTheLine`,
 `TestReadOnlyRunNeverWritesConfig` (`files/config_test.go`).
@@ -55,3 +55,9 @@ stays in memory, and a save fails ([#218](218-app-state-lives-in-one-sqlite-data
 - Starting the API with a "config broken" banner instead of exiting: every part of the daemon reads
   the config, and each would need its own fallback to defaults, which is the damage this prevents.
 - Treating the folder sync's error as a failed save: the rename already happened.
+
+**Amendment (see [#261](261-backups-are-one-zip-of-configjson-authjson-and.md)):** an unreadable
+config.json no longer stops the daemon: it opens the recovery page (`runRecovery`), where the user
+restores a backup of the settings or starts fresh. What still holds: nothing runs on the defaults
+in its place, and the file is never written over, it is set aside as `config.json.broken-<time>`.
+The error is now `files.UnreadableConfigError`, which carries the line and column for the page.

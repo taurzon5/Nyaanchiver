@@ -162,6 +162,10 @@ func isRunningWithPID(dir string) (bool, error) {
 	return true, nil
 }
 
+// RunningIn says whether a daemon runs on the data folder dir: its lock for a daemon that takes one,
+// daemon.pid for one from before the lock (decisions/255).
+func RunningIn(dir string) (bool, error) { return isRunningWithPID(dir) }
+
 func IsRunning() (bool, error) {
 	// Try systemd first if available (Linux)
 	if isSystemdAvailable() {

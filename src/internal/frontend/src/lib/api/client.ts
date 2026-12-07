@@ -281,6 +281,15 @@ export interface Config {
   log_max_size_mb?: number
   log_max_files?: number
   log_max_age_days?: number
+  /** Backups (decisions/261): config.json, auth.json and state.db in one zip. */
+  backup_enabled?: boolean
+  backup_interval_hours?: number
+  /** 0 keeps every backup. */
+  backup_keep?: number
+  /** Empty: the data folder's backups folder. */
+  backup_folder?: string
+  /** With books off, a book picked by hand still downloads (decisions/240). */
+  books_hand_downloads?: boolean
   /** Local hour of the daily sweep of Nyaa's uploads (decisions/190). */
   sweep_hour?: number
   /** How far back a sweep reads at most after downtime, in days. */
@@ -2069,4 +2078,17 @@ export async function removeGatheredRelease(id: string): Promise<void> {
 
 export async function clearGathered(): Promise<void> {
   return apiRequest<void>('DELETE', '/browser/gathered')
+}
+
+// Backups (decisions/261). The types live in lib/api/backups.ts.
+export async function listBackups(): Promise<import('./backups.js').BackupsResponse> {
+  return apiRequest('GET', '/backups')
+}
+
+export async function createBackup(): Promise<import('./backups.js').BackupInfo> {
+  return apiRequest('POST', '/backups')
+}
+
+export async function restoreBackupSettings(name: string): Promise<{ restored: string; safety_backup: string }> {
+  return apiRequest('POST', `/backups/${encodeURIComponent(name)}/restore-settings`)
 }

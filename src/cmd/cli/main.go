@@ -117,6 +117,8 @@ func newApp() *cli.Command {
 			torrentsCommand(),
 			shokoCommand(),
 			authCommand(),
+			backupCommand(),
+			recoveryCommand(),
 			notificationsCommand(),
 			queuesCommand(),
 			listsCommand(),

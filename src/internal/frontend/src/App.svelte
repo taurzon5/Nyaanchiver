@@ -20,6 +20,9 @@
   import Gathered from "./routes/Gathered.svelte";
   import Account from "./routes/Account.svelte";
   import UnsavedChangesDialog from "./components/UnsavedChangesDialog.svelte";
+  import Backups from "./routes/Backups.svelte";
+  import Recovery from "./components/Recovery.svelte";
+  import { getRecovery, type RecoveryStatus } from "./lib/api/backups.js";
   import SignIn from "./components/auth/SignIn.svelte";
   import Setup from "./components/auth/Setup.svelte";
   import Loading from "./components/Loading.svelte";
@@ -40,6 +43,17 @@
     void refreshAuth();
   });
   $: screen = screenFor($authGate);
+
+  // Once signed in: does the daemon wait on its recovery page (config.json unreadable,
+  // decisions/261)? Asked before the app mounts, whose requests would all answer 503 then.
+  let recovery: RecoveryStatus | null = null;
+  let recoveryAsked = false;
+  $: if (screen === "app" && !recoveryAsked) {
+    recoveryAsked = true;
+    getRecovery()
+      .then((st) => (recovery = st))
+      .catch(() => (recovery = { active: false }));
+  }
 
   // Longer paths first: svelte-spa-router walks insertion order, so `/status/:id` would
   // swallow `/status/:id/torrents` if it were registered first.
@@ -65,6 +79,7 @@
     "/gathered": Gathered,
     "/report": Report,
     "/account": Account,
+    "/backups": Backups,
   };
 </script>
 
@@ -81,6 +96,12 @@
   <Setup codeRequired={$authGate.status.setup_code_required} />
 {:else if screen === "signin"}
   <SignIn />
+{:else if recovery === null}
+  <div class="flex min-h-screen items-center justify-center bg-window text-body">
+    <Loading message={m.auth_checking()} />
+  </div>
+{:else if recovery.active}
+  <Recovery status={recovery} />
 {:else}
   <AppShell>
     <Router {routes} />

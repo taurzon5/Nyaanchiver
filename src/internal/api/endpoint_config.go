@@ -240,6 +240,10 @@ func handleUpdateConfig(server *Server) http.HandlerFunc {
 		}
 
 		keepBookSettings(&config, previous, sent)
+		if err := validateBackupSettings(&config, sent); err != nil {
+			JSONError(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
+			return
+		}
 		// A body without book_statuses (a tab older than the setting) keeps the saved ones; an empty
 		// list is "read no reading list".
 		if config.BookStatuses == nil {
@@ -530,6 +534,42 @@ func keepBookSettings(config, previous *files.Config, sent map[string]json.RawMe
 	if absent("book_max_pack_gb") {
 		config.BookMaxPackGB = previous.BookMaxPackGB
 	}
+	if absent("books_hand_downloads") {
+		config.BooksHandDownloads = previous.BooksHandDownloads
+	}
+	// The backup settings (decisions/261): a tab older than them would otherwise turn backups off.
+	if absent("backup_enabled") {
+		config.BackupEnabled = previous.BackupEnabled
+	}
+	if absent("backup_interval_hours") {
+		config.BackupIntervalHours = previous.BackupIntervalHours
+	}
+	if absent("backup_keep") {
+		config.BackupKeep = previous.BackupKeep
+	}
+	if absent("backup_folder") {
+		config.BackupFolder = previous.BackupFolder
+	}
+}
+
+// validateBackupSettings checks the backup_* fields a config save sends (decisions/261); a field it
+// leaves out keeps its saved value, checked when it was saved.
+func validateBackupSettings(config *files.Config, sent map[string]json.RawMessage) error {
+	has := func(key string) bool { _, ok := sent[key]; return sent == nil || ok }
+	// 0 (a body from before the setting, decoded whole) is the default interval, not an error.
+	if config.BackupIntervalHours == 0 {
+		config.BackupIntervalHours = files.DefaultConfig().BackupIntervalHours
+	}
+	if has("backup_interval_hours") && config.BackupIntervalHours < 1 {
+		return fmt.Errorf("backup_interval_hours must be at least 1")
+	}
+	if has("backup_keep") && config.BackupKeep < 0 {
+		return fmt.Errorf("backup_keep must be 0 (keep every backup) or more")
+	}
+	if f := strings.TrimSpace(config.BackupFolder); has("backup_folder") && f != "" && !filepath.IsAbs(f) {
+		return fmt.Errorf("backup_folder must be an absolute path, or empty for the data folder's backups folder")
+	}
+	return nil
 }
 
 // validateDownloadRoots checks download_roots, direct mode's several download folders

@@ -298,6 +298,8 @@ func writeBookError(w http.ResponseWriter, err error) {
 		JSONError(w, http.StatusBadRequest, "NOT_A_BOOKS_FOLDER", err.Error())
 	case errors.Is(err, daemon.ErrNoBooksFolder):
 		JSONError(w, http.StatusConflict, "NO_BOOKS_FOLDER", err.Error())
+	case errors.Is(err, daemon.ErrBooksOff):
+		JSONError(w, http.StatusConflict, "BOOKS_OFF", err.Error())
 	case errors.Is(err, daemon.ErrBookTaken):
 		JSONError(w, http.StatusConflict, "ALREADY_TAKEN", err.Error())
 	case errors.Is(err, daemon.ErrNotABookRelease):

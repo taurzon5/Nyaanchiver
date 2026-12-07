@@ -262,6 +262,10 @@ nyaanchiver books candidate 107136 1890123
 nyaanchiver books download 107136 1890123
 ```
 
+With books off (`books_enabled`, the default), `books download` and `books get-now` still download;
+`config set books_hand_downloads false` turns those off too, and they answer `BOOKS_OFF` (409)
+until either switch is on ([decisions/240](../agents/decisions/240-with-books-off-nothing-downloads-on-its-own-but-a.md)).
+
 ## Queues
 
 ```bash
@@ -623,6 +627,47 @@ container's), as the Config page's **Browse…** does, and says whether the daem
 Hidden folders are left out; with no path it lists `/` (the drives on Windows). `create` makes a
 folder in an existing one.
 
+## Backups
+
+```bash
+nyaanchiver backup list
+nyaanchiver backup create
+nyaanchiver backup download nyaanchiver-20261207-120000-manual.zip --out ~/nyaanchiver-backup.zip
+nyaanchiver backup restore-settings nyaanchiver-20261207-120000-manual.zip --yes
+nyaanchiver stop
+nyaanchiver backup restore nyaanchiver-20261207-120000-manual.zip --yes
+nyaanchiver backup restore ~/nyaanchiver-backup.zip --parts config,state --yes
+```
+
+A backup is one zip of `config.json` (settings), `auth.json` (login) and `state.db` (every record),
+readable by the daemon's user only ([decisions/261](../agents/decisions/261-backups-are-one-zip-of-configjson-authjson-and.md)). The daemon makes one every
+`backup_interval_hours` while something changed, before a new version's first run, and before a
+restore; `backup_keep` newest are kept, in `backup_folder` (default `<data folder>/backups`).
+
+- `list` (`GET /backups`), `create` (`POST /backups`), `download` (`GET /backups/{name}/download`).
+- `restore-settings` (`POST /backups/{name}/restore-settings`) puts the settings back while the
+  daemon runs, after a safety backup.
+- `restore` brings back the login and the records too, so it needs the daemon **stopped**: it runs
+  on the daemon's machine against its data folder and holds the folder's lock while it works. It
+  takes a backup's name or a zip's path (moving the app to another machine). What is there is backed
+  up first and set aside next to each file (`<file>.replaced-<time>`), never deleted. `--parts`
+  picks `config`, `auth`, `state`.
+
+## Recovery
+
+```bash
+nyaanchiver recovery status
+nyaanchiver recovery restore nyaanchiver-20261207-120000-scheduled.zip --yes
+nyaanchiver recovery fresh --yes
+```
+
+When `config.json` is empty or not valid JSON, the daemon doesn't start on defaults: it waits on
+its recovery page, which the web UI shows, and every other route answers 503 `RECOVERY_REQUIRED`.
+`status` (`GET /recovery`) says why (file, line, column) and lists the backups that hold the
+settings. `restore` (`POST /recovery`) puts one back, `fresh` starts with the defaults and leaves
+the loop stopped until you save the settings and start it. Either way the broken file is kept as
+`config.json.broken-<time>`. Outside recovery both are refused with `NOT_IN_RECOVERY`.
+
 ## Logs
 
 ```bash
@@ -692,6 +737,10 @@ These require `--yes`. Optional flags map 1:1 onto API query params (the param n
 | `animes replace-episode` | `--magnet` (required) |
 | `books remove` | |
 | `auth api-key --regenerate` | |
+| `backup restore-settings` | |
+| `backup restore` | `--parts` |
+| `recovery restore` | |
+| `recovery fresh` | |
 | `torrents delete` | `--keep-data` `--block` |
 
 ## Examples
