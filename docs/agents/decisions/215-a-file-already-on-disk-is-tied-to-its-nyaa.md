@@ -125,3 +125,17 @@ a file nothing matches is listed and fixed by hand (its anime, or a torrent name
 - running the found files' online searches outside the search queue's slot, or before the
   episodes' searches: the budget is the user's, and their episodes come first;
 - adopting a torrent qBittorrent already has under another category.
+
+**Amendment (2026-12-07, the review's P7):** a Nyaa outage is no answer about the files. While Nyaa
+answered the `.torrent` files with errors, `foundStep` reported work done on every step and read
+the same candidate again: the worker looked again a second later, forever, and the queued episode
+searches never got their turn. A torrent the user named was marked unmatched ("holds no file of
+exactly this size") and an online search Nyaa didn't answer marked the anime's files unmatched for
+lack of candidates. Now a found-files request Nyaa doesn't answer (`matchFoundCandidates`'
+`nyaaDown`, or `categoryFallback.unanswered` for the online search) stops the found files for
+`queueErrorWait`, as a queued search that could not run (`foundNyaaDownUntil`, in memory: a
+restart costs one more try), leaves the step to the search queue, and marks nothing; the online
+search runs again after the wait. Tests: `TestFoundStep_BacksOffWhileNyaaIsDown`,
+`TestFoundStep_NamedTorrentStaysWaitingWhileNyaaIsDown`,
+`TestFoundStep_UnansweredSearchMarksNothingUnmatched`. Don't "fix" by retrying at once (it starves
+the queue) or by reading an empty unanswered search as "no torrent".
