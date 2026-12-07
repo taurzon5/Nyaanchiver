@@ -36,8 +36,10 @@ organize handles anyway. Search queue entries for an anime that has nothing miss
   (NCOP|NCED|creditless|textless|NC)` and `<title> (BD|Blu-ray|BluRay|BDRip)`: Nyaa reads `a (b|c)`
   as a and (b or c), measured 2026-12-01 (`sarazanmai (creditless|NCOP)` found the one creditless
   release; `kaguya NCOP|creditless` instead read as `(kaguya NCOP) | creditless`). The release
-  name is matched against the title with the creditless words taken out first: "Show - Creditless
-  OP & ED" otherwise fails the title match's word overlap.
+  name is matched against the title with the creditless words taken out of both first: "Show -
+  Creditless OP & ED" otherwise fails the title match's word overlap, and a title that holds one
+  of those words ("Spice and Wolf", "takt op.Destiny") failed every release while they were taken
+  out of the name only.
 - **The file list decides, within a budget.** A candidate counts only through its Nyaa file list.
   The named creditless releases are read first, then by seeders; at most four lists are fetched
   per search (one `/view` request each, a quarter of a search page), and lists already kept are

@@ -123,3 +123,29 @@ func TestScrapNyaaForOPED_QueriesAndFilters(t *testing.T) {
 		t.Fatalf("results %+v, want the Frieren release once", got)
 	}
 }
+
+// The words left out of a creditless release's name ("and", "OP", "ED") are left out of the title
+// too: a title holding one ("Spice and Wolf", "takt op.Destiny") matched none of its releases.
+func TestScrapNyaaForOPED_TitleWithAnOPEDWord(t *testing.T) {
+	cases := map[string]string{
+		"Spice and Wolf":  "[Grp] Spice and Wolf - Creditless OP &amp; ED (BD 1080p)",
+		"takt op.Destiny": "[Grp] takt op.Destiny - NCOP NCED (BD 1080p)",
+	}
+	for title, name := range cases {
+		restore := MockNyaaHttpGet(func(string) (*http.Response, error) {
+			body := `<table class="torrent-list"><tbody>` +
+				`<tr class="default"><td></td><td colspan="2"><a href="/view/11">` + name + `</a></td>` +
+				`<td><a href="/download/11.torrent">t</a><a href="magnet:?xt=urn:btih:` + strings.Repeat("a", 40) + `">m</a></td><td>200 MiB</td><td data-timestamp="1700000000">x</td><td>12</td><td>0</td><td>9</td></tr>` +
+				`</tbody></table>`
+			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body))}, nil
+		})
+		got, err := ScrapNyaaForOPED(title, false)
+		restore()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got) != 1 {
+			t.Errorf("%q: got %d releases, want its creditless release", title, len(got))
+		}
+	}
+}
