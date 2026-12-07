@@ -13,12 +13,20 @@ export type WebSocketConnectionCallback = (state: WebSocketConnectionState) => v
 /** Every message other than status_update (the in-app browser's browser_status and browser_gathered). */
 export type WebSocketMessageCallback = (type: string, data: unknown) => void
 
+/** The first wait before a reconnect; it doubles on each failed try, up to the cap. */
+const FIRST_RECONNECT_DELAY_MS = 3000
+const MAX_RECONNECT_DELAY_MS = 30000
+/**
+ * Failed tries (3 + 6 + 12 s of waiting) after which the state reads 'disconnected': the dot turns
+ * red and Downloads shows its banner, while the client keeps trying (decisions/258).
+ */
+const TRIES_BEFORE_DISCONNECTED = 3
+
 export class WebSocketClient {
   private ws: WebSocket | null = null
   private url: string
-  private reconnectInterval: number = 3000
-  private maxReconnectAttempts: number = 10
   private reconnectAttempts: number = 0
+  private reconnectTimer: ReturnType<typeof setTimeout> | null = null
   private shouldReconnect: boolean = true
   private statusCallback: WebSocketStatusCallback | null = null
   private connectionCallback: WebSocketConnectionCallback | null = null
@@ -81,33 +89,37 @@ export class WebSocketClient {
       this.ws.onclose = () => {
         console.log('WebSocket disconnected')
         this.ws = null
-
-        if (this.shouldReconnect && this.reconnectAttempts < this.maxReconnectAttempts) {
-          this.reconnectAttempts++
-          console.log(`Reconnecting WebSocket (attempt ${this.reconnectAttempts}/${this.maxReconnectAttempts})...`)
-          this.connectionCallback?.('reconnecting')
-          setTimeout(() => this.doConnect(), this.reconnectInterval)
-        } else {
-          this.connectionCallback?.('disconnected')
-          if (this.reconnectAttempts >= this.maxReconnectAttempts) {
-            console.error('Max WebSocket reconnection attempts reached')
-          }
-        }
+        this.scheduleReconnect()
       }
     } catch (err) {
       console.error('Failed to create WebSocket connection:', err)
-      if (this.shouldReconnect && this.reconnectAttempts < this.maxReconnectAttempts) {
-        this.reconnectAttempts++
-        this.connectionCallback?.('reconnecting')
-        setTimeout(() => this.doConnect(), this.reconnectInterval)
-      } else {
-        this.connectionCallback?.('disconnected')
-      }
+      this.scheduleReconnect()
     }
+  }
+
+  // Never gives up: a daemon restarted after a long outage, or a laptop waking up, must find the
+  // app live again without a reload (decisions/258).
+  private scheduleReconnect(): void {
+    if (!this.shouldReconnect) {
+      this.connectionCallback?.('disconnected')
+      return
+    }
+    this.reconnectAttempts++
+    const delay = Math.min(FIRST_RECONNECT_DELAY_MS * 2 ** (this.reconnectAttempts - 1), MAX_RECONNECT_DELAY_MS)
+    this.connectionCallback?.(this.reconnectAttempts > TRIES_BEFORE_DISCONNECTED ? 'disconnected' : 'reconnecting')
+    this.reconnectTimer = setTimeout(() => {
+      this.reconnectTimer = null
+      this.doConnect()
+    }, delay)
   }
 
   disconnect(): void {
     this.shouldReconnect = false
+    // A replaced client still waiting for its next try would otherwise open a socket nobody owns.
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer)
+      this.reconnectTimer = null
+    }
     if (this.ws) {
       this.ws.close()
       this.ws = null

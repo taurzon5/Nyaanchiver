@@ -14,7 +14,7 @@
     type GatheredPage,
     type GatheredRelease,
   } from "../lib/api/client.js";
-  import { onWsMessage } from "../lib/websocket/shared.js";
+  import { ensureWsConnected, onWsMessage } from "../lib/websocket/shared.js";
   import GatheredReleaseRow from "../components/GatheredReleaseRow.svelte";
   import SendToAnimeDialog from "../components/SendToAnimeDialog.svelte";
   import ConfirmDialog from "../components/ConfirmDialog.svelte";
@@ -110,6 +110,8 @@
 
   onMount(() => {
     void load();
+    // The list follows the pushes: a connection that has been failing retries now (decisions/258).
+    ensureWsConnected();
     getConfig()
       .then((c) => (days = c.browser_gathered_days ?? 30))
       .catch(() => {});

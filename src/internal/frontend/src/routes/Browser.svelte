@@ -14,7 +14,7 @@
     type BrowserStatus,
     type GatheredRelease,
   } from "../lib/api/client.js";
-  import { onWsMessage } from "../lib/websocket/shared.js";
+  import { ensureWsConnected, onWsMessage } from "../lib/websocket/shared.js";
   import { browserFrameURL, frameNeedsResize, isRequiredPart, viewerScale } from "../lib/domain/browserFrame.js";
   import GatheredReleaseRow from "../components/GatheredReleaseRow.svelte";
   import SendToAnimeDialog from "../components/SendToAnimeDialog.svelte";
@@ -145,6 +145,8 @@
   onMount(() => {
     void loadStatus();
     void loadReleases();
+    // The status follows the pushes: a connection that has been failing retries now (decisions/258).
+    ensureWsConnected();
   });
 
   const offStatus = onWsMessage<BrowserStatus>("browser_status", (s) => (status = s));
