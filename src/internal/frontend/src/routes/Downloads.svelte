@@ -495,8 +495,8 @@
 
   let pollInterval: ReturnType<typeof setInterval> | null = null;
   // The "no connection" banner (spec §9.3) reads the app-wide connection (lib/websocket/shared.ts).
-  // ensureWsConnected() revives it if the client had given up; Downloads doesn't show daemon
-  // state, it only needs to know whether the channel is up.
+  // ensureWsConnected() retries at once when the client reports it disconnected (decisions/258);
+  // Downloads doesn't show daemon state, it only needs to know whether the channel is up.
 
   onMount(() => {
     viewState = decodeViewState($querystring ?? "");
