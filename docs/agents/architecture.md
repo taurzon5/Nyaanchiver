@@ -250,7 +250,7 @@ Key endpoints:
 | `POST` | `/api/v1/animes/{id}/find-again` | `handleFindAgainAnime` | `endpoint_find_again.go` — `daemon.FindAgainAnimeNow`: one anime search, each aired episode's best release (pack or single), missing ones added; same answer. CLI `animes find-again <id>` |
 | `POST` | `/api/v1/animes/{id}/replace` | `handleReplaceAnimeWithMagnet` | `endpoint_episode_actions.go` — `{magnet}`, plus the torrent picker's `name`, `nyaa_id`, `size_bytes` and `category` (as `POST /standalone-animes`): with a Nyaa id the release is recorded as a pick with its Nyaa page, without one as a pasted magnet ([decisions/150](decisions/150-what-a-torrent-was-is-recorded-once-per-info-hash.md)). `skip_files` as on `POST /standalone-animes`, checked before the anime's episodes are deleted (CLI `animes replace --skip-file`) |
 | `POST` | `/api/v1/check` | `handleCheck` | `endpoint_check.go` |
-| `POST` | `/api/v1/daemon/start` | `handleDaemonStart` | `endpoint_daemon_start.go` |
+| `POST` | `/api/v1/daemon/start` | `handleDaemonStart` | `endpoint_daemon_start.go` — 400 `ALREADY_RUNNING` only while the loop is started (`loopStarted`), never on the status alone: a manual check with the loop stopped reads `checking`, and Start then starts the loop. CLI `loop start` |
 | `POST` | `/api/v1/daemon/stop` | `handleDaemonStop` | `endpoint_daemon_stop.go` |
 | `GET` | `/api/v1/logs` | `handleLogs` | `endpoint_logs.go` |
 | `GET/POST` | `/api/v1/folders?path=` | `handleFolders` | `endpoint_folders.go` — the folder picker: GET lists a folder's folders on the daemon's machine (the container's, in Docker or an LXC), hidden ones left out, sorted, with `parent` (`""` at a root) and `writable` (`files.CanWriteDir`: `access(2)`, nothing written; [decisions/224](decisions/224-the-folder-picker-lists-the-daemons-whole-file.md)); no path is `/`, the drives on Windows. 400 `INVALID_PATH` (relative, or a file), 404 `PATH_NOT_FOUND`, 403 `PERMISSION_DENIED`. POST `{"path"}` creates one in an existing parent (409 `FOLDER_EXISTS`). CLI `folders [PATH]`, `folders create PATH` |
@@ -297,7 +297,7 @@ Defaults to `"dev"` if not injected.
 
 The same `RunAnimeDebug` is also reachable on a running daemon through `POST /api/v1/animes/{id}/debug` (CLI `animes debug <id>`). Two entry points, one pass: the flag writes `.debug_<id>_N/`, the endpoint logs into the daemon's log and answers the summary.
 
-`RunAnimeDebug` mirrors `processAnimeEpisodes`: episode selection (`episodeList(anime, firstEpisodeToConsider(anime, nil))`, which is `anilist.EpisodeList` plus a movie's episode 1 ([decisions/242](decisions/242-a-movie-is-searched-only-when-the-selection-wants.md))), the pack search/selection (`partitionSearchResults` + `pickBatches`) that lifts the per-anime limit when it resolves, and the per-episode `searchSingleEpisode` fallback when no batch/movie/single magnet was found — so the debug pass reports the pipeline the daemon actually runs (see [decisions/058](decisions/058-runanimedebug-mirrors-processanimeepisodes.md)). The one deliberate difference: it searches every uncovered episode, without the miss backoff of [decisions/100](decisions/100-an-empty-per-episode-search-waits-before-repeating.md).
+`RunAnimeDebug` mirrors `processAnimeEpisodes`: episode selection (`daemon.EpisodeList(anime, firstEpisodeToConsider(anime, nil))`, which is `anilist.EpisodeList` plus a movie's episode 1 ([decisions/242](decisions/242-a-movie-is-searched-only-when-the-selection-wants.md))), the pack search/selection (`partitionSearchResults` + `pickBatches`) that lifts the per-anime limit when it resolves, and the per-episode `searchSingleEpisode` fallback when no batch/movie/single magnet was found — so the debug pass reports the pipeline the daemon actually runs (see [decisions/058](decisions/058-runanimedebug-mirrors-processanimeepisodes.md)). The one deliberate difference: it searches every uncovered episode, without the miss backoff of [decisions/100](decisions/100-an-empty-per-episode-search-waits-before-repeating.md).
 
 `scripts/robustness-animes.txt` (curated media IDs, one per line) + `scripts/debug-batch.sh` (`make debug-batch`) run that pass over the whole list and write a triaged `.debug_batch/report.md`.
 
@@ -323,8 +323,9 @@ if another is already running (decisions/067). The search queue's worker takes t
 (waiting for it) for each search, so a queued search never overlaps a check; a check refused
 meanwhile (a sweep's kick, an add's local look) is kicked again when the search lets go. The user's
 download actions wait for it the same way, on their request's context, from their reads to their
-save: Get now, Find again and Download now inside their `daemon` functions, Download, Redownload
-and Replace in their API handlers (`holdCheckLockFor` → `daemon.HoldCheckLock`), so a check's final
+save: Get now, Find again, Download now, the review accept (`AcceptHeld`) and a standalone added
+with a magnet inside their `daemon` functions, Download, Redownload and Replace in their API
+handlers (`holdCheckLockFor` → `daemon.HoldCheckLock`), so a check's final
 save never takes their episode
 ([decisions/243](decisions/243-a-users-download-action-waits-for-a-running-check.md)). A check
 refused by another check gets one kicked check when that check lets go (`releaseVerification`),
@@ -410,7 +411,7 @@ run again, and `handleSavedEpisodes` drops its keys, so it keeps every file ([de
    hash — no download and no Nyaa (decisions/078)
 1. **Movie** → `resolveMovie` → `skipSubfolder=true`, only when the selection wants its episode 1:
    one saved, in qBittorrent, released or watched is never searched again, and a movie AniList lists
-   no episode for gets an episode 1 from `episodeList` ([decisions/242](decisions/242-a-movie-is-searched-only-when-the-selection-wants.md))
+   no episode for gets an episode 1 from `daemon.EpisodeList` ([decisions/242](decisions/242-a-movie-is-searched-only-when-the-selection-wants.md))
 2. **Packs**, resolved before the episode loop, covering the window from the first pending episode
    → `partitionSearchResults` + `pickBatches`/`assignBatches`. Eligibility comes from the search
    **result** (size, seeders, covered range), never from the anime's metadata
@@ -748,7 +749,10 @@ is what separates the two.
 
 **`EpisodeList` is the only source of "which episodes exist".** It synthesizes the list, using the
 real `airingSchedule` node when one exists, because AniList only keeps a window of the schedule.
-`AiringNode.ID` is the schedule-node id and **does not identify** an episode.
+`AiringNode.ID` is the schedule-node id and **does not identify** an episode. Not to be confused
+with `daemon.EpisodeList`, which is this list plus, for a movie AniList lists no episode for, its
+episode 1: the check, a new anime's local look, the anime page and its per-episode buttons read
+that one ([decisions/242](decisions/242-a-movie-is-searched-only-when-the-selection-wants.md)).
 
 **Identity: `Media.Id`, never `MediaList.Id`.** The same anime on several accounts appears once per
 account, each with its own `MediaList.Id`/`Progress`/`Status`, but the same `Media`. `Media.Id` is

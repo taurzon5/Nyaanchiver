@@ -32,5 +32,7 @@ Get now added then stays in the client with no record. Pinned by
 **Amendment (2026-12-07, see [#243](243-a-users-download-action-waits-for-a-running-check.md)):** Get now, Download, Redownload,
 Replace and Find again now take turns on the check lock, so a Download can no longer land while
 Get now adds its torrent, and the window above is closed for them. The re-read before Get now's
-upsert stays: it still covers the writers outside the lock (a review accepted, `AcceptHeld`, and a
-standalone added with a magnet).
+upsert stays. When this was written it covered two writers outside the lock, a review accepted
+(`AcceptHeld`) and a standalone added with a magnet; both take the lock since the same day too
+(#243's amendment), so the re-read is now a safeguard for any writer of episode records that
+doesn't take the lock.

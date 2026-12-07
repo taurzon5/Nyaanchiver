@@ -47,11 +47,12 @@ var lastBookSearches sync.Map // media id → bookSearchResult
 
 // ownedBookVolumes are the volumes a title has: those its book torrents hold (still in qBittorrent
 // or released into the folder) and, with book_count_existing, those whose files are in its series
-// folders already, read from the file names. side are its side volumes (volume 0, a decimal one),
-// read file by file: the records' merged ranges lose a decimal next to its volume (decisions/241).
-func ownedBookVolumes(configs *files.Config, backend torrents.TorrentBackend, mediaID int, kind, name string) (owned map[int]bool, side map[float64]bool) {
+// folders already, read from the file names (a bare number by seriesFolderBareVolumes). side are its
+// side volumes (volume 0, a decimal one), read file by file: the records' merged ranges lose a
+// decimal next to its volume (decisions/241).
+func ownedBookVolumes(configs *files.Config, backend torrents.TorrentBackend, media anilist.BookMedia, kind string) (owned map[int]bool, side map[float64]bool) {
 	owned, side = map[int]bool{}, map[float64]bool{}
-	downloads, vols := bookDownloadsOf(backend, mediaID)
+	downloads, vols := bookDownloadsOf(backend, media.Id)
 	addRanges(owned, vols)
 	for _, d := range downloads {
 		if d.State != "gone" {
@@ -63,25 +64,71 @@ func ownedBookVolumes(configs *files.Config, backend torrents.TorrentBackend, me
 	}
 	var dirs []string
 	for _, r := range configs.BookRoots() {
-		dirs = append(dirs, filepath.Join(r.Path, bookSeriesDir(kind, name)))
+		dirs = append(dirs, filepath.Join(r.Path, bookSeriesDir(kind, media.Name())))
 	}
-	if p, dir, ok := bookPlacementOf(backend, mediaID, kind); ok && p.RootPath != "" {
+	if p, dir, ok := bookPlacementOf(backend, media.Id, kind); ok && p.RootPath != "" {
 		dirs = append(dirs, filepath.Join(p.RootPath, dir))
 	}
+	var bare []bareBookFile
 	for _, d := range dirs {
 		entries, err := os.ReadDir(d)
 		if err != nil {
 			continue
 		}
 		for _, e := range entries {
-			if !e.IsDir() && !strings.HasSuffix(e.Name(), ".part") {
-				vols := nyaa.ParseBookRelease(e.Name()).Volumes
-				addRanges(owned, vols)
-				addSideVolumes(side, vols)
+			if e.IsDir() || strings.HasSuffix(e.Name(), ".part") {
+				continue
+			}
+			rel := nyaa.ParseBookRelease(e.Name())
+			addRanges(owned, rel.Volumes)
+			addSideVolumes(side, rel.Volumes)
+			if len(rel.Volumes) == 0 && len(rel.Unmarked) > 0 {
+				if info, err := e.Info(); err == nil {
+					bare = append(bare, bareBookFile{numbers: rel.Unmarked, sizeBytes: info.Size()})
+				}
 			}
 		}
 	}
+	for _, numbers := range seriesFolderBareVolumes(media, bare) {
+		addRanges(owned, numbers)
+		addSideVolumes(side, numbers)
+	}
 	return owned, side
+}
+
+// bareBookFile is a series folder's file that numbers itself with bare numbers only (Title 01.cbz).
+type bareBookFile struct {
+	numbers   []nyaa.NumberRange
+	sizeBytes int64
+}
+
+// seriesFolderBareVolumes are the volumes a series folder's bare-numbered files hold, read as a
+// pack's are (decisions/241) with AniList's volume count as the span: only when every bare number
+// fits 1 to the count, and then each volume-sized file counts. A number past the count says they may
+// be chapters, and none counts; without a count none does either. Unsure, a volume is downloaded
+// again rather than skipped (decisions/265).
+func seriesFolderBareVolumes(media anilist.BookMedia, bare []bareBookFile) [][]nyaa.NumberRange {
+	if media.Volumes == nil || *media.Volumes <= 0 || len(bare) == 0 {
+		return nil
+	}
+	span := map[int]bool{}
+	addRanges(span, []nyaa.NumberRange{{From: 1, To: float64(*media.Volumes)}})
+	asFiles := make([]nyaa.BookFile, len(bare))
+	for i, f := range bare {
+		asFiles[i] = nyaa.BookFile{Unmarked: f.numbers, Ticked: true}
+	}
+	if !bareNumbersAreVolumes(asFiles, span) {
+		return nil
+	}
+	var out [][]nyaa.NumberRange
+	for _, f := range bare {
+		whole := map[int]bool{}
+		addRanges(whole, f.numbers)
+		if volumeSized(media, max(len(whole), 1), f.sizeBytes) {
+			out = append(out, f.numbers)
+		}
+	}
+	return out
 }
 
 // addSideVolumes adds the side volumes among ranges to set: a single volume 0, or a decimal one
@@ -200,6 +247,12 @@ func volumeFits(media anilist.BookMedia, n nyaa.NumberRange, count int, sizeByte
 	if media.Volumes == nil || *media.Volumes == 0 || n.To > float64(*media.Volumes) || n.From < 0 || count == 0 {
 		return false
 	}
+	return volumeSized(media, count, sizeBytes)
+}
+
+// volumeSized says whether sizeBytes is the size of count of the title's volumes: a manga volume
+// being at least 20 MiB and a light novel's at most 60 (the user's choice of 2026-12-05).
+func volumeSized(media anilist.BookMedia, count int, sizeBytes int64) bool {
 	per := sizeBytes / int64(count)
 	if media.Kind() == anilist.BookKindLightNovel {
 		return per <= 60<<20
@@ -441,7 +494,7 @@ func applyBookRule(configs *files.Config, backend torrents.TorrentBackend, t boo
 	if t.media.Kind() == anilist.BookKindLightNovel {
 		kind = nyaa.BookFileLightNovel
 	}
-	owned, ownedSide := ownedBookVolumes(configs, backend, t.media.Id, kind, t.media.Name())
+	owned, ownedSide := ownedBookVolumes(configs, backend, t.media, kind)
 	offered := map[int]bool{}
 	for _, c := range cands {
 		for v := range candidateVolumes(t.media, c) {
@@ -560,7 +613,7 @@ func observeBooks(configs *files.Config, backend torrents.TorrentBackend, titles
 			if t.media.Kind() == anilist.BookKindLightNovel {
 				kind = nyaa.BookFileLightNovel
 			}
-			owned, _ := ownedBookVolumes(configs, backend, t.media.Id, kind, t.media.Name())
+			owned, _ := ownedBookVolumes(configs, backend, t.media, kind)
 			if len(wantedBookVolumes(configs, t.media, t.lists, owned, nil)) == 0 {
 				continue
 			}

@@ -119,3 +119,8 @@ and its queued search waits `queueErrorWait`, charged nothing.
 **Amendment (see [#238](238-a-title-leaves-the-reading-lists-only-when-taken.md)):** `book_left_list`
 acts only on a title taken off a list the app still reads. A title gone because `book_statuses` or
 a username changed is let go as under `keep`. Everything else above holds.
+
+**Amendment (see [#265](265-a-series-folders-bare-numbered-file-is-a-volume.md)):** the files
+already in the series folder are read by name as before, and a bare-numbered one (`Title 01.cbz`)
+counts as its volume when every bare number there fits AniList's volume count and the file is
+volume-sized.

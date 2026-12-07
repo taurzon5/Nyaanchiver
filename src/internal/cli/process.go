@@ -339,25 +339,3 @@ func stopWithPID(dir string) error {
 
 	return fmt.Errorf("daemon did not stop even after SIGKILL")
 }
-
-func GetPID() (int, error) {
-	pidPath, err := getPIDFilePath()
-	if err != nil {
-		return 0, err
-	}
-
-	pidData, err := os.ReadFile(pidPath)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return 0, fmt.Errorf("daemon is not running")
-		}
-		return 0, err
-	}
-
-	pid, err := strconv.Atoi(string(pidData))
-	if err != nil {
-		return 0, fmt.Errorf("invalid PID in file: %w", err)
-	}
-
-	return pid, nil
-}

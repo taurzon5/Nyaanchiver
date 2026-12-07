@@ -1,7 +1,6 @@
 package api
 
 import (
-	"github.com/taurzon5/Nyaanchiver/src/internal/daemon"
 	"github.com/taurzon5/Nyaanchiver/src/internal/logger"
 	"net/http"
 )
@@ -13,8 +12,9 @@ func handleDaemonStart(server *Server) http.HandlerFunc {
 			return
 		}
 
-		currentStatus := server.State.GetStatus()
-		if currentStatus == daemon.StatusRunning || currentStatus == daemon.StatusChecking {
+		// The loop, not the status: a manual check with the loop stopped reads "checking", and nothing
+		// would run the checks after it.
+		if server.loopStarted() {
 			JSONError(w, http.StatusBadRequest, "ALREADY_RUNNING", "Daemon is already running")
 			return
 		}

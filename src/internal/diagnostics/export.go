@@ -15,6 +15,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/taurzon5/Nyaanchiver/src/internal/logger"
 )
 
 // The log export (decisions/222): every log the app and what runs beside it keep, redacted, in one
@@ -217,19 +219,19 @@ func writeDaemonLog(w io.Writer, files []string, cutoff time.Time, r *redactor) 
 			}
 			src = gz
 		}
-		scanner := bufio.NewScanner(src)
-		scanner.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
-		for scanner.Scan() {
-			line := scanner.Text()
+		var writeErr error
+		// A read error (a truncated backup) ends that file only; the export goes on with the next.
+		_ = logger.EachLine(src, func(line string) error {
 			if line == "" || (!cutoff.IsZero() && lineBefore(line, cutoff)) {
-				continue
+				return nil
 			}
-			if _, err := bw.WriteString(r.anyLogLine(line) + "\n"); err != nil {
-				f.Close()
-				return err
-			}
-		}
+			_, writeErr = bw.WriteString(r.anyLogLine(line) + "\n")
+			return writeErr
+		})
 		f.Close()
+		if writeErr != nil {
+			return writeErr
+		}
 	}
 	return bw.Flush()
 }
@@ -271,12 +273,13 @@ func writeTextTail(w io.Writer, path string, r *redactor) error {
 		}
 	}
 	bw := bufio.NewWriter(w)
-	scanner := bufio.NewScanner(f)
-	scanner.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
-	for scanner.Scan() {
-		if _, err := bw.WriteString(r.scrubFreeText(scanner.Text()) + "\n"); err != nil {
-			return err
-		}
+	var writeErr error
+	_ = logger.EachLine(f, func(line string) error {
+		_, writeErr = bw.WriteString(r.scrubFreeText(line) + "\n")
+		return writeErr
+	})
+	if writeErr != nil {
+		return writeErr
 	}
 	return bw.Flush()
 }
@@ -335,13 +338,8 @@ func tailLines(path string, n int) []string {
 			return nil
 		}
 	}
-	var lines []string
-	scanner := bufio.NewScanner(f)
-	scanner.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
-	for scanner.Scan() {
-		lines = append(lines, scanner.Text())
-	}
-	return lastN(lines, n)
+	lines, _, _ := logger.TailLines(f, n)
+	return lines
 }
 
 func lastN(lines []string, n int) []string {
