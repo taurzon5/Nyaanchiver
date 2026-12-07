@@ -1189,7 +1189,6 @@
   "priorities_preset_space_desc": "AV1/HEVC first. Up to half the size at the same quality, but needs a player that decodes them — in the browser it becomes a transcode.",
   "downloads_toast_action_error": "Action failed",
   "update_badge_available": "v{version} available",
-  "unsaved_changes_confirm": "You have unsaved changes. Leave this page and discard them?",
   "config_section_client": "Torrent Client",
   "config_section_shoko": "Shoko",
   "config_label_shoko_enabled": "Use Shoko",
@@ -1921,5 +1920,10 @@
   "account_mode_local": "Everyone but this machine",
   "account_mode_local_hint": "A browser or the CLI on the daemon's own machine, opened at localhost or 127.0.0.1, skips the sign-in. Requests through a reverse proxy still sign in.",
   "account_mode_saved": "Saved.",
-  "account_load_error": "Could not read the account."
+  "account_load_error": "Could not read the account.",
+  "unsaved_dialog_title": "Unsaved changes",
+  "unsaved_dialog_message": "This page has changes that aren't saved. Save them before leaving, or leave and lose them.",
+  "unsaved_dialog_leave": "Exit anyway",
+  "unsaved_dialog_save": "Save",
+  "unsaved_dialog_saving": "Saving…"
 }

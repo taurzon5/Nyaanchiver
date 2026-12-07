@@ -19,6 +19,7 @@
   import { toast } from "../lib/stores/toast.js";
   import * as m from "../lib/i18n/messages.js";
   import { locale } from "../lib/stores/locale.js";
+  import PageHeader from "../components/shell/PageHeader.svelte";
 
   $: T = $locale && {
     title: m.account_title(),
@@ -158,10 +159,14 @@
 </script>
 
 <div class="flex flex-col gap-4">
-  <div>
-    <h1 class="text-screen-title text-heading">{T && T.title}</h1>
-    <p class="mt-0.5 text-caption text-subtle">{T && T.subtitle}</p>
-  </div>
+  <PageHeader title={(T && T.title) || ""} subtitle={(T && T.subtitle) || ""}>
+    {#if viaSession}
+      <Button on:click={doSignOut}>
+        <LogOut class="h-4 w-4" aria-hidden="true" />
+        {T && T.signOut}
+      </Button>
+    {/if}
+  </PageHeader>
 
   {#if loadFailed}
     <p class="text-copy text-danger">{m.account_load_error()}</p>
@@ -176,12 +181,6 @@
         <span class="text-caption text-subtle">{T && T.viaLocal}</span>
       {/if}
     </div>
-    {#if viaSession}
-      <Button on:click={doSignOut}>
-        <LogOut class="h-4 w-4" aria-hidden="true" />
-        {T && T.signOut}
-      </Button>
-    {/if}
   </section>
 
   <section class="flex flex-col gap-3 rounded-card border border-default bg-card p-4">

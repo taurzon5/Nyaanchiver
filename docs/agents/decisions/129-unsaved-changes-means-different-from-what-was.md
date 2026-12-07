@@ -46,3 +46,29 @@ Back.
   could ask twice); the one install serves them all through the per-page dirty set.
 - Saving the open webhook form as part of "dirty" only when the list changed: unconfirmed form
   edits are lost on leaving too, so they count.
+
+**Amendment (2026-12-07, the user's request):** the question is the app's own dialog
+(`components/UnsavedChangesDialog.svelte`), not `window.confirm`. It offers two buttons:
+- **Save** runs every dirty page's Save, which the page gives with `setUnsaved(page, dirty, save)`,
+  and leaves only when no page is dirty afterwards. A Save that fails validation or the request
+  stays on the page, which shows why.
+- **Exit anyway** leaves and drops the changes.
+
+Escape or the backdrop stays on the page. Save shows only when every dirty page can save what is
+dirty (`canSaveAll`): Notifications with a webhook form open gives no Save, since its Save keeps the
+list and not the form's unconfirmed edits, and `setUnsaved(page, true)` without one forgets the
+page's older Save.
+
+A dialog can't answer synchronously, so the guard now always holds a leaving `hashchange`: it
+stops the router, puts the old URL back, and sets `pendingLeave` to where the user was going.
+Leaving afterwards is a new `hashchange`:
+- after Save, nothing is dirty, so it passes;
+- after Exit anyway, a one-shot `bypass` lets it through.
+
+Reload and closing the tab still use `beforeunload`, the browser's own prompt: no page can show a
+dialog there. Tests: `tests/unit/unsavedChanges.test.ts` (Exit anyway passes once, Save leaves
+only when clean) and `tests/component/UnsavedChangesDialog.test.ts`.
+
+Don't "fix" by:
+- **Leaving before the Save resolves:** a failed save would lose the changes.
+- **Making `bypass` stick:** the next leave from a still-dirty page would pass unasked.

@@ -1396,6 +1396,13 @@ map; one connection, so in-process transactions never fail busy) and has one `Ta
 
 ### `src/internal/frontend/src/` — Svelte 5
 
+**Every page's title and actions are `components/shell/PageHeader.svelte`,** pinned to the top
+of the pane: Save, Check now and the page's buttons sit there, never at the bottom. It must be a
+direct child of the page's own container, or it scrolls away with its wrapper
+([decisions/235](decisions/235-a-pages-actions-live-in-a-header-pinned-to-the-top.md)). Leaving a
+page with unsaved changes opens `UnsavedChangesDialog.svelte` (Save / Exit anyway), mounted in
+`App.svelte` ([decisions/129](decisions/129-unsaved-changes-means-different-from-what-was.md)).
+
 **The login gate is `App.svelte`.** The shell (`AppShell`), the router and the WebSocket mount only
 once `stores/auth.ts` says the daemon authorized this browser; before that it shows
 `components/auth/Setup.svelte` (no account) or `SignIn.svelte`. A 401 `AUTH_REQUIRED` from

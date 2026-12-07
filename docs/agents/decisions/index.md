@@ -228,3 +228,4 @@ do not edit by hand.
 - [**#232** — A book title's missing volumes are picked by the fixed rule from a search queue entry of its own, a books worker's budget and the daily sweep's Literature uploads](232-a-book-titles-missing-volumes-are-picked-by-the.md)
 - [**#233** — The audio language ranks first in every family, dual then en then ja, and a ranking stored before it gets it once, told by its missing languages list](233-the-audio-language-ranks-first-in-every-family.md)
 - [**#234** — The app has one login account in auth.json, signed session cookies, an API key for the CLI, and refuses changes sent from another site's page](234-the-app-has-one-login-account-in-authjson-signed.md)
+- [**#235** — A page's actions live in a header pinned to the top of the pane, never at the bottom of the page](235-a-pages-actions-live-in-a-header-pinned-to-the-top.md)

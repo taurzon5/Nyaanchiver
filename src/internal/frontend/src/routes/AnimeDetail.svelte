@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PageHeader from "../components/shell/PageHeader.svelte";
   // AnimeDetail — spec §9.2 (Phase 4). The highest-gain screen of the redesign: the previous
   // version was 971 lines largely because the action list was written TWICE (desktop table +
   // mobile cards), with the same five icon-only buttons whose `title` was the only textual
@@ -1044,104 +1045,128 @@
 </Modal>
 
 <div class="space-y-4.5">
-  <!-- Header -->
-  <div>
-    <nav class="flex items-center gap-1 text-caption text-subtle" aria-label={m.detail_back()}>
-      <a href="#/status" class="hover:text-body">{$locale && m.nav_status()}</a>
-      <ChevronRight size={13} strokeWidth={2} aria-hidden="true" />
-      <span class="truncate text-body">{anime?.name ?? ($locale && m.detail_title_fallback())}</span>
-    </nav>
-
-    <div class="mt-3 flex flex-wrap items-start gap-4">
-      <div class="h-[110px] w-[78px] shrink-0 overflow-hidden">
-        <Cover src={detail?.cover_image} alt={anime?.name ?? ""} radiusClass="rounded-card" />
-      </div>
-
-      <!-- `min-w-[200px]`, not `min-w-0`: with `flex-wrap`, a column that can shrink to zero
-           never pushes the button onto the next line — on mobile the title squeezed into
-           three lines and "Replace Anime with Magnet" sat on top of it. With a width floor,
-           the button wraps onto its own line when it doesn't fit. -->
-      <div class="min-w-[200px] flex-1">
-        <h1 class="text-[24px] font-bold leading-tight text-heading">
-          {#if anime && detail?.anime_id}
-            <a
-              href="https://anilist.co/anime/{detail.anime_id}"
-              target="_blank"
-              rel="noopener noreferrer"
-              class="hover:underline"
-            >
-              {anime.name}
-            </a>
-          {:else}
-            {anime ? anime.name : ($locale && m.detail_title_fallback())}
-          {/if}
-        </h1>
-
-        {#if animeChip}
-          <div class="mt-2">
-            <Chip variant={animeChip.variant} dimmed={animeChip.dimmed}>{$locale && chipLabel(animeChip)}</Chip>
-          </div>
+  <!-- Header: the title and the anime's actions, pinned while the episode list scrolls, with the
+       bulk-selection bar under them while episodes are selected. -->
+  <PageHeader belowVisible={selectedEpisodes.size > 0}>
+    <svelte:fragment slot="title">
+      <nav class="flex items-center gap-1 text-caption text-subtle" aria-label={m.detail_back()}>
+        <a href="#/status" class="hover:text-body">{$locale && m.nav_status()}</a>
+        <ChevronRight size={13} strokeWidth={2} aria-hidden="true" />
+        <span class="truncate text-body">{anime?.name ?? ($locale && m.detail_title_fallback())}</span>
+      </nav>
+      <h1 class="mt-1 text-[24px] font-bold leading-tight text-heading">
+        {#if anime && detail?.anime_id}
+          <a
+            href="https://anilist.co/anime/{detail.anime_id}"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="hover:underline"
+          >
+            {anime.name}
+          </a>
+        {:else}
+          {anime ? anime.name : ($locale && m.detail_title_fallback())}
         {/if}
-
-        {#if anime}
-          <p class="mt-2 text-copy text-body">
-            {$locale && m.detail_counts({
-              downloaded: anime.episodes_downloaded,
-              total: anime.total_episodes || "?",
-              watched: anime.episodes_watched,
-            })}
-            {#if nextAiringWhen}
-              · {m.next_airing({ when: nextAiringWhen })}
-            {/if}
-          </p>
-
-          <!-- A standalone has no AniList progress: this is where it lives, and it's the
-               progress that moves the pack rotation (without it, after the first pack the
-               anime stops forever). -->
-          {#if anime.is_standalone}
-            <div class="mt-2 flex flex-wrap items-center gap-2">
-              <label for="standalone-progress" class="text-copy text-body">
-                {$locale && m.detail_progress_label()}
-              </label>
-              <input
-                id="standalone-progress"
-                type="number"
-                min="0"
-                bind:value={progressInput}
-                class="w-20 rounded-field border border-default bg-control px-2 py-1 text-copy text-heading outline-hidden focus:border-accent"
-                on:keydown={(e) => { if (e.key === 'Enter') saveProgress(progressInput); }}
-              />
-              <Button variant="ghost" disabled={progressSaving} on:click={() => saveProgress(progressInput)}>
-                {progressSaving ? "..." : ($locale && m.common_save())}
-              </Button>
-            </div>
-            <p class="mt-1 text-caption text-subtle">{$locale && m.detail_progress_hint()}</p>
-          {/if}
-        {/if}
-      </div>
-
-      <div class="flex flex-wrap gap-2">
-        {#if anime?.app_blacklisted}
-          <Button variant="ghost" disabled={unblacklistLoading} on:click={liftBlacklist}>
-            {$locale && m.detail_unblacklist_btn()}
+      </h1>
+    </svelte:fragment>
+    {#if anime?.app_blacklisted}
+      <Button variant="ghost" disabled={unblacklistLoading} on:click={liftBlacklist}>
+        {$locale && m.detail_unblacklist_btn()}
+      </Button>
+    {/if}
+    {#if anime}
+      <Button variant="warn" disabled={animeDeleteLoading} on:click={openAnimeDelete}>
+        {$locale && m.detail_delete_btn()}
+      </Button>
+    {/if}
+    {#if anime}
+      <Button variant="ghost" disabled={findAgainLoading} on:click={() => askFindAgain(null)}>
+        {$locale && (findAgainLoading ? m.detail_find_again_searching() : m.detail_find_again_btn())}
+      </Button>
+    {/if}
+    <Button variant="ghost" on:click={() => push("/status/" + animeId + "/torrents")}>
+      <!-- Nothing downloaded yet: it only chooses. Something downloaded: it replaces it, and the
+           picker asks before deleting (review findings 28 and 31). -->
+      {$locale && (anime && anime.episodes_downloaded > 0 ? m.detail_replace_btn_anime() : m.detail_choose_btn_anime())}
+    </Button>
+    <svelte:fragment slot="below">
+      <!-- Multi-select bar. Delete and Redownload go through the batch endpoints (one request for
+           the whole selection); Download and Release still fire one request per episode. -->
+      <div class="flex flex-wrap items-center gap-2 rounded-field border border-accent bg-accent-tint/9 px-4 py-2.5" data-testid="bulk-bar">
+        <span class="mr-auto text-copy text-accent">
+          {$locale && m.detail_bulk_selected({ count: selectedEpisodes.size })}
+        </span>
+        {#if canBulkDownload}
+          <Button variant="solid" disabled={bulkLoading} on:click={handleBulkDownload}>
+            {$locale && m.detail_bulk_download()}
           </Button>
         {/if}
-        {#if anime}
-          <Button variant="warn" disabled={animeDeleteLoading} on:click={openAnimeDelete}>
-            {$locale && m.detail_delete_btn()}
+        {#if canBulkRelease}
+          <Button variant="ghost" disabled={bulkLoading} on:click={handleBulkRelease}>
+            {$locale && m.detail_bulk_release()}
           </Button>
         {/if}
-        {#if anime}
-          <Button variant="ghost" disabled={findAgainLoading} on:click={() => askFindAgain(null)}>
-            {$locale && (findAgainLoading ? m.detail_find_again_searching() : m.detail_find_again_btn())}
+        {#if canBulkDelete}
+          <Button variant="ghost" disabled={bulkLoading} on:click={handleBulkRedownload}>
+            {$locale && m.detail_bulk_redownload()}
+          </Button>
+          <Button variant="warn" disabled={bulkLoading} on:click={handleBulkDelete}>
+            {$locale && m.detail_bulk_delete()}
           </Button>
         {/if}
-        <Button variant="ghost" on:click={() => push("/status/" + animeId + "/torrents")}>
-          <!-- Nothing downloaded yet: it only chooses. Something downloaded: it replaces it, and the
-               picker asks before deleting (review findings 28 and 31). -->
-          {$locale && (anime && anime.episodes_downloaded > 0 ? m.detail_replace_btn_anime() : m.detail_choose_btn_anime())}
+        <Button variant="ghost" on:click={() => (selectedEpisodes = new Set())}>
+          {$locale && m.detail_bulk_deselect_all()}
         </Button>
       </div>
+    </svelte:fragment>
+  </PageHeader>
+
+  <div class="flex flex-wrap items-start gap-4">
+    <div class="h-[110px] w-[78px] shrink-0 overflow-hidden">
+      <Cover src={detail?.cover_image} alt={anime?.name ?? ""} radiusClass="rounded-card" />
+    </div>
+    <div class="min-w-[200px] flex-1">
+      {#if animeChip}
+        <div>
+          <Chip variant={animeChip.variant} dimmed={animeChip.dimmed}>{$locale && chipLabel(animeChip)}</Chip>
+        </div>
+      {/if}
+
+      {#if anime}
+        <p class="mt-2 text-copy text-body">
+          {$locale && m.detail_counts({
+            downloaded: anime.episodes_downloaded,
+            total: anime.total_episodes || "?",
+            watched: anime.episodes_watched,
+          })}
+          {#if nextAiringWhen}
+            · {m.next_airing({ when: nextAiringWhen })}
+          {/if}
+        </p>
+
+        <!-- A standalone has no AniList progress: this is where it lives, and it's the
+             progress that moves the pack rotation (without it, after the first pack the
+             anime stops forever). -->
+        {#if anime.is_standalone}
+          <div class="mt-2 flex flex-wrap items-center gap-2">
+            <label for="standalone-progress" class="text-copy text-body">
+              {$locale && m.detail_progress_label()}
+            </label>
+            <input
+              id="standalone-progress"
+              type="number"
+              min="0"
+              bind:value={progressInput}
+              class="w-20 rounded-field border border-default bg-control px-2 py-1 text-copy text-heading outline-hidden focus:border-accent"
+              on:keydown={(e) => { if (e.key === 'Enter') saveProgress(progressInput); }}
+            />
+            <Button variant="ghost" disabled={progressSaving} on:click={() => saveProgress(progressInput)}>
+              {progressSaving ? "..." : ($locale && m.common_save())}
+            </Button>
+          </div>
+          <p class="mt-1 text-caption text-subtle">{$locale && m.detail_progress_hint()}</p>
+        {/if}
+      {/if}
     </div>
   </div>
 
@@ -1166,36 +1191,6 @@
     </div>
   {:else}
     <section class="rounded-card border border-default bg-card">
-      <!-- Multi-select bar. Delete and Redownload go through the batch endpoints (one request for
-           the whole selection); Download and Release still fire one request per episode. -->
-      {#if selectedEpisodes.size > 0}
-        <div class="flex flex-wrap items-center gap-2 border-b border-accent bg-accent-tint/9 px-4 py-2.5">
-          <span class="mr-auto text-copy text-accent">
-            {$locale && m.detail_bulk_selected({ count: selectedEpisodes.size })}
-          </span>
-          {#if canBulkDownload}
-            <Button variant="solid" disabled={bulkLoading} on:click={handleBulkDownload}>
-              {$locale && m.detail_bulk_download()}
-            </Button>
-          {/if}
-          {#if canBulkRelease}
-            <Button variant="ghost" disabled={bulkLoading} on:click={handleBulkRelease}>
-              {$locale && m.detail_bulk_release()}
-            </Button>
-          {/if}
-          {#if canBulkDelete}
-            <Button variant="ghost" disabled={bulkLoading} on:click={handleBulkRedownload}>
-              {$locale && m.detail_bulk_redownload()}
-            </Button>
-            <Button variant="warn" disabled={bulkLoading} on:click={handleBulkDelete}>
-              {$locale && m.detail_bulk_delete()}
-            </Button>
-          {/if}
-          <Button variant="ghost" on:click={() => (selectedEpisodes = new Set())}>
-            {$locale && m.detail_bulk_deselect_all()}
-          </Button>
-        </div>
-      {/if}
 
       {#if animeIssues.length > 0}
         <div

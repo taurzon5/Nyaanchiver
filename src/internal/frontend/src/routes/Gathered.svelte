@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PageHeader from "../components/shell/PageHeader.svelte";
   // The gathered list (the in-app browser spec, step 4): the releases and pages the browser's
   // gathering add-on read, searchable, kept browser_gathered_days days. A release is sent to an
   // anime through the torrent picker (SendToAnimeDialog). Updates live as pages arrive.
@@ -129,21 +130,18 @@
 </script>
 
 <div class="flex flex-col gap-4">
-  <div class="flex flex-wrap items-start justify-between gap-3">
-    <div>
-      <h1 class="text-screen-title text-heading">{$locale && m.gathered_title()}</h1>
-      <p class="mt-0.5 max-w-[70ch] text-caption text-subtle">
-        {#if days === 0}
-          {$locale && m.gathered_intro_forever()}
-        {:else}
-          {$locale && m.gathered_intro({ count: days ?? 30 })}
-        {/if}
-      </p>
-    </div>
+  <PageHeader title={($locale && m.gathered_title()) || ""}>
+    <svelte:fragment slot="subtitle">
+      {#if days === 0}
+        {$locale && m.gathered_intro_forever()}
+      {:else}
+        {$locale && m.gathered_intro({ count: days ?? 30 })}
+      {/if}
+    </svelte:fragment>
     <Button variant="warn" disabled={!data || (data.total_releases === 0 && data.total_pages === 0)} on:click={() => (clearOpen = true)}>
       {$locale && m.gathered_clear()}
     </Button>
-  </div>
+  </PageHeader>
 
   <input
     type="search"

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PageHeader from "../components/shell/PageHeader.svelte";
   // Downloads — spec §9.3 (Phase 5). The flat table becomes an accordion per anime: a group
   // header with aggregate progress and bulk actions, torrent rows indented inside it.
   //
@@ -538,20 +539,8 @@
 />
 
 <div class="space-y-4.5">
-  <!-- Header: title + bandwidth summary bar.
-       `min-w-[240px]` on the title block, not `min-w-0`: `flex-1` is flex-basis 0%, and a
-       `flex-wrap` container decides line breaks by each item's HYPOTHETICAL main size — with
-       basis 0 and min-width 0 the title contributed ~0, the speed box (433px max-content) never
-       went to the next line and the title got the leftovers, breaking the subtitle into one word
-       per line (measured: 7 lines at 500px, 4 at 768px). The min-width IS part of that
-       hypothetical size, so it's what pushes the box to the next line — at any width, with no
-       breakpoint (an `sm:flex-col` would fix 375px and leave the 500–768px range the same). -->
-  <div class="flex flex-wrap items-center gap-3">
-    <div class="min-w-[240px] flex-1">
-      <h1 class="text-screen-title text-heading">{T && T.title}</h1>
-      <p class="mt-0.5 text-caption text-subtle">{T && T.subtitle}</p>
-    </div>
-
+  <!-- Header: title + bandwidth summary bar. The title's width floor is PageHeader's (decisions/038). -->
+  <PageHeader title={(T && T.title) || ""} subtitle={(T && T.subtitle) || ""}>
     <!-- `flex-wrap` in here too: at 375px the box's content measures ~337px against ~343px
          available, so a wider speed value would overflow the line. -->
     <div class="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-[10px] border border-default bg-control px-3 py-2">
@@ -571,7 +560,7 @@
       <span class="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-neutral" aria-hidden="true"></span>
       {T && T.pollingNote}
     </p>
-  </div>
+  </PageHeader>
 
   <!-- WebSocket down banner — only when disconnected (spec §9.3/§8) -->
   {#if $wsConnectionState === "disconnected"}

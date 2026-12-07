@@ -19,6 +19,7 @@
   import Browser from "./routes/Browser.svelte";
   import Gathered from "./routes/Gathered.svelte";
   import Account from "./routes/Account.svelte";
+  import UnsavedChangesDialog from "./components/UnsavedChangesDialog.svelte";
   import SignIn from "./components/auth/SignIn.svelte";
   import Setup from "./components/auth/Setup.svelte";
   import Loading from "./components/Loading.svelte";
@@ -30,7 +31,8 @@
 
   // Its capture-phase hashchange listener runs ahead of the router's bubble-phase one, so it can
   // stop a route change before the page unmounts (decisions/129).
-  onDestroy(installUnsavedGuard(() => window.confirm(m.unsaved_changes_confirm())));
+  // The question is UnsavedChangesDialog, below: Save or Exit anyway.
+  onDestroy(installUnsavedGuard());
 
   // The login (decisions/234): the app mounts only once the daemon says this browser may use it,
   // so no screen fires requests, and no WebSocket opens, before the sign-in.
@@ -83,4 +85,5 @@
   <AppShell>
     <Router {routes} />
   </AppShell>
+  <UnsavedChangesDialog />
 {/if}

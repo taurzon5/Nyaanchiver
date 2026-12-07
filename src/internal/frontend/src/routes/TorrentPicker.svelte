@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PageHeader from "../components/shell/PageHeader.svelte";
   // Torrent picker — one screen for Add (`#/add/:id/torrents`) and whole-title replace
   // (`#/status/:id/torrents`). The hash prefix is the back target; svelte-spa-router params
   // only carry `id`, so tests (and a reload) parse the hash instead of taking a mode prop.
@@ -473,24 +474,33 @@
 />
 
 <div class="flex min-w-0 flex-col gap-4.5">
-  <div class="flex flex-col gap-3">
-    <a href={backHref} class="w-fit text-copy text-body hover:text-heading">{backLabel}</a>
-    <div class="flex items-start gap-3">
-      <div class="h-[68px] w-[48px] shrink-0 overflow-hidden">
-        <Cover src={media?.cover_image} alt={media?.title ?? ""} radiusClass="rounded-field" />
+  <!-- The title and "Download this" are pinned while the list scrolls (the button used to sit
+       under the whole list). -->
+  <PageHeader>
+    <svelte:fragment slot="title">
+      <a href={backHref} class="w-fit text-copy text-body hover:text-heading">{backLabel}</a>
+      <div class="mt-2 flex items-start gap-3">
+        <div class="h-[68px] w-[48px] shrink-0 overflow-hidden">
+          <Cover src={media?.cover_image} alt={media?.title ?? ""} radiusClass="rounded-field" />
+        </div>
+        <div class="min-w-0">
+          <p class="text-caption text-subtle" data-testid="picker-caption">{mode === "episode" ? ($locale && m.picker_episode_caption({ number: episode })) : (T && T.title)}</p>
+          {#if media?.title}
+            <h1 class="truncate text-screen-title text-heading">{media.title}</h1>
+          {/if}
+          {#if mediaMeta}
+            <p class="mt-0.5 font-mono text-caption text-subtle">{mediaMeta}</p>
+          {/if}
+        </div>
       </div>
-      <div class="min-w-0">
-        <p class="text-caption text-subtle" data-testid="picker-caption">{mode === "episode" ? ($locale && m.picker_episode_caption({ number: episode })) : (T && T.title)}</p>
-        {#if media?.title}
-          <h1 class="truncate text-screen-title text-heading">{media.title}</h1>
-        {/if}
-        {#if mediaMeta}
-          <p class="mt-0.5 font-mono text-caption text-subtle">{mediaMeta}</p>
-        {/if}
-      </div>
-    </div>
-    <p class="text-copy text-subtle">{mode === "episode" ? ($locale && m.picker_episode_hint()) : (T && T.hint)}</p>
-  </div>
+    </svelte:fragment>
+    {#if hasCandidates}
+      <Button variant="solid" disabled={!canDownloadThis} on:click={() => askReplace(confirmSelected)}>
+        {selected?.above_ceiling ? $locale && m.picker_download_anyway() : T && T.confirm}
+      </Button>
+    {/if}
+  </PageHeader>
+  <p class="text-copy text-subtle">{mode === "episode" ? ($locale && m.picker_episode_hint()) : (T && T.hint)}</p>
 
   <form class="flex flex-col gap-1.5" on:submit|preventDefault={onQuerySubmit}>
     <span class="text-caption text-subtle">{T && T.queryLabel}</span>
@@ -578,13 +588,6 @@
             </li>
           {/each}
         </ul>
-      {/if}
-      {#if hasCandidates}
-        <div class="flex justify-end border-t border-default px-3.5 py-3">
-          <Button variant="solid" disabled={!canDownloadThis} on:click={() => askReplace(confirmSelected)}>
-            {selected?.above_ceiling ? $locale && m.picker_download_anyway() : T && T.confirm}
-          </Button>
-        </div>
       {/if}
     </div>
 

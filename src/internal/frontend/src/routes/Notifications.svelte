@@ -16,6 +16,7 @@
   import * as m from "../lib/i18n/messages.js";
   import { locale } from "../lib/stores/locale.js";
   import { setUnsaved, snapshot } from "../lib/stores/unsavedChanges.js";
+  import PageHeader from "../components/shell/PageHeader.svelte";
   import { sourceOptions, toggleSource, type SourceOption } from "../lib/domain/webhookSources.js";
   import { accountLabel } from "../lib/utils/status.js";
   import { EVENT_GROUPS, MESSAGE_PRESET_EVENTS, eventLabel, groupLabel } from "../lib/domain/notificationEvents.js";
@@ -143,7 +144,9 @@
 
   $: listDirty = baseline !== "" && snapshot(notifications) !== baseline;
   $: formDirty = showWebhookForm && formSnapshot(newWebhook, headerRows) !== formBaseline;
-  $: setUnsaved("notifications", listDirty || formDirty);
+  // The leave dialog's Save saves the list only: with a webhook form open (unconfirmed edits), it
+  // couldn't keep them, so it offers only Exit anyway (decisions/129).
+  $: setUnsaved("notifications", listDirty || formDirty, formDirty ? undefined : saveNotifications);
   onDestroy(() => setUnsaved("notifications", false));
 
   function resetForm() {
@@ -262,11 +265,20 @@
   onMount(loadNotifications);
 </script>
 
-<div class="max-w-2xl mx-auto">
-  <div class="mb-6">
-    <h1 class="text-2xl font-bold text-heading">{T && T.title}</h1>
-    <p class="text-subtle text-sm mt-1">{T && T.subtitle}</p>
-  </div>
+<div class="max-w-2xl mx-auto space-y-6">
+  <!-- Save sits in the pinned header, in reach below a long list of webhooks. -->
+  <PageHeader title={(T && T.title) || ""} subtitle={(T && T.subtitle) || ""}>
+    {#if !loading}
+      <button
+        type="button"
+        on:click={saveNotifications}
+        disabled={saving}
+        class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-accent text-on-accent hover:opacity-90 font-medium text-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+      >
+        {saving ? (T && T.btnSaving) : (T && T.btnSave)}
+      </button>
+    {/if}
+  </PageHeader>
 
   {#if loading}
     <Loading />
@@ -543,17 +555,6 @@
             </div>
           {/if}
         </div>
-      </div>
-
-      <div class="flex justify-end pt-2">
-        <button
-          type="button"
-          on:click={saveNotifications}
-          disabled={saving}
-          class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-accent text-on-accent hover:opacity-90 font-medium text-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-        >
-          {saving ? (T && T.btnSaving) : (T && T.btnSave)}
-        </button>
       </div>
     </div>
   {/if}

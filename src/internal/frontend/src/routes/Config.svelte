@@ -40,6 +40,7 @@
   import * as m from "../lib/i18n/messages.js";
   import { locale } from "../lib/stores/locale.js";
   import { setUnsaved, snapshot } from "../lib/stores/unsavedChanges.js";
+  import PageHeader from "../components/shell/PageHeader.svelte";
   import {
     ONBOARDING_STEP_IDS,
     onboardingDismissed,
@@ -595,7 +596,7 @@
   const configSnapshot = (c: Config) => snapshot({ ...c, download_roots: savedRoots(c.download_roots) });
 
   $: unsaved = baseline !== "" && configSnapshot(config) !== baseline;
-  $: setUnsaved("config", unsaved);
+  $: setUnsaved("config", unsaved, saveConfig);
   onDestroy(() => setUnsaved("config", false));
 
   /**
@@ -882,10 +883,34 @@
 </script>
 
 <div class="space-y-4.5">
-  <div>
-    <h1 class="text-screen-title text-heading">{T && T.title}</h1>
-    <p class="mt-0.5 text-caption text-subtle">{T && T.subtitle}</p>
-  </div>
+  <!-- The actions sit in the pinned header, so Save and Run check stay in reach on a long group.
+       `solid` only on Save: it's the screen's only solid accent (§4.1). -->
+  <PageHeader title={(T && T.title) || ""} subtitle={(T && T.subtitle) || ""}>
+    {#if !loading && !loadFailed}
+      {#if unsaved}
+        <p class="text-caption text-subtle" data-testid="run-check-save-first">{$locale && m.config_run_check_save_first()}</p>
+      {/if}
+      <!-- A check reads the saved settings: with edits pending it would run on the old ones, and the
+           leave guard would then ask to discard them. -->
+      <Button
+        variant="ghost"
+        disabled={saving || unsaved}
+        on:click={async () => {
+          try {
+            await triggerCheck();
+            window.location.hash = "#/status";
+          } catch (err) {
+            toast.error(err instanceof Error ? err.message : String(err));
+          }
+        }}
+      >
+        {T && T.btnRunCheck}
+      </Button>
+      <Button type="submit" form="config-form" variant="solid" disabled={saving}>
+        {saving ? (T && T.btnSaving) : (T && T.btnSave)}
+      </Button>
+    {/if}
+  </PageHeader>
 
   {#if showMissingConfigBanner}
     <div
@@ -904,7 +929,7 @@
       <Button variant="ghost" on:click={loadConfig}>{m.config_btn_retry_load()}</Button>
     </div>
   {:else}
-    <form on:submit|preventDefault={saveConfig} class="space-y-4">
+    <form id="config-form" on:submit|preventDefault={saveConfig} class="space-y-4">
       <!-- Asterisk legend. Without it the `*` is an implicit convention; with one group at a time,
            it's worth saying in text what the mark means. -->
       <p class="text-caption text-subtle">
@@ -2167,32 +2192,6 @@
               </div>
           {/if}
         </div>
-      </div>
-
-      <!-- Actions. `solid` only on Save: it's the screen's only solid accent (§4.1). -->
-      <div class="flex flex-wrap items-center justify-end gap-2.5">
-        {#if unsaved}
-          <p class="text-caption text-subtle" data-testid="run-check-save-first">{$locale && m.config_run_check_save_first()}</p>
-        {/if}
-        <!-- A check reads the saved settings: with edits pending it would run on the old ones, and the
-             leave guard would then ask to discard them. -->
-        <Button
-          variant="ghost"
-          disabled={saving || unsaved}
-          on:click={async () => {
-            try {
-              await triggerCheck();
-              window.location.hash = "#/status";
-            } catch (err) {
-              toast.error(err instanceof Error ? err.message : String(err));
-            }
-          }}
-        >
-          {T && T.btnRunCheck}
-        </Button>
-        <Button type="submit" variant="solid" disabled={saving}>
-          {saving ? (T && T.btnSaving) : (T && T.btnSave)}
-        </Button>
       </div>
     </form>
   {/if}

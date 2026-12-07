@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PageHeader from "../components/shell/PageHeader.svelte";
   // The in-app browser (the in-app browser spec): a Firefox ESR with uBlock Origin on a KasmVNC
   // display where the app runs, framed from the app's own port (decisions/187). Started from here,
   // stopped by the button or browser_idle_stop_minutes after the last viewer left. The panel lists
@@ -163,11 +164,7 @@
 </script>
 
 <div class="flex min-h-0 flex-col gap-3">
-  <div class="flex flex-wrap items-start justify-between gap-3">
-    <div class="min-w-0">
-      <h1 class="text-screen-title text-heading">{$locale && m.browser_title()}</h1>
-      <p class="mt-0.5 max-w-[70ch] text-caption text-subtle">{$locale && m.browser_intro()}</p>
-    </div>
+  <PageHeader title={($locale && m.browser_title()) || ""} subtitle={($locale && m.browser_intro()) || ""}>
     {#if status?.running}
       <div class="flex flex-wrap items-center gap-2">
         <Button variant="ghost" href={frameURL} target="_blank">{$locale && m.browser_full_screen()}</Button>
@@ -177,7 +174,7 @@
         <Button variant="warn" on:click={stop}>{$locale && m.browser_stop()}</Button>
       </div>
     {/if}
-  </div>
+  </PageHeader>
 
   {#if !status && !loadFailed}
     <Loading />

@@ -6,6 +6,11 @@ This guide covers the Nyaanchiver web interface.
 
 The WebUI is a Svelte single-page app embedded directly in the daemon binary — no separate installation or server needed. It uses hash-based routing, so URLs look like `http://localhost:8091/#/status`.
 
+Each page's buttons (Save, Check now, Download this, …) sit in a bar pinned to the top of the page,
+so they stay in reach however far down you scroll. Leaving Configuration, Priorities or
+Notifications with unsaved changes asks first: **Save** saves them and goes on (if the save fails,
+you stay to fix it), **Exit anyway** leaves without them, and Escape stays on the page.
+
 ## Accessing the WebUI
 
 After starting the daemon, open **http://localhost:8091** in your browser.

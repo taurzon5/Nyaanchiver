@@ -7,6 +7,7 @@
   import ReviewList from "../components/ReviewList.svelte";
   import { locale } from "../lib/stores/locale.js";
   import * as m from "../lib/i18n/messages.js";
+  import PageHeader from "../components/shell/PageHeader.svelte";
 
   let items: HeldRelease[] = [];
   let loading = true;
@@ -28,10 +29,7 @@
 </script>
 
 <div class="flex flex-col gap-4">
-  <div>
-    <h1 class="text-screen-title text-heading">{$locale && m.review_page_title()}</h1>
-    <p class="mt-0.5 max-w-[70ch] text-caption text-subtle">{$locale && m.review_intro()}</p>
-  </div>
+  <PageHeader title={($locale && m.review_page_title()) || ""} subtitle={($locale && m.review_intro()) || ""} />
 
   {#if loading}
     <Loading />

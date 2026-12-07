@@ -339,6 +339,23 @@ test('the nav rail stays pinned to the top of the viewport while the page scroll
   await expect(rail.getByRole('link', { name: /status/i })).toBeInViewport()
 })
 
+// A page's actions sit in a header pinned to the top of the pane (decisions/235): at the bottom of
+// a long Configuration group, Save is still in view, and the header sits at the top of the window.
+for (const width of [1280, 375]) {
+  test(`Configuration's Save stays in view at the bottom of the page at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 700 })
+    await setupStatusPageMocks(page)
+    await page.goto('/#/config')
+    const header = page.getByTestId('page-header')
+    await expect(header.getByRole('button', { name: /^save$/i })).toBeVisible()
+
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
+    expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(200)
+    await expect(header.getByRole('button', { name: /^save$/i })).toBeInViewport()
+    expect((await header.boundingBox())?.y).toBe(0)
+  })
+}
+
 /**
  * Config index on mobile. The same regression as the Downloads filter pills, the same remedy: the
  * strip had 358px of space for 644px of content at 390px (in Chromium), so "Torrent Search" and the two exit

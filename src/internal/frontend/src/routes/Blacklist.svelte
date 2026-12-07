@@ -12,6 +12,7 @@
   import { locale } from "../lib/stores/locale.js";
   import { formatDate, type FormatLocale } from "../lib/domain/format.js";
   import * as m from "../lib/i18n/messages.js";
+  import PageHeader from "../components/shell/PageHeader.svelte";
 
   let entries: BlacklistEntry[] = [];
   let loading = true;
@@ -58,10 +59,7 @@
 </script>
 
 <div class="flex flex-col gap-4">
-  <div>
-    <h1 class="text-screen-title text-heading">{T && T.title}</h1>
-    <p class="mt-0.5 max-w-[70ch] text-caption text-subtle">{T && T.intro}</p>
-  </div>
+  <PageHeader title={(T && T.title) || ""} subtitle={(T && T.intro) || ""} />
 
   {#if loading}
     <Loading />
