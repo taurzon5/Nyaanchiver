@@ -1,6 +1,7 @@
 package files
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -70,4 +71,28 @@ func TestQueueID(t *testing.T) {
 			t.Errorf("QueueID(%q) = %q, want %q", name, got, want)
 		}
 	}
+}
+
+// A queue's ranking saved before the audio-language criterion reads with it first in each family
+// (decisions/233).
+func TestQueueStore_AddsTheLanguageCriterion(t *testing.T) {
+	dir := t.TempDir()
+	old := `[{"id": "a1", "name": "A1", "priorities": {"bd": {"criteria_order": ["health"]}, "web": {"criteria_order": ["fansub"]}, "dvd_tv": {"criteria_order": ["size"]}}}]`
+	if err := os.WriteFile(filepath.Join(dir, QueuesFileName), []byte(old), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	list, err := NewQueueStore(filepath.Join(dir, QueuesFileName)).All()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range list {
+		if q.ID != "a1" {
+			continue
+		}
+		if got := q.Priorities.Web.CriteriaOrder; len(got) != 2 || got[0] != "language" || len(q.Priorities.Web.Languages) != 3 {
+			t.Errorf("a1 web = %v %v", got, q.Priorities.Web.Languages)
+		}
+		return
+	}
+	t.Fatalf("queue a1 missing: %+v", list)
 }

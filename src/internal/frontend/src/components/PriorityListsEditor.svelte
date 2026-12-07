@@ -53,6 +53,7 @@
     fansubs: m.priorities_list_fansubs,
     codecs: m.priorities_list_codecs,
     audio: m.priorities_list_audio,
+    languages: m.priorities_list_languages,
   };
 
   // A fixed line instead of a tooltip: tooltips don't exist on touch, and this screen is used on
@@ -63,6 +64,7 @@
     criteria_order: m.priorities_note_criteria_order,
     sources: m.priorities_note_sources,
     codecs: m.priorities_note_codecs,
+    languages: m.priorities_note_languages,
   };
 
   const FAMILY_NAMES: Record<Family, () => string> = {
@@ -73,8 +75,8 @@
 
   // Closed sets: the backend skips a criterion, a family or a source it doesn't know, and every
   // one already shows, checked or not, so there's nothing to add and free text would only produce
-  // inert config.
-  const CLOSED = new Set(["criteria_order", "families", "sources"]);
+  // inert config. The languages are the three a release name reads as (decisions/233).
+  const CLOSED = new Set(["criteria_order", "families", "sources", "languages"]);
 
   $: T = $locale && {
     resetList: m.priorities_reset_list(),

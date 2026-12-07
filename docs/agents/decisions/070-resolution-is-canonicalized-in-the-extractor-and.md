@@ -87,3 +87,13 @@ always on the screen, and `compareReleases` skips one it doesn't know (`familyCo
 sets have no add field: a family's criteria order, the families list and a family's sources
 (`CLOSED` in `PriorityListsEditor.svelte`). The codec presets apply to the family shown. The
 canonical-token rule is unchanged.
+
+**Amendment (see [#233](233-the-audio-language-ranks-first-in-every-family.md)):**
+- **Saved rankings get the language criterion.** The "no default change reaches an existing
+  install" line has one more exception: a family saved without a `languages` list gets the
+  default list, and `language` first in its criteria order, once on load. The user asked for this
+  on 2026-12-06 ("add it to them"), as with #195. It is not the app writing new defaults over a
+  saved list on its own.
+- **Seven criteria.** A family's criteria order now has seven (`language` before the six above).
+- **Four closed sets.** `languages` (`dual`, `en`, `ja`) is a fourth closed set, with no
+  add field.

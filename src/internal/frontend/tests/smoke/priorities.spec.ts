@@ -10,14 +10,15 @@ const family = (sources: string[], criteria_order: string[]) => ({
   fansubs: ['subsplease', 'erai-raws'],
   codecs: ['h.264', 'hevc', 'av1', 'xvid'],
   audio: ['flac', 'aac'],
+  languages: ['dual', 'en', 'ja'],
 })
 
 const ranking = {
   resolutions: ['1080p', '720p'],
   families: ['bd', 'web', 'dvd_tv'],
-  bd: family(['bd', 'bdrip', 'bdremux'], ['health', 'source', 'codec', 'fansub', 'audio', 'size']),
-  web: family(['web-dl', 'webrip'], ['health', 'source', 'codec', 'fansub', 'size']),
-  dvd_tv: family(['tv', 'dvd', 'hdtv'], ['health', 'source', 'codec', 'fansub', 'size']),
+  bd: family(['bd', 'bdrip', 'bdremux'], ['language', 'health', 'source', 'codec', 'fansub', 'audio', 'size']),
+  web: family(['web-dl', 'webrip'], ['language', 'health', 'source', 'codec', 'fansub', 'size']),
+  dvd_tv: family(['tv', 'dvd', 'hdtv'], ['language', 'health', 'source', 'codec', 'fansub', 'size']),
   ignore_list: ['[dub]'],
 }
 

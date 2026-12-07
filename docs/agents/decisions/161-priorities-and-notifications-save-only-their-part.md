@@ -40,3 +40,10 @@ every field it is sent.
   stop working.
 - Decoding the partial body into an empty struct: a part left out of the file is saved as empty.
 - Saving the config outside `configMu` in a new handler.
+
+**Amendment (see [#233](233-the-audio-language-ranks-first-in-every-family.md)):** one saved `null` does get the default back. A family whose
+`languages` is `null` (a PUT body that sends `"languages": null` saves it that way) gets the
+default list on the next load, and `language` first in its criteria order. This happens because
+#233 counts a null list as "stored before the criterion": the one-time `queues.json` import writes
+it that way. The web UI and the CLI never send it (`dropNullLists`), so only a hand-written HTTP
+body can do this.

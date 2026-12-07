@@ -190,7 +190,7 @@ AniList list named in Excluded Lists are not listed here; that list is changed o
 
 ### Priorities (`/priorities`)
 
-Reorderable lists that drive torrent ranking during search. **Every release** holds the shared lists: resolutions, the order of the source families (BD, WEB, DVD & TV) and the ignore list (**Block list**). **Family rankings** has a button per family; each family has its own criteria order, sources, fansub groups, codecs and audio list, and ranks the releases of its family the same way for episodes, packs and movies. A release is compared by uncensored, then resolution, then its family's place, then its family's own ranking. See [Options](options.md#the-ranking-lists) and the [Config Reference](../agents/config.md#fields) for what each list does.
+Reorderable lists that drive torrent ranking during search. **Every release** holds the shared lists: resolutions, the order of the source families (BD, WEB, DVD & TV) and the ignore list (**Block list**). **Family rankings** has a button per family; each family has its own criteria order, audio language list (dual, en, ja), sources, fansub groups, codecs and audio list, and ranks the releases of its family the same way for episodes, packs and movies. A release is compared by uncensored, then resolution, then its family's place, then its family's own ranking. See [Options](options.md#the-ranking-lists) and the [Config Reference](../agents/config.md#fields) for what each list does.
 
 **Download queues** sit at the top. The app starts with one, Default, which holds every anime you
 haven't put in another queue (those from your AniList and MyAnimeList lists included). Add a queue

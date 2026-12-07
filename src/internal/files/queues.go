@@ -1,6 +1,7 @@
 package files
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 	"sync"
@@ -174,6 +175,17 @@ func (s *QueueStore) loadLocked() ([]DownloadQueue, error) {
 	if len(rows) > 0 {
 		if list, err = state.Decode[DownloadQueue](rows); err != nil {
 			return nil, fmt.Errorf("parse queues: %w", err)
+		}
+		// A queue's ranking saved before the audio-language criterion gets it in memory; the next
+		// Update writes "languages" for every queue, and from then on it is never touched again
+		// (decisions/233).
+		for i, r := range rows {
+			var stored struct {
+				Priorities json.RawMessage `json:"priorities"`
+			}
+			if json.Unmarshal(r.Body, &stored) == nil {
+				nyaa.UpgradeLanguage(list[i].Priorities, stored.Priorities)
+			}
 		}
 	}
 	return withDefaultQueue(list), nil

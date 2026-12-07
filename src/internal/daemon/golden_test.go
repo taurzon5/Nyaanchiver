@@ -149,6 +149,14 @@ func runGoldenPass(t *testing.T, animeID int) *DebugSummary {
 	// Recorded in hardlink mode, the default then, where the limit applied: auto delete on keeps it
 	// (decisions/159).
 	cfg.AutoDeleteDownloads = true
+	// Recorded before the audio-language criterion, which comes first by default now: the cases
+	// pin search and match, and dual audio first would move two of them (a full-title dual-audio
+	// group over Erai-raws, which only the comma cut finds). The criterion's own tests are
+	// TestReleaseLanguage and TestLanguageCriterion (decisions/233).
+	for _, family := range nyaa.Families {
+		r := cfg.Priorities.Family(family)
+		r.CriteriaOrder = slices.DeleteFunc(slices.Clone(r.CriteriaOrder), func(c string) bool { return c == "language" })
+	}
 	defer files.ApplyNyaaSettings(cfg)()
 
 	summary, err := RunAnimeDebug(animeID, cfg, &debugMockFileManager{}, nil)

@@ -209,6 +209,8 @@ export interface FamilyRanking {
   fansubs: string[]
   codecs: string[]
   audio: string[]
+  /** The audio languages in order: dual, en, ja (decisions/233). */
+  languages: string[]
 }
 
 /**

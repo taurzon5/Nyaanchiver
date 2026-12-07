@@ -12,7 +12,7 @@ export type Family = (typeof FAMILIES)[number]
 export const SHARED_LISTS = ["resolutions", "families", "ignore_list"] as const
 export type SharedListKey = (typeof SHARED_LISTS)[number]
 
-export const FAMILY_LISTS = ["criteria_order", "sources", "fansubs", "codecs", "audio"] as const
+export const FAMILY_LISTS = ["criteria_order", "languages", "sources", "fansubs", "codecs", "audio"] as const
 export type FamilyListKey = (typeof FAMILY_LISTS)[number]
 
 export type ListKey = SharedListKey | `${Family}.${FamilyListKey}`
@@ -21,7 +21,7 @@ export type ListKey = SharedListKey | `${Family}.${FamilyListKey}`
  * The criteria a family's own ranking can order, every one shown checked or not. Uncensored and
  * resolution are not among them: they compare every release before the family does.
  */
-export const FAMILY_CRITERIA = ["health", "source", "codec", "fansub", "audio", "size"]
+export const FAMILY_CRITERIA = ["language", "health", "source", "codec", "fansub", "audio", "size"]
 
 /** Every list key: the shared lists, then each family's. */
 export const LIST_KEYS: ListKey[] = [

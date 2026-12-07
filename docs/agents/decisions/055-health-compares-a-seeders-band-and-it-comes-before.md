@@ -29,3 +29,10 @@ decides before health on every install, and airing episodes count it too. That i
 (2026-11-29, "resolution, then family"), so the "don't migrate automatically" line no longer
 holds for this change: it was about the app silently reordering what the user saved, and here the
 user asked for the new order. Inside a family the migrated order keeps the old relative order.
+
+**Amendment (see [#233](233-the-audio-language-ranks-first-in-every-family.md)):** health is no longer the first criterion of a family by default:
+`language` (dual, en, ja) comes before it, so a dual-audio release beats a better-seeded Japanese
+one. The band rule (a)–(d) is unchanged. Saved rankings get `language` put first once, which
+reorders a saved criteria order. That is the user's choice (2026-12-06, "add it to them"), as with
+#195: the "don't migrate automatically" line is about the app reordering on its own, and here the
+user asked for it.

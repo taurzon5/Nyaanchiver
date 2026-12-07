@@ -93,3 +93,9 @@ migration reads a shape no new config can have.
 without a scheme (qBittorrent, Shoko, a webhook) gets one, in `LoadConfigs` and in
 `handleUpdateConfig`, again **before** `KeepSecrets`, for the same reason as the empty address. The
 connection test applies it too. The other migrations still live only in `LoadConfigs`.
+
+**Amendment (see [#233](233-the-audio-language-ranks-first-in-every-family.md)):** a fourth migration, of `priorities`. A family stored with no
+`languages` list gets the default list and `language` first in its criteria order
+(`nyaa.UpgradeLanguage`, called from `LoadConfigs`, saved once). It is still told by shape: the
+list's absence, with no version field. It does not run on `PUT`. The queues' rankings live
+outside `config.json` and get the same upgrade in `QueueStore.loadLocked`.

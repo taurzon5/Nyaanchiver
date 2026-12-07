@@ -24,10 +24,11 @@ const getPriorityDefaults = vi.mocked(client.getPriorityDefaults)
 const updatePriorities = vi.mocked(client.updatePriorities)
 
 /** Lists with an add field: resolutions and the block list, and the family's groups, codecs and
- * audio. The criteria order, the families and a family's sources are closed sets. */
+ * audio. The criteria order, the families, a family's sources and its audio languages are closed
+ * sets. */
 const LISTS_WITH_ADD = 5
 
-const CRITERIA = ['health', 'source', 'codec', 'fansub', 'audio', 'size']
+const CRITERIA = ['language', 'health', 'source', 'codec', 'fansub', 'audio', 'size']
 
 function family(over: Partial<FamilyRanking> = {}): FamilyRanking {
   return {
@@ -36,6 +37,7 @@ function family(over: Partial<FamilyRanking> = {}): FamilyRanking {
     fansubs: ['subsplease', 'erai-raws'],
     codecs: ['h.264', 'hevc', 'av1', 'xvid'],
     audio: ['flac'],
+    languages: ['dual', 'en', 'ja'],
     ...over,
   }
 }
@@ -46,7 +48,7 @@ function priorities(over: Partial<P> = {}, bd: Partial<FamilyRanking> = {}): P {
     resolutions: ['1080p', '720p'],
     families: ['bd', 'web', 'dvd_tv'],
     bd: family(bd),
-    web: family({ sources: ['web-dl', 'webrip'], criteria_order: ['health', 'source', 'codec', 'fansub', 'size'] }),
+    web: family({ sources: ['web-dl', 'webrip'], criteria_order: ['language', 'health', 'source', 'codec', 'fansub', 'size'] }),
     dvd_tv: family({ sources: ['tv', 'dvd', 'hdtv'] }),
     ignore_list: ['[dub]'],
     ...over,
@@ -104,6 +106,20 @@ describe('Priorities', () => {
     expect(screen.queryByLabelText(/Use resolution$/)).toBeNull()
   })
 
+  // The audio language list is a closed set: the three tokens a release name reads as, in order,
+  // with no add field, and a token unticked leaves the saved list (decisions/233).
+  it('orders the audio languages as a closed list', async () => {
+    await setup()
+    expect(screen.getByText('Audio language')).toBeTruthy()
+    expect(screen.getAllByPlaceholderText('Add item')).toHaveLength(LISTS_WITH_ADD)
+    expect((screen.getByLabelText(/Use language$/) as HTMLInputElement).checked).toBe(true)
+    await fireEvent.click(screen.getByLabelText(/Use en$/))
+    await fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => expect(updatePriorities).toHaveBeenCalled())
+    expect(updatePriorities.mock.calls[0][0].bd.languages).toEqual(['dual', 'ja'])
+  })
+
   // The shared lists come first; the family tabs pick whose own lists show, and a change there
   // reaches that family alone (decisions/195).
   it("edits one family's lists at a time", async () => {
@@ -120,7 +136,7 @@ describe('Priorities', () => {
 
     await waitFor(() => expect(updatePriorities).toHaveBeenCalled())
     const saved = updatePriorities.mock.calls[0][0]
-    expect(saved.web.criteria_order).toEqual(['health', 'source', 'codec', 'fansub', 'size', 'audio'])
+    expect(saved.web.criteria_order).toEqual(['language', 'health', 'source', 'codec', 'fansub', 'size', 'audio'])
     expect(saved.bd.criteria_order).toEqual(CRITERIA)
   })
 

@@ -154,3 +154,29 @@ func TestHardlinkConfigLoadsAsDirectWithAutoDelete(t *testing.T) {
 		t.Error("a config without library_mode turned auto delete on")
 	}
 }
+
+// A config.json saved before the audio-language criterion loads with it first in each family and is
+// saved once; a family saved with "languages" keeps its order, the criterion unticked included
+// (decisions/233).
+func TestLoadConfigsAddsTheLanguageCriterionOnce(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.json")
+	old := `{"check_interval": 10, "priorities": {"bd": {"criteria_order": ["health", "size"]}, "web": {"criteria_order": ["fansub"], "languages": ["dual", "en", "ja"]}}}`
+	if err := os.WriteFile(path, []byte(old), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	c, err := newTestManagerIn(t, dir).LoadConfigs()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := c.Priorities.BD.CriteriaOrder; len(got) != 3 || got[0] != "language" {
+		t.Errorf("bd criteria = %v, want language first", got)
+	}
+	if got := c.Priorities.Web.CriteriaOrder; len(got) != 1 || got[0] != "fansub" {
+		t.Errorf("web criteria = %v, want it as saved", got)
+	}
+	saved, _ := os.ReadFile(path)
+	if strings.Count(string(saved), `"languages"`) != 3 {
+		t.Errorf("the upgrade was not saved: %s", saved)
+	}
+}

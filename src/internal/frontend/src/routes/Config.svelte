@@ -325,9 +325,9 @@
     priorities: {
       resolutions: [],
       families: [],
-      bd: { criteria_order: [], sources: [], fansubs: [], codecs: [], audio: [] },
-      web: { criteria_order: [], sources: [], fansubs: [], codecs: [], audio: [] },
-      dvd_tv: { criteria_order: [], sources: [], fansubs: [], codecs: [], audio: [] },
+      bd: { criteria_order: [], sources: [], fansubs: [], codecs: [], audio: [], languages: [] },
+      web: { criteria_order: [], sources: [], fansubs: [], codecs: [], audio: [], languages: [] },
+      dvd_tv: { criteria_order: [], sources: [], fansubs: [], codecs: [], audio: [], languages: [] },
       ignore_list: [],
     },
     qbittorrent_url: "http://127.0.0.1:8080",

@@ -28,19 +28,34 @@ var familySources = map[string][]string{
 
 // FamilyCriteria are the criteria a family's ranking can order. Uncensored and resolution are not
 // among them: they compare every release before the family does (decisions/195).
-var FamilyCriteria = []string{"health", "source", "codec", "fansub", "audio", "size"}
+var FamilyCriteria = []string{"language", "health", "source", "codec", "fansub", "audio", "size"}
+
+// The audio language of a release, the language list's vocabulary (decisions/233): Japanese and
+// English both (Dual Audio, DUAL, MULTi), English alone (a dub), or neither marker, the Japanese
+// original most anime releases are.
+const (
+	LanguageDual = "dual"
+	LanguageEN   = "en"
+	LanguageJA   = "ja"
+)
+
+// DefaultLanguages is the language list a ranking starts with: dual audio first, then an English
+// dub, then the Japanese original (the user's order, 2026-12-06).
+var DefaultLanguages = []string{LanguageDual, LanguageEN, LanguageJA}
 
 // FamilyRanking is how one source family orders its releases: its own criteria order and its own
 // lists. A list's index is its priority (lower = better); a token missing from a list is the worst.
 type FamilyRanking struct {
-	// CriteriaOrder is the order the family's criteria apply in: health, source, codec, fansub,
-	// audio, size. A criterion left out doesn't count.
+	// CriteriaOrder is the order the family's criteria apply in: language, health, source, codec,
+	// fansub, audio, size. A criterion left out doesn't count.
 	CriteriaOrder []string `json:"criteria_order"`
 	// Sources orders the family's own sources (bdremux, bd, bdrip in BD).
 	Sources []string `json:"sources"`
 	Fansubs []string `json:"fansubs"`
 	Codecs  []string `json:"codecs"`
 	Audio   []string `json:"audio"`
+	// Languages orders the audio languages: dual, en, ja (decisions/233).
+	Languages []string `json:"languages"`
 }
 
 // Priorities is a ranking: what every release is compared by first, the order of the source
@@ -169,6 +184,7 @@ func DefaultPriorities() Priorities {
 			Fansubs:       slices.Clone(fansubs),
 			Codecs:        slices.Clone(codecs),
 			Audio:         slices.Clone(audio),
+			Languages:     slices.Clone(DefaultLanguages),
 		}
 	}
 	return Priorities{
@@ -179,10 +195,11 @@ func DefaultPriorities() Priorities {
 		Families:    slices.Clone(Families),
 		// The BD encodes before BDRemux, the untouched bitstream from the disc: a remux of a season is
 		// tens of GiB for what an encode gives in a few (the user's choice, decisions/195). Audio ranks
-		// BD only: it is where the tracks differ (FLAC, dual audio), the place it had before the families.
-		BD:         family([]string{"health", "source", "codec", "fansub", "audio", "size"}, []string{"bd", "bdrip", "bdremux"}),
-		Web:        family([]string{"health", "source", "codec", "fansub", "size"}, []string{"web-dl", "webrip"}),
-		DVDTV:      family([]string{"health", "source", "codec", "fansub", "size"}, []string{"tv", "dvd", "hdtv"}),
+		// BD only: it is where the tracks differ (FLAC), the place it had before the families. The
+		// audio language comes first in every family, before health (the user's choice, decisions/233).
+		BD:         family([]string{"language", "health", "source", "codec", "fansub", "audio", "size"}, []string{"bd", "bdrip", "bdremux"}),
+		Web:        family([]string{"language", "health", "source", "codec", "fansub", "size"}, []string{"web-dl", "webrip"}),
+		DVDTV:      family([]string{"language", "health", "source", "codec", "fansub", "size"}, []string{"tv", "dvd", "hdtv"}),
 		IgnoreList: []string{"[dub]", "[raw]", "[hardcoded]", "[hc]", "re-encode"},
 	}
 }
@@ -244,6 +261,9 @@ var familyCompare = map[string]func(r *FamilyRanking, a, b TorrentResult) int{
 	"codec": codecCompare,
 	"audio": func(r *FamilyRanking, a, b TorrentResult) int {
 		return priorityIndex(r.Audio, extractAudio(a.Name)) - priorityIndex(r.Audio, extractAudio(b.Name))
+	},
+	"language": func(r *FamilyRanking, a, b TorrentResult) int {
+		return priorityIndex(r.Languages, ReleaseLanguage(a.Name)) - priorityIndex(r.Languages, ReleaseLanguage(b.Name))
 	},
 	"health": func(_ *FamilyRanking, a, b TorrentResult) int { return healthTier(b) - healthTier(a) }, // higher tier is better
 	"size":   func(_ *FamilyRanking, a, b TorrentResult) int { return sizeCompare(a, b) },
@@ -353,6 +373,60 @@ func sourceFamily(source string) string {
 
 // ReleaseFamily is the source family of a release name.
 func ReleaseFamily(name string) string { return sourceFamily(releaseSource(name)) }
+
+// ReleaseLanguage is the audio language of a release name, in the language list's vocabulary
+// (decisions/233). A name with no audio marker reads as the Japanese original, never as unknown:
+// most releases say nothing, and an unknown token would rank them below every dub.
+func ReleaseLanguage(name string) string {
+	langs := audioLanguages(name)
+	ja, en := slices.Contains(langs, "ja"), slices.Contains(langs, "en")
+	switch {
+	case ja && en:
+		return LanguageDual
+	case en:
+		return LanguageEN
+	}
+	return LanguageJA
+}
+
+// UpgradeLanguage brings a ranking stored before the language criterion up to date, once
+// (decisions/233): each family whose stored object has no "languages" list gets the default
+// language list and "language" first in its criteria order (the user's choice, 2026-12-06). raw is
+// the stored ranking's JSON, a family it leaves out counting as stored before too, and so does a
+// null list: the one-time queues.json import decodes and re-encodes each queue, which writes
+// "languages": null. Nothing stored (empty or null) changes nothing. Every save writes "languages", so a ranking saved since is
+// never touched again: unticking the criterion sticks. Only stored rankings go through here, never
+// a PUT body, which is taken as written. Reports whether p changed.
+func UpgradeLanguage(p *Priorities, raw []byte) bool {
+	if p == nil || len(raw) == 0 || string(raw) == "null" {
+		return false
+	}
+	var stored map[string]json.RawMessage
+	if json.Unmarshal(raw, &stored) != nil {
+		return false
+	}
+	changed := false
+	for _, family := range Families {
+		if fam, ok := stored[family]; ok {
+			var keys map[string]json.RawMessage
+			if json.Unmarshal(fam, &keys) == nil {
+				if v, has := keys["languages"]; has && string(v) != "null" {
+					continue
+				}
+			}
+		}
+		r := p.Family(family)
+		if r.Languages == nil {
+			r.Languages = slices.Clone(DefaultLanguages)
+			changed = true
+		}
+		if !slices.Contains(r.CriteriaOrder, "language") {
+			r.CriteriaOrder = append([]string{"language"}, r.CriteriaOrder...)
+			changed = true
+		}
+	}
+	return changed
+}
 
 // compareReleases is the ranking (decisions/195): uncensored, then resolution, then the family's
 // place in Families, then — same family — that family's criteria in its order. a better than b ⇒ <0.

@@ -176,7 +176,7 @@ test.describe('no screen scrolls horizontally', () => {
  * The assertion uses elementFromPoint at the center of a menu item — it's the "who's in front" test
  * the user does with the click, without depending on the actionability timeout.
  */
-const sampleFamily = { criteria_order: ['health', 'source'], sources: ['bd'], fansubs: ['subsplease'], codecs: ['h265'], audio: ['jpn'] }
+const sampleFamily = { criteria_order: ['health', 'source'], sources: ['bd'], fansubs: ['subsplease'], codecs: ['h265'], audio: ['jpn'], languages: ['dual', 'en', 'ja'] }
 const samplePriorities = {
   resolutions: ['1080p', '720p'],
   families: ['bd', 'web', 'dvd_tv'],

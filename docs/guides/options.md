@@ -934,8 +934,8 @@ nyaanchiver queues categories set watch-first english,raw
 #### The ranking lists
 
 `priorities.resolutions`, `priorities.families`, `priorities.ignore_list`, and for each source
-family (`bd`, `web`, `dvd_tv`) `priorities.<family>.criteria_order`, `.sources`, `.fansubs`,
-`.codecs`, `.audio`
+family (`bd`, `web`, `dvd_tv`) `priorities.<family>.criteria_order`, `.languages`, `.sources`,
+`.fansubs`, `.codecs`, `.audio`
 
 The Priorities page ranks Nyaa releases. Each list is an order: higher in the list is better, and
 an item not in the list ranks last. The page lists the queues first: click one to edit its lists
@@ -967,13 +967,18 @@ Under **Family rankings**, the BD, WEB and DVD & TV buttons pick whose own lists
 
 | List | BD default | WEB default | DVD & TV default |
 |---|---|---|---|
-| **Criteria order** (`criteria_order`) | `health`, `source`, `codec`, `fansub`, `audio`, `size` | the same without `audio` | the same without `audio` |
+| **Criteria order** (`criteria_order`) | `language`, `health`, `source`, `codec`, `fansub`, `audio`, `size` | the same without `audio` | the same without `audio` |
+| **Audio language** (`languages`) | `dual`, `en`, `ja` | the same | the same |
 | **Source** (`sources`) | `bd`, `bdrip`, `bdremux` | `web-dl`, `webrip` | `tv`, `dvd`, `hdtv` |
 | **Fansubs** (`fansubs`) | `subsplease`, `erai-raws`, `judas`, `toonshub`, `asw`, `ember`, `hd-zone`, `kamig`, `remix`, `aniverse`, `dub`, `raw` | the same | the same |
 | **Codec** (`codecs`) | `h.264`, `hevc`, `av1`, `xvid` | the same | the same |
 | **Audio** (`audio`) | `flac`, `dts-hd`, `truehd`, `ddp`, `dts`, `aac`, `ac3`, `mp3` | the same, not in its criteria | the same, not in its criteria |
 
-The criteria: **health** compares seeders in three bands (under 10, 10 to 49, 50 and more),
+The criteria: **language** compares the audio language by the Audio language list: `dual` is a
+release with Japanese and English audio (Dual Audio, DUAL, MULTi), `en` an English dub alone, and
+`ja` every other release, the many names that don't mention audio included. It comes first, so a
+dual-audio release wins in its family even with fewer seeders: untick it, or move it down, to let
+health decide first. **health** compares seeders in three bands (under 10, 10 to 49, 50 and more),
 **source** orders the family's own sources, **fansub** finds a group's name anywhere in the release
 name, **codec** ties when a name has no codec, **audio** compares the audio codec, and **size**
 prefers the smaller of two releases. A criterion left unticked doesn't count; tick **audio** in WEB
@@ -985,7 +990,18 @@ up to half the size, but a browser has to transcode them).
 
 An install from before the families (2026-11-29) keeps what it had: its one criteria order goes to
 every family (audio only to BD), its Source list is split into the families' own and sets their
-order, and its other lists are copied to every family.
+order, and its other lists are copied to every family. A ranking saved before the audio language
+(2026-12-06), the default queue's and every other queue's, gets **language** first in each family
+once; untick it and it stays unticked.
+
+The Block list still drops `[dub]` by default, so an English-dub release with that tag never
+reaches the ranking: take it out of the Block list to let `en` count.
+
+Example: you want the Japanese original over dual audio in WEB releases.
+
+```bash
+nyaanchiver config set priorities.web.languages ja,dual,en
+```
 
 Example: you'd rather have smaller BD encodes.
 

@@ -1189,6 +1189,16 @@ func (m *FileManager) LoadConfigs() (*Config, error) {
 			logger.Logger.Warn().Err(err).Msg("Failed to save migrated config")
 		}
 	}
+	// A ranking saved before the audio-language criterion gets it at the front of each family, once:
+	// the save writes "languages", which tells the next load it's done (decisions/233).
+	var stored struct {
+		Priorities json.RawMessage `json:"priorities"`
+	}
+	if json.Unmarshal(file, &stored) == nil && nyaa.UpgradeLanguage(&config.Priorities, stored.Priorities) {
+		if err := m.saveConfigsLocked(config); err != nil {
+			logger.Logger.Warn().Err(err).Msg("Failed to save migrated config")
+		}
+	}
 	if strings.TrimSpace(config.QBittorrentURL) == "" {
 		config.QBittorrentURL = DefaultQBittorrentURL
 	}

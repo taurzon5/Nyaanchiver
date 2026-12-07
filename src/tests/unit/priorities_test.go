@@ -84,9 +84,9 @@ func TestHealthTiers_SameTierLetsFansubDecide(t *testing.T) {
 func TestDefaultFamilyOrders(t *testing.T) {
 	d := nyaa.DefaultPriorities()
 	want := map[string][]string{
-		"bd":     {"health", "source", "codec", "fansub", "audio", "size"},
-		"web":    {"health", "source", "codec", "fansub", "size"},
-		"dvd_tv": {"health", "source", "codec", "fansub", "size"},
+		"bd":     {"language", "health", "source", "codec", "fansub", "audio", "size"},
+		"web":    {"language", "health", "source", "codec", "fansub", "size"},
+		"dvd_tv": {"language", "health", "source", "codec", "fansub", "size"},
 	}
 	for family, order := range want {
 		if got := d.Family(family).CriteriaOrder; !slices.Equal(got, order) {
@@ -409,5 +409,79 @@ func TestExtractors_ReadUnderscoreJoinedNames(t *testing.T) {
 	}
 	if got := nyaa.ExtractCodec("[Group]_Show_-_01_[1080p_WEB-DL_AVC_AAC]"); got != "H.264" {
 		t.Errorf("ExtractCodec of an underscore AVC name = %q, want H.264", got)
+	}
+}
+
+// A release's audio language: Japanese and English both read as dual, a dub alone as English, and a
+// name with no audio marker as the Japanese original (decisions/233).
+func TestReleaseLanguage(t *testing.T) {
+	cases := map[string]string{
+		"[Judas] Kimi no Na wa [BD 1080p][HEVC x265 10bit][Dual-Audio][Multi-Subs]": nyaa.LanguageDual,
+		"Anime S01E01 1080p CR WEB-DL DUAL AAC2.0 H.264-VARYG":                      nyaa.LanguageDual,
+		"Anime S01E01 1080p WEB-DL MULTi H.264":                                     nyaa.LanguageDual,
+		"[Group] Anime - 01 [1080p][English Dub]":                                   nyaa.LanguageEN,
+		"[SubsPlease] Anime - 01 (1080p) [ABCD1234].mkv":                            nyaa.LanguageJA,
+		"[Erai-raws] Anime - 01 [1080p CR WEB-DL AVC AAC][MultiSub][559D3649]":      nyaa.LanguageJA,
+		"[Group] Anime - 01 [1080p][JPN]":                                           nyaa.LanguageJA,
+	}
+	for name, want := range cases {
+		if got := nyaa.ReleaseLanguage(name); got != want {
+			t.Errorf("%s: language = %q, want %q", name, got, want)
+		}
+	}
+}
+
+// The language list decides first in a family: dual audio beats the Japanese original even with
+// fewer seeders and a lower-placed group, and an English dub sits between them. Out of the criteria
+// order, it decides nothing.
+func TestLanguageCriterion(t *testing.T) {
+	r1080 := "1080p"
+	results := []nyaa.TorrentResult{
+		{Name: "[SubsPlease] Anime - 01 (1080p)", Resolution: &r1080, Seeders: "900"},
+		{Name: "[Group] Anime - 01 [1080p][English Dub]", Resolution: &r1080, Seeders: "60"},
+		{Name: "[Yameii] Anime - 01 [1080p][Dual-Audio]", Resolution: &r1080, Seeders: "5"},
+	}
+	p := nyaa.DefaultPriorities()
+	p.IgnoreList = nil
+	sorted := nyaa.SortTorrentResultsBy(p, results)
+	if !strings.Contains(sorted[0].Name, "Yameii") || !strings.Contains(sorted[1].Name, "English Dub") {
+		t.Fatalf("order = %s, %s, %s; want dual, en, ja", sorted[0].Name, sorted[1].Name, sorted[2].Name)
+	}
+	p.Web.Languages = []string{"ja", "dual", "en"}
+	if sorted := nyaa.SortTorrentResultsBy(p, results); !strings.Contains(sorted[0].Name, "SubsPlease") {
+		t.Errorf("ja first in the list: got %s", sorted[0].Name)
+	}
+	p.Web.CriteriaOrder = slices.DeleteFunc(slices.Clone(p.Web.CriteriaOrder), func(c string) bool { return c == "language" })
+	if sorted := nyaa.SortTorrentResultsBy(p, results); !strings.Contains(sorted[0].Name, "SubsPlease") {
+		t.Errorf("language left out: health should decide, got %s", sorted[0].Name)
+	}
+}
+
+// A ranking stored before the language criterion gets it first in each family, once: a family whose
+// stored object has "languages" is left as saved, so unticking the criterion sticks (decisions/233).
+func TestUpgradeLanguage(t *testing.T) {
+	var p nyaa.Priorities
+	stored := `{"bd":{"criteria_order":["health","source"]},"web":{"criteria_order":["fansub"],"languages":["ja"]}}`
+	if err := json.Unmarshal([]byte(stored), &p); err != nil {
+		t.Fatal(err)
+	}
+	if !nyaa.UpgradeLanguage(&p, []byte(stored)) {
+		t.Fatal("a ranking stored before the criterion was not upgraded")
+	}
+	if !slices.Equal(p.BD.CriteriaOrder, []string{"language", "health", "source"}) || !slices.Equal(p.BD.Languages, nyaa.DefaultLanguages) {
+		t.Errorf("bd = %v %v", p.BD.CriteriaOrder, p.BD.Languages)
+	}
+	if !slices.Equal(p.Web.CriteriaOrder, []string{"fansub"}) || !slices.Equal(p.Web.Languages, []string{"ja"}) {
+		t.Errorf("web, saved with languages, was touched: %v %v", p.Web.CriteriaOrder, p.Web.Languages)
+	}
+	if !slices.Equal(p.DVDTV.CriteriaOrder, []string{"language"}) {
+		t.Errorf("dvd_tv, left out of the stored ranking, = %v", p.DVDTV.CriteriaOrder)
+	}
+	if nyaa.UpgradeLanguage(&p, []byte(stored)) {
+		t.Error("a second upgrade changed something")
+	}
+	d := nyaa.DefaultPriorities()
+	if nyaa.UpgradeLanguage(&d, nil) || nyaa.UpgradeLanguage(&d, []byte("null")) || nyaa.UpgradeLanguage(nil, []byte(stored)) {
+		t.Error("nothing stored must change nothing")
 	}
 }

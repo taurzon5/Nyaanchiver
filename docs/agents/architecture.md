@@ -944,7 +944,11 @@ criterion compares the **band** (`healthTier`, floors `10/50` seeders), not the 
 active ranking inside the scrape, `SortTorrentResultsBy` with a download queue's, and the daemon
 sorts again only when the anime's queue has a ranking of its own (`rankResults` in
 `daemon/search.go`). `Priorities.UnmarshalJSON` merges over what is already there (the partial
-PUTs, decisions/161) and migrates the old one-ranking keys into the families. The ignore
+PUTs, decisions/161) and migrates the old one-ranking keys into the families. The `language`
+criterion (`ReleaseLanguage`: dual, en, ja) is added to a ranking stored before it by
+`UpgradeLanguage`, which runs only on stored data (`LoadConfigs`, `QueueStore.loadLocked`), never
+in `UnmarshalJSON`: there it would undo every PUT that unticks it
+([decisions/233](decisions/233-the-audio-language-ranks-first-in-every-family.md)). The ignore
 list is only ever the active one (`ShouldIgnore`, inside the scrape). `SetPriorities` and
 `SetMaxSearchPages`/`SetMaxBatchTorrentSizeGB` use the same atomic+restore pattern, pushed by
 `files.LoadConfigs` on every successful load.

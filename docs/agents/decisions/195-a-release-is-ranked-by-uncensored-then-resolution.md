@@ -79,3 +79,7 @@ tie's instability, both in `docs/backlog/` (the user's choice).
   inside the families too (`dropNullLists`).
 
 **Amendment (see [#200](200-a-release-is-taken-by-the-highest-priority-filter.md)):** the anime's filters come before this ranking: a release is taken by the highest-priority filter that accepts it, and this ranking orders only the releases one filter accepted.
+
+**Amendment (see [#233](233-the-audio-language-ranks-first-in-every-family.md)):** each family has a seventh criterion, `language`, with its own list
+`languages` (`dual`, `en`, `ja`). It comes first in every family's default order, before
+health. Uncensored, resolution and the family still decide before it.
