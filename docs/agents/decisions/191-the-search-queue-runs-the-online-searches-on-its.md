@@ -59,7 +59,7 @@ doubling to 24 h, reset when the search finds any of the episodes it was for).
 - **An episode entry leaves with its anime,** when a check that read every list no longer tracks
   it. A check that couldn't read an account's list (or the download custom lists) keeps the episode
   entries of the anime it didn't see ([#43](043-an-animes-identity-is-mediaid-status-is-a-per.md)).
-  The OP/ED entries are `observeOPED`'s, which doesn't wait for a complete read yet.
+  The OP/ED entries are `observeOPED`'s, which waits for the same complete read.
 - **Never deletes.** Pruning and the status rules compare every saved episode against what one pass
   checked (`handleSavedEpisodes`): a single anime's search would delete the rest of the library, the
   same reason `DownloadStandaloneAnime` doesn't.

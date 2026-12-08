@@ -39,8 +39,9 @@ To start over with the default settings, stop the daemon first, or use the recov
 without a library. The empty-file error says "restore it from a backup, or start fresh" for that
 reason; it used to say "delete it", which now brings the file back.
 
-**Not covered:** a config.json deleted while the daemon is stopped. The next start can't tell it
-from a first install and writes the defaults, library included.
+**A config.json deleted while the daemon is stopped** is covered by [#261](261-backups-are-one-zip-of-configjson-authjson-and.md)'s amendment: the
+next start tells it from a first install by the records (state.db) next to it, and opens the
+recovery page instead of writing the defaults.
 
 **Don't "fix" by:**
 - Writing the defaults when the file is missing and a copy is known: see #34 above.

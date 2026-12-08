@@ -333,14 +333,23 @@ func main() {
 	// config.json's and the records', come right after.
 	backups := backup.New(dataDir, version.Version, stateSnapshotter(dataDir))
 	backups.SetStateHasher(stateHasher(dataDir))
-	if !firstBoot {
-		if settings, ok := backupSettingsFromFile(filepath.Join(dataDir, backup.PartConfig)); ok {
-			if b, err := backups.BeforeUpgrade(settings); err != nil {
-				logger.Logger.Warn().Err(err).Msg("Backup before this version's first run failed; starting anyway")
-			} else if b != nil {
-				logger.Logger.Info().Str("backup", b.Path()).Msg("Backed up before this version's first run")
-			}
+	// upgradeBackedUp: whether that backup was asked for. A start through the recovery page reads
+	// no settings here, so it asks again once recovery wrote them, still before the migrations.
+	upgradeBackedUp := false
+	upgradeBackup := func() {
+		settings, ok := backupSettingsFromFile(filepath.Join(dataDir, backup.PartConfig))
+		if !ok {
+			return
 		}
+		upgradeBackedUp = true
+		if b, err := backups.BeforeUpgrade(settings); err != nil {
+			logger.Logger.Warn().Err(err).Msg("Backup before this version's first run failed; starting anyway")
+		} else if b != nil {
+			logger.Logger.Info().Str("backup", b.Path()).Msg("Backed up before this version's first run")
+		}
+	}
+	if !firstBoot {
+		upgradeBackup()
 	}
 
 	// An unreadable config.json never runs on the defaults in its place (decisions/254): the daemon
@@ -369,6 +378,11 @@ func main() {
 		if _, err := fileManager.LoadConfigs(); err != nil {
 			logger.Logger.Fatal().Err(err).Msg("Not starting: config.json still can't be read")
 		}
+	}
+	// After the recovery page, the backup before this version's first run (decisions/264): the
+	// migration's repair comes next.
+	if !upgradeBackedUp && !firstBoot {
+		upgradeBackup()
 	}
 
 	// AniList cache on disk. Before anything that talks to AniList: it's what keeps the screens and

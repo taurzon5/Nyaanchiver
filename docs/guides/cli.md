@@ -664,7 +664,7 @@ nyaanchiver recovery restore nyaanchiver-20261207-120000-scheduled.zip --yes
 nyaanchiver recovery fresh --yes
 ```
 
-When `config.json` is empty or not valid JSON, the daemon doesn't start on defaults: it waits on
+When `config.json` is empty, not valid JSON, or missing while the app's records are there (deleted with the daemon stopped), the daemon doesn't start on defaults: it waits on
 its recovery page, which the web UI shows, and every other route answers 503 `RECOVERY_REQUIRED`.
 `status` (`GET /recovery`) says why (file, line, column) and lists the backups that hold the
 settings. `restore` (`POST /recovery`) puts one back, `fresh` starts with the defaults and leaves

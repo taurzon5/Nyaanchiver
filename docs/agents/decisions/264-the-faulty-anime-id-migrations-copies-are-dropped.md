@@ -25,7 +25,8 @@ copies, so the old ones are repaired once.
 When it runs: on an install whose config.json says it migrated but whose state.db holds no mark
 ([#263](263-the-anime-id-migration-is-marked-done-in-statedb.md)), so once per install, from the
 migration's two call sites (start and the top of the pass). The backup before a new version's first
-run ([#261](261-backups-are-one-zip-of-configjson-authjson-and.md)) is taken before it.
+run ([#261](261-backups-are-one-zip-of-configjson-authjson-and.md)) is taken before it, also on a
+start through the recovery page, right after the user's choice (`upgradeBackup` in `main.go`).
 
 What goes, and only that:
 - **A pair of records of one episode and one torrent** (same episode number, same non-empty

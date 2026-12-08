@@ -4,9 +4,10 @@ All fields in `config.json` (`~/.nyaanchiver/config.json` on Linux, `%APPDATA%\.
 
 Struct defined in `src/internal/files/filemanager.go`. Defaults set in `DefaultConfig()`.
 
-A missing `config.json` is the first run: the defaults are written. Only before the daemon has
-read or written one: a file deleted while it runs is written back from the copy it last read, never
-from the defaults ([decisions/262](decisions/262-a-configjson-that-vanishes-while-the-daemon-runs.md)).
+A missing `config.json` is the first run only with no `state.db` next to it: the defaults are
+written. With the app's records there, it was deleted while the daemon was stopped, and the recovery
+page opens ([decisions/261](decisions/261-backups-are-one-zip-of-configjson-authjson-and.md)). A file deleted while the daemon runs is written back
+from the copy it last read, never from the defaults ([decisions/262](decisions/262-a-configjson-that-vanishes-while-the-daemon-runs.md)).
 One that is empty or doesn't parse is never written over: at start the daemon opens the recovery
 page, naming the file and the line and column, and a broken edit while it runs makes every read
 fail until the file is fixed
@@ -300,4 +301,4 @@ which also reach a webhook filtered by `anime_sources` — they are not about an
 
 ## Loading Behavior
 
-`LoadConfigs()` starts from `DefaultConfig()`, then unmarshals `config.json` on top. Fields missing from JSON keep their defaults. A missing file on the first load writes the defaults; one gone later is written back from memory (decisions/262); an empty or corrupt one is an error and is never written over (decisions/254).
+`LoadConfigs()` starts from `DefaultConfig()`, then unmarshals `config.json` on top. Fields missing from JSON keep their defaults. A missing file on the first load writes the defaults, unless `state.db` is there (then the recovery page opens, decisions/261); one gone later is written back from memory (decisions/262); an empty or corrupt one is an error and is never written over (decisions/254).

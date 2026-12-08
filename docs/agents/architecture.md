@@ -175,7 +175,7 @@ Key endpoints:
 | `GET/POST` | `/api/v1/backups` | `handleBackups` | `endpoint_backups.go` — GET: the backup settings, the folder and every backup (newest first, from the known folders); POST: back up now, 201. CLI `backup list`, `backup create` ([decisions/261-backups-are-one-zip-of-configjson-authjson-and.md](decisions/261-backups-are-one-zip-of-configjson-authjson-and.md)) |
 | `GET` | `/api/v1/backups/{name}/download` | `handleBackupDownload` | `endpoint_backups.go` — the zip (`application/zip`); a name that isn't a backup's is 404. CLI `backup download` |
 | `POST` | `/api/v1/backups/{name}/restore-settings` | `handleBackupRestoreSettings` | `endpoint_backups.go` — puts the backup's `config.json` back while running, after a safety backup (`before-restore`); the current file is set aside. The login and the records: CLI `backup restore`, daemon stopped. CLI `backup restore-settings` |
-| `GET/POST` | `/api/v1/recovery` | `handleRecoveryInactive` / `handleRecovery` | `endpoint_backups.go` — in a normal run GET says `active: false` and POST is 409 `NOT_IN_RECOVERY`. While `config.json` can't be read the daemon serves `RecoveryRoutes` instead of the app: GET gives the file, line, column, error and the backups holding a `config.json`; POST `{action: "restore", backup}` or `{action: "fresh"}` ends recovery and the daemon goes on starting. CLI `recovery status|restore|fresh` |
+| `GET/POST` | `/api/v1/recovery` | `handleRecoveryInactive` / `handleRecovery` | `endpoint_backups.go` — in a normal run GET says `active: false` and POST is 409 `NOT_IN_RECOVERY`. While `config.json` can't be read, or is missing next to `state.db`, the daemon serves `RecoveryRoutes` instead of the app: GET gives the file, line, column, error and the backups holding a `config.json`; POST `{action: "restore", backup}` or `{action: "fresh"}` ends recovery and the daemon goes on starting. CLI `recovery status|restore|fresh` |
 | `GET` | `/api/v1/health` | `handleHealth` | `endpoint_auth.go` — open (no sign-in): `{"ok":true}` and nothing else, for Docker's `HEALTHCHECK` and the installers' readiness loops ([decisions/234](decisions/234-the-app-has-one-login-account-in-authjson-signed.md)) |
 | `GET` | `/api/v1/auth/status` | `handleAuthStatus` | `endpoint_auth.go` — open: whether the account exists, whether this request is `authorized` and `via` what (`session`, `api_key`, `local`, `internal`), `local`, `setup_code_required`; `username` and `mode` only when authorized. The web UI's gate reads it. CLI `auth status` |
 | `POST` | `/api/v1/auth/setup` | `handleAuthSetup` | `endpoint_auth.go` — open while there is no account: `{username, password, setup_code}`; the code only from another machine. 201 and the session cookie; 409 `ACCOUNT_EXISTS`, 403 `INVALID_SETUP_CODE`, 429 `TOO_MANY_ATTEMPTS` (`Retry-After`). CLI `auth setup` |
@@ -1435,9 +1435,10 @@ map; one connection, so in-process transactions never fail busy) and has one `Ta
   the first `LoadConfigs`. `RestoreConfig` is safe while running; `RestoreOffline` is the CLI's,
   under the data folder's lock. Nothing is deleted: `SetAside` renames. **Startup order in
   `cmd/daemon/main.go` matters:** the login and the backup manager come before `config.json`, the
-  upgrade backup before `LoadConfigs`, and an `UnreadableConfigError` runs `runRecovery`, which
-  serves `RecoveryRoutes` on the app's port and returns when the user chose; a fresh start leaves
-  the loop stopped
+  upgrade backup before `LoadConfigs`, and an `UnreadableConfigError` (or a config.json missing
+  next to state.db, `missingConfigWithRecords`) runs `runRecovery`, which serves `RecoveryRoutes`
+  on the app's port and returns when the user chose; the upgrade backup then runs if it couldn't
+  before, and a fresh start leaves the loop stopped
 
 - **`auth/`** — the login's state (`Store`) and the sign-in throttle (`Limiter`), see `auth.json`
   above. Sessions are signed with `session_secret` and stored nowhere: `SetPassword` makes a new
