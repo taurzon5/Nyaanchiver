@@ -190,7 +190,8 @@ go.
 
 Its own entry in the sidebar (in **More** on a phone). For anime you downloaded elsewhere, even
 renamed and in renamed folders: type a folder (any folder qBittorrent can see) and **Scan**. Each
-video file is listed with the anime guessed from its name or its folders' names, then matched to the
+video file is listed with the anime guessed from its name or its folders' names (with Shoko on, the
+anime Shoko recognized the file as, when its series maps to one AniList anime), then matched to the
 Nyaa torrent it came from by its exact size and bytes, never by name. A matched file is **Adopted**
 where it is: its episodes are recorded and qBittorrent seeds it; nothing is moved, and the torrent's
 files you don't have are not downloaded (so packs over the size ceiling and dead torrents count too,

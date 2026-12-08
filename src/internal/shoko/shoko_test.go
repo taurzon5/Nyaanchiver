@@ -31,6 +31,29 @@ func TestLogin(t *testing.T) {
 	}
 }
 
+// RecognizedFiles lists every identified file with its relative paths and series (the fake, like
+// Shoko, names a file's series only with include=XRefs and adds an unrecognized one without
+// exclude=Unrecognized): what a found-files scan reads Shoko's knowledge from (decisions/270).
+func TestRecognizedFilesNamesEachFilesPathAndSeries(t *testing.T) {
+	f := newFakeShoko(t)
+	f.addSeries(Series{ID: 1, AniDB: 17617, MAL: []int{52991}, Name: "Frieren", Episodes: 28}, nil)
+	f.addFile(10, 1, 1, t0)
+	f.addFile(11, 1, 2, t0.Add(time.Hour))
+	c, _ := NewClient(f.server.URL, "key-1")
+
+	files, err := c.RecognizedFiles(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []RecognizedFile{
+		{ID: 10, Size: 100, Paths: []string{"Show/ep01.mkv"}, Series: []int{1}},
+		{ID: 11, Size: 100, Paths: []string{"Show/ep02.mkv"}, Series: []int{1}},
+	}
+	if !reflect.DeepEqual(files, want) {
+		t.Fatalf("RecognizedFiles = %+v, want %+v", files, want)
+	}
+}
+
 // The query parameters are the measured ones: without includeDataFrom=AniDB an episode has no
 // number, type=Normal is ignored (credits come back), an unknown sortOrder is ignored, and only
 // include=XRefs names a file's series. The fake answers the same way, so a drifted parameter fails.

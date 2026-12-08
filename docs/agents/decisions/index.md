@@ -248,4 +248,5 @@ do not edit by hand.
 - [**#260** — A store reads and writes localStorage only through a guard that never throws, and with storage blocked a preference lives in memory for the tab](260-a-store-reads-and-writes-localstorage-only-through.md)
 - [**#261** — Backups are one zip of config.json, auth.json and state.db, made when something changed, and a broken config.json opens a recovery page instead of starting](261-backups-are-one-zip-of-configjson-authjson-and.md)
 - [**#269** — The found files' search ignores the download limits, and adopting a pack over the ceiling needs no OK](269-the-found-files-search-ignores-the-download-limits.md)
+- [**#270** — A found file Shoko recognized takes its anime from Shoko, mapped back to AniList by the Shoko match's own rules](270-a-found-file-shoko-recognized-takes-its-anime-from.md)
 - [**#271** — An anime's found-file candidates live in the found_candidates table, written only when the list changes](271-an-animes-found-file-candidates-live-in-the-found.md)

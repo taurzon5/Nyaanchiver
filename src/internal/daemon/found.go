@@ -102,8 +102,9 @@ func FoundScanState() FoundScanStatus {
 }
 
 // StartFoundScan lists the video files under folder in the background: any folder, not only a
-// download root, and nothing is moved. A file the app already owns is left out.
-func StartFoundScan(fm FileManagerInterface, backend torrents.TorrentBackend, folder string) error {
+// download root, and nothing is moved. A file the app already owns is left out. shokoSvc, when
+// Shoko is on, names the anime of the files it recognized (decisions/270); nil without it.
+func StartFoundScan(fm FileManagerInterface, backend torrents.TorrentBackend, shokoSvc *ShokoService, folder string) error {
 	store := foundStore.Load()
 	if store == nil {
 		return ErrFoundUnavailable
@@ -122,8 +123,16 @@ func StartFoundScan(fm FileManagerInterface, backend torrents.TorrentBackend, fo
 	}
 	foundScan.status = FoundScanStatus{Running: true, Folder: folder, StartedAt: time.Now()}
 	foundScan.Unlock()
+	byShoko := func(found []files.FoundFile) map[string]foundGuess {
+		cfg, err := fm.LoadConfigs()
+		if err != nil {
+			return nil
+		}
+		settings, _ := fm.LoadAllAnimeSettings()
+		return shokoFoundAnime(cfg, settings, shokoSvc, found)
+	}
 	go func() {
-		added, err := scanFoundFolder(store, fm, backend, folder, checkedAnimes(), anilistLookup)
+		added, err := scanFoundFolder(store, fm, backend, folder, checkedAnimes(), anilistLookup, byShoko)
 		foundScan.Lock()
 		foundScan.status.Running = false
 		foundScan.status.FinishedAt = time.Now()
@@ -182,10 +191,11 @@ func ownedPaths(fm FileManagerInterface, backend torrents.TorrentBackend) map[st
 	return owned
 }
 
-// scanFoundFolder lists folder's video files into the store and guesses each one's anime. A file
-// listed before keeps its entry: an adopted one stays as it is, one the user picked the anime of
-// keeps it, and the others are queued again (a scan of the same folder is "try again").
-func scanFoundFolder(store *files.FoundStore, fm FileManagerInterface, backend torrents.TorrentBackend, folder string, followed []anilist.MediaList, lookup func(string) []anilist.MediaSearchResult) (int, error) {
+// scanFoundFolder lists folder's video files into the store and guesses each one's anime: what
+// byShoko names first (nil: none), then the names. A file listed before keeps its entry: an
+// adopted one stays as it is, one the user picked the anime of keeps it, and the others are queued
+// again (a scan of the same folder is "try again").
+func scanFoundFolder(store *files.FoundStore, fm FileManagerInterface, backend torrents.TorrentBackend, folder string, followed []anilist.MediaList, lookup func(string) []anilist.MediaSearchResult, byShoko func([]files.FoundFile) map[string]foundGuess) (int, error) {
 	owned := ownedPaths(fm, backend)
 	var found []files.FoundFile
 	err := filepath.WalkDir(folder, func(p string, d fs.DirEntry, err error) error {
@@ -216,9 +226,17 @@ func scanFoundFolder(store *files.FoundStore, fm FileManagerInterface, backend t
 		return 0, err
 	}
 
+	var shokoNamed map[string]foundGuess
+	if byShoko != nil {
+		shokoNamed = byShoko(found)
+	}
 	id := newAnimeIdentifier(followed, lookup)
 	now := time.Now()
 	for i := range found {
+		if g, ok := shokoNamed[found[i].Path]; ok {
+			found[i].AnimeID, found[i].AnimeName = g.id, g.name
+			continue
+		}
 		found[i].AnimeID, found[i].AnimeName = id.identify(found[i].Path, folder)
 	}
 	_, err = store.Update(func(list []files.FoundFile) []files.FoundFile {

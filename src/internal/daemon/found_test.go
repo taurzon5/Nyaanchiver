@@ -76,7 +76,7 @@ func waitingFoundFile(t *testing.T, store *files.FoundStore) string {
 	RememberCheckedAnimes([]anilist.MediaList{foundAnime(1, "Sousou no Frieren", 28)})
 	path := filepath.Join(t.TempDir(), "Frieren", "ep3.mkv")
 	writeFile(t, path, "episode three bytes")
-	if _, err := scanFoundFolder(store, &mockFileManagerForEpisodes{}, nil, filepath.Dir(filepath.Dir(path)), nil, nil); err != nil {
+	if _, err := scanFoundFolder(store, &mockFileManagerForEpisodes{}, nil, filepath.Dir(filepath.Dir(path)), nil, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := SetFoundAnime(files.FoundFileID(path), 1, false); err != nil {
@@ -202,7 +202,7 @@ func TestScanFoundFolder_GuessesTheAnimeFromTheNames(t *testing.T) {
 		}
 		return nil
 	}
-	n, err := scanFoundFolder(store, &mockFileManagerForEpisodes{}, backend, folder, []anilist.MediaList{foundAnime(1, "Sousou no Frieren", 28)}, lookup)
+	n, err := scanFoundFolder(store, &mockFileManagerForEpisodes{}, backend, folder, []anilist.MediaList{foundAnime(1, "Sousou no Frieren", 28)}, lookup, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -237,7 +237,7 @@ func TestFoundStep_AdoptsTheTorrentOverTheRenamedFile(t *testing.T) {
 		{Path: "[Grp] Sousou no Frieren - 03.mkv", Data: []byte("episode three bytes")},
 	})
 	serveMetafiles(t, map[string][]byte{"7": meta})
-	if _, err := scanFoundFolder(store, &mockFileManagerForEpisodes{}, nil, folder, nil, nil); err != nil {
+	if _, err := scanFoundFolder(store, &mockFileManagerForEpisodes{}, nil, folder, nil, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	id := files.FoundFileID(renamed)
@@ -291,7 +291,7 @@ func TestFoundStep_SameSizeOtherBytesIsNoMatch(t *testing.T) {
 		{Path: "[Grp] Sousou no Frieren - 03.mkv", Data: []byte("episode three bytes")},
 	})
 	serveMetafiles(t, map[string][]byte{"7": meta})
-	if _, err := scanFoundFolder(store, &mockFileManagerForEpisodes{}, nil, folder, []anilist.MediaList{foundAnime(1, "Sousou no Frieren", 28)}, nil); err != nil {
+	if _, err := scanFoundFolder(store, &mockFileManagerForEpisodes{}, nil, folder, []anilist.MediaList{foundAnime(1, "Sousou no Frieren", 28)}, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	// An online search already made, its one candidate the torrent.
@@ -325,7 +325,7 @@ func TestFoundStep_FailsWhenQBittorrentDoesNotSeeTheFolder(t *testing.T) {
 		{Path: "[Grp] Sousou no Frieren - 03.mkv", Data: []byte("episode three bytes")},
 	})
 	serveMetafiles(t, map[string][]byte{"7": meta})
-	if _, err := scanFoundFolder(store, &mockFileManagerForEpisodes{}, nil, folder, nil, nil); err != nil {
+	if _, err := scanFoundFolder(store, &mockFileManagerForEpisodes{}, nil, folder, nil, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	id := files.FoundFileID(path)
@@ -563,7 +563,7 @@ func TestFoundStep_InsideTheLibraryLeavesTheRootImplicit(t *testing.T) {
 		{Path: "[Grp] Sousou no Frieren - 03.mkv", Data: []byte("episode three bytes")},
 	})
 	serveMetafiles(t, map[string][]byte{"7": meta})
-	if _, err := scanFoundFolder(store, &mockFileManagerForEpisodes{}, nil, library, nil, nil); err != nil {
+	if _, err := scanFoundFolder(store, &mockFileManagerForEpisodes{}, nil, library, nil, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	id := files.FoundFileID(path)

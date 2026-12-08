@@ -473,7 +473,9 @@ nyaanchiver found forget 3fa1c2d4e5b6                  # off the list; the file 
 
 Anime you downloaded elsewhere, even renamed and in renamed folders, can be adopted where they are:
 `scan` lists the video files of any folder qBittorrent can see (through `qbittorrent_path_map` if
-it runs in Docker) and guesses each one's anime from its own name and its folders' names. The
+it runs in Docker) and guesses each one's anime from its own name and its folders' names; with
+Shoko on, a file Shoko recognized takes the anime Shoko says it is, when its series maps to one
+AniList anime (a match you set by hand on the anime page counts). The
 anime's torrents are then looked for on Nyaa: the stored daily sweeps first, then one search of the
 search queue's budget, after the episodes' searches, so a big folder is matched over hours. A
 torrent matches a file only when one of its files has **exactly** the file's size and the same

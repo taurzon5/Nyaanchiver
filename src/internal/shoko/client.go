@@ -424,3 +424,42 @@ func (c *Client) FilesImportedSince(ctx context.Context, since time.Time) ([]imp
 		}
 	}
 }
+
+// RecognizedFile is a file Shoko identified: its id and size, each location's path relative to its
+// import folder (as Shoko writes it, maybe with backslashes), and the series it is linked to.
+type RecognizedFile struct {
+	ID     int
+	Size   int64
+	Paths  []string
+	Series []int
+}
+
+// RecognizedFiles lists every identified file, page by page: the read FilesImportedSince makes
+// (GET File with include=XRefs and exclude=Unrecognized, measured on v5.3.3) with no date bound. A
+// found-files scan asks it once, to tell which of its files Shoko knows (decisions/270).
+func (c *Client) RecognizedFiles(ctx context.Context) ([]RecognizedFile, error) {
+	var out []RecognizedFile
+	for page := 1; ; page++ {
+		var list apiList[apiFile]
+		q := url.Values{"exclude": {"Unrecognized"}, "include": {"XRefs"},
+			"pageSize": {strconv.Itoa(filePageSize)}, "page": {strconv.Itoa(page)}}
+		if err := c.get(ctx, "File", q, &list); err != nil {
+			return nil, err
+		}
+		for _, f := range list.List {
+			r := RecognizedFile{ID: f.ID, Size: f.Size}
+			for _, l := range f.Locations {
+				if l.RelativePath != "" {
+					r.Paths = append(r.Paths, l.RelativePath)
+				}
+			}
+			for _, x := range f.SeriesIDs {
+				r.Series = append(r.Series, x.SeriesID.ID)
+			}
+			out = append(out, r)
+		}
+		if len(list.List) < filePageSize {
+			return out, nil
+		}
+	}
+}

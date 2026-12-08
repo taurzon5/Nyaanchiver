@@ -344,6 +344,11 @@ file, or a category of the online search) stops the found files for `queueErrorW
 decides which category's releases come back ([decisions/269](decisions/269-the-found-files-search-ignores-the-download-limits.md)).
 Only `adoptFound` takes `verificationMu` (`holdCheckLock`, the
 same holder the queued search uses). The anime guess is a hint for the search, never the match.
+With Shoko on, the scan asks Shoko first (`found_shoko.go`, at scan time only, not on the worker):
+a file Shoko recognized gets the anime its series maps back to through the Shoko match's rules
+([decisions/270](decisions/270-a-found-file-shoko-recognized-takes-its-anime-from.md)); this is
+the one place the app goes from a Shoko series to an AniList anime, everywhere else it goes the
+other way (`shoko.MatchEntry` per anime).
 "Adopt" here is not `adoptCoveredEpisodes` (`coverage.go`), which records a pack downloaded under
 another cour. A found placement's root is the files' own folder's parent and has no series id, so
 `pinSeriesDir`, `rootOrder` and `followMovedRoots` never use it.
