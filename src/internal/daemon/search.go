@@ -416,7 +416,7 @@ func withoutSeenMagnets(results []nyaa.TorrentResult) []nyaa.TorrentResult {
 // only when the earlier ones found nothing. "Nothing" is no row that keeps passes: a category of
 // dead or oversized releases hasn't found anything the pass can take, and the old or niche anime
 // the other categories are for are the ones whose English releases have died. keeps nil counts any
-// row (the tests).
+// row (anyRow, and the tests).
 type categoryFallback struct {
 	sections nyaa.Sections
 	keeps    func([]nyaa.TorrentResult) bool
@@ -481,8 +481,9 @@ func fallbackFor(configs *files.Config, sections nyaa.Sections) categoryFallback
 	return f
 }
 
-// anyRow is the walk for a hand pick: any row counts as found, since a click ignores the size and
-// seeder limits (decisions/160) and must be offered the category's releases those limits cut.
+// anyRow is the walk where any row counts as found: a hand pick, since a click ignores the size and
+// seeder limits (decisions/160) and must be offered the category's releases those limits cut, and
+// the found files' online search, since matching files on disk downloads nothing (decisions/269).
 func (f categoryFallback) anyRow() categoryFallback {
 	f.keeps = nil
 	return f

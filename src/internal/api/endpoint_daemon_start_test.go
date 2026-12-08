@@ -53,7 +53,8 @@ func TestHandleDaemonStart(t *testing.T) {
 		}
 	})
 
-	t.Run("POST returns 400 when already running", func(t *testing.T) {
+	// The loop the first subtest started is what refuses, whatever the status says.
+	t.Run("POST returns 400 when the loop is started", func(t *testing.T) {
 		state.SetStatus(daemon.StatusRunning)
 
 		req := httptest.NewRequest(http.MethodPost, "/api/v1/daemon/start", nil)
@@ -79,7 +80,7 @@ func TestHandleDaemonStart(t *testing.T) {
 		}
 	})
 
-	t.Run("POST returns 400 when checking", func(t *testing.T) {
+	t.Run("POST returns 400 when the started loop is checking", func(t *testing.T) {
 		state.SetStatus(daemon.StatusChecking)
 
 		req := httptest.NewRequest(http.MethodPost, "/api/v1/daemon/start", nil)

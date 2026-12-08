@@ -101,7 +101,7 @@ func handleFoundScan(server *Server) http.HandlerFunc {
 			JSONError(w, http.StatusBadRequest, "INVALID_REQUEST", "A folder is required")
 			return
 		}
-		if err := daemon.StartFoundScan(server.FileManager, server.Torrents, strings.TrimSpace(req.Folder)); err != nil {
+		if err := daemon.StartFoundScan(server.FileManager, server.Torrents, server.State.Shoko(), strings.TrimSpace(req.Folder)); err != nil {
 			writeFoundError(w, err)
 			return
 		}

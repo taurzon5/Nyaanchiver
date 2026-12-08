@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -389,6 +390,46 @@ func TestAnimeVerification_EveryAccountReadDeletesWhatIsOffTheList(t *testing.T)
 	deleted := offListPass(t, true)
 	if len(deleted) != 1 || deleted[0] != (files.EpisodeKey{AnimeID: 901, Episode: 1}) {
 		t.Errorf("want anime 901's episode deleted, got %v", deleted)
+	}
+}
+
+// queueAfterOffListPass runs offListPass as a check against the stored sweeps, with bob's anime
+// 901 waiting in the search queue, and returns the media ids the queue holds after it.
+func queueAfterOffListPass(t *testing.T, bobAnswers bool) []int {
+	t.Helper()
+	_, queue := withSweepStores(t)
+	if _, err := queue.Update(func(st *files.SearchQueueState) {
+		st.Entries = append(st.Entries, files.SearchQueueEntry{
+			MediaID: 901, Name: "Bob Anime", JoinedAt: time.Now().Add(-time.Hour),
+			Reason: files.SearchReasonMissing, Episodes: []int{2}, Misses: 3,
+		})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	offListPass(t, bobAnswers)
+	st, err := queue.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []int
+	for _, e := range st.Entries {
+		ids = append(ids, e.MediaID)
+	}
+	return ids
+}
+
+// A failed account's anime are missing from the check, not gone: their search queue entries keep
+// their place and misses, as their episodes stay (decisions/043).
+func TestAnimeVerification_FailedAccountKeepsItsSearchQueue(t *testing.T) {
+	if ids := queueAfterOffListPass(t, false); !slices.Contains(ids, 901) {
+		t.Errorf("the queue after a check that couldn't read bob's list = %v; want bob's anime 901 kept", ids)
+	}
+}
+
+// With every account read, an anime none of them follows leaves the search queue.
+func TestAnimeVerification_EveryAccountReadDropsWhatIsOffTheListFromTheSearchQueue(t *testing.T) {
+	if ids := queueAfterOffListPass(t, true); slices.Contains(ids, 901) {
+		t.Errorf("the queue after a complete check = %v; want anime 901, followed by no one, gone", ids)
 	}
 }
 

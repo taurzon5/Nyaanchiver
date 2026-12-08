@@ -4,7 +4,6 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"os"
-	"path/filepath"
 	"strings"
 )
 
@@ -50,13 +49,12 @@ func readRootMarker(path string) (id string, present bool, err error) {
 
 // writeRootID writes id to path only when the file doesn't hold it already, and through a temp file
 // and a rename: rewritten in place on every connect, a crash between the truncate and the write
-// left an empty marker (decisions/034, decisions/225).
+// left an empty marker (decisions/034, decisions/225). It never creates path's folder: a library
+// that isn't there may be a drive that isn't mounted, and creating it would put a library on the
+// system disk under the empty mount point.
 func writeRootID(path, id string) error {
 	if cur, err := readRootID(path); err == nil && cur == id {
 		return nil
-	}
-	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
-		return err
 	}
 	tmp := path + ".tmp"
 	if err := os.WriteFile(tmp, []byte(id), 0644); err != nil {

@@ -103,6 +103,7 @@ and keep their order in `pos`, and a store that was one object is one row under 
 | `blocked_episodes` | `files.FileManager` | `<anime id>:<episode>` (list) | Episodes to skip. The old file's format (an array of AniList node ids) is discarded with a warning at the import — see decisions/052 |
 | `anime_settings` | `files.FileManager` | AniList **media** id | Per-anime settings. Also holds the app's **blacklist** (`blacklisted`: when, the name/cover/format the Blacklist page shows, the hashes it paused): there is no `blacklist` table ([decisions/155](decisions/155-the-apps-blacklist-stops-checking-and-downloading.md)) |
 | `standalone_animes` | `files.FileManager` | media id (list) | Media IDs tracked **without** being in any AniList list |
+| `anime_ids` | `files.FileManager` | `""` (one row) | The mark that every saved anime id is a media id: written by `RekeyAnimeIDs` and `DropMigrationCopies` in the **same transaction** as the records (`state.SaveTogether`), read by `AnimeIDsAreMediaIDs`. What the anime-id migration trusts, not `config.json`'s `anime_ids_are_media_ids`, which a fresh start loses ([decisions/263](decisions/263-the-anime-id-migration-is-marked-done-in-statedb.md)) |
 | `anilist_cache` | `files.FileManager` | `""` (one row) | Snapshot of the `anilist` caches (MAL lists and the MAL→AniList id mapping included), so the app survives AniList being down. **Opaque** bytes to `files` on purpose: the schema belongs to `anilist` (`persist.go`), and that's what keeps `files` from importing `anilist` just to persist its cache. Disposable — emptying it only costs an outage with no safety net until the next fetch |
 | `pending_jobs` | `daemon.NewJobQueue` | job id (list) | Persisted job queue (`organize` jobs) |
 | `releases` | `files.NewReleaseStore` | info hash | What each added torrent was: release name, Nyaa page, seeders when chosen, how it came, the tags parsed from its name, the episodes added from it (written by `daemon.recordRelease` at every add, [decisions/150](decisions/150-what-a-torrent-was-is-recorded-once-per-info-hash.md)) |
@@ -118,6 +119,7 @@ and keep their order in `pos`, and a store that was one object is one row under 
 | `filters` | `files.NewFilterStore` | filter id (list) | The **filters** (set in `main.go` with `daemon.SetFilterStore`): each filter's lists, priority, kinds, "when the name doesn't say" mode and fields ([decisions/200](decisions/200-a-release-is-taken-by-the-highest-priority-filter.md)) |
 | `nyaa_files` | `nyaa.SetFileListCacheDir` | Nyaa id | Each torrent file list read from Nyaa, kept forever ([decisions/163](decisions/163-a-megapack-is-a-torrent-whose-files-map-onto-two.md)) |
 | `found_files` | `files.NewFoundStore` | the entry's id (list) | The video files the user scanned for matching (set in `main.go` with `daemon.SetFoundStore`): each one's anime, state (`no_anime`, `waiting`, `unmatched`, `failed`, `adopted`), reason and matched torrent. Forgetting an entry never touches the file ([decisions/215](decisions/215-a-file-already-on-disk-is-tied-to-its-nyaa.md)) |
+| `found_candidates` | `files.NewFoundStore` | AniList media id | Each anime's candidate torrents for its found files (the stored sweeps' rows and its online search's), when the set was started and whether the online search filled it: a restart within 12 h reads them instead of searching Nyaa again. Written only when the list or that flag changes; a set older than 12 h is dropped at the first use after a start; which candidates were read stays in memory. No `found_candidates.json` ever existed. Disposable: emptying it costs one search per anime ([decisions/271](decisions/271-an-animes-found-file-candidates-live-in-the-found.md)) |
 | `placements` | `torrents.newPlacementStore` | info hash | Where every file of each torrent the app added lives, paths relative to the library or the torrent's download root. Client state the app keeps, outside the library, so it survives a library path change |
 | `shoko` | `shoko.NewStore` | `""` (one row) | The synced state of the Shoko library |
 | `notification_state` | `notifications.OpenState` | `""` (one row) | What the alert notifications already said: a state alert fires on the edge and a restart neither repeats it nor forgets a recovery. Unreadable = starts empty with a warning; disposable — emptying it costs at most one round of repeated alerts ([decisions/127](decisions/127-a-state-alert-fires-on-the-edge-and-remembers-it.md)) |
@@ -173,7 +175,7 @@ Key endpoints:
 | `GET/POST` | `/api/v1/backups` | `handleBackups` | `endpoint_backups.go` — GET: the backup settings, the folder and every backup (newest first, from the known folders); POST: back up now, 201. CLI `backup list`, `backup create` ([decisions/261-backups-are-one-zip-of-configjson-authjson-and.md](decisions/261-backups-are-one-zip-of-configjson-authjson-and.md)) |
 | `GET` | `/api/v1/backups/{name}/download` | `handleBackupDownload` | `endpoint_backups.go` — the zip (`application/zip`); a name that isn't a backup's is 404. CLI `backup download` |
 | `POST` | `/api/v1/backups/{name}/restore-settings` | `handleBackupRestoreSettings` | `endpoint_backups.go` — puts the backup's `config.json` back while running, after a safety backup (`before-restore`); the current file is set aside. The login and the records: CLI `backup restore`, daemon stopped. CLI `backup restore-settings` |
-| `GET/POST` | `/api/v1/recovery` | `handleRecoveryInactive` / `handleRecovery` | `endpoint_backups.go` — in a normal run GET says `active: false` and POST is 409 `NOT_IN_RECOVERY`. While `config.json` can't be read the daemon serves `RecoveryRoutes` instead of the app: GET gives the file, line, column, error and the backups holding a `config.json`; POST `{action: "restore", backup}` or `{action: "fresh"}` ends recovery and the daemon goes on starting. CLI `recovery status|restore|fresh` |
+| `GET/POST` | `/api/v1/recovery` | `handleRecoveryInactive` / `handleRecovery` | `endpoint_backups.go` — in a normal run GET says `active: false` and POST is 409 `NOT_IN_RECOVERY`. While `config.json` can't be read, or is missing next to `state.db`, the daemon serves `RecoveryRoutes` instead of the app: GET gives the file, line, column, error and the backups holding a `config.json`; POST `{action: "restore", backup}` or `{action: "fresh"}` ends recovery and the daemon goes on starting. CLI `recovery status|restore|fresh` |
 | `GET` | `/api/v1/health` | `handleHealth` | `endpoint_auth.go` — open (no sign-in): `{"ok":true}` and nothing else, for Docker's `HEALTHCHECK` and the installers' readiness loops ([decisions/234](decisions/234-the-app-has-one-login-account-in-authjson-signed.md)) |
 | `GET` | `/api/v1/auth/status` | `handleAuthStatus` | `endpoint_auth.go` — open: whether the account exists, whether this request is `authorized` and `via` what (`session`, `api_key`, `local`, `internal`), `local`, `setup_code_required`; `username` and `mode` only when authorized. The web UI's gate reads it. CLI `auth status` |
 | `POST` | `/api/v1/auth/setup` | `handleAuthSetup` | `endpoint_auth.go` — open while there is no account: `{username, password, setup_code}`; the code only from another machine. 201 and the session cookie; 409 `ACCOUNT_EXISTS`, 403 `INVALID_SETUP_CODE`, 429 `TOO_MANY_ATTEMPTS` (`Retry-After`). CLI `auth setup` |
@@ -250,7 +252,7 @@ Key endpoints:
 | `POST` | `/api/v1/animes/{id}/find-again` | `handleFindAgainAnime` | `endpoint_find_again.go` — `daemon.FindAgainAnimeNow`: one anime search, each aired episode's best release (pack or single), missing ones added; same answer. CLI `animes find-again <id>` |
 | `POST` | `/api/v1/animes/{id}/replace` | `handleReplaceAnimeWithMagnet` | `endpoint_episode_actions.go` — `{magnet}`, plus the torrent picker's `name`, `nyaa_id`, `size_bytes` and `category` (as `POST /standalone-animes`): with a Nyaa id the release is recorded as a pick with its Nyaa page, without one as a pasted magnet ([decisions/150](decisions/150-what-a-torrent-was-is-recorded-once-per-info-hash.md)). `skip_files` as on `POST /standalone-animes`, checked before the anime's episodes are deleted (CLI `animes replace --skip-file`) |
 | `POST` | `/api/v1/check` | `handleCheck` | `endpoint_check.go` |
-| `POST` | `/api/v1/daemon/start` | `handleDaemonStart` | `endpoint_daemon_start.go` |
+| `POST` | `/api/v1/daemon/start` | `handleDaemonStart` | `endpoint_daemon_start.go` — 400 `ALREADY_RUNNING` only while the loop is started (`loopStarted`), never on the status alone: a manual check with the loop stopped reads `checking`, and Start then starts the loop. CLI `loop start` |
 | `POST` | `/api/v1/daemon/stop` | `handleDaemonStop` | `endpoint_daemon_stop.go` |
 | `GET` | `/api/v1/logs` | `handleLogs` | `endpoint_logs.go` |
 | `GET/POST` | `/api/v1/folders?path=` | `handleFolders` | `endpoint_folders.go` — the folder picker: GET lists a folder's folders on the daemon's machine (the container's, in Docker or an LXC), hidden ones left out, sorted, with `parent` (`""` at a root) and `writable` (`files.CanWriteDir`: `access(2)`, nothing written; [decisions/224](decisions/224-the-folder-picker-lists-the-daemons-whole-file.md)); no path is `/`, the drives on Windows. 400 `INVALID_PATH` (relative, or a file), 404 `PATH_NOT_FOUND`, 403 `PERMISSION_DENIED`. POST `{"path"}` creates one in an existing parent (409 `FOLDER_EXISTS`). CLI `folders [PATH]`, `folders create PATH` |
@@ -297,7 +299,7 @@ Defaults to `"dev"` if not injected.
 
 The same `RunAnimeDebug` is also reachable on a running daemon through `POST /api/v1/animes/{id}/debug` (CLI `animes debug <id>`). Two entry points, one pass: the flag writes `.debug_<id>_N/`, the endpoint logs into the daemon's log and answers the summary.
 
-`RunAnimeDebug` mirrors `processAnimeEpisodes`: episode selection (`episodeList(anime, firstEpisodeToConsider(anime, nil))`, which is `anilist.EpisodeList` plus a movie's episode 1 ([decisions/242](decisions/242-a-movie-is-searched-only-when-the-selection-wants.md))), the pack search/selection (`partitionSearchResults` + `pickBatches`) that lifts the per-anime limit when it resolves, and the per-episode `searchSingleEpisode` fallback when no batch/movie/single magnet was found — so the debug pass reports the pipeline the daemon actually runs (see [decisions/058](decisions/058-runanimedebug-mirrors-processanimeepisodes.md)). The one deliberate difference: it searches every uncovered episode, without the miss backoff of [decisions/100](decisions/100-an-empty-per-episode-search-waits-before-repeating.md).
+`RunAnimeDebug` mirrors `processAnimeEpisodes`: episode selection (`daemon.EpisodeList(anime, firstEpisodeToConsider(anime, nil))`, which is `anilist.EpisodeList` plus a movie's episode 1 ([decisions/242](decisions/242-a-movie-is-searched-only-when-the-selection-wants.md))), the pack search/selection (`partitionSearchResults` + `pickBatches`) that lifts the per-anime limit when it resolves, and the per-episode `searchSingleEpisode` fallback when no batch/movie/single magnet was found — so the debug pass reports the pipeline the daemon actually runs (see [decisions/058](decisions/058-runanimedebug-mirrors-processanimeepisodes.md)). The one deliberate difference: it searches every uncovered episode, without the miss backoff of [decisions/100](decisions/100-an-empty-per-episode-search-waits-before-repeating.md).
 
 `scripts/robustness-animes.txt` (curated media IDs, one per line) + `scripts/debug-batch.sh` (`make debug-batch`) run that pass over the whole list and write a triaged `.debug_batch/report.md`.
 
@@ -323,8 +325,9 @@ if another is already running (decisions/067). The search queue's worker takes t
 (waiting for it) for each search, so a queued search never overlaps a check; a check refused
 meanwhile (a sweep's kick, an add's local look) is kicked again when the search lets go. The user's
 download actions wait for it the same way, on their request's context, from their reads to their
-save: Get now, Find again and Download now inside their `daemon` functions, Download, Redownload
-and Replace in their API handlers (`holdCheckLockFor` → `daemon.HoldCheckLock`), so a check's final
+save: Get now, Find again, Download now, the review accept (`AcceptHeld`) and a standalone added
+with a magnet inside their `daemon` functions, Download, Redownload and Replace in their API
+handlers (`holdCheckLockFor` → `daemon.HoldCheckLock`), so a check's final
 save never takes their episode
 ([decisions/243](decisions/243-a-users-download-action-waits-for-a-running-check.md)). A check
 refused by another check gets one kicked check when that check lets go (`releaseVerification`),
@@ -334,12 +337,20 @@ however many were refused. The book check (`BookVerification`) runs right after 
 
 **Found files** (`found.go`, [decisions/215](decisions/215-a-file-already-on-disk-is-tied-to-its-nyaa.md))
 run on the search queue's worker, not on the check: `searchQueueStep` calls `foundStep` first with
-no slot (a torrent the user named, the stored sweeps, candidates already searched — kept in memory
-for 12 h, so a restart searches again), and again with the slot when no queue entry is due, which
+no slot (a torrent the user named, the stored sweeps, candidates already searched — kept 12 h in
+the `found_candidates` table, so a restart doesn't search again), and again with the slot when no queue entry is due, which
 then spends it (`spendSearchSlot`). A Nyaa request of theirs that gets no answer (a `.torrent`
 file, or a category of the online search) stops the found files for `queueErrorWait`
-(`foundNyaaDownUntil`, in memory) and marks nothing unmatched. Only `adoptFound` takes `verificationMu` (`holdCheckLock`, the
+(`foundNyaaDownUntil`, in memory) and marks nothing unmatched. The online search
+(`searchFoundAnime`) is not the pass's search: no pack ceiling, seeders floor or anime filter
+decides which category's releases come back ([decisions/269](decisions/269-the-found-files-search-ignores-the-download-limits.md)).
+Only `adoptFound` takes `verificationMu` (`holdCheckLock`, the
 same holder the queued search uses). The anime guess is a hint for the search, never the match.
+With Shoko on, the scan asks Shoko first (`found_shoko.go`, at scan time only, not on the worker):
+a file Shoko recognized gets the anime its series maps back to through the Shoko match's rules
+([decisions/270](decisions/270-a-found-file-shoko-recognized-takes-its-anime-from.md)); this is
+the one place the app goes from a Shoko series to an AniList anime, everywhere else it goes the
+other way (`shoko.MatchEntry` per anime).
 "Adopt" here is not `adoptCoveredEpisodes` (`coverage.go`), which records a pack downloaded under
 another cour. A found placement's root is the files' own folder's parent and has no series id, so
 `pinSeriesDir`, `rootOrder` and `followMovedRoots` never use it.
@@ -410,7 +421,7 @@ run again, and `handleSavedEpisodes` drops its keys, so it keeps every file ([de
    hash — no download and no Nyaa (decisions/078)
 1. **Movie** → `resolveMovie` → `skipSubfolder=true`, only when the selection wants its episode 1:
    one saved, in qBittorrent, released or watched is never searched again, and a movie AniList lists
-   no episode for gets an episode 1 from `episodeList` ([decisions/242](decisions/242-a-movie-is-searched-only-when-the-selection-wants.md))
+   no episode for gets an episode 1 from `daemon.EpisodeList` ([decisions/242](decisions/242-a-movie-is-searched-only-when-the-selection-wants.md))
 2. **Packs**, resolved before the episode loop, covering the window from the first pending episode
    → `partitionSearchResults` + `pickBatches`/`assignBatches`. Eligibility comes from the search
    **result** (size, seeders, covered range), never from the anime's metadata
@@ -638,8 +649,9 @@ blocked list, API routes.
 **Trap:** `SaveEpisodesToFile` only **appends** the new ones and **silently discards** an update to
 an existing id (decision 27). To rewrite a record — for example to write `LibraryPaths` after
 organizing — use `UpsertEpisodes`. To change a record's anime id, which is part of its key, use
-`RekeyEpisodes`: an upsert would add the record beside the old one
-([decisions/043](decisions/043-an-animes-identity-is-mediaid-status-is-a-per.md)).
+`RekeyAnimeIDs` (the migration's one save, settings and mark included): an upsert would add the
+record beside the old one ([decisions/043](decisions/043-an-animes-identity-is-mediaid-status-is-a-per.md),
+[decisions/263](decisions/263-the-anime-id-migration-is-marked-done-in-statedb.md)).
 
 **`FileManagerInterface` is declared twice**, in `api/server.go` and `daemon/helpers.go`. A new
 method on `files.FileManager` → update **both** (see `conventions.md`).
@@ -748,7 +760,10 @@ is what separates the two.
 
 **`EpisodeList` is the only source of "which episodes exist".** It synthesizes the list, using the
 real `airingSchedule` node when one exists, because AniList only keeps a window of the schedule.
-`AiringNode.ID` is the schedule-node id and **does not identify** an episode.
+`AiringNode.ID` is the schedule-node id and **does not identify** an episode. Not to be confused
+with `daemon.EpisodeList`, which is this list plus, for a movie AniList lists no episode for, its
+episode 1: the check, a new anime's local look, the anime page and its per-episode buttons read
+that one ([decisions/242](decisions/242-a-movie-is-searched-only-when-the-selection-wants.md)).
 
 **Identity: `Media.Id`, never `MediaList.Id`.** The same anime on several accounts appears once per
 account, each with its own `MediaList.Id`/`Progress`/`Status`, but the same `Media`. `Media.Id` is
@@ -1133,7 +1148,8 @@ there is no `stopping` slug.
 the user does not move. The pair is how a moved/deleted/swapped library is detected
 (decisions/034). With no id recorded (first run or upgrade) it is **never** a swap, and a marker
 still in `<library>/.torrents/` (hardlink era) is read when the new one is missing, then written
-anew. The swap is latched by `Ensure` and read by `ConsumeRootSwap`, because the manual-download
+anew. The markers never create the library folder, and the id is recorded only once the library
+holds its marker. The swap is latched by `Ensure` and read by `ConsumeRootSwap`, because the manual-download
 endpoints also call `Ensure`. The `placements` table lives **outside** the library (in `state.db`), so
 it survives a library-path swap.
 
@@ -1419,9 +1435,10 @@ map; one connection, so in-process transactions never fail busy) and has one `Ta
   the first `LoadConfigs`. `RestoreConfig` is safe while running; `RestoreOffline` is the CLI's,
   under the data folder's lock. Nothing is deleted: `SetAside` renames. **Startup order in
   `cmd/daemon/main.go` matters:** the login and the backup manager come before `config.json`, the
-  upgrade backup before `LoadConfigs`, and an `UnreadableConfigError` runs `runRecovery`, which
-  serves `RecoveryRoutes` on the app's port and returns when the user chose; a fresh start leaves
-  the loop stopped
+  upgrade backup before `LoadConfigs`, and an `UnreadableConfigError` (or a config.json missing
+  next to state.db, `missingConfigWithRecords`) runs `runRecovery`, which serves `RecoveryRoutes`
+  on the app's port and returns when the user chose; the upgrade backup then runs if it couldn't
+  before, and a fresh start leaves the loop stopped
 
 - **`auth/`** — the login's state (`Store`) and the sign-in throttle (`Limiter`), see `auth.json`
   above. Sessions are signed with `session_secret` and stored nowhere: `SetPassword` makes a new

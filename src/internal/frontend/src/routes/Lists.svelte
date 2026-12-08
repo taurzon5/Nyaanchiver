@@ -197,7 +197,9 @@
     {#each animes as a (a.anime_id)}<option value={a.name}></option>{/each}
   </datalist>
   <datalist id="lists-custom-names">
-    {#each customNames as n (n)}<option value={n}></option>{/each}
+    <!-- No key: a name may repeat (two accounts' lists of the same name), and a keyed each throws on a
+         duplicate key. -->
+    {#each customNames as n}<option value={n}></option>{/each}
   </datalist>
 
   {#if loading}
@@ -316,7 +318,9 @@
           <summary class="cursor-pointer text-sm font-semibold text-heading">{$locale && m.lists_holds_title({ count: l.members.length })}</summary>
           <p class="mt-1 text-caption text-subtle">{$locale && m.lists_holds_hint()}</p>
           <ul class="mt-1 flex flex-wrap gap-1.5">
-            {#each l.members as id (id)}
+            <!-- Keyed by position too: a list set from the CLI can hold an anime twice, and a keyed
+                 each throws on a duplicate key. -->
+            {#each l.members as id, i (i + ":" + id)}
               <li><a href="#/status/{id}" class="inline-block rounded-full bg-control px-2.5 py-0.5 text-sm text-body hover:underline">{animeName(id)}</a></li>
             {/each}
           </ul>

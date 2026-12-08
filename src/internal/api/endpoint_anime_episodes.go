@@ -216,7 +216,9 @@ func handleAnimeEpisodes(server *Server) http.HandlerFunc {
 			}
 		}
 
-		allNodes := anilist.EpisodeList(*mediaList, 1)
+		// The check's list: a movie AniList lists no episode for shows the episode 1 it downloads as
+		// (decisions/242).
+		allNodes := daemon.EpisodeList(*mediaList, 1)
 		episodes := make([]AnimeEpisodeInfo, 0, len(allNodes))
 		shokoStatus, inShoko := server.State.Shoko().AnimeStatus(id)
 

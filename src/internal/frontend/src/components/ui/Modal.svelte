@@ -5,14 +5,10 @@
 </script>
 
 <script lang="ts">
-  // Modal — spec §6 (Phase 2). Base for the dialogs later screens build (this phase adds no
-  // consumer — the existing `ConfirmDialog`/`TorrentDeleteDialog` are left untouched per the
-  // brief). Focus-trapped, closes on Esc and on an outside (backdrop) click.
-  //
-  // Unlike `components/ConfirmDialog.svelte` (native `<dialog>` + daisyUI `.modal-open`), this
-  // uses a plain `<div role="dialog">` so a screen composing arbitrary content (forms, lists)
-  // isn't tied to daisyUI's modal chrome — the primitive only owns the overlay/focus-trap
-  // mechanics, all styling of the content is the slot's job.
+  // Modal — spec §6 (Phase 2). The base of every dialog in the app: ConfirmDialog (and through it
+  // TorrentDeleteDialog), UnsavedChangesDialog, the anime page's dialogs, FolderPicker. A plain
+  // `<div role="dialog">`: it owns the overlay, the focus trap, Escape and the outside (backdrop)
+  // click; all styling of the content is the slot's job.
   import { createEventDispatcher, onDestroy, tick } from 'svelte'
 
   export let open = false

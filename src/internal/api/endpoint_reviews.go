@@ -110,7 +110,7 @@ func handleReviewAccept(server *Server) http.HandlerFunc {
 			return
 		}
 		id := r.PathValue("id")
-		records, alias, err := daemon.AcceptHeld(server.FileManager, server.Torrents, configs, id)
+		records, alias, err := daemon.AcceptHeld(r.Context(), server.FileManager, server.Torrents, configs, id)
 		if errors.Is(err, files.ErrReviewNotFound) {
 			writeReviewError(w, err)
 			return

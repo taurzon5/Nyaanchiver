@@ -10,6 +10,7 @@ import (
 	"github.com/taurzon5/Nyaanchiver/src/internal/nyaa"
 	"github.com/taurzon5/Nyaanchiver/src/internal/state"
 	"github.com/taurzon5/Nyaanchiver/src/internal/torrents"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -29,6 +30,17 @@ const standaloneAnimesFileName = "standalone_animes"
 // purpose: the snapshot's schema belongs to anilist, and going through here as []byte is what keeps
 // files from having to import anilist just to persist its cache.
 const anilistCacheFileName = "anilist_cache"
+
+// animeIDsFileName is the table of the mark that the saved anime ids are AniList media ids, written
+// in the same transaction as the records it speaks of (decisions/263). No file of that name ever
+// existed: the table imports nothing.
+const animeIDsFileName = "anime_ids"
+
+// animeIDMark is the anime_ids table's one record. MediaIDs: every saved anime id is a media id and
+// no entry-id copy of a record is left (decisions/263, decisions/264).
+type animeIDMark struct {
+	MediaIDs bool `json:"media_ids"`
+}
 
 // EpisodeKey identifies an episode. It's (anime, episode number) and not the AniList airingSchedule
 // node id, because that id doesn't exist for every episode: AniList keeps a schedule window per
@@ -278,10 +290,11 @@ type Config struct {
 	DownloadMediaStatuses  []string           `json:"download_media_statuses"`
 	DeleteStatuses         []string           `json:"delete_statuses"`
 	// AnimeIDsAreMediaIDs marks that daemon.MigrateAnimeIDsToMedia already converted the saved
-	// AnimeIDs from ENTRY id (MediaList, per account) to MEDIA id (see decisions/043). The default
-	// is false on purpose: a config.json older than this field deserializes on top of the default and
-	// needs to migrate. On a new install the migration runs with nothing to do and turns the field on
-	// in the first pass.
+	// AnimeIDs from ENTRY id (MediaList, per account) to MEDIA id (see decisions/043). A copy for
+	// older versions: the migration reads state.db's anime_ids mark, written with the records, which
+	// a fresh config.json can't lose (decisions/263). The default is false on purpose: a config.json
+	// older than this field deserializes on top of the default and needs to migrate. On a new install
+	// the migration runs with nothing to do and turns the field on in the first pass.
 	AnimeIDsAreMediaIDs bool                `json:"anime_ids_are_media_ids"`
 	Notifications       NotificationsConfig `json:"notifications"`
 	Priorities          nyaa.Priorities     `json:"priorities"`
@@ -868,10 +881,14 @@ type FileManager struct {
 	animeSettings    *state.Table
 	standaloneAnimes *state.Table
 	anilistCache     *state.Table
+	animeIDs         *state.Table
 	mu               sync.Mutex
 	// readOnly is a manager made in a run that promised to write nothing to the data folder
 	// (state.SetReadOnly, the --debug-anime run): config.json is read and never written.
 	readOnly bool
+	// lastConfig is config.json as this manager last read or wrote it; nil until the first. A file
+	// gone after that is not a first run: it is written back from here (decisions/262).
+	lastConfig []byte
 }
 
 // ApplyNyaaSettings pushes to the nyaa package the config fields it consumes, and to torrents
@@ -1026,6 +1043,7 @@ func NewManager(fs FileSystem, configPath, episodesPath, blockedEpisodesPath, an
 		// Derived, not one more parameter: no caller needs to choose where the AniList cache lives, and
 		// the constructor already has six positional ones.
 		anilistCache: table(filepath.Join(filepath.Dir(configPath), anilistCacheFileName), state.Doc, parseAnilistCacheRow),
+		animeIDs:     table(filepath.Join(filepath.Dir(configPath), animeIDsFileName), state.Doc, state.ParseDoc[animeIDMark]()),
 		readOnly:     state.ReadOnly(),
 	}
 }
@@ -1123,7 +1141,8 @@ func (m *FileManager) LoadConfigs() (*Config, error) {
 	config := DefaultConfig()
 
 	_, err := m.fs.Stat(m.configPath)
-	if os.IsNotExist(err) {
+	missing := os.IsNotExist(err)
+	if missing && m.lastConfig == nil {
 		if !m.readOnly {
 			if err := m.saveConfigsLocked(config); err != nil {
 				return nil, fmt.Errorf("failed to save default config: %w", err)
@@ -1131,11 +1150,16 @@ func (m *FileManager) LoadConfigs() (*Config, error) {
 		}
 		applyPushed(config)
 		return config, nil
-	} else if err != nil {
+	} else if err != nil && !missing {
 		return nil, fmt.Errorf("failed to stat config file: %w", err)
 	}
 
-	file, err := m.fs.ReadFile(m.configPath)
+	var file []byte
+	if missing {
+		file, err = m.writeBackVanishedConfigLocked()
+	} else {
+		file, err = m.fs.ReadFile(m.configPath)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("failed to read config file: %w", err)
 	}
@@ -1149,6 +1173,7 @@ func (m *FileManager) LoadConfigs() (*Config, error) {
 	if err := json.Unmarshal(file, config); err != nil {
 		return nil, configParseError(m.configPath, file, err)
 	}
+	m.lastConfig = file
 
 	// Migrate deprecated excluded_list (string) → excluded_lists ([]string)
 	if config.ExcludedList != "" && len(config.ExcludedLists) == 0 {
@@ -1220,6 +1245,24 @@ func (m *FileManager) LoadConfigs() (*Config, error) {
 	return config, nil
 }
 
+// writeBackVanishedConfigLocked puts back the config.json this manager last read or wrote, gone
+// since: a file deleted while the daemon runs is not a first run. The defaults in its place would
+// drop every setting and name the default library, which the next connection reads as a swapped
+// library, clearing every record's library paths (decisions/262, decisions/034). A read-only run
+// keeps it in memory. A failed write is an error, never the defaults: every reader fails until the
+// folder can be written again.
+func (m *FileManager) writeBackVanishedConfigLocked() ([]byte, error) {
+	logger.Logger.Warn().Str("path", m.configPath).
+		Msg("config.json is gone while the daemon runs: writing back the settings it was running on")
+	if m.readOnly {
+		return m.lastConfig, nil
+	}
+	if err := m.writeAtomic(m.configPath, m.lastConfig); err != nil {
+		return nil, fmt.Errorf("%s is gone and the settings in memory couldn't be written back: %w", m.configPath, err)
+	}
+	return m.lastConfig, nil
+}
+
 // configParseError names the file and, when the decoder says where, the line and column: the user
 // fixes config.json in an editor.
 func configParseError(path string, data []byte, err error) error {
@@ -1249,6 +1292,9 @@ type UnreadableConfigError struct {
 	Path string
 	// Empty: the file is empty or only spaces, most likely a save cut short.
 	Empty bool
+	// Missing: there is no config.json, but the data folder holds the app's records: deleted while
+	// the daemon was stopped, not a first run (decisions/261).
+	Missing bool
 	// Line and Column of the error, 0 when the decoder doesn't say.
 	Line, Column int
 	Err          error
@@ -1256,8 +1302,10 @@ type UnreadableConfigError struct {
 
 func (e *UnreadableConfigError) Error() string {
 	switch {
+	case e.Missing:
+		return fmt.Sprintf("%s is missing, but the data folder holds the app's records: restore it from a backup, or start fresh", e.Path)
 	case e.Empty:
-		return fmt.Sprintf("%s is empty: restore it from a backup, or delete it to start over with the default settings", e.Path)
+		return fmt.Sprintf("%s is empty: restore it from a backup, or start fresh", e.Path)
 	case e.Line > 0:
 		return fmt.Sprintf("%s can't be read at line %d, column %d, fix or restore it: %v", e.Path, e.Line, e.Column, e.Err)
 	default:
@@ -1331,7 +1379,11 @@ func (m *FileManager) saveConfigsLocked(config *Config) error {
 		return fmt.Errorf("failed to marshal config: %w", err)
 	}
 
-	return m.writeAtomic(m.configPath, data)
+	if err := m.writeAtomic(m.configPath, data); err != nil {
+		return err
+	}
+	m.lastConfig = data
+	return nil
 }
 
 // The episode routines below do read-modify-write on the same table. The UI fires several of them in
@@ -1456,15 +1508,16 @@ func (m *FileManager) UpsertEpisodes(episodes []EpisodeStruct) error {
 	return m.saveEpisodesLocked(result)
 }
 
-// RekeyEpisodes moves every record whose AnimeID is a key of newIDs to the id it maps to, in one
-// save, and returns how many moved. A moved record keeps every other field and no copy stays under
-// the old id: the id is part of a record's key, so UpsertEpisodes would add the moved record beside
-// the old one (daemon.MigrateAnimeIDsToMedia, decisions/043).
-func (m *FileManager) RekeyEpisodes(newIDs map[int]int) (int, error) {
-	if len(newIDs) == 0 {
-		return 0, nil
-	}
-
+// RekeyAnimeIDs is the anime-id migration's write (daemon.MigrateAnimeIDsToMedia, decisions/043):
+// every record whose AnimeID is a key of mediaByEntry moves to the media id it maps to, that entry's
+// settings are copied to the media id, and the anime ids are marked as media ids, all in one
+// transaction (decisions/263). A failure leaves nothing moved or copied; with nothing to move, it
+// only marks. Returns how many records moved.
+//
+// A moved record keeps every other field and no copy stays under the old id: the id is part of a
+// record's key, so UpsertEpisodes would add the moved record beside the old one. The settings'
+// old keys stay: an orphan settings entry gets in no one's way.
+func (m *FileManager) RekeyAnimeIDs(mediaByEntry map[int]int) (int, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
@@ -1472,17 +1525,123 @@ func (m *FileManager) RekeyEpisodes(newIDs map[int]int) (int, error) {
 	if err != nil {
 		return 0, fmt.Errorf("failed to load existing episodes: %w", err)
 	}
+	settings, err := m.loadAllAnimeSettings()
+	if err != nil {
+		return 0, err
+	}
 	moved := 0
 	for i := range episodes {
-		if id, ok := newIDs[episodes[i].AnimeID]; ok && id != episodes[i].AnimeID {
+		if id, ok := mediaByEntry[episodes[i].AnimeID]; ok && id != episodes[i].AnimeID {
 			episodes[i].AnimeID = id
 			moved++
 		}
 	}
-	if moved == 0 {
-		return 0, nil
+	// From the settings as loaded, so a copy never feeds another (an id that is an entry and a
+	// media id), and in order, so two entries of one media copy the same way every run: the last
+	// one wins.
+	loaded := maps.Clone(settings)
+	for _, entryID := range slices.Sorted(maps.Keys(loaded)) {
+		if mediaID, ok := mediaByEntry[entryID]; ok && mediaID != entryID {
+			settings[mediaID] = loaded[entryID]
+		}
 	}
-	return moved, m.saveEpisodesLocked(episodes)
+	if err := m.saveMarkedLocked(episodes, settings); err != nil {
+		return 0, err
+	}
+	return moved, nil
+}
+
+// DropMigrationCopies deletes the records the anime-id migration of the versions before 2026-12-07
+// copied to the media id instead of moving (decisions/264): a record of a torrent under an entry id
+// of mediaByEntry whose copy under the media id is there and alike in every other field
+// (SameRecordButAnimeID). Records only: no file is touched, and the copy that stays points at the
+// same files and torrent. A chain (an id that is both an entry and a media id of mediaByEntry) is
+// left alone: the copy kept could be dropped too. The save marks the anime ids as media ids in the
+// same transaction; with nothing to drop, it only marks. Returns how many went.
+func (m *FileManager) DropMigrationCopies(mediaByEntry map[int]int) (int, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	episodes, err := m.loadSavedEpisodesLocked()
+	if err != nil {
+		return 0, fmt.Errorf("failed to load existing episodes: %w", err)
+	}
+	byKey := make(map[EpisodeKey]EpisodeStruct, len(episodes))
+	for _, ep := range episodes {
+		byKey[ep.Key()] = ep
+	}
+	isMedia := make(map[int]bool, len(mediaByEntry))
+	for _, media := range mediaByEntry {
+		isMedia[media] = true
+	}
+	kept := make([]EpisodeStruct, 0, len(episodes))
+	for _, ep := range episodes {
+		media, isEntry := mediaByEntry[ep.AnimeID]
+		_, mediaIsEntry := mediaByEntry[media]
+		inChain := isMedia[ep.AnimeID] || mediaIsEntry
+		if isEntry && media != ep.AnimeID && !inChain && ep.EpisodeHash != "" {
+			copied, found := byKey[EpisodeKey{AnimeID: media, Episode: ep.EpisodeNumber}]
+			if found && SameRecordButAnimeID(ep, copied) {
+				continue
+			}
+		}
+		kept = append(kept, ep)
+	}
+	if err := m.saveMarkedLocked(kept, nil); err != nil {
+		return 0, err
+	}
+	return len(episodes) - len(kept), nil
+}
+
+// SameRecordButAnimeID reports whether a and b are one record copied under two anime ids: every
+// other field alike, as saved (decisions/264).
+func SameRecordButAnimeID(a, b EpisodeStruct) bool {
+	a.AnimeID, b.AnimeID = 0, 0
+	ja, errA := json.Marshal(a)
+	jb, errB := json.Marshal(b)
+	return errA == nil && errB == nil && string(ja) == string(jb)
+}
+
+// AnimeIDsAreMediaIDs reports the mark RekeyAnimeIDs and DropMigrationCopies save with the records:
+// every saved anime id is a media id. It is what the migration trusts, not config.json's
+// anime_ids_are_media_ids, which a fresh start or a hand edit can lose (decisions/263).
+func (m *FileManager) AnimeIDsAreMediaIDs() (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	mark, err := state.LoadDoc[animeIDMark](m.animeIDs)
+	if err != nil {
+		return false, fmt.Errorf("failed to read the anime id mark: %w", err)
+	}
+	return mark.MediaIDs, nil
+}
+
+// saveMarkedLocked saves episodes, settings when not nil, and the mark that their anime ids are
+// media ids, in one transaction: none is ever read without the others (decisions/263). Must be
+// called with m.mu held.
+func (m *FileManager) saveMarkedLocked(episodes []EpisodeStruct, settings map[int]AnimeSettings) error {
+	rows, err := state.Encode(episodes, episodeRowKey)
+	if err != nil {
+		return fmt.Errorf("failed to serialize episodes: %w", err)
+	}
+	mark, err := json.Marshal(animeIDMark{MediaIDs: true})
+	if err != nil {
+		return fmt.Errorf("failed to serialize the anime id mark: %w", err)
+	}
+	saves := []state.TableRows{
+		{Table: m.episodes, Rows: rows},
+		{Table: m.animeIDs, Rows: []state.Row{{Key: "", Body: mark}}},
+	}
+	if settings != nil {
+		settingsRows, err := state.EncodeMap(settings, state.IntKey)
+		if err != nil {
+			return fmt.Errorf("failed to marshal anime settings: %w", err)
+		}
+		saves = append(saves, state.TableRows{Table: m.animeSettings, Rows: settingsRows})
+	}
+	if err := state.SaveTogether(saves...); err != nil {
+		return fmt.Errorf("failed to write episodes: %w", err)
+	}
+	return nil
 }
 
 // saveEpisodesLocked saves episodes, one row each. Must be called with m.mu held.

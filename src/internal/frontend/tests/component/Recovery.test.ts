@@ -55,4 +55,10 @@ describe('recovery page', () => {
     await fireEvent.click(Array.from(dialog.querySelectorAll('button')).find((b) => /^start fresh$/i.test(b.textContent?.trim() ?? ''))!)
     await waitFor(() => expect(backups.chooseRecovery).toHaveBeenCalledWith('fresh', undefined))
   })
+
+  it('says when the settings file is missing rather than broken', () => {
+    render(Recovery, { status: { active: true, path: '/data/config.json', missing: true, backups: [backup] } })
+    expect(screen.getByText(/settings file is missing/i)).toBeTruthy()
+    expect(screen.getByText(/deleted while the app was stopped/i)).toBeTruthy()
+  })
 })

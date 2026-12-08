@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"context"
 	"io"
 	"net/http"
 	"path/filepath"
@@ -157,7 +158,7 @@ func TestAcceptHeld_DownloadsAndLearnsAlias(t *testing.T) {
 	}))
 	fm := &acceptFM{settings: map[int]files.AnimeSettings{}}
 
-	records, alias, err := AcceptHeld(fm, torrents.NewFakeBackend(), limitsConfig(), "97771-5")
+	records, alias, err := AcceptHeld(context.Background(), fm, torrents.NewFakeBackend(), limitsConfig(), "97771-5")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -190,7 +191,7 @@ func TestAcceptHeld_PackMappedLikeThePass(t *testing.T) {
 	}))
 	fm := &acceptFM{settings: map[int]files.AnimeSettings{}}
 
-	records, _, err := AcceptHeld(fm, torrents.NewFakeBackend(), limitsConfig(), "97772-7")
+	records, _, err := AcceptHeld(context.Background(), fm, torrents.NewFakeBackend(), limitsConfig(), "97772-7")
 	if err != nil {
 		t.Fatal(err)
 	}

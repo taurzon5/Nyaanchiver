@@ -169,6 +169,45 @@ func TestHandleAnimeEpisodes_ListsEpisodesOutsideTheAniListWindow(t *testing.T) 
 	}
 }
 
+// A movie AniList lists no episode for (in theaters: no total, no airing node) shows its episode 1,
+// aired, the one the check downloads it as (decisions/242): without it the page has no row to show
+// the movie downloaded on, or to click.
+func TestHandleAnimeEpisodes_ListsTheEpisodeOfAMovieAniListListsNoneFor(t *testing.T) {
+	const body = `{"data":{"Page":{"mediaList":[{
+		"id": 1, "status": "CURRENT", "progress": 0, "customLists": {},
+		"media": {
+			"id": 21, "episodes": null, "format": "MOVIE", "status": "RELEASING",
+			"title": {"english": "Theater Movie", "romaji": "Theater Movie"},
+			"synonyms": [], "relations": {"edges": []}, "coverImage": {"large": "", "medium": ""},
+			"airingSchedule": {"nodes": []}
+		}
+	}]}}}`
+	defer anilist.MockAniListDo(func(_ *http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
+	})()
+
+	fm := &mockFileManager{episodes: []files.EpisodeStruct{{AnimeID: 21, EpisodeNumber: 1, EpisodeHash: "0123456789abcdef0123456789abcdef01234567", IsBatch: true, DownloadDate: time.Now()}}}
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/animes/21/episodes", nil)
+	req.SetPathValue("id", "21")
+	w := httptest.NewRecorder()
+	handleAnimeEpisodes(&Server{FileManager: fm})(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("want 200, got %d (%s)", w.Code, w.Body.String())
+	}
+	var response struct {
+		Data AnimeDetailResponse `json:"data"`
+	}
+	if err := json.NewDecoder(w.Body).Decode(&response); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if len(response.Data.Episodes) != 1 {
+		t.Fatalf("want the movie's episode 1, got %+v", response.Data.Episodes)
+	}
+	if ep := response.Data.Episodes[0]; ep.EpisodeNumber != 1 || !ep.IsAired || !ep.IsDownloaded {
+		t.Errorf("episode = %+v, want episode 1, aired and downloaded", ep)
+	}
+}
+
 // The pack range reaches the screen from the saved record, not from min/max of listed episodes:
 // with 5 watched, a pack 01-11 only has records for 6..11 and min/max would lie. Omitted
 // (omitempty) for a standalone episode, which has no range.

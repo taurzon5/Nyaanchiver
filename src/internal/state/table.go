@@ -286,17 +286,55 @@ type storedRow struct {
 // A key that repeats in rows (records from before their ids were unique) gets "#2", "#3"… so no
 // record is lost.
 func (t *Table) Save(rows []Row) error {
-	db, err := t.ready()
-	if err != nil {
-		return err
+	return SaveTogether(TableRows{Table: t, Rows: rows})
+}
+
+// TableRows is one table's part of a SaveTogether.
+type TableRows struct {
+	Table *Table
+	Rows  []Row
+}
+
+// SaveTogether is Save for several tables of one database in one transaction: afterwards every
+// table holds its rows, or none changed. For records and a mark saying what they are, which must
+// never be read apart (the anime-id migration's moved records and its mark, decisions/263).
+func SaveTogether(saves ...TableRows) error {
+	if len(saves) == 0 {
+		return nil
 	}
-	rows = uniqueKeys(rows)
+	names := make([]string, len(saves))
+	var db *DB
+	for i, s := range saves {
+		names[i] = s.Table.name
+		got, err := s.Table.ready()
+		if err != nil {
+			return err
+		}
+		if db != nil && got != db {
+			return fmt.Errorf("%s and %s are not in one database", names[0], names[i])
+		}
+		db = got
+	}
+	what := strings.Join(names, ", ")
 	tx, err := db.sql.Begin()
 	if err != nil {
-		return fmt.Errorf("failed to write %s: %w", t.name, err)
+		return fmt.Errorf("failed to write %s: %w", what, err)
 	}
 	defer func() { _ = tx.Rollback() }()
+	for _, s := range saves {
+		if err := s.Table.saveIn(tx, s.Rows); err != nil {
+			return err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("failed to write %s: %w", what, err)
+	}
+	return nil
+}
 
+// saveIn is Save's work inside tx.
+func (t *Table) saveIn(tx *sql.Tx, rows []Row) error {
+	rows = uniqueKeys(rows)
 	existing, err := t.storedRows(tx)
 	if err != nil {
 		return err
@@ -332,9 +370,6 @@ func (t *Table) Save(rows []Row) error {
 		if _, err := tx.Exec(`DELETE FROM `+quote(t.name)+` WHERE key = ?`, k); err != nil {
 			return fmt.Errorf("failed to write %s: %w", t.name, err)
 		}
-	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("failed to write %s: %w", t.name, err)
 	}
 	return nil
 }

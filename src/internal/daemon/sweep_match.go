@@ -199,10 +199,11 @@ func earliest(a, b time.Time) time.Time {
 // 300-seeder releases sat outside it. Such an episode is left missing, and the search queue
 // searches it online. Only the episodes after the watched ones count. While the anime has such an
 // episode, no pack or movie is taken from the store either: the online search sees every one (a
-// movie has no airing date, so it always goes online).
+// movie has no airing date, so it always goes online; EpisodeList gives one AniList lists no
+// episode for its episode 1, decisions/242).
 func withinStoredWindow(s nyaaSearcher, anime anilist.MediaList, from time.Time) nyaaSearcher {
 	old := map[int]bool{}
-	for _, n := range anilist.EpisodeList(anime, firstEpisodeToConsider(anime, nil)) {
+	for _, n := range EpisodeList(anime, firstEpisodeToConsider(anime, nil)) {
 		if n.AiringAt <= 0 || from.IsZero() || time.Unix(n.AiringAt, 0).Before(from) {
 			old[n.Episode] = true
 		}

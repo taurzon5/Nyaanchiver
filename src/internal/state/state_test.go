@@ -183,6 +183,39 @@ func TestSaveIsOneTransaction(t *testing.T) {
 	}
 }
 
+// Two tables saved together change together: a row the second refuses leaves the first as it was
+// (decisions/263).
+func TestSaveTogetherIsOneTransaction(t *testing.T) {
+	dir := t.TempDir()
+	records := ForFile(filepath.Join(dir, "records.json"), Map, nil)
+	mark := ForFile(filepath.Join(dir, "mark.json"), Doc, nil)
+	if err := SaveTogether(TableRows{records, rowsOf("a", `1`)}, TableRows{mark, rowsOf("", `{"n":1}`)}); err != nil {
+		t.Fatal(err)
+	}
+	db, _ := mark.ready()
+	if _, err := db.sql.Exec(`CREATE TRIGGER refuse_mark BEFORE UPDATE ON mark WHEN NEW.body = '"bad"'
+		BEGIN SELECT RAISE(ABORT, 'refused'); END`); err != nil {
+		t.Fatal(err)
+	}
+	if err := SaveTogether(TableRows{records, rowsOf("a", `2`, "b", `3`)}, TableRows{mark, rowsOf("", `"bad"`)}); err == nil {
+		t.Fatal("a save the second table refused succeeded")
+	}
+	if got, _ := records.Rows(); keysOf(got) != "a=1" {
+		t.Errorf("the first table after a refused save together = %s; want a=1", keysOf(got))
+	}
+	if body, _ := mark.Doc(); string(body) != `{"n":1}` {
+		t.Errorf("the mark after a refused save together = %s", body)
+	}
+
+	elsewhere := ForFile(filepath.Join(t.TempDir(), "other.json"), Map, nil)
+	if err := SaveTogether(TableRows{records, rowsOf("a", `5`)}, TableRows{elsewhere, rowsOf("x", `1`)}); err == nil {
+		t.Error("tables of two databases were saved together")
+	}
+	if got, _ := records.Rows(); keysOf(got) != "a=1" {
+		t.Errorf("a save together across two databases wrote %s", keysOf(got))
+	}
+}
+
 func TestDocIsOneRow(t *testing.T) {
 	tbl := ForFile(filepath.Join(t.TempDir(), "doc.json"), Doc, nil)
 	if body, err := tbl.Doc(); body != nil || err != nil {

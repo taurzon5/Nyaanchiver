@@ -20,7 +20,7 @@ The sources are independent, but **stacking is wrong**: if the backend does not 
 
 **One** is shown, the highest precedence.
 
-**The WebSocket banner of `routes/Downloads.svelte` stays where it is.** It talks about that screen — progress there is pushed over WS and goes stale without it — while `SystemBanner` talks about the whole app. Consolidating them would require moving ownership of `WebSocketClient` to `AppShell` (today instantiated in `Status` and `Downloads`), which is a refactor of another subject. Absence of the daemon is already covered by the `unreachable` state, which comes from HTTP.
+**The WebSocket banner of `routes/Downloads.svelte` stays where it is.** It talks about that screen — progress there is pushed over WS and goes stale without it — while `SystemBanner` talks about the whole app. `AppShell` now owns the one WebSocket (`lib/websocket/shared.ts`, opened on mount, decisions/258), so consolidating them is no longer blocked by who owns the socket; it stays a separate change: the Downloads banner is about that screen going stale. Absence of the daemon is already covered by the `unreachable` state, which comes from HTTP.
 
 **The report button only appears on our bug** — backend 5xx, and AniList 400 (schema changed, no wait resolves it). A 429 or an outage is not a bug: a report button there only generates an issue that closes with "it's AniList", and trains the user to ignore the button when it matters.
 

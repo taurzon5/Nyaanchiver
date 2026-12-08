@@ -3,6 +3,7 @@ package daemon
 import (
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/taurzon5/Nyaanchiver/src/internal/anilist"
 	"github.com/taurzon5/Nyaanchiver/src/internal/files"
@@ -66,6 +67,24 @@ func TestMovie_WatchedIsNotDownloaded(t *testing.T) {
 	}
 }
 
+// A new movie AniList lists no episode for takes nothing from the stored sweeps in its local look,
+// like any movie: it has no airing date, so its releases may predate the store and it goes online
+// (decisions/194, decisions/242). Its episode 1 stays missing for the search queue.
+func TestMovie_WithNoEpisodeOnAniListIsLeftForTheOnlineSearch(t *testing.T) {
+	anime := animeWithEpisodes(0, anilist.MediaStatusReleasing, false, anilist.MediaFormatMovie)
+	stored := searcherFor(nil, nil, nil, []nyaa.TorrentResult{{Name: "late movie re-upload", MagnetLink: fakeMagnet(9008)}})
+	searcher := withinStoredWindow(stored, anime, time.Now().Add(-30*24*time.Hour))
+
+	result := processAnimeEpisodes(limitsConfig(), torrents.NewFakeBackend(), anime, nil, nil, nil, map[files.EpisodeKey]bool{}, searcher, nil, shokoOwned{})
+
+	if len(result.newEpisodes) != 0 {
+		t.Errorf("a new movie took a release from the store: %+v", result.newEpisodes)
+	}
+	if !slices.Contains(result.missing, 1) {
+		t.Errorf("the movie's episode 1 must stay missing for the search queue, missing=%v", result.missing)
+	}
+}
+
 // A movie AniList lists no episode for (in theaters: no total, no airing node) downloads once as
 // episode 1, and the next pass checks that episode instead of downloading it again or leaving its
 // record for the off-list cleanup.
@@ -86,5 +105,27 @@ func TestMovie_WithNoEpisodeOnAniListDownloadsOnce(t *testing.T) {
 	key := files.EpisodeKey{AnimeID: anime.Media.Id, Episode: 1}
 	if !slices.Contains(second.checkedEpisodes, key) {
 		t.Errorf("the movie's episode must be checked, or the off-list cleanup deletes it: checked %v", second.checkedEpisodes)
+	}
+}
+
+const mediaForTheaterMovie601 = `{"data": {"Media": {
+	"id": 601, "format": "MOVIE", "status": "RELEASING", "episodes": null,
+	"title": {"english": "Theater Movie", "romaji": "Theater Movie"},
+	"synonyms": [], "relations": {"edges": []},
+	"coverImage": {"large": "", "medium": ""},
+	"airingSchedule": {"nodes": []}
+}}}`
+
+// The anime page shows a movie AniList lists no episode for as episode 1 (decisions/242), and that
+// row's buttons find it: a magnet given for it is recorded as episode 1 instead of "not found".
+func TestMovie_WithNoEpisodeOnAniListTakesAMagnetForItsEpisode(t *testing.T) {
+	defer mockAniListRouter(t, emptyAniListPage, mediaForTheaterMovie601)()
+
+	ep, err := ManualDownloadEpisodeWithMagnet(&mockFileManagerForEpisodes{}, torrents.NewFakeBackend(), 601, 1, fakeMagnet(9009), standaloneTestConfig(), PickedRelease{})
+	if err != nil {
+		t.Fatalf("episode 1 of the movie: %v", err)
+	}
+	if ep.EpisodeNumber != 1 || ep.EpisodeHash == "" {
+		t.Errorf("record = %+v, want episode 1 with its torrent", ep)
 	}
 }

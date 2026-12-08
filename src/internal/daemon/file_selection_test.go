@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -62,7 +63,7 @@ func TestDownloadStandaloneAnimeWithMagnet_FileChoice(t *testing.T) {
 	backend := torrents.NewFakeBackend()
 	lib := t.TempDir()
 	backend.LibraryRoot = lib
-	n, err := DownloadStandaloneAnimeWithMagnet(fm, backend, qbitConfig(lib), 700, standaloneMagnet, picked)
+	n, err := DownloadStandaloneAnimeWithMagnet(context.Background(), fm, backend, qbitConfig(lib), 700, standaloneMagnet, picked)
 	if err != nil {
 		t.Fatalf("DownloadStandaloneAnimeWithMagnet: %v", err)
 	}

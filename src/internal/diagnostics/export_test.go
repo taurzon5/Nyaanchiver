@@ -106,6 +106,31 @@ func keys(m map[string]string) []string {
 	return out
 }
 
+// A daemon.log line longer than any scanner buffer (a stack trace, a response body) is exported
+// whole, and the lines after it are not lost.
+func TestExportLogs_KeepsTheLinesAfterOneLongerThanFourMiB(t *testing.T) {
+	dir := t.TempDir()
+	longMessage := strings.Repeat("x", 5<<20)
+	daemonLog := `{"level":"info","message":"before"}` + "\n" +
+		`{"level":"error","message":"` + longMessage + `"}` + "\n" +
+		`{"level":"info","message":"after"}` + "\n"
+	if err := os.WriteFile(filepath.Join(dir, "daemon.log"), []byte(daemonLog), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	var buf bytes.Buffer
+	if err := ExportLogs(dir, ExportOptions{Titles: true}, &buf); err != nil {
+		t.Fatal(err)
+	}
+	exported := readZip(t, buf.Bytes())["logs/daemon.log"]
+	if !strings.Contains(exported, `"message":"after"`) {
+		t.Errorf("the line after the long one is missing (%d bytes exported)", len(exported))
+	}
+	if !strings.Contains(exported, longMessage) {
+		t.Error("the long line is not exported whole")
+	}
+}
+
 func TestParseSince(t *testing.T) {
 	for in, want := range map[string]time.Duration{"": 0, "0": 0, "24h": 24 * time.Hour, "90m": 90 * time.Minute, "7d": 7 * 24 * time.Hour} {
 		if got, err := ParseSince(in); err != nil || got != want {

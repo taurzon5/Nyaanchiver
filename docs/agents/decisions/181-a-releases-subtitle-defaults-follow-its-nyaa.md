@@ -39,8 +39,8 @@ procurement spec).
 - **Bare names only in Non-English.** There a language named alone is the translation; in the
   other categories "Italian" can be a dub or a title word. A name right before "dub" or "audio"
   is the audio everywhere. The August spec's pt-br and es-la aliases stay substring markers, as
-  that spec chose them, so "Spanish Dub" still reads as es-la subtitles: a known false positive
-  left for the filters' pass over the vocabulary.
+  that spec chose them, so "Spanish Dub" still reads as es-la subtitles: a known false positive.
+  Asked on 2026-12-07 whether to fix it, the user chose to leave it: don't reopen it unasked.
 - **Codes need "sub".** Short codes read only glued to or next to "sub" ("subITA", "GER-Sub").
   Codes that are words or tags are left out: "no" ("No Subs" is a raw), "hi" (hearing impaired),
   "fin" ("TV 01-26 Fin"), "it", "id".

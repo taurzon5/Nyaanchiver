@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/taurzon5/Nyaanchiver/src/internal/api"
@@ -32,9 +33,10 @@ func stateSnapshotter(dataDir string) backup.Snapshotter {
 }
 
 // volatileTables change without the user doing anything (the AniList cache, Nyaa's stored sweeps
-// and file lists, the search queue's counters, the job queue, what the alerts said): a backup's
-// fingerprint leaves them out, or nearly every day would count as a change (decisions/261).
-var volatileTables = []string{"anilist_cache", "sweeps", "nyaa_files", "search_queue", "pending_jobs", "notification_state"}
+// and file lists, the found files' Nyaa candidates, the search queue's counters, the job queue,
+// what the alerts said): a backup's fingerprint leaves them out, or nearly every day would count as
+// a change (decisions/261).
+var volatileTables = []string{"anilist_cache", "sweeps", "nyaa_files", "found_candidates", "search_queue", "pending_jobs", "notification_state"}
 
 // stateHasher sums the records for the backup fingerprint, caches left out.
 func stateHasher(dataDir string) func() (string, error) {
@@ -45,6 +47,16 @@ func stateHasher(dataDir string) func() (string, error) {
 		}
 		return db.ContentHash(volatileTables)
 	}
+}
+
+// missingConfigWithRecords says whether the data folder has the app's records (state.db) but no
+// config.json: a settings file deleted while the daemon was stopped, not a first run.
+func missingConfigWithRecords(dataDir string) bool {
+	if _, err := os.Stat(filepath.Join(dataDir, backup.PartConfig)); err == nil {
+		return false
+	}
+	_, err := os.Stat(filepath.Join(dataDir, state.FileName))
+	return err == nil
 }
 
 // backupSettingsFromFile reads only the backup_* fields of config.json, before LoadConfigs runs its

@@ -249,6 +249,28 @@ func TestObserveOPED_QueuesTheDueAnimeOnly(t *testing.T) {
 	}
 }
 
+// A check that couldn't read every list keeps the OP/ED entry of an anime it didn't see: a failed
+// account's anime are missing from it, not gone (decisions/043).
+func TestObserveOPED_IncompleteCheckKeepsAnUnseenAnimesEntry(t *testing.T) {
+	_, sq := withOPEDStores(t)
+	if _, err := sq.Update(func(st *files.SearchQueueState) {
+		st.Entries = []files.SearchQueueEntry{{MediaID: 6, Reason: files.SearchReasonOPED}}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	backend := torrents.NewFakeBackend()
+	observeOPED(&files.Config{}, backend, nil, false, nil, time.Now())
+	st, _ := sq.Load()
+	if len(st.Entries) != 1 || st.Entries[0].MediaID != 6 {
+		t.Errorf("entries after an incomplete check: %+v; want anime 6 kept", st.Entries)
+	}
+	observeOPED(&files.Config{}, backend, nil, true, nil, time.Now())
+	st, _ = sq.Load()
+	if len(st.Entries) != 0 {
+		t.Errorf("entries after a complete check: %+v; want anime 6 gone", st.Entries)
+	}
+}
+
 // The check's own observation of an anime with nothing missing drops its episode entry only.
 func TestObserveQueue_LeavesTheOPEDEntryAlone(t *testing.T) {
 	_, sq := withOPEDStores(t)

@@ -300,6 +300,9 @@ type malMangaEntry struct {
 	Chapters int
 }
 
+// fetchMALMangaList reads the whole manga list as fetchMALList reads the anime one: every page until
+// a short one, all or nothing, and an error past maxMALListPages so the caller serves its stale copy
+// (decisions/118).
 func fetchMALMangaList(user string) ([]malMangaEntry, error) {
 	type item struct {
 		MangaID         int `json:"manga_id"`
@@ -309,7 +312,11 @@ func fetchMALMangaList(user string) ([]malMangaEntry, error) {
 		IsRereading     any `json:"is_rereading"`
 	}
 	var entries []malMangaEntry
-	for offset := 0; ; offset += malPageSize {
+	for pagesRead := 0; ; pagesRead++ {
+		if pagesRead == maxMALListPages {
+			return nil, fmt.Errorf("myanimelist: manga list of %q still has more pages after %d pages", user, maxMALListPages)
+		}
+		offset := pagesRead * malPageSize
 		req, err := http.NewRequest(http.MethodGet, fmt.Sprintf(malMangaListURL, url.PathEscape(user), offset), nil)
 		if err != nil {
 			return nil, fmt.Errorf("error creating MAL request: %w", err)

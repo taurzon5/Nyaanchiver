@@ -57,8 +57,8 @@ When one is made:
   since the newest backup ([#225](225-the-app-writes-to-disk-only-what-it-needs-to-run.md)).
   The check is a fingerprint: the two small files' bytes and the records' sum
   (`state.DB.ContentHash`), which leaves out the tables that change on their own (`volatileTables`:
-  the AniList cache rewritten daily by #225, Nyaa's sweeps and file lists, the search queue's
-  counters, the job queue, the alerts' memory). With the database's mtime instead, that daily cache
+  the AniList cache rewritten daily by #225, Nyaa's sweeps and file lists, the found files'
+  candidates, the search queue's counters, the job queue, the alerts' memory). With the database's mtime instead, that daily cache
   write made nearly every day a backup. The sum is read only once the interval has passed.
 - **Before a new version's first run,** before `LoadConfigs` and the records' migrations run, even
   with scheduled backups off: one per version, and the migrations are what a backup is most often
@@ -76,7 +76,9 @@ How a restore works:
 - **Settings only, while running:** every reader of the settings reads the file anew. A safety
   backup comes first, a copy of the current file is kept as `config.json.replaced-<time>`, and the
   new file replaces it in one rename. config.json is never missing for an instant: a reader in
-  between would write the defaults over it (#254).
+  between would write a file of its own there, the defaults before
+  [#262](262-a-configjson-that-vanishes-while-the-daemon-runs.md) and the settings it last read
+  since, and could undo the restore.
 - **The login and the records need the daemon stopped:** it holds `auth.json` in memory and
   state.db open. So that restore is the CLI's (`backup restore`), which takes the data folder's lock
   for the whole restore ([#255](255-one-daemon-per-data-folder-the-daemon-holds.md)), after asking
@@ -128,3 +130,14 @@ Config saves:
 - **Deleting a replaced or broken file instead of setting it aside.**
 - **Leaving `backup-location` out:** with a custom folder, the recovery page would find no backups
   exactly when they're needed.
+
+**Amendment (2026-12-07, a config.json deleted while the daemon was stopped):** no config.json
+next to an existing state.db is not a first run: the defaults would put the library at `~/Animes`
+and could clear every record's library paths. The daemon opens the recovery page with "missing"
+(`missingConfigWithRecords`, `UnreadableConfigError.Missing`), the same two ways out. Start fresh
+next to records also writes `anime_ids_are_media_ids: true`, so the migration from entry ids never
+runs again on media ids ([#263](263-the-anime-id-migration-is-marked-done-in-statedb.md)). Pinned by `TestMissingConfigWithRecords`,
+`TestRecovery_MissingConfig`, `TestRecovery_StartFreshKeepsTheMediaIDMarkWithRecords`.
+
+**Amendment (see [#271](271-an-animes-found-file-candidates-live-in-the-found.md)):** the found
+files' candidates (`found_candidates`) are a cache too, and among `volatileTables`.

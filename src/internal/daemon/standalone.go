@@ -193,7 +193,14 @@ func DownloadStandaloneAnime(ctx context.Context, fm FileManagerInterface, backe
 // cannot leave a tracked id with nothing to download. An unknown pack range writes no episode
 // records (decisions/084), and neither does an episode whose every file the user unticked
 // (decisions/165).
-func DownloadStandaloneAnimeWithMagnet(fm FileManagerInterface, backend torrents.TorrentBackend, configs *files.Config, mediaID int, magnet string, picked PickedRelease) (int, error) {
+//
+// It waits for a running check while ctx lives, as DownloadStandaloneAnime does (decisions/243).
+func DownloadStandaloneAnimeWithMagnet(ctx context.Context, fm FileManagerInterface, backend torrents.TorrentBackend, configs *files.Config, mediaID int, magnet string, picked PickedRelease) (int, error) {
+	unlock, ok := holdCheckLock(ctx)
+	if !ok {
+		return 0, ctx.Err()
+	}
+	defer unlock()
 	if _, err := backend.Ensure(configs.CompletedAnimePath); err != nil {
 		return 0, err
 	}

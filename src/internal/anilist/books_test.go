@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 // A title read through the books side never lands in the anime caches: the anime by-id cache would
@@ -133,6 +134,63 @@ func TestGetMALReadingList(t *testing.T) {
 		if strings.Contains(s, "MapMALMangaIDs") && strings.Contains(s, "2]") {
 			t.Errorf("mapped a title outside the statuses: %s", s)
 		}
+	}
+}
+
+// A MAL manga list that keeps sending full pages stops at the page cap with an error, and the reading
+// list falls back to its stale copy, as the anime list does (decisions/118).
+func TestGetMALReadingList_EndlessPagesFailAtTheCap(t *testing.T) {
+	fullPage := make([]string, malPageSize)
+	for i := range fullPage {
+		fullPage[i] = `{"manga_id":` + strconv.Itoa(i+1) + `,"status":1,"num_read_volumes":0,"num_read_chapters":0,"is_rereading":0}`
+	}
+	endless, malCalls := false, 0
+	restore := MockAniListDo(func(req *http.Request) (*http.Response, error) {
+		var payload string
+		var body []byte
+		if req.Body != nil {
+			body, _ = io.ReadAll(req.Body)
+		}
+		switch {
+		case strings.Contains(req.URL.Host, "myanimelist") && endless:
+			malCalls++
+			if malCalls > maxMALListPages+5 {
+				t.Fatalf("still fetching MAL pages after %d", malCalls)
+			}
+			payload = "[" + strings.Join(fullPage, ",") + "]"
+		case strings.Contains(req.URL.Host, "myanimelist"):
+			payload = `[{"manga_id":1,"status":1,"num_read_volumes":2,"num_read_chapters":15,"is_rereading":0}]`
+		case endless:
+			t.Errorf("the endless list reached AniList: %s", body)
+		case strings.Contains(string(body), "MapMALMangaIDs"):
+			payload = `{"data":{"Page":{"media":[{"id":30001,"idMal":1}]}}}`
+		default:
+			payload = `{"data":{"Page":{"media":[{"id":30001,"status":"FINISHED","format":"NOVEL","title":{"romaji":"Mapped Novel"},"synonyms":[],"volumes":5}]}}}`
+		}
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(payload))}, nil
+	})
+	t.Cleanup(restore)
+
+	statuses := []string{"CURRENT"}
+	if _, err := GetMALReadingList("malreader", statuses); err != nil {
+		t.Fatalf("the first read had to succeed: %v", err)
+	}
+	key := readingListKey("mal", "malreader", statuses)
+	stored, _ := readingListCache.getStale(key)
+	readingListCache.set(key, stored, -time.Second)
+	malMangaListCache.clear()
+	endless = true
+
+	list, err := GetMALReadingList("malreader", statuses)
+	if !errors.Is(err, ErrFromCache) || len(list) != 1 || list[0].Media.Id != 30001 {
+		t.Fatalf("past the cap = %+v, %v; want the stale list and ErrFromCache", list, err)
+	}
+	if malCalls != maxMALListPages {
+		t.Fatalf("want %d MAL pages fetched, got %d", maxMALListPages, malCalls)
+	}
+	malCalls = 0
+	if _, err := GetMALReadingList("fresh", statuses); err == nil || errors.Is(err, ErrFromCache) {
+		t.Fatalf("no stale copy: want a plain error at the page cap, got %v", err)
 	}
 }
 

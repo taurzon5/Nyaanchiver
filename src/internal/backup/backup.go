@@ -517,8 +517,9 @@ func (m *Manager) SetAside(name, label string) (string, error) {
 
 // RestoreConfig puts the backup's config.json in place, keeping a copy of the current one as
 // config.json.<label>-<time>. The new file replaces the old in one rename, so config.json is never
-// missing: a reader in between would write the defaults (decisions/254). Safe while the daemon
-// runs: every reader of the settings reads the file anew.
+// missing: a reader in between would write back the settings it last read (decisions/262),
+// undoing a restore that came first. Safe while the daemon runs: every reader of the settings reads
+// the file anew.
 func (m *Manager) RestoreConfig(b Info, label string) error {
 	data, err := ReadPart(b.Path(), PartConfig)
 	if err != nil {
