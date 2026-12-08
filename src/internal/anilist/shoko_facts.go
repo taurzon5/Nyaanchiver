@@ -102,6 +102,54 @@ func EpisodesOfMALIDs(malIDs []int, priority Priority) (map[int]int, error) {
 	return out, nil
 }
 
+// MALAnime is an AniList anime as its MAL id reaches it: the Shoko match's bridge read backwards,
+// for a found file Shoko recognized (decisions/270).
+type MALAnime struct {
+	ID       int
+	Episodes int
+	Title    Title
+}
+
+// AnimeOfMALIDs returns, for each MAL id AniList knows, the AniList anime listing it, 50 ids per
+// query: one as a rule, more when AniList lists a MAL id twice, which the caller reads as unknown.
+// Not cached: a found-files scan asks once, and only with Shoko in use (decisions/147's rule for
+// the Shoko queries).
+func AnimeOfMALIDs(malIDs []int, priority Priority) (map[int][]MALAnime, error) {
+	type response struct {
+		Data struct {
+			Page struct {
+				Media []struct {
+					Id       int   `json:"id"`
+					IdMal    int   `json:"idMal"`
+					Episodes int   `json:"episodes"`
+					Title    Title `json:"title"`
+				} `json:"media"`
+			} `json:"Page"`
+		} `json:"data"`
+	}
+	query := `
+		query FoundMALAnime($ids: [Int]) {
+			Page(perPage: ` + strconv.Itoa(anilistMaxPerPage) + `) {
+				media(idMal_in: $ids, type: ANIME) { id idMal episodes title { romaji english native } }
+			}
+		}
+	`
+	out := map[int][]MALAnime{}
+	for start := 0; start < len(malIDs); start += anilistMaxPerPage {
+		chunk := malIDs[start:min(start+anilistMaxPerPage, len(malIDs))]
+		resp, err := sendAnilistRequest[response](query, RequestVariables{"ids": chunk}, priority)
+		if err != nil {
+			return out, err
+		}
+		for _, m := range resp.Data.Page.Media {
+			if m.IdMal > 0 {
+				out[m.IdMal] = append(out[m.IdMal], MALAnime{ID: m.Id, Episodes: m.Episodes, Title: m.Title})
+			}
+		}
+	}
+	return out, nil
+}
+
 type malFactsResponse struct {
 	Data struct {
 		Page struct {

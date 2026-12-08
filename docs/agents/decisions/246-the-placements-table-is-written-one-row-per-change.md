@@ -54,3 +54,8 @@ placements would be lost from memory, and the import error is cached for the pro
 sweeping staging folders by "no torrent in qBittorrent" instead of skipping the sweep (a Kept
 partial download waiting for its re-add has no torrent either); making `FinalizePlacement` write
 the copy it read.
+
+**Amendment (see [#271](271-an-animes-found-file-candidates-live-in-the-found.md)):** the
+placements store is no longer the only map store written one row per change: `found_candidates`
+writes one anime's row (`Put`) or drops it (`Delete`), so it never rewrites a row that didn't
+change and a table it couldn't read is never wiped.

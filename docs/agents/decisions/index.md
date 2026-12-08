@@ -251,3 +251,6 @@ do not edit by hand.
 - [**#263** — The anime-id migration is marked done in state.db, in the same transaction as the records it moved, and config.json's field is only a copy](263-the-anime-id-migration-is-marked-done-in-statedb.md)
 - [**#264** — The faulty anime-id migration's copies are dropped once, only when AniList proves them, and never with a file](264-the-faulty-anime-id-migrations-copies-are-dropped.md)
 - [**#265** — A series folder's bare-numbered file is a volume only when every bare number fits AniList's volume count and the file is volume-sized](265-a-series-folders-bare-numbered-file-is-a-volume.md)
+- [**#269** — The found files' search ignores the download limits, and adopting a pack over the ceiling needs no OK](269-the-found-files-search-ignores-the-download-limits.md)
+- [**#270** — A found file Shoko recognized takes its anime from Shoko, mapped back to AniList by the Shoko match's own rules](270-a-found-file-shoko-recognized-takes-its-anime-from.md)
+- [**#271** — An anime's found-file candidates live in the found_candidates table, written only when the list changes](271-an-animes-found-file-candidates-live-in-the-found.md)

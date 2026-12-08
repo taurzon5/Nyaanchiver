@@ -82,3 +82,7 @@ backup of the import, and the way back for a downgrade); importing when the tabl
 placements store writes the one row a change touched (`Put`/`Delete`), not its whole map: a store
 that could not read its table starts empty, and a whole-map save from there deleted every row it
 could not read, at every start while an old `placements.json` failed to import.
+
+**Amendment (see [#271](271-an-animes-found-file-candidates-live-in-the-found.md)):** the
+`found_candidates` table is a second store written one row per change (`Put`/`Delete`), like
+placements.

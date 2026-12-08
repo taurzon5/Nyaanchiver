@@ -119,6 +119,7 @@ and keep their order in `pos`, and a store that was one object is one row under 
 | `filters` | `files.NewFilterStore` | filter id (list) | The **filters** (set in `main.go` with `daemon.SetFilterStore`): each filter's lists, priority, kinds, "when the name doesn't say" mode and fields ([decisions/200](decisions/200-a-release-is-taken-by-the-highest-priority-filter.md)) |
 | `nyaa_files` | `nyaa.SetFileListCacheDir` | Nyaa id | Each torrent file list read from Nyaa, kept forever ([decisions/163](decisions/163-a-megapack-is-a-torrent-whose-files-map-onto-two.md)) |
 | `found_files` | `files.NewFoundStore` | the entry's id (list) | The video files the user scanned for matching (set in `main.go` with `daemon.SetFoundStore`): each one's anime, state (`no_anime`, `waiting`, `unmatched`, `failed`, `adopted`), reason and matched torrent. Forgetting an entry never touches the file ([decisions/215](decisions/215-a-file-already-on-disk-is-tied-to-its-nyaa.md)) |
+| `found_candidates` | `files.NewFoundStore` | AniList media id | Each anime's candidate torrents for its found files (the stored sweeps' rows and its online search's), when the set was started and whether the online search filled it: a restart within 12 h reads them instead of searching Nyaa again. Written only when the list or that flag changes; a set older than 12 h is dropped at the first use after a start; which candidates were read stays in memory. No `found_candidates.json` ever existed. Disposable: emptying it costs one search per anime ([decisions/271](decisions/271-an-animes-found-file-candidates-live-in-the-found.md)) |
 | `placements` | `torrents.newPlacementStore` | info hash | Where every file of each torrent the app added lives, paths relative to the library or the torrent's download root. Client state the app keeps, outside the library, so it survives a library path change |
 | `shoko` | `shoko.NewStore` | `""` (one row) | The synced state of the Shoko library |
 | `notification_state` | `notifications.OpenState` | `""` (one row) | What the alert notifications already said: a state alert fires on the edge and a restart neither repeats it nor forgets a recovery. Unreadable = starts empty with a warning; disposable — emptying it costs at most one round of repeated alerts ([decisions/127](decisions/127-a-state-alert-fires-on-the-edge-and-remembers-it.md)) |
@@ -336,12 +337,20 @@ however many were refused. The book check (`BookVerification`) runs right after 
 
 **Found files** (`found.go`, [decisions/215](decisions/215-a-file-already-on-disk-is-tied-to-its-nyaa.md))
 run on the search queue's worker, not on the check: `searchQueueStep` calls `foundStep` first with
-no slot (a torrent the user named, the stored sweeps, candidates already searched — kept in memory
-for 12 h, so a restart searches again), and again with the slot when no queue entry is due, which
+no slot (a torrent the user named, the stored sweeps, candidates already searched — kept 12 h in
+the `found_candidates` table, so a restart doesn't search again), and again with the slot when no queue entry is due, which
 then spends it (`spendSearchSlot`). A Nyaa request of theirs that gets no answer (a `.torrent`
 file, or a category of the online search) stops the found files for `queueErrorWait`
-(`foundNyaaDownUntil`, in memory) and marks nothing unmatched. Only `adoptFound` takes `verificationMu` (`holdCheckLock`, the
+(`foundNyaaDownUntil`, in memory) and marks nothing unmatched. The online search
+(`searchFoundAnime`) is not the pass's search: no pack ceiling, seeders floor or anime filter
+decides which category's releases come back ([decisions/269](decisions/269-the-found-files-search-ignores-the-download-limits.md)).
+Only `adoptFound` takes `verificationMu` (`holdCheckLock`, the
 same holder the queued search uses). The anime guess is a hint for the search, never the match.
+With Shoko on, the scan asks Shoko first (`found_shoko.go`, at scan time only, not on the worker):
+a file Shoko recognized gets the anime its series maps back to through the Shoko match's rules
+([decisions/270](decisions/270-a-found-file-shoko-recognized-takes-its-anime-from.md)); this is
+the one place the app goes from a Shoko series to an AniList anime, everywhere else it goes the
+other way (`shoko.MatchEntry` per anime).
 "Adopt" here is not `adoptCoveredEpisodes` (`coverage.go`), which records a pack downloaded under
 another cour. A found placement's root is the files' own folder's parent and has no series id, so
 `pinSeriesDir`, `rootOrder` and `followMovedRoots` never use it.

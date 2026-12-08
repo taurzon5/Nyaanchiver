@@ -139,3 +139,18 @@ search runs again after the wait. Tests: `TestFoundStep_BacksOffWhileNyaaIsDown`
 `TestFoundStep_NamedTorrentStaysWaitingWhileNyaaIsDown`,
 `TestFoundStep_UnansweredSearchMarksNothingUnmatched`. Don't "fix" by retrying at once (it starves
 the queue) or by reading an empty unanswered search as "no torrent".
+
+**Amendment (2026-12-07, see [#269](269-the-found-files-search-ignores-the-download-limits.md)):**
+the online search judges no release by the download limits: a pack over the ceiling, a dead one
+or one the anime's filters refuse ends the category walk like any release, so it becomes a
+candidate. Adopting one needs no `ask_first` OK: nothing of it downloads.
+
+**Amendment (2026-12-07, see [#271](271-an-animes-found-file-candidates-live-in-the-found.md)):**
+"the candidates of a search made in the last 12 hours" are kept in the `found_candidates` table,
+not only in memory: a restart within the 12 hours doesn't search Nyaa again.
+
+**Amendment (2026-12-07, see [#270](270-a-found-file-shoko-recognized-takes-its-anime-from.md)):**
+with Shoko on, a file Shoko recognized takes its anime from Shoko before any name is read: the
+Shoko file by its path in an import folder and its size, its regular episode, and the series mapped
+to AniList by the Shoko match's own rules read backwards. What doesn't add up to one anime is left to
+the names.

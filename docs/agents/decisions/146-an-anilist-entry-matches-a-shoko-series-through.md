@@ -38,3 +38,7 @@
 - Picking one of two series that list the same MAL id.
 - Matching by title instead of the MAL id.
 - Trusting the offset when one listed MAL id's count is unknown.
+
+**Amendment (see [#270](270-a-found-file-shoko-recognized-takes-its-anime-from.md)):** the found
+files read these rules backwards, from a Shoko series and episode to an AniList anime: a match set
+by hand first, else each of the series' MAL ids through `MatchEntry`; a Partial names no anime.

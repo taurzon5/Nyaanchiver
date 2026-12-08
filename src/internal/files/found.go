@@ -3,8 +3,10 @@ package files
 import (
 	"crypto/sha1"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"slices"
 	"sync"
 	"time"
@@ -71,10 +73,36 @@ func FoundFileID(path string) string {
 // ErrFoundFileNotFound is an id the store doesn't hold.
 var ErrFoundFileNotFound = errors.New("found file not found")
 
+// FoundCandidatesFileName names the found_candidates table (decisions/271). No such file ever
+// existed: the table's one-time import finds none.
+const FoundCandidatesFileName = "found_candidates.json"
+
+// FoundCandidate is a Nyaa upload that may hold some of an anime's found files: its rounded size is
+// all a listing tells.
+type FoundCandidate struct {
+	NyaaID int    `json:"nyaa_id"`
+	Name   string `json:"name,omitempty"`
+	Size   int64  `json:"size,omitempty"`
+}
+
+// FoundCandidates are an anime's candidate torrents for its found files, from the stored sweeps and
+// its online search: one row per anime in the found_candidates table, so a restart doesn't search
+// Nyaa again (decisions/271). Which ones were read already is not kept: their .torrent files are.
+type FoundCandidates struct {
+	AnimeID int              `json:"anime_id"`
+	List    []FoundCandidate `json:"list,omitempty"`
+	// SearchedAt is when the set was started; the set answers for 12 hours from then.
+	SearchedAt time.Time `json:"searched_at"`
+	// Online marks a set an online search filled: once it is all read, what's left is unmatched.
+	Online bool `json:"online,omitempty"`
+}
+
 // FoundStore is the found_files table, one row per file by id (found_files.json until
-// decisions/218). Every change goes through it under one lock.
+// decisions/218), and the found_candidates table beside it. Every change of the files goes through
+// it under one lock.
 type FoundStore struct {
 	table *state.Table
+	cands *state.Table
 	mu    sync.Mutex
 }
 
@@ -83,7 +111,48 @@ func foundFileKey(_ int, f FoundFile) string { return f.ID }
 // NewFoundStore opens the store in the database of path's folder; path is the found_files.json it
 // imports once.
 func NewFoundStore(path string) *FoundStore {
-	return &FoundStore{table: state.ForFile(path, state.List, state.ParseList(foundFileKey))}
+	return &FoundStore{
+		table: state.ForFile(path, state.List, state.ParseList(foundFileKey)),
+		cands: state.ForFile(filepath.Join(filepath.Dir(path), FoundCandidatesFileName), state.Map,
+			state.ParseMap[int, FoundCandidates](state.IntKey)),
+	}
+}
+
+// Candidates is every anime's stored candidates, by anime id.
+func (s *FoundStore) Candidates() (map[int]FoundCandidates, error) {
+	rows, err := s.cands.Rows()
+	if err != nil {
+		return nil, fmt.Errorf("read found candidates: %w", err)
+	}
+	out, err := state.DecodeMap[int, FoundCandidates](rows, state.ParseIntKey)
+	if err != nil {
+		return nil, fmt.Errorf("parse found candidates: %w", err)
+	}
+	return out, nil
+}
+
+// PutCandidates writes one anime's candidates: its row alone, never the table.
+func (s *FoundStore) PutCandidates(c FoundCandidates) error {
+	body, err := json.Marshal(c)
+	if err != nil {
+		return err
+	}
+	if err := s.cands.Put(state.IntKey(c.AnimeID), body); err != nil {
+		return fmt.Errorf("write found candidates: %w", err)
+	}
+	return nil
+}
+
+// DeleteCandidates drops these anime's candidates.
+func (s *FoundStore) DeleteCandidates(animeIDs ...int) error {
+	keys := make([]string, len(animeIDs))
+	for i, id := range animeIDs {
+		keys[i] = state.IntKey(id)
+	}
+	if err := s.cands.Delete(keys...); err != nil {
+		return fmt.Errorf("delete found candidates: %w", err)
+	}
+	return nil
 }
 
 func (s *FoundStore) loadLocked() ([]FoundFile, error) {
