@@ -439,6 +439,10 @@ type categoryFallback struct {
 	// the walk returns is then incomplete, which the found files must not read as "no torrent"
 	// (decisions/215).
 	unanswered *bool
+	// walked, when set, gets each category whose search Nyaa answered, in order: the found files'
+	// walk goes on from the next one in a later slot when nothing it brought matched a file
+	// (decisions/279).
+	walked *[]string
 }
 
 // countsRow is what counts toward the floor and as found: the rows the anime's filters accept
@@ -535,6 +539,9 @@ func (f categoryFallback) run(search func(nyaa.Scope) ([]nyaa.TorrentResult, boo
 	}
 	for _, scope := range scopes {
 		results, answered := search(scope)
+		if answered && f.walked != nil {
+			*f.walked = append(*f.walked, scope.Category)
+		}
 		if f.found(results) {
 			return withHeld(results)
 		}

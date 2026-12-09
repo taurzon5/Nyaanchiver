@@ -478,7 +478,10 @@ Shoko on, a file Shoko recognized takes the anime Shoko says it is, when its ser
 AniList anime (a match you set by hand on the anime page counts). The
 anime's torrents are then looked for on Nyaa: the stored daily sweeps first, then one search of the
 search queue's budget for its packs and the single-episode releases of the episodes the files'
-names give, after the episodes' searches, so a big folder is matched over hours. A
+names give, after the episodes' searches, so a big folder is matched over hours. When none of the
+torrents of a Nyaa category holds a file, the next category you have on (non-English, then raw) is
+searched with another search of the budget; the first category that matches a file ends it, and a
+file left over says which categories were searched. A
 torrent matches a file only when one of its files has **exactly** the file's size and the same
 bytes (pieces hashed against its `.torrent` file); names never decide. A matched torrent is
 adopted: its episodes are recorded and qBittorrent seeds it from the files, nothing moved. Files of

@@ -96,3 +96,9 @@ like a queued search (`spendSearchSlot`). It holds `verificationMu` only while i
 also holds book titles' entries (`SearchReasonBook`), after the anime entries and before the OP/ED
 ones. The shared worker runs them only with `book_search_queue`, and a books worker can run them from
 a daily budget of its own (`book_search_budget`).
+
+**Amendment (see [#279](279-the-found-files-category-walk-goes-on-while-a.md)):** an anime's online
+search for its found files can take up to one slot per Nyaa category: when the torrents of the
+categories searched so far match none of its files, the next category is searched in a later slot,
+counted against the budget and the spacing like the first. Its files matched in the first category,
+it costs the one slot it always did.

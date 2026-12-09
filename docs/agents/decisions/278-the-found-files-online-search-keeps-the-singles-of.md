@@ -43,10 +43,13 @@ by hand.
 - **Known limit: a set answers for 12 hours** ([#271](271-an-animes-found-file-candidates-live-in-the-found.md)).
   The singles in it are those of the files that were waiting when it was searched. A file of
   another episode that joins the anime while the set is fresh (a scan of another folder, Set
-  anime) is matched against the set as it is, then shows as unmatched, its own singles never asked
-  for. Nothing puts it back to waiting when the 12 hours run out: only Retry, or a new scan of its
-  folder once the set is older than 12 hours, gets it a new search. Accepted for now: the set has
-  the same limit for any late file, whose candidates already read aren't read again for it.
+  anime) is matched against the set as it is. While the category walk goes on
+  ([#279](279-the-found-files-category-walk-goes-on-while-a.md)), the next category's search asks
+  for its episode too; once the walk is over (a file matched, or no category left), it shows as
+  unmatched, its own singles never asked for. Nothing puts it back to waiting when the 12 hours run
+  out: only Retry, or a new scan of its folder once the set is older than 12 hours, gets it a new
+  search. Accepted for now: the set has the same limit for any late file, whose candidates already
+  read aren't read again for it.
 
 **Don't "fix" by:**
 - passing `nil` episodes again: the old single-episode downloads never become candidates;

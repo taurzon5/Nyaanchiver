@@ -20,7 +20,7 @@ const file = (over: Partial<client.FoundFile>): client.FoundFile => ({
   state: 'unmatched',
   anime_id: 154587,
   anime_name: 'Frieren',
-  reason: 'no torrent of this anime on Nyaa holds a file of exactly this size and content',
+  reason: "no torrent of this anime in the stored daily sweeps or Nyaa's english category holds a file of exactly this size and content",
   found_at: '2026-12-01T10:00:00Z',
   updated_at: '2026-12-01T10:00:00Z',
   ...over,

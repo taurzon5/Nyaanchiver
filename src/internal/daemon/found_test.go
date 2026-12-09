@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"os"
@@ -297,10 +298,10 @@ func TestFoundStep_SameSizeOtherBytesIsNoMatch(t *testing.T) {
 	if _, err := scanFoundFolder(store, &mockFileManagerForEpisodes{}, nil, folder, []anilist.MediaList{foundAnime(1, "Sousou no Frieren", 28)}, nil, nil); err != nil {
 		t.Fatal(err)
 	}
-	// An online search already made, its one candidate the torrent.
+	// An online search already made in the one category on, its one candidate the torrent.
 	c := candidatesOf(1)
-	c.add([]foundCandidate{{nyaaID: 7, size: int64(len("episode three bytes"))}})
-	c.online = true
+	c.add([]foundCandidate{{nyaaID: 7, size: int64(len("episode three bytes")), online: true}})
+	c.walk([]string{nyaa.CategoryEnglish})
 	backend := torrents.NewFakeBackend()
 	p := StartLoopPayload{FileManager: &mockFileManagerForEpisodes{}, Backend: backend}
 	for range 4 {
@@ -395,7 +396,7 @@ func TestSearchFoundAnime_PacksOverTheCeilingAreCandidates(t *testing.T) {
 	c.MinSeeders = 3
 	c.NyaaSections = nyaa.Sections{Categories: []string{nyaa.CategoryEnglish, nyaa.CategoryRaw}}
 
-	got, answered := searchFoundAnime(c, foundAnime(1, "Sousou no Frieren", 28), nil)
+	got, _, answered := searchFoundAnime(c, foundAnime(1, "Sousou no Frieren", 28), nil, foundCategoriesLeft(c, 1, nil))
 
 	if !answered {
 		t.Fatal("Nyaa answered every category")
@@ -575,7 +576,7 @@ func TestFoundStep_ACategoryWithOnlyTheFilesSinglesIsWalkedPast(t *testing.T) {
 		case code == "1_2":
 			return []string{previewListingRow(903, "[Grp] Sousou no Frieren - 03 [1080p]", "1.4 GiB", "5", "1")}
 		case code == "1_4":
-			return []string{previewListingRow(901, "[Raw] Sousou no Frieren (01-28) [1080p]", "30.0 GiB", "2", "0")}
+			return []string{previewListingRow(901, "[Ohys] Sousou no Frieren (01-28) [1080p]", "30.0 GiB", "2", "0")}
 		}
 		return nil
 	}, map[int][]byte{903: single})
@@ -592,6 +593,156 @@ func TestFoundStep_ACategoryWithOnlyTheFilesSinglesIsWalkedPast(t *testing.T) {
 	}
 	if f := foundByPath(t, store, path); f.State != files.FoundAdopted || f.TorrentNyaa != 903 {
 		t.Fatalf("the English single holds the file: %+v", f)
+	}
+}
+
+// withSearchQueueStore sets a search queue store in a temp folder and returns how many searches it
+// has counted against the budget.
+func withSearchQueueStore(t *testing.T) func() int {
+	t.Helper()
+	sq := files.NewSearchQueueStore(filepath.Join(t.TempDir(), files.SearchQueueFileName))
+	SetSearchQueueStore(sq)
+	t.Cleanup(func() { SetSearchQueueStore(nil) })
+	return func() int {
+		t.Helper()
+		st, err := sq.Load()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return st.Used
+	}
+}
+
+// frierenPack is a .torrent of a Frieren pack whose files are named by episode and hold data.
+func frierenPack(name string, data map[int]string) []byte {
+	var entries []torrents.MetafileEntry
+	for _, ep := range slices.Sorted(maps.Keys(data)) {
+		entries = append(entries, torrents.MetafileEntry{Path: fmt.Sprintf("%s - %02d.mkv", name, ep), Data: []byte(data[ep])})
+	}
+	return torrents.MakeMetafile(name+" (01-28)", 4, entries)
+}
+
+var englishAndRaw = nyaa.Sections{Categories: []string{nyaa.CategoryEnglish, nyaa.CategoryRaw}}
+
+// A category whose torrents match none of the anime's files doesn't end the walk: once they are all
+// read, the next category is searched, in a slot of the search queue's own, counted against the
+// budget like the first. What was walked is kept, so a restart in between searches English no
+// more (decisions/279).
+func TestFoundStep_ACategoryWhoseTorrentsMatchNoFileGoesOnToTheNext(t *testing.T) {
+	store := withFoundStore(t)
+	used := withSearchQueueStore(t)
+	t.Cleanup(nyaa.SetRequestDelay(0))
+	folder := t.TempDir()
+	path := filepath.Join(folder, "Sousou no Frieren", "third.mkv")
+	writeFile(t, path, "episode three bytes")
+	asked := serveFoundNyaa(t, func(code, page string) []string {
+		switch {
+		case page != "":
+			return nil
+		case code == "1_2":
+			return []string{previewListingRow(900, "[Grp] Sousou no Frieren (01-28) [1080p]", "20.0 GiB", "50", "1")}
+		case code == "1_4":
+			return []string{previewListingRow(901, "[Ohys] Sousou no Frieren (01-28) [1080p]", "30.0 GiB", "2", "0")}
+		}
+		return nil
+	}, map[int][]byte{
+		900: frierenPack("[Grp] Sousou no Frieren", map[int]string{3: "EPISODE THREE BYTES"}),
+		901: frierenPack("[Ohys] Sousou no Frieren", map[int]string{3: "episode three bytes"}),
+	})
+	scanFoundFrieren(t, store, folder)
+	configs := &files.Config{NyaaSections: englishAndRaw}
+	p := StartLoopPayload{FileManager: &mockFileManagerForEpisodes{}, Backend: torrents.NewFakeBackend()}
+	ctx := context.Background()
+
+	if !foundStep(ctx, p, configs, true) {
+		t.Fatal("the English search was the step's work")
+	}
+	englishSearches := countAsked(asked(), "q=", "c=1_2")
+	if englishSearches == 0 || countAsked(asked(), "q=", "c=1_4") != 0 || used() != 1 {
+		t.Fatalf("first slot: English searched %d times, raw %d, budget used %d: want English alone, one search",
+			englishSearches, countAsked(asked(), "q=", "c=1_4"), used())
+	}
+	forgetFoundCandidatesInMemory()
+	for range 3 {
+		if !foundStep(ctx, p, configs, false) {
+			break
+		}
+	}
+	if f := foundByPath(t, store, path); f.State != files.FoundWaiting {
+		t.Fatalf("English matched nothing and raw is left: the file waits for raw's search: %+v", f)
+	}
+	if countAsked(asked(), "q=", "c=1_4") != 0 {
+		t.Fatal("raw was searched without a slot")
+	}
+
+	if !foundStep(ctx, p, configs, true) {
+		t.Fatal("the raw search was the slot's work")
+	}
+
+	if f := foundByPath(t, store, path); f.State != files.FoundAdopted || f.TorrentNyaa != 901 {
+		t.Fatalf("the raw pack holds the file: %+v", f)
+	}
+	if n := countAsked(asked(), "q=", "c=1_2"); n != englishSearches {
+		t.Errorf("English was searched again after the restart: %d requests, want %d", n, englishSearches)
+	}
+	if used() != 2 {
+		t.Errorf("budget used %d, want one search per category walked", used())
+	}
+}
+
+// The walk stops at the first category whose torrents match a file: the anime's other files are
+// unmatched, with what was searched as the reason, and the later categories are never asked, a
+// restart included (decisions/279).
+func TestFoundStep_TheWalkStopsAtTheFirstCategoryThatMatchesAFile(t *testing.T) {
+	store := withFoundStore(t)
+	used := withSearchQueueStore(t)
+	t.Cleanup(nyaa.SetRequestDelay(0))
+	folder := t.TempDir()
+	third := filepath.Join(folder, "Sousou no Frieren", "third.mkv")
+	fourth := filepath.Join(folder, "Sousou no Frieren", "fourth.mkv")
+	writeFile(t, third, "episode three bytes")
+	writeFile(t, fourth, "episode four bytes!")
+	asked := serveFoundNyaa(t, func(code, page string) []string {
+		switch {
+		case page != "":
+			return nil
+		case code == "1_2":
+			return []string{previewListingRow(900, "[Grp] Sousou no Frieren (01-28) [1080p]", "20.0 GiB", "50", "1")}
+		case code == "1_4":
+			return []string{previewListingRow(901, "[Ohys] Sousou no Frieren (01-28) [1080p]", "30.0 GiB", "2", "0")}
+		}
+		return nil
+	}, map[int][]byte{
+		900: frierenPack("[Grp] Sousou no Frieren", map[int]string{3: "episode three bytes", 4: "EPISODE FOUR BYTES!"}),
+		901: frierenPack("[Ohys] Sousou no Frieren", map[int]string{4: "episode four bytes!"}),
+	})
+	scanFoundFrieren(t, store, folder)
+	configs := &files.Config{NyaaSections: englishAndRaw}
+	p := StartLoopPayload{FileManager: &mockFileManagerForEpisodes{}, Backend: torrents.NewFakeBackend()}
+	ctx := context.Background()
+
+	if !foundStep(ctx, p, configs, true) {
+		t.Fatal("the English search was the step's work")
+	}
+	if f := foundByPath(t, store, third); f.State != files.FoundAdopted || f.TorrentNyaa != 900 {
+		t.Fatalf("the English pack holds the third file: %+v", f)
+	}
+	forgetFoundCandidatesInMemory()
+	for range 4 {
+		if !foundStep(ctx, p, configs, true) {
+			break
+		}
+	}
+
+	f := foundByPath(t, store, fourth)
+	if f.State != files.FoundUnmatched || !strings.Contains(f.Reason, "english") || strings.Contains(f.Reason, "raw") {
+		t.Fatalf("English matched a file, so the walk ends there, and the reason names English alone: %+v", f)
+	}
+	if n := countAsked(asked(), "c=1_4"); n != 0 {
+		t.Errorf("raw was searched %d times after English matched a file", n)
+	}
+	if used() != 1 {
+		t.Errorf("budget used %d, want the one English search", used())
 	}
 }
 
@@ -651,8 +802,8 @@ func TestFoundCandidates_ARestartDoesNotSearchAgain(t *testing.T) {
 	}
 }
 
-// The row is written when the list or the online mark changes, and never for a set that didn't
-// change (decisions/225).
+// The row is written when the list or the walk changes, and never for a set that didn't change
+// (decisions/225, decisions/279).
 func TestFoundCandidates_WrittenOnlyWhenTheListChanges(t *testing.T) {
 	store := withFoundStore(t)
 	stored := func() (files.FoundCandidates, bool) {
@@ -671,7 +822,7 @@ func TestFoundCandidates_WrittenOnlyWhenTheListChanges(t *testing.T) {
 	}
 	c.add([]foundCandidate{{nyaaID: 7, name: "x", size: 19}})
 	c.persist()
-	if got, ok := stored(); !ok || len(got.List) != 1 || got.List[0].NyaaID != 7 || got.Online {
+	if got, ok := stored(); !ok || len(got.List) != 1 || got.List[0].NyaaID != 7 || len(got.Walked) != 0 {
 		t.Fatalf("after a new candidate: %+v %v", got, ok)
 	}
 
@@ -684,10 +835,24 @@ func TestFoundCandidates_WrittenOnlyWhenTheListChanges(t *testing.T) {
 	if _, ok := stored(); ok {
 		t.Fatal("a set that didn't change was written")
 	}
-	c.searchedOnline()
+	c.walk([]string{nyaa.CategoryEnglish})
 	c.persist()
-	if got, ok := stored(); !ok || !got.Online {
+	if got, ok := stored(); !ok || !slices.Equal(got.Walked, []string{nyaa.CategoryEnglish}) {
 		t.Fatalf("after the online search: %+v %v", got, ok)
+	}
+	if err := store.DeleteCandidates(1); err != nil {
+		t.Fatal(err)
+	}
+	c.walk([]string{nyaa.CategoryEnglish})
+	c.noteMatch(foundCandidate{nyaaID: 7})
+	c.persist()
+	if _, ok := stored(); ok {
+		t.Fatal("the same walk, and a match of a sweep's row, are no change")
+	}
+	c.noteMatch(foundCandidate{nyaaID: 7, online: true})
+	c.persist()
+	if got, ok := stored(); !ok || !got.Matched {
+		t.Fatalf("after a match of the online search's torrent: %+v %v", got, ok)
 	}
 }
 
@@ -695,7 +860,7 @@ func TestFoundCandidates_WrittenOnlyWhenTheListChanges(t *testing.T) {
 // same freshness rule as in memory.
 func TestFoundCandidates_AStaleSetIsDroppedAtLoad(t *testing.T) {
 	store := withFoundStore(t)
-	old := files.FoundCandidates{AnimeID: 1, List: []files.FoundCandidate{{NyaaID: 7}}, Online: true,
+	old := files.FoundCandidates{AnimeID: 1, List: []files.FoundCandidate{{NyaaID: 7}}, Walked: []string{nyaa.CategoryEnglish},
 		SearchedAt: time.Now().Add(-foundSearchFresh - time.Minute)}
 	fresh := files.FoundCandidates{AnimeID: 2, List: []files.FoundCandidate{{NyaaID: 8}}, SearchedAt: time.Now()}
 	for _, c := range []files.FoundCandidates{old, fresh} {
@@ -704,7 +869,7 @@ func TestFoundCandidates_AStaleSetIsDroppedAtLoad(t *testing.T) {
 		}
 	}
 
-	if c := candidatesOf(1); len(c.list) != 0 || c.online {
+	if c := candidatesOf(1); len(c.list) != 0 || len(c.walked) != 0 {
 		t.Errorf("the stale set came back: %+v", c)
 	}
 	if c := candidatesOf(2); len(c.list) != 1 || c.list[0].nyaaID != 8 {

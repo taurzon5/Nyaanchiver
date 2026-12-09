@@ -157,6 +157,12 @@ the names.
 
 **Amendment (2026-12-09, see [#278](278-the-found-files-online-search-keeps-the-singles-of.md)):**
 the online search keeps the single-episode releases of the episodes the unmatched files' names
-give, in the same one anime search, where it used to offer packs alone; only its packs count toward
-the pagination floor, so it reads the pages it read before. The names still only pick candidates:
-the length and the hashes decide.
+give, in the same one anime search, where it used to offer packs alone; only its packs count, toward
+the pagination floor and the category walk, so it reads the pages and categories it read before.
+The names still only pick candidates: the length and the hashes decide.
+
+**Amendment (2026-12-09, see [#279](279-the-found-files-category-walk-goes-on-while-a.md)):**
+"one anime's online search is one search of the budget" holds while its files match in the
+categories searched so far. When none of their torrents holds a file, the next Nyaa category is
+searched in a later slot, each category once per set, until one matches a file or none is left; a
+file left over is unmatched with the categories searched as the reason.

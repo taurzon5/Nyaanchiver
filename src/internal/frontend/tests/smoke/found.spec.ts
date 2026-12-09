@@ -25,7 +25,7 @@ const unmatched = {
   torrent_name: undefined,
   torrent_nyaa_id: undefined,
   episodes: undefined,
-  reason: 'no torrent of this anime on Nyaa holds a file of exactly this size and content',
+  reason: "no torrent of this anime in the stored daily sweeps or Nyaa's english category holds a file of exactly this size and content",
 }
 
 test.beforeEach(async ({ page }) => {

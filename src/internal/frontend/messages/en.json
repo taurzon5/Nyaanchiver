@@ -1368,7 +1368,7 @@
   "found_scan_started": "Scanning the folder",
   "found_load_error": "The found files could not be loaded.",
   "found_empty": "No found files yet. Scan a folder to start.",
-  "found_budget_hint": "Each anime takes one search of the search queue's budget, after the episodes' searches, so a big folder is matched over hours.",
+  "found_budget_hint": "Each anime takes one search of the search queue's budget, after the episodes' searches, and one more for each further Nyaa category while none of the torrents found so far matches its files, so a big folder is matched over hours.",
   "found_state_no_anime": "Anime unknown",
   "found_state_waiting": "Waiting for its search",
   "found_state_unmatched": "No torrent matched",
