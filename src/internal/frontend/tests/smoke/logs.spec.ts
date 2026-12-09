@@ -91,3 +91,46 @@ test('the follow toggle stays on by default and can be turned off', async ({ pag
   await follow.uncheck()
   await expect(follow).not.toBeChecked()
 })
+
+/**
+ * The file picker: daemon.log live, or an older, rotated file. An older file is read by name
+ * (`?file=`), its live reload is off (it doesn't change), and the pick is kept in the querystring.
+ */
+test('the file picker reads an older log file', async ({ page }) => {
+  const rotated = 'daemon-2026-07-28T09-00-00.000.log.gz'
+  const OLD = ['{"level":"info","time":"2026-07-28T09:00:00Z","caller":"loop.go:90","message":"yesterday\'s check"}']
+  const asked: string[] = []
+  await page.route('**/api/v1/logs**', route => {
+    const url = new URL(route.request().url())
+    if (url.pathname.endsWith('/logs/files')) {
+      return route.fulfill({
+        json: {
+          success: true,
+          data: [
+            { name: 'daemon.log', size: 512, current: true, ended: '2026-07-29T11:04:06Z' },
+            { name: rotated, size: 2048, current: false, ended: '2026-07-28T09:00:00Z' },
+          ],
+        },
+      })
+    }
+    const file = url.searchParams.get('file') ?? ''
+    asked.push(file)
+    return route.fulfill({ json: { success: true, data: { lines: file ? OLD : LINES } } })
+  })
+  await page.goto('/#/logs')
+  await expect(rows(page)).toHaveCount(4)
+  await expect(page.getByRole('checkbox', { name: /^live$/i })).toBeVisible()
+
+  const picker = page.getByLabel(/^log file$/i)
+  await expect(picker.locator('option')).toHaveCount(2)
+  await picker.selectOption(rotated)
+
+  await expect(rows(page)).toHaveCount(1)
+  await expect(page.getByText("yesterday's check")).toBeVisible()
+  expect(asked).toContain(rotated)
+  await expect(page.getByRole('checkbox', { name: /^live$/i })).toHaveCount(0)
+  await expect(page).toHaveURL(new RegExp(`file=${rotated.replace(/\./g, '\\.')}`))
+
+  await picker.selectOption('')
+  await expect(rows(page)).toHaveCount(4)
+})

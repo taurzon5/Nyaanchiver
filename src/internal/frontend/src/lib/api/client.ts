@@ -1253,9 +1253,32 @@ export async function stopDaemon(): Promise<void> {
   return apiRequest<void>('POST', '/daemon/stop')
 }
 
-export async function getLogs(lines?: number): Promise<LogsResponse> {
-  const endpoint = lines ? `/logs?lines=${lines}` : '/logs'
-  return apiRequest<LogsResponse>('GET', endpoint)
+/**
+ * The last lines of daemon.log, or of an older, rotated log file named by `file` (one of
+ * getLogFiles' names), oldest first.
+ */
+export async function getLogs(lines?: number, file?: string): Promise<LogsResponse> {
+  const params = new URLSearchParams()
+  if (lines) params.set('lines', String(lines))
+  if (file) params.set('file', file)
+  const query = params.toString()
+  return apiRequest<LogsResponse>('GET', `/logs${query ? `?${query}` : ''}`)
+}
+
+/** One of the daemon's log files: daemon.log (`current`) or an older, rotated one, compressed. */
+export interface LogFile {
+  name: string
+  /** On disk: compressed for a rotated file. */
+  size: number
+  current: boolean
+  /** When its last line was written. */
+  ended: string
+}
+
+/** The log files: daemon.log first, then the rotated ones, newest first. */
+export async function getLogFiles(): Promise<LogFile[]> {
+  // Silent: the viewer works on without the list (only the live log to pick), so no toast.
+  return apiRequest<LogFile[]>('GET', '/logs/files', null, { silent: true })
 }
 
 /**

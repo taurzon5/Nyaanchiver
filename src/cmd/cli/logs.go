@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -39,11 +40,24 @@ func logsCommand() *cli.Command {
 				Aliases: []string{"q"},
 				Usage:   "Filter lines containing text",
 			},
+			&cli.StringFlag{
+				Name:  "file",
+				Usage: "Read an older log file, a NAME from `logs files`, instead of daemon.log",
+			},
 		},
 		Action: func(_ context.Context, c *cli.Command) error {
-			return handleLogs(c.Int("lines"), c.String("level"), c.String("search"))
+			return handleLogs(c.Int("lines"), c.String("level"), c.String("search"), c.String("file"))
 		},
 		Commands: []*cli.Command{
+			{
+				Name:  "files",
+				Usage: "List the log files: daemon.log, then the older, rotated ones, newest first",
+				Description: "Reads the data folder on this machine; with no data folder here it asks the daemon at\n" +
+					"NYAANCHIVER_API_ENDPOINT. Read one with `logs --file NAME`.",
+				Action: func(_ context.Context, _ *cli.Command) error {
+					return handleLogFiles()
+				},
+			},
 			{
 				Name:  "export",
 				Usage: "Write every log, redacted, into a zip to hand over when looking for a bug",
@@ -217,26 +231,71 @@ func useColor() bool {
 	return (stat.Mode() & os.ModeCharDevice) != 0
 }
 
-func handleLogs(lines int, filterLevel, searchQuery string) error {
-	dir, err := localDataDir()
-	if err != nil {
-		return fmt.Errorf("failed to determine log file path: %w", err)
+// handleLogFiles lists the log files: from the local data folder when there is one, else from the
+// daemon.
+func handleLogFiles() error {
+	var list []diagnostics.LogFile
+	if dir, err := localDataDir(); err == nil && hasDaemonData(dir) {
+		list = diagnostics.DaemonLogFiles(dir)
+	} else if list, err = getClient().LogFiles(); err != nil {
+		return err
+	}
+	if outputJSON {
+		if list == nil {
+			list = []diagnostics.LogFile{}
+		}
+		outputJSONResponse(list)
+		return nil
+	}
+	if len(list) == 0 {
+		fmt.Println("No log files.")
+		return nil
+	}
+	for _, f := range list {
+		note := ""
+		if f.Current {
+			note = "  (current)"
+		}
+		fmt.Printf("%-44s %8d KiB  ended %s%s\n", f.Name, (f.Size+1023)/1024, f.Ended.Local().Format("2006-01-02 15:04"), note)
+	}
+	return nil
+}
+
+// readLogLines is the last lines of daemon.log, or of the named log file, from the local data
+// folder when there is one, else from the daemon; total counts the file's lines when known.
+func readLogLines(lines int, name string) (allLines []string, total int, err error) {
+	dir, dirErr := localDataDir()
+	if dirErr != nil || !hasDaemonData(dir) {
+		allLines, err = getClient().Logs(lines, name)
+		return allLines, len(allLines), err
+	}
+	if name != "" {
+		allLines, err = diagnostics.TailDaemonLogFile(dir, name, lines)
+		if errors.Is(err, diagnostics.ErrUnknownLogFile) {
+			return nil, 0, fmt.Errorf("no log file named %q in %s: `logs files` lists them", name, dir)
+		}
+		return allLines, len(allLines), err
 	}
 	logPath := filepath.Join(dir, "daemon.log")
-
 	if _, err := os.Stat(logPath); os.IsNotExist(err) {
-		return fmt.Errorf("log file not found: %s", logPath)
+		return nil, 0, fmt.Errorf("log file not found: %s", logPath)
 	}
-
 	file, err := os.Open(logPath)
 	if err != nil {
-		return fmt.Errorf("failed to open log file: %w", err)
+		return nil, 0, fmt.Errorf("failed to open log file: %w", err)
 	}
 	defer file.Close()
-
-	allLines, total, err := logger.TailLines(file, lines)
+	allLines, total, err = logger.TailLines(file, lines)
 	if err != nil {
-		return fmt.Errorf("failed to read log file: %w", err)
+		return nil, 0, fmt.Errorf("failed to read log file: %w", err)
+	}
+	return allLines, total, nil
+}
+
+func handleLogs(lines int, filterLevel, searchQuery, name string) error {
+	allLines, total, err := readLogLines(lines, name)
+	if err != nil {
+		return err
 	}
 
 	searchLower := strings.ToLower(strings.TrimSpace(searchQuery))

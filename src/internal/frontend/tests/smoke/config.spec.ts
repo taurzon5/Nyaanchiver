@@ -16,6 +16,8 @@ test.beforeEach(async ({ page }) => {
   // the client's error toast is one more role="alert" on screen.
   await page.route('**/api/v1/status', route => route.fulfill({ json: makeStatusResponse() }))
   await page.route('**/api/v1/ws', route => route.abort())
+  // The Logs group's viewer reads the log: unmocked, its error toast would be one more alert too.
+  await page.route('**/api/v1/logs**', route => route.fulfill({ json: { success: true, data: { lines: [] } } }))
 })
 
 function sideIndex(page: Page) {
@@ -309,4 +311,41 @@ test('?missingConfig=true&group=downloads shows the banner AND opens the Downloa
 
   await expect(page.getByRole('alert')).toBeVisible()
   await expect(page.getByLabel(/check interval/i)).toBeVisible()
+})
+
+/**
+ * The Logs group holds the log viewer under its card, outside the form: Enter in the viewer's search
+ * must filter the log, not submit Save.
+ */
+test('the Logs group shows the log viewer, and Enter in its search saves nothing', async ({ page }) => {
+  await page.route('**/api/v1/logs**', route =>
+    route.fulfill({
+      json: {
+        success: true,
+        data: {
+          lines: [
+            '{"level":"info","time":"2026-07-29T11:04:02Z","caller":"loop.go:90","message":"check started"}',
+            '{"level":"warn","time":"2026-07-29T11:04:03Z","caller":"nyaa.go:41","message":"no torrent for Alpha"}',
+          ],
+        },
+      },
+    }),
+  )
+  let saves = 0
+  page.on('request', r => {
+    if (r.method() === 'PUT' && r.url().includes('/api/v1/config')) saves++
+  })
+  await page.goto('/#/config?group=logs')
+
+  const viewer = page.getByTestId('config-log-viewer')
+  await expect(viewer.getByRole('heading', { name: /log viewer/i })).toBeVisible()
+  await expect(viewer.getByRole('listitem')).toHaveCount(2)
+  await expect(viewer.getByLabel(/^log file$/i)).toBeVisible()
+
+  const search = viewer.getByPlaceholder(/search/i)
+  await search.fill('alpha')
+  await search.press('Enter')
+  await expect(viewer.getByRole('listitem')).toHaveCount(1)
+  await expect(page.getByText(/configuration saved/i)).toHaveCount(0)
+  expect(saves).toBe(0)
 })

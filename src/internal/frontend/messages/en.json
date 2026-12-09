@@ -221,6 +221,9 @@
   "logs_export_all": "All on disk",
   "logs_export_24h": "Last 24 hours",
   "logs_export_7d": "Last 7 days",
+  "logs_label_file": "Log file",
+  "logs_file_live": "Live (daemon.log)",
+  "logs_file_older": "Older, until {ended} ({size})",
   "logs_level_all": "All",
   "logs_level_debug": "Debug",
   "logs_level_info": "Info",
@@ -1976,7 +1979,8 @@
   "config_open_backups": "See the backups",
   "config_label_logs_download": "Download Logs",
   "config_btn_logs_download": "Download",
-  "config_open_logs": "Open the log viewer",
+  "config_open_logs": "Open the viewer full screen",
+  "config_label_log_viewer": "Log Viewer",
   "recovery_title_missing": "Your settings file is missing",
   "recovery_missing": "config.json isn't there, but the app's records are: it was deleted while the app was stopped. Starting on default settings could clear your library's records, so restore a backup or start fresh."
 }

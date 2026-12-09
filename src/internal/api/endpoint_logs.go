@@ -1,10 +1,14 @@
 package api
 
 import (
-	"github.com/taurzon5/Nyaanchiver/src/internal/logger"
+	"errors"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strconv"
+
+	"github.com/taurzon5/Nyaanchiver/src/internal/diagnostics"
+	"github.com/taurzon5/Nyaanchiver/src/internal/logger"
 )
 
 type LogsResponse struct {
@@ -32,15 +36,23 @@ func handleLogs(server *Server) http.HandlerFunc {
 			}
 		}
 
-		logFilePath := logger.GetLogFilePath()
-		if logFilePath == "" {
-			// Try to get expected log file path
-			expectedPath, err := logger.GetExpectedLogFilePath()
-			if err != nil {
-				JSONError(w, http.StatusInternalServerError, "LOG_FILE_NOT_FOUND", "Log file path not available")
-				return
+		logFilePath, ok := daemonLogPath(w)
+		if !ok {
+			return
+		}
+
+		// One of the older, rotated files (or daemon.log by name): the log viewer's file picker.
+		if name := r.URL.Query().Get("file"); name != "" {
+			resultLines, err := diagnostics.TailDaemonLogFile(filepath.Dir(logFilePath), name, lines)
+			switch {
+			case errors.Is(err, diagnostics.ErrUnknownLogFile):
+				JSONError(w, http.StatusNotFound, "LOG_FILE_NOT_FOUND", "No log file named "+strconv.Quote(name))
+			case err != nil:
+				JSONError(w, http.StatusInternalServerError, "LOG_FILE_READ_ERROR", "Failed to read the log file")
+			default:
+				JSONSuccess(w, http.StatusOK, LogsResponse{Lines: resultLines})
 			}
-			logFilePath = expectedPath
+			return
 		}
 
 		// Read log file
@@ -63,6 +75,39 @@ func handleLogs(server *Server) http.HandlerFunc {
 
 		JSONSuccess(w, http.StatusOK, response)
 	}
+}
+
+// handleLogFiles lists the daemon's log files for the log viewer: daemon.log, then the rotated
+// ones, newest first.
+func handleLogFiles(server *Server) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			JSONError(w, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "Only GET method is allowed")
+			return
+		}
+		logFilePath, ok := daemonLogPath(w)
+		if !ok {
+			return
+		}
+		files := diagnostics.DaemonLogFiles(filepath.Dir(logFilePath))
+		if files == nil {
+			files = []diagnostics.LogFile{}
+		}
+		JSONSuccess(w, http.StatusOK, files)
+	}
+}
+
+// daemonLogPath is daemon.log's path: the logger's, else where it would be. false: answered 500.
+func daemonLogPath(w http.ResponseWriter) (string, bool) {
+	if path := logger.GetLogFilePath(); path != "" {
+		return path, true
+	}
+	path, err := logger.GetExpectedLogFilePath()
+	if err != nil {
+		JSONError(w, http.StatusInternalServerError, "LOG_FILE_NOT_FOUND", "Log file path not available")
+		return "", false
+	}
+	return path, true
 }
 
 // Helper function to parse integer from string

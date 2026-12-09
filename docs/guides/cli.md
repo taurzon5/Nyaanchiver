@@ -679,12 +679,17 @@ nyaanchiver logs --lines 100
 nyaanchiver logs --level error
 nyaanchiver logs --search "nyaa"
 NO_COLOR=1 nyaanchiver logs
+nyaanchiver logs files
+nyaanchiver logs --file daemon-2026-12-08T14-03-11.512.log.gz --level warn
 nyaanchiver logs export
 nyaanchiver logs export --since 24h --output /tmp/aad-logs.zip
 nyaanchiver logs export --no-titles
 ```
 
-`logs` reads the daemon log file (last 1000 lines by default). `logs export` writes every log,
+`logs` reads the daemon log file (last 1000 lines by default). `logs files` lists the log files,
+`daemon.log` first, then the older ones the log rotated out (compressed), newest first, with when
+each ended; `logs --file NAME` reads one of them, with the same `--lines`, `--level` and `--search`.
+`logs export` writes every log,
 redacted (passwords, keys, webhook URLs, account names), into one zip to hand over when looking
 for a bug: the bug report, `daemon.log` with its rotated files, the crash files and, with titles
 kept, the qBittorrent, browser and service journal logs. `README.txt` inside lists what is in it and
@@ -694,8 +699,8 @@ bug. Turn on debug lines first with `config set log_level debug` (no restart nee
 
 Both read the data folder on this machine, with the daemon running or not. On a system install
 (`install.sh --system`, the LXC) the daemon runs as its own user: run as root, they read that
-user's folder. `NYAANCHIVER_DATA_DIR` points them at any other. With no data folder here, `logs export`
-downloads the export from the daemon at `NYAANCHIVER_API_ENDPOINT` instead.
+user's folder. `NYAANCHIVER_DATA_DIR` points them at any other. With no data folder here, `logs`,
+`logs files` and `logs export` ask the daemon at `NYAANCHIVER_API_ENDPOINT` instead.
 
 ## Report
 

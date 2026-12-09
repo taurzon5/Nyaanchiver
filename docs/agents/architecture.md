@@ -32,7 +32,8 @@ src/internal/
   cli/               → The CLI's start/stop of the daemon process (systemd user unit, else daemon.pid
                        checked against the lock). Not the CLI's commands: those are src/cmd/cli
   env/               → NYAANCHIVER_<NAME>, then the old AAD_<NAME> — leaf package (decisions/227)
-  diagnostics/       → Bug report bundle (redacted environment, config, log) and the crash file lifecycle
+  diagnostics/       → Bug report bundle (redacted environment, config, log), the log export, the log
+                       viewer's file list (logfiles.go, raw) and the crash file lifecycle
   tray/              → System tray icon (fyne/systray)
   version/           → Build-time version injection via ldflags
   updates/           → Asks GitHub for the latest release once a day (`check_for_updates`); Latest() feeds /status
@@ -254,7 +255,8 @@ Key endpoints:
 | `POST` | `/api/v1/check` | `handleCheck` | `endpoint_check.go` |
 | `POST` | `/api/v1/daemon/start` | `handleDaemonStart` | `endpoint_daemon_start.go` — 400 `ALREADY_RUNNING` only while the loop is started (`loopStarted`), never on the status alone: a manual check with the loop stopped reads `checking`, and Start then starts the loop. CLI `loop start` |
 | `POST` | `/api/v1/daemon/stop` | `handleDaemonStop` | `endpoint_daemon_stop.go` |
-| `GET` | `/api/v1/logs` | `handleLogs` | `endpoint_logs.go` |
+| `GET` | `/api/v1/logs?lines=&file=` | `handleLogs` | `endpoint_logs.go` — `{lines}`, oldest first, raw (the user's own viewer; the export is what gets redacted). `file` reads an older, rotated file by its name from `/logs/files` (`diagnostics.TailDaemonLogFile`, decompressed): only a listed name is read, anything else is 404 `LOG_FILE_NOT_FOUND`. CLI `logs [--file NAME]` |
+| `GET` | `/api/v1/logs/files` | `handleLogFiles` | `endpoint_logs.go` — `diagnostics.DaemonLogFiles`: `daemon.log` (`current`), then lumberjack's `daemon-<time>.log.gz` newest first, each with `size` (on disk) and `ended` (from the name; daemon.log's modification time). CLI `logs files` |
 | `GET/POST` | `/api/v1/folders?path=` | `handleFolders` | `endpoint_folders.go` — the folder picker: GET lists a folder's folders on the daemon's machine (the container's, in Docker or an LXC), hidden ones left out, sorted, with `parent` (`""` at a root) and `writable` (`files.CanWriteDir`: `access(2)`, nothing written; [decisions/224](decisions/224-the-folder-picker-lists-the-daemons-whole-file.md)); no path is `/`, the drives on Windows. 400 `INVALID_PATH` (relative, or a file), 404 `PATH_NOT_FOUND`, 403 `PERMISSION_DENIED`. POST `{"path"}` creates one in an existing parent (409 `FOLDER_EXISTS`). CLI `folders [PATH]`, `folders create PATH` |
 | `GET` | `/api/v1/logs/export?titles=&since=` | `handleLogsExport` | `endpoint_diagnostics.go` — a zip download, not the JSON envelope: `diagnostics.ExportLogs` (README.txt, report.md, `logs/daemon.log` with every rotated file and the request lines, the crash files, and with titles the qBittorrent, Firefox and KasmVNC logs). Reads files only, like the report; the journal is listed as missing because the service's user can't read it. `since` is `24h`, `90m` or `7d`; 400 `INVALID_PARAMETER` otherwise. CLI `logs export` ([decisions/222](decisions/222-the-log-level-is-a-config-field-applied-while-the.md)) |
 | `GET` | `/api/v1/diagnostics?titles=<bool>&error=&context=&anime=` | `handleDiagnostics` | `endpoint_diagnostics.go` — `{bundle, environment}`. `titles` defaults to on; `error`/`context`/`anime` are the error toast's, echoed into the bundle's Context section after redaction |
@@ -1375,6 +1377,12 @@ announcement is deduped by the daemon (`daemon.NotifyUpdate`, `update_announced`
 
 ### `src/internal/diagnostics/` — bug report
 
+`logfiles.go` is the odd one out: the log viewer's file list and reader (`DaemonLogFiles`,
+`TailDaemonLogFile`) serve the log **raw**, like the live log has always been, because the viewer is
+the user's own screen behind the login. What leaves the machine (the report, the export) is what
+gets redacted; don't route the viewer through the redactor. A rotated file's name is lumberjack's
+UTC stamp (`backupTime`).
+
 Builds the report bundle from **the data dir only** — config, `anime_settings` (the table of `state.db`
 through `state.Existing`, which never creates the database; the file on an install this version never
 started),
@@ -1507,7 +1515,9 @@ single source of truth and switches themes through its own `[data-theme]`.
 (`#/add/:id/torrents` and `#/status/:id/torrents` — longer paths are registered first in
 `App.svelte` or svelte-spa-router would let `/status/:id` swallow the picker), `Downloads.svelte`
 (`#/downloads`), `AnimeDetail.svelte` (`#/status/:id`), `Config.svelte` (`#/config`),
-`Priorities.svelte` (`#/priorities`), `Logs.svelte` (`#/logs`), `Notifications.svelte`
+`Priorities.svelte` (`#/priorities`), `Logs.svelte` (`#/logs`: a page around
+`components/LogViewer.svelte`, which Configuration → Logs shows too, outside its form,
+[decisions/273](decisions/273-configurations-log-viewer-sits-outside-the.md)), `Notifications.svelte`
 (`#/notifications`), `Report.svelte` (`#/report`), `Browser.svelte` (`#/browser`) and
 `Gathered.svelte` (`#/gathered`) — the in-app browser: the first frames KasmVNC's client from
 `/browser/vnc/` (`lib/domain/browserFrame.ts`, with the WebSocket `path` it needs) and lists the

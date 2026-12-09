@@ -28,6 +28,7 @@
     type TorrentClientTestResult,
   } from "../lib/api/client.js";
   import Loading from "../components/Loading.svelte";
+  import LogViewer from "../components/LogViewer.svelte";
   import Input from "../components/Input.svelte";
   import FolderPicker from "../components/FolderPicker.svelte";
   import { withScheme } from "../lib/domain/url.js";
@@ -2253,6 +2254,18 @@
         </div>
       </div>
     </form>
+    {#if activeGroup === "logs"}
+      <!-- The log viewer, under the Logs group but outside the form: its search and line count
+           would submit Save on Enter, and their own validation could block it. Same columns as
+           the group's card. -->
+      <div class="mt-4 grid gap-3.5 md:grid-cols-[196px_1fr]">
+        <div class="hidden md:block" aria-hidden="true"></div>
+        <section class="flex h-[44rem] min-w-0 flex-col gap-2 md:h-[36rem]" aria-labelledby="config-log-viewer-title" data-testid="config-log-viewer">
+          <h2 id="config-log-viewer-title" class="text-[14.5px] font-bold text-heading">{$locale && m.config_label_log_viewer()}</h2>
+          <LogViewer />
+        </section>
+      </div>
+    {/if}
   {/if}
 </div>
 
