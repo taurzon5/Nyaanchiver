@@ -81,3 +81,10 @@ records automatically; running "Redownload missing files" on its own (a pass, th
 **Amendment (see [#215](215-a-file-already-on-disk-is-tied-to-its-nyaa.md)):** a placement adopted from files on disk is `Completed` when it is planned
 (`applyPlacement`, `FakeBackend.PlaceFiles`), not at organize: the files are whole already, so a
 missing one is already "deleted outside the app" and gets this entry's warning.
+
+**Amendment (see [#276](276-a-library-on-record-that-is-missing-stops-the.md)):** "a replaced or
+vanished library folder" above now holds for a **replaced** one only: a folder at the library's path
+without its marker goes through the swap check as described. A library on record whose folder is
+**missing** (an unmounted drive, a folder moved away) is no swap and clears nothing: the check stops
+before it connects, and `library_missing` goes out once from the check (`trackLibraryGone`), until
+the folder is back.

@@ -343,7 +343,15 @@ func qbitWantedQueue(maxActive int) qbitQueuePrefs {
 // <library>/.aad_root; one with none reads the one hardlink mode kept in <library>/.torrents, so the
 // first start after that mode went is not read as a swap (and the marker is then written at the
 // new place).
+//
+// A library folder that isn't there is no swap and has nothing to mark: a drive not mounted, or a
+// first run's folder the check creates later. Latched there, the swap would outlive the drive's
+// return and clear the records of a library that came back whole; the folder found later without
+// its marker is the swap (decisions/276).
 func checkRootMarkers(idPath, library string) (swapped bool, id string, err error) {
+	if _, err := os.Stat(library); errors.Is(err, os.ErrNotExist) {
+		return false, "", nil
+	}
 	expected, err := readRootID(idPath)
 	if err != nil {
 		return false, "", err
@@ -418,6 +426,18 @@ func (b *QBitBackend) ConsumeRootSwap() bool {
 	swapped := b.pendingSwap
 	b.pendingSwap = false
 	return swapped
+}
+
+// LibraryOnRecord reads the recorded id. One it can't read counts as on record: the check then stops
+// on a missing library instead of creating it under an empty mount point (decisions/276).
+func (b *QBitBackend) LibraryOnRecord() bool {
+	id, err := readRootID(b.idPath)
+	if err != nil {
+		logger.Logger.Warn().Err(err).Str("path", b.idPath).
+			Msg("Could not read the recorded library id; a missing library folder is not created")
+		return true
+	}
+	return id != ""
 }
 
 // loop polls sync/maindata until stop closes.

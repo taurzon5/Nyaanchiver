@@ -41,6 +41,8 @@ the merge in [#27](027-saveepisodestofile-merges-by-hand-it-uses-neither.md), or
 missing files".
 
 **One exception, see [#34](034-a-download-folder-swap-is-detected-by-a-dual.md):** when the *entire
-library* is detected as swapped (moved/trashed/replaced folder), `clearLibraryPathsAfterRootSwap`
+library* is detected as swapped (a folder at its path without its marker: replaced, or recreated
+after a move or the trash; a folder that is just missing is no swap,
+[#276](276-a-library-on-record-that-is-missing-stops-the.md)), `clearLibraryPathsAfterRootSwap`
 wipes the records once. That is a different event from a per-file deletion and is edge-triggered,
 so it cannot become the loop this decision guards against.

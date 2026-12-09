@@ -1,7 +1,9 @@
 package files
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -14,26 +16,40 @@ import (
 // shares without hardlinks included). It creates the folder if missing, writes a small file
 // and removes it.
 func ProbeWritable(dir string) error {
-	if err := ensureLibrary(dir); err != nil {
+	if err := ensureLibrary(dir, true); err != nil {
 		return err
 	}
 	return libraryWrite(dir, writeProbe)
 }
 
+// ErrLibraryMissing is CheckWritable's error for a library folder that isn't there when the check
+// may not create it.
+var ErrLibraryMissing = errors.New("the library folder is missing")
+
 // CheckWritable is ProbeWritable for every check (decisions/225): it writes its probe file only the
 // first time it checks dir and then once every reprobeEvery, and asks the system in between
 // (CanWriteDir), so a check doesn't write to the library's disk, and doesn't wake it, each time.
 // When the system says no, it probes for real, for the precise error.
-func CheckWritable(dir string) error {
-	if err := ensureLibrary(dir); err != nil {
+//
+// create is false once the library is on record: a library folder missing then is a drive that
+// isn't mounted or a folder moved away, and creating it would put the library on the system disk
+// under the empty mount point. It is ErrLibraryMissing instead (decisions/276).
+func CheckWritable(dir string, create bool) error {
+	if err := ensureLibrary(dir, create); err != nil {
 		return err
 	}
 	return libraryWrite(dir, probeNowAndThen)
 }
 
-func ensureLibrary(dir string) error {
+func ensureLibrary(dir string, create bool) error {
 	if dir == "" {
 		return fmt.Errorf("completed anime path is not configured")
+	}
+	if !create {
+		if _, err := os.Stat(dir); errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("%w: %s (is its drive mounted?); saving the Library Folder setting again, or creating the folder, brings it back", ErrLibraryMissing, dir)
+		}
+		return nil
 	}
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		return fmt.Errorf("cannot create the library folder %s: %w", dir, err)

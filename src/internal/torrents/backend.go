@@ -90,6 +90,10 @@ type TorrentBackend interface {
 	// the manual-download endpoints, which have no business reacting to it: the daemon's
 	// verification pass must be the one to consume it and clear the stale library records.
 	ConsumeRootSwap() bool
+	// LibraryOnRecord reports whether the data folder holds the library's id (download_root.id),
+	// recorded once the library held its marker: a library folder missing then is a drive that
+	// isn't mounted or a folder moved away, which the check never creates (decisions/276).
+	LibraryOnRecord() bool
 	// Add starts downloading/seeding a magnet and returns its info hash. Adding a magnet
 	// that is already present is not an error — it returns the existing info hash.
 	Add(magnet string) (string, error)

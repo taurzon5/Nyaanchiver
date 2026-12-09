@@ -122,10 +122,21 @@ func AnimeVerification(ctx context.Context, fileManager FileManagerInterface, st
 	// this, but configs written straight into config.json (docker/entrypoint.sh) never went through
 	// it; checking here aborts the pass with the same message instead of downloading what can't land.
 	// The probe file is written only now and then; in between the system is asked (decisions/225).
-	if err := files.CheckWritable(configs.CompletedAnimePath); err != nil {
+	// Only a first run creates a missing library: one on record that is missing is a drive that isn't
+	// mounted, and creating it would fill the system disk under the mount point. The check stops
+	// before anything connects, clears or downloads, and the user is told once (decisions/276).
+	libraryOnRecord := backend != nil && backend.LibraryOnRecord()
+	err = files.CheckWritable(configs.CompletedAnimePath, !libraryOnRecord)
+	libraryGone := errors.Is(err, files.ErrLibraryMissing)
+	trackLibraryGone(configs, libraryGone)
+	if err != nil {
+		msg := "Completed anime path is not writable; skipping verification"
+		if libraryGone {
+			msg = "Library folder is missing (is its drive mounted?); skipping verification until it is back"
+		}
 		logger.Logger.Error().Err(err).
 			Str("completed_anime_path", configs.CompletedAnimePath).
-			Msg("Completed anime path is not writable; skipping verification")
+			Msg(msg)
 		state.SetLastCheckError(fmt.Errorf("%w: %w", errCauseLibraryUnwritable, err))
 		return
 	}
@@ -176,8 +187,10 @@ func AnimeVerification(ctx context.Context, fileManager FileManagerInterface, st
 		refetched := clearLibraryPathsAfterRootSwap(fileManager, configs.CompletedAnimePath, untouchedRoots(configs))
 		// A released OP/ED torrent's files were in that library too (decisions/211).
 		forgetReleasedOPED(backend)
-		// Even with nothing cleared: an empty library that vanished is still a folder that vanished,
-		// and an unmounted drive is worth knowing about before the redownloads fill the disk under it.
+		// Even with nothing cleared: an empty library that was replaced is still a folder that went,
+		// and a library that is an unmounted drive's mount point is worth knowing about before the
+		// redownloads fill the disk under it. A library folder that is just missing never gets here:
+		// the check stops at the gate above (decisions/276).
 		notifications.Notify(configs, notifications.LibraryMissing, libraryMissingItem(configs.CompletedAnimePath, refetched))
 	}
 	// After Ensure: following a moved folder re-points the torrent in qBittorrent.

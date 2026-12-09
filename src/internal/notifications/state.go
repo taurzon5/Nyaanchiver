@@ -24,6 +24,9 @@ type AlertState struct {
 	// episode limit since forever) WITHOUT firing them.
 	Seeded       bool              `json:"seeded"`
 	CheckFailing CheckFailingState `json:"check_failing"`
+	// LibraryGone is set while checks stop on a library on record that is missing, once
+	// library_missing went out for it (decisions/276).
+	LibraryGone bool `json:"library_gone,omitempty"`
 	// UpdateAnnounced is the last version update_available announced: once per version.
 	UpdateAnnounced string `json:"update_announced,omitempty"`
 	// DiskLowFired holds disk_low's two levels, each edge-triggered on its own.

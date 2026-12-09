@@ -106,6 +106,29 @@ func checkRecoveredItem(since, now time.Time) notifications.Episode {
 	}
 }
 
+// trackLibraryGone runs on every check that reaches the library gate. gone is the check stopping on a
+// library on record that is missing: library_missing goes out on the first such check, and a check
+// that finds the library again re-arms it. The check stops on it every pass, so firing on the
+// condition would repeat it each check_interval (decisions/276, decisions/127).
+func trackLibraryGone(cfg *files.Config, gone bool) {
+	announce := false
+	notifications.UpdateState(func(s *notifications.AlertState) bool {
+		if s.LibraryGone == gone {
+			return false
+		}
+		s.LibraryGone = gone
+		announce = gone
+		return true
+	})
+	if announce {
+		notifications.Notify(cfg, notifications.LibraryMissing, libraryGoneItem(cfg.CompletedAnimePath))
+	}
+}
+
+func libraryGoneItem(completedPath string) notifications.Episode {
+	return notifications.Episode{Text: fmt.Sprintf("%s is missing: is its drive mounted? Checks stop until it is back. Saving the Library Folder setting again, or creating the folder, brings it back.", completedPath)}
+}
+
 // passErrorSentence is the cause in plain English — the same thing the frontend's passError.ts says
 // on the Status banner, minus "the last check did not run".
 func passErrorSentence(code string) string {

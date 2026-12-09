@@ -29,6 +29,8 @@ type FakeBackend struct {
 	// RootSwapped makes ConsumeRootSwap report a swapped download root, so tests can drive
 	// the daemon's recovery without a real session or a real folder move.
 	RootSwapped bool
+	// LibraryRecorded is what LibraryOnRecord answers: false, a first run, unless a test sets it.
+	LibraryRecorded bool
 	// RemovedKeepData records the keepData argument passed to Remove, keyed by hash, so tests
 	// can assert what the caller actually asked for even though the fake itself ignores it.
 	RemovedKeepData map[string]bool
@@ -92,6 +94,12 @@ func (f *FakeBackend) ConsumeRootSwap() bool {
 	swapped := f.RootSwapped
 	f.RootSwapped = false
 	return swapped
+}
+
+func (f *FakeBackend) LibraryOnRecord() bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.LibraryRecorded
 }
 
 // EnsureCalls returns the save paths passed to Ensure, in order.

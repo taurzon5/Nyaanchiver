@@ -155,6 +155,39 @@ func TestTrackCheckFailing_SurvivesRestart(t *testing.T) {
 	}
 }
 
+// A library on record that is missing stops every check until it is back: library_missing goes out
+// on the first such check only, a restart doesn't repeat it, and a check that finds the library
+// re-arms it (decisions/276, decisions/127).
+func TestTrackLibraryGone_OncePerAbsence(t *testing.T) {
+	path := filepath.Join(t.TempDir(), notifications.StateFileName)
+	t.Cleanup(notifications.ResetState)
+	cfg, bodies := alertHook(t, "library_missing")
+	cfg.CompletedAnimePath = "/mnt/drive/Animes"
+	notifications.OpenState(path)
+
+	trackLibraryGone(cfg, false)
+	noneReceived(t, bodies)
+
+	trackLibraryGone(cfg, true)
+	want := "Library folder is gone|/mnt/drive/Animes is missing: is its drive mounted? Checks stop until it is back. Saving the Library Folder setting again, or creating the folder, brings it back."
+	if got := received(bodies); got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+	trackLibraryGone(cfg, true)
+	noneReceived(t, bodies)
+
+	notifications.OpenState(path) // restart
+	trackLibraryGone(cfg, true)
+	noneReceived(t, bodies)
+
+	trackLibraryGone(cfg, false)
+	noneReceived(t, bodies)
+	trackLibraryGone(cfg, true)
+	if got := received(bodies); got != want {
+		t.Errorf("the library lost again: got %q, want %q", got, want)
+	}
+}
+
 func TestNotifyUpdate_OncePerVersion(t *testing.T) {
 	notifications.ResetState()
 	cfg, bodies := alertHook(t, "update_available")
