@@ -165,7 +165,10 @@ func TestKeepBlacklistedPausedCatchesRestartedTorrents(t *testing.T) {
 		{AnimeID: 7, EpisodeNumber: 2, EpisodeHash: blUserPaused},
 		{AnimeID: 8, EpisodeNumber: 1, EpisodeHash: blQueued},
 	}
-	if err := fm.SaveAnimeSettings(7, files.AnimeSettings{Blacklisted: &files.Blacklisting{At: time.Now(), Paused: []string{blDone}}}); err != nil {
+	if _, err := fm.UpdateAnimeSettings(7, func(s *files.AnimeSettings) bool {
+		s.Blacklisted = &files.Blacklisting{At: time.Now(), Paused: []string{blDone}}
+		return true
+	}); err != nil {
 		t.Fatal(err)
 	}
 	backend := torrents.NewFakeBackend()
@@ -199,12 +202,9 @@ type aliasSavedDuringPause struct {
 }
 
 func (b *aliasSavedDuringPause) Pause(hash string) error {
-	settings, err := b.fm.LoadAnimeSettings(7)
-	if err != nil {
-		return err
-	}
-	settings.AddAlias("Majo", true, time.Now())
-	if err := b.fm.SaveAnimeSettings(7, *settings); err != nil {
+	if _, err := b.fm.UpdateAnimeSettings(7, func(s *files.AnimeSettings) bool {
+		return s.AddAlias("Majo", true, time.Now())
+	}); err != nil {
 		return err
 	}
 	return b.FakeBackend.Pause(hash)

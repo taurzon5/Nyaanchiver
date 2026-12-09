@@ -129,3 +129,18 @@ func TestMovie_WithNoEpisodeOnAniListTakesAMagnetForItsEpisode(t *testing.T) {
 		t.Errorf("record = %+v, want episode 1 with its torrent", ep)
 	}
 }
+
+// The anime-level Replace with a magnet records a movie AniList lists no episode for as its
+// episode 1, the episode the page shows, instead of answering that no episode aired
+// (decisions/242).
+func TestMovie_WithNoEpisodeOnAniListTakesAnAnimeLevelMagnet(t *testing.T) {
+	defer mockAniListRouter(t, emptyAniListPage, mediaForTheaterMovie601)()
+
+	eps, err := ManualDownloadAnimeWithMagnet(&mockFileManagerForEpisodes{}, torrents.NewFakeBackend(), 601, fakeMagnet(9010), standaloneTestConfig(), PickedRelease{})
+	if err != nil {
+		t.Fatalf("the movie's magnet: %v", err)
+	}
+	if len(eps) != 1 || eps[0].EpisodeNumber != 1 || eps[0].EpisodeHash == "" || !eps[0].IsBatch {
+		t.Errorf("records = %+v, want episode 1 with its torrent", eps)
+	}
+}

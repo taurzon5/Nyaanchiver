@@ -192,18 +192,13 @@ func (m *mockFileManager) LoadAnimeSettings(animeID int) (*files.AnimeSettings, 
 	return &files.AnimeSettings{}, nil
 }
 
-func (m *mockFileManager) SaveAnimeSettings(animeID int, settings files.AnimeSettings) error {
-	if m.animeSettings == nil {
-		m.animeSettings = map[int]files.AnimeSettings{}
-	}
-	m.animeSettings[animeID] = settings
-	return nil
-}
-
 func (m *mockFileManager) UpdateAnimeSettings(animeID int, change func(*files.AnimeSettings) bool) (files.AnimeSettings, error) {
 	settings := m.animeSettings[animeID]
 	if change(&settings) {
-		return settings, m.SaveAnimeSettings(animeID, settings)
+		if m.animeSettings == nil {
+			m.animeSettings = map[int]files.AnimeSettings{}
+		}
+		m.animeSettings[animeID] = settings
 	}
 	return settings, nil
 }

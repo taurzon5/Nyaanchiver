@@ -159,12 +159,13 @@ watched"). The UI is English only (decisions/156). Pinned by `tests/unit/plurals
 
 ## Changing One Anime's Settings
 
-Change an anime's `AnimeSettings` with `UpdateAnimeSettings(id, change)`, never `LoadAnimeSettings`
-then `SaveAnimeSettings`: the pair lets a blacklist, an alias and a settings save that overlap undo
-each other, since each writes back the whole struct it read. `change` runs under the file manager's
-lock and returns false to write nothing. Keep slow work (qBittorrent calls) outside it.
-`SaveAnimeSettings` writes a whole set at once; the anime-id migration, its last caller, now copies
-the settings inside `RekeyAnimeIDs`, in the same save as the records (decisions/263).
+Change an anime's `AnimeSettings` with `UpdateAnimeSettings(id, change)`, the only method that
+writes one anime's settings. There is no `SaveAnimeSettings`: a load, then a save of the whole
+struct, let a blacklist, an alias and a settings save that overlap undo each other, since each
+wrote back the struct it read. It went when its last caller did: the anime-id migration now copies
+the settings inside `RekeyAnimeIDs`, in the same save as the records (decisions/263). `change` runs
+under the file manager's lock and returns false to write nothing. Keep slow work (qBittorrent
+calls) outside it.
 
 ## CLI stays at parity with the API
 

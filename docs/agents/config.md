@@ -237,7 +237,7 @@ Default: `completed_anime_path` starts as `~/Animes` (`DefaultConfig()`), so a f
 
 ## Per-Anime Settings (`AnimeSettings`)
 
-Not part of `Config` — keyed by anime ID, stored/loaded via `FileManager.{Load,Save}AnimeSettings` (`files/filemanager.go`) and exposed at `GET/PUT /api/v1/animes/{id}/settings`.
+Not part of `Config` — keyed by anime ID, loaded via `FileManager.LoadAnimeSettings` and written via `FileManager.UpdateAnimeSettings` (`files/filemanager.go`; why there is no save of the whole struct: [conventions.md](conventions.md#changing-one-animes-settings)) and exposed at `GET/PUT /api/v1/animes/{id}/settings`.
 
 | Field | JSON key | Type | Description |
 |-------|----------|------|-------------|

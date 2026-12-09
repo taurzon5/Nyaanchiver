@@ -13,7 +13,7 @@ func handleDaemonStart(server *Server) http.HandlerFunc {
 		}
 
 		// The loop, not the status: a manual check with the loop stopped reads "checking", and nothing
-		// would run the checks after it.
+		// would run the checks after it (decisions/274).
 		if server.loopStarted() {
 			JSONError(w, http.StatusBadRequest, "ALREADY_RUNNING", "Daemon is already running")
 			return

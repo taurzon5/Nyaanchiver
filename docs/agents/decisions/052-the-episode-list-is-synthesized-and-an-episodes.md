@@ -28,4 +28,5 @@
 **Amendment (2026-12-07, see [#242](242-a-movie-is-searched-only-when-the-selection-wants.md)):** the pass and the debug run read
 `daemon.EpisodeList`, which is this list plus, for a movie AniList lists no episode for, an aired
 episode 1, so the movie goes through the selection like any episode. So do a new anime's local look,
-the anime page's episode list and its per-episode buttons (`findEpisodeNode`).
+the anime page's episode list, its per-episode buttons (`findEpisodeNode`) and its anime-level
+Replace with a magnet (`ManualDownloadAnimeWithMagnet`).
