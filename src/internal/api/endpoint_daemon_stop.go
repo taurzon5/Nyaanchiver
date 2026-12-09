@@ -13,9 +13,14 @@ func handleDaemonStop(server *Server) http.HandlerFunc {
 			return
 		}
 
-		currentStatus := server.State.GetStatus()
-		if currentStatus == daemon.StatusStopped {
-			JSONError(w, http.StatusBadRequest, "ALREADY_STOPPED", "Daemon is already stopped")
+		// The loop, not the status, as Start does: a manual check with the loop stopped reads
+		// "checking", there is no loop to stop, and the check is not stopped either (decisions/274).
+		if !server.loopStarted() {
+			message := "Daemon is already stopped"
+			if server.State.GetStatus() == daemon.StatusChecking {
+				message = "The loop is already stopped; the running check finishes on its own"
+			}
+			JSONError(w, http.StatusBadRequest, "ALREADY_STOPPED", message)
 			return
 		}
 

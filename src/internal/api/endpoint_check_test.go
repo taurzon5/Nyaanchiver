@@ -211,3 +211,56 @@ func TestManualCheck_StartDuringTheCheckStartsTheStoppedLoop(t *testing.T) {
 		t.Errorf("a second Start = %d, %d loops started; want 400 ALREADY_RUNNING and no second loop", w.Code, loopsStarted)
 	}
 }
+
+// Stop pressed during a manual check with the loop stopped answers that the loop is already
+// stopped and the check finishes on its own, instead of "Daemon stopped": nothing stops the check.
+func TestManualCheck_StopDuringTheCheckWithTheLoopStoppedSaysSo(t *testing.T) {
+	entered, release := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	restoreAniList := anilist.MockAniListDo(func(_ *http.Request) (*http.Response, error) {
+		once.Do(func() { close(entered) })
+		<-release
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Body:       io.NopCloser(strings.NewReader(`{"data":{"Page":{"mediaList":[]}}}`)),
+		}, nil
+	})
+	defer restoreAniList()
+
+	tmp := t.TempDir()
+	state := daemon.NewState()
+	state.SetStatus(daemon.StatusStopped)
+	server := &Server{
+		State: state,
+		FileManager: &mockFileManager{configs: &files.Config{
+			AnilistUsernames:      []string{"testuser"},
+			CompletedAnimePath:    filepath.Join(tmp, "completed"),
+			CheckInterval:         10,
+			DownloadStatuses:      []string{"CURRENT"},
+			DownloadMediaStatuses: []string{"RELEASING"},
+		}},
+		Torrents:  torrents.NewFakeBackend(),
+		Librarian: files.NewLibrarian(files.NewOSFileSystem()),
+	}
+
+	server.startCheck()
+	<-entered
+	w := httptest.NewRecorder()
+	handleDaemonStop(server)(w, httptest.NewRequest(http.MethodPost, "/api/v1/daemon/stop", nil))
+	close(release)
+	server.waitForChecks()
+
+	var response SuccessResponse
+	if err := json.NewDecoder(w.Body).Decode(&response); err != nil {
+		t.Fatalf("decode the answer: %v", err)
+	}
+	if w.Code != http.StatusBadRequest || response.Error == nil || response.Error.Code != "ALREADY_STOPPED" {
+		t.Fatalf("Stop during the check = %d %+v, want 400 ALREADY_STOPPED", w.Code, response)
+	}
+	if !strings.Contains(response.Error.Message, "check finishes on its own") {
+		t.Errorf("message = %q, want it to say the running check finishes on its own", response.Error.Message)
+	}
+	if got := state.GetStatus(); got != daemon.StatusStopped {
+		t.Errorf("status after the check = %q, want stopped", got)
+	}
+}
