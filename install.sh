@@ -18,6 +18,11 @@
 #
 #   curl -fsSL https://raw.githubusercontent.com/taurzon5/Nyaanchiver/master/install.sh | sudo bash -s -- --system --with-browser
 #
+# Once they are installed (dpkg lists kasmvncserver), an app install as root updates them too, as if
+# --with-browser were given, and says so: an update never leaves the browser behind. A failure there
+# is a warning, since the app is in place by then. --without-browser leaves them as they are. An
+# install as a user, which can't run apt, prints the command that updates them instead.
+#
 # Which release: the latest stable one by default. --version TAG installs that exact release
 # (`--version v0.2.1-rc.1`; the leading v is optional), --pre-release the newest release with
 # pre-releases counted. They choose the app's release, so they go with an app install, not with
@@ -59,6 +64,7 @@ default_service_user() {
 
 TARGET=install-user
 WITH_BROWSER=0
+WITHOUT_BROWSER=0
 APP_INSTALL=1
 VERSION=""
 PRE_RELEASE=0
@@ -67,6 +73,7 @@ while [ $# -gt 0 ]; do
 	case "$1" in
 	--system) TARGET=install-system ;;
 	--with-browser) WITH_BROWSER=1 ;;
+	--without-browser) WITHOUT_BROWSER=1 ;;
 	--version)
 		[ $# -ge 2 ] || die "--version needs a release tag (e.g. v0.2.1-rc.1)"
 		VERSION="$2"
@@ -75,10 +82,11 @@ while [ $# -gt 0 ]; do
 	--version=*) VERSION="${1#--version=}" ;;
 	--pre-release) PRE_RELEASE=1 ;;
 	--allow-proxmox-host) ALLOW_PVE=1 ;;
-	*) die "unknown option: $1 (the options are --system, --with-browser, --version TAG, --pre-release and --allow-proxmox-host)" ;;
+	*) die "unknown option: $1 (the options are --system, --with-browser, --without-browser, --version TAG, --pre-release and --allow-proxmox-host)" ;;
 	esac
 	shift
 done
+[ "$WITH_BROWSER" = 0 ] || [ "$WITHOUT_BROWSER" = 0 ] || die "--with-browser and --without-browser can't be used together"
 # --with-browser alone installs or updates the browser's parts and leaves the app as it is.
 if [ "$WITH_BROWSER" = 1 ] && [ "$TARGET" = install-user ]; then
 	APP_INSTALL=0
@@ -104,6 +112,25 @@ if [ -d /etc/pve ] || command -v pveversion >/dev/null 2>&1; then
 fi
 if { [ "$TARGET" = install-system ] || [ "$WITH_BROWSER" = 1 ]; } && [ "$(id -u)" != "0" ]; then
 	die "--system and --with-browser need root: run it with sudo"
+fi
+
+# The browser's parts already here: an app install updates them with the app. kasmvncserver is the
+# telling package, as no distribution ships it: only --with-browser (or a hand install) puts it
+# here. Root only, which apt needs; a user install says how instead.
+browser_installed() {
+	command -v dpkg-query >/dev/null 2>&1 &&
+		dpkg-query -W -f='${Status}' kasmvncserver 2>/dev/null | grep -q 'install ok installed'
+}
+BROWSER_AUTO=0
+BROWSER_HINT=0
+if [ "$APP_INSTALL" = 1 ] && [ "$WITH_BROWSER" = 0 ] && [ "$WITHOUT_BROWSER" = 0 ] && browser_installed; then
+	if [ "$(id -u)" = "0" ]; then
+		WITH_BROWSER=1
+		BROWSER_AUTO=1
+		echo "The in-app browser's parts are installed here: updating them too (--without-browser skips this)"
+	else
+		BROWSER_HINT=1
+	fi
 fi
 
 # install_browser installs the in-app browser's parts (docs/superpowers/specs/2026-11-27-in-app-
@@ -220,8 +247,25 @@ if [ "$TARGET" = install-system ] && [ ! -f "$PKG_DIR/nyaanchiver-system.service
 fi
 make --no-print-directory -C "$PKG_DIR" "$TARGET"
 
-if [ "$WITH_BROWSER" = 1 ]; then
+if [ "$BROWSER_AUTO" = 1 ]; then
+	# The app is in place by now: a browser update that fails is said, not fatal. The subshell gets
+	# its own -e: bash ignores -e inside one tested by || or if, and install_browser relies on it.
+	set +e
+	(
+		set -e
+		install_browser
+	)
+	browser_status=$?
+	set -e
+	if [ "$browser_status" != 0 ]; then
+		echo "warning: the in-app browser's parts were not updated (see above), the app was: run this again with --with-browser to retry" >&2
+	fi
+elif [ "$WITH_BROWSER" = 1 ]; then
 	install_browser
+fi
+if [ "$BROWSER_HINT" = 1 ]; then
+	echo "The in-app browser's parts (KasmVNC, Firefox ESR) are installed here, and updating them needs root:"
+	echo "  curl -fsSL https://raw.githubusercontent.com/$REPO/master/install.sh | sudo bash -s -- --with-browser"
 fi
 
 if [ "$TARGET" = install-user ]; then

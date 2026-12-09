@@ -13,8 +13,10 @@
 #   --browser           the in-app browser's parts (Firefox ESR, KasmVNC): install.sh --with-browser.
 #                       About 0.8 GB more RAM while the Browser page is open. Firefox runs inside
 #                       bubblewrap only where the container allows user namespaces: on Proxmox,
-#                       `pct set <id> -features nesting=1` on the HOST. The script checks and tells you
-#   --library PATH      use PATH as the library: a folder in the container, usually one the Proxmox
+#                       `pct set <id> -features nesting=1` on the HOST. The script checks and tells you.
+#                       Once they are installed, every run updates them as if --browser were given
+#   --without-browser   leave the in-app browser's parts as they are, installed or not
+#   --library PATH     use PATH as the library: a folder in the container, usually one the Proxmox
 #                       host bind-mounts in (see "Library mount" below). Checked writable by the app's user
 #   --version TAG       install that exact release instead of the latest stable (e.g. v0.2.1-rc.1)
 #   --pre-release       install the newest release, pre-releases included
@@ -29,11 +31,12 @@
 # inside the container: this script prints the exact `chown` to run on the host when it can't write.
 # qBittorrent runs as the same user, so both can write there.
 #
-# Running it again updates the app (and qBittorrent through apt) and keeps every setting: the
-# qBittorrent password is generated once and kept in /root/qbittorrent-webui-password. The release is
-# picked afresh on every run, not remembered: run again without --version or --pre-release, it goes
-# to the latest stable release, even from a newer pre-release (a downgrade, e.g. v0.2.1-rc.1 back to
-# v0.2.0 until v0.2.1 ships). Pass the option again to stay on pre-releases.
+# Running it again updates the app (and qBittorrent through apt, and the in-app browser's parts once
+# they are installed, unless --without-browser) and keeps every setting: the qBittorrent password is
+# generated once and kept in /root/qbittorrent-webui-password. The release is picked afresh on every
+# run, not remembered: run again without --version or --pre-release, it goes to the latest stable
+# release, even from a newer pre-release (a downgrade, e.g. v0.2.1-rc.1 back to v0.2.0 until v0.2.1
+# ships). Pass the option again to stay on pre-releases.
 set -euo pipefail
 
 REPO="taurzon5/Nyaanchiver"
@@ -49,6 +52,7 @@ API="http://127.0.0.1:8091"
 QBIT=0
 QBIT_PORT=8080
 BROWSER=0
+WITHOUT_BROWSER=0
 LIBRARY=""
 ALLOW_PVE=0
 RELEASE_ARGS=()
@@ -69,6 +73,7 @@ while [ $# -gt 0 ]; do
 		shift
 		;;
 	--browser) BROWSER=1 ;;
+	--without-browser) WITHOUT_BROWSER=1 ;;
 	--library)
 		[ $# -ge 2 ] || die "--library needs a path"
 		LIBRARY="$2"
@@ -87,10 +92,11 @@ while [ $# -gt 0 ]; do
 		sed -n '2,/^set -euo pipefail$/{/^#/p;}' "$0" 2>/dev/null || echo "see the comment at the top of install-lxc.sh"
 		exit 0
 		;;
-	*) die "unknown option: $1 (the options are --qbittorrent, --qbittorrent-port N, --browser, --library PATH, --version TAG, --pre-release, --allow-proxmox-host)" ;;
+	*) die "unknown option: $1 (the options are --qbittorrent, --qbittorrent-port N, --browser, --without-browser, --library PATH, --version TAG, --pre-release, --allow-proxmox-host)" ;;
 	esac
 	shift
 done
+[ "$BROWSER" = 0 ] || [ "$WITHOUT_BROWSER" = 0 ] || die "--browser and --without-browser can't be used together"
 
 # Never on the Proxmox host itself: the app, qBittorrent and the browser belong inside a container,
 # and the host's own apt, users and services must stay the hypervisor's. /etc/pve is the cluster
@@ -123,7 +129,16 @@ if [ -f "${BASH_SOURCE[0]:-}" ]; then
 fi
 INSTALL_ARGS=(--system "${RELEASE_ARGS[@]}")
 [ "$BROWSER" = 1 ] && INSTALL_ARGS+=(--with-browser)
+[ "$WITHOUT_BROWSER" = 1 ] && INSTALL_ARGS+=(--without-browser)
 [ "$ALLOW_PVE" = 1 ] && INSTALL_ARGS+=(--allow-proxmox-host)
+# The browser's parts already here: install.sh updates them by itself (a failure there is a warning,
+# the app being in place), and the sandbox check and summary below run as with --browser. Not by
+# passing --with-browser, which makes that failure fatal. qBittorrent is never assumed this way: a
+# run with --qbittorrent rewrites its WebUI port.
+if [ "$BROWSER" = 0 ] && [ "$WITHOUT_BROWSER" = 0 ] &&
+	dpkg-query -W -f='${Status}' kasmvncserver 2>/dev/null | grep -q 'install ok installed'; then
+	BROWSER=1
+fi
 if [ -n "$SELF_DIR" ] && [ -f "$SELF_DIR/install.sh" ]; then
 	SERVICE_USER="$SERVICE_USER" bash "$SELF_DIR/install.sh" "${INSTALL_ARGS[@]}"
 else

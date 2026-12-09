@@ -199,7 +199,8 @@ curl -fsSL https://raw.githubusercontent.com/taurzon5/Nyaanchiver/master/install
   it. A qBittorrent config this script didn't make is left alone.
 - `--browser` adds the in-app browser's parts, as `--with-browser` below, and checks whether Firefox can
   run inside its sandbox there: if not, the summary says to run `pct set <id> -features nesting=1`
-  on the Proxmox host.
+  on the Proxmox host. Once they are installed, every later run updates them too, as if `--browser`
+  were given; `--without-browser` leaves them as they are.
 - `--library PATH` makes PATH the library, after checking the app's user can write to it.
 - `--version TAG` installs that release instead of the latest stable (a pre-release such as
   `v0.2.1-rc.1`, or an older version); `--pre-release` installs the newest release, pre-releases
@@ -265,6 +266,11 @@ page; the app starts them when you open the Browser page and stops them 15 minut
   `/etc/pve/lxc/<id>.conf` — and run `--with-browser` again so the service user joins group
   `render`. Firefox runs inside bubblewrap when the container allows user namespaces (Proxmox:
   `nesting=1`); otherwise it runs without it, and the Browser page says so.
+
+  Once they are installed, updating the app as root updates them too: `install.sh` acts as if
+  `--with-browser` were given, and says so (a failure there is a warning: the app is already
+  updated). `--without-browser` leaves them as they are. An install as a user can't run apt: it
+  prints the command that updates them (`sudo … --with-browser`).
 - **Docker:** build the image's Debian variant, which carries both: `NYAANCHIVER_IMAGE_TARGET=runtime-browser`
   in `docker/.env` (see the top of `docker/docker-compose.yml`, which also has the lines for a GPU).
 - **Desktop:** install `firefox-esr`, `matchbox-window-manager` and KasmVNC's package for your
