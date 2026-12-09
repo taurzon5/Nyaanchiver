@@ -1115,7 +1115,10 @@ facts that save a search: **there is no built-in client** (rain, `SessionManager
 doesn't import `files`: `daemon.QBitSettingsFrom` converts the config, and `keep_found_files`
 is pushed by `files.ApplyNyaaSettings` (`SetKeepFoundFiles`). Every add is a magnet except a found
 torrent's, uploaded from its `.torrent` file (`AddMetafile`, multipart `torrents/add`), which also
-refuses a hash qBittorrent already has in any category. `metainfo.go` reads `.torrent` files
+refuses a hash qBittorrent already has in any category. An add qBittorrent took is added, listed
+or not, and an add call that broke on the way back first asks qBittorrent whether it has the
+torrent: an error sends the caller to its next release, and the first one would download with no
+record ([decisions/272](decisions/272-a-torrent-qbittorrent-took-is-added-even-when-it.md)). `metainfo.go` reads `.torrent` files
 (exact lengths, piece hashes, `VerifySample`); `MakeMetafile` builds them for tests. A placement
 with `Existing` (found files) keeps those paths, skips the rest, is `Completed` once planned, and is
 `Protected` while `keep_found_files` is on: `RemovePlacedFiles` and `Remove` then delete nothing

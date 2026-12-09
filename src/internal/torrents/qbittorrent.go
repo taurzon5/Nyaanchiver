@@ -1046,6 +1046,22 @@ func (b *QBitBackend) add(magnet string, metafile []byte) (string, error) {
 	if b.uploadDisabled {
 		req.UploadLimit = settings.uploadFloor()
 	}
+	// The marks this call sets are a new torrent's. An add that fails, or finds a torrent qBittorrent
+	// had before it, puts back what was there: an earlier accepted add's marks stay (decisions/272).
+	wasAwaiting, hadAwaiting := b.awaitingStart[hash]
+	wasComplete, hadComplete := b.complete[hash]
+	undoMarksLocked := func() {
+		if hadAwaiting {
+			b.awaitingStart[hash] = wasAwaiting
+		} else {
+			delete(b.awaitingStart, hash)
+		}
+		if hadComplete {
+			b.complete[hash] = wasComplete
+		} else {
+			delete(b.complete, hash)
+		}
+	}
 	if placed {
 		// The placement's own download root (decisions/154), the library for one from before.
 		req.SavePath = qbitMapPath(placement.RootOr(root), settings.PathMap, true)
@@ -1060,24 +1076,86 @@ func (b *QBitBackend) add(magnet string, metafile []byte) (string, error) {
 	b.mu.Unlock()
 
 	if err := client.add(ctx, req); err != nil {
+		// A call that broke on the way back (a timeout, a dropped connection, a 5xx) may come after
+		// qBittorrent took the torrent. Reported as a failure, the caller adds its next release and
+		// this one downloads with no record naming it (decisions/272): look before giving up. A
+		// refused magnet gets one look, for a torrent of the app's category the snapshot hasn't shown
+		// yet (an accepted add listed late, added again). A refused .torrent upload gets none: a torrent
+		// qBittorrent already had has its own data (decisions/215).
+		refused := errors.Is(err, errQBitRefused)
+		if !refused || metafile == nil {
+			wait := qbitListWait
+			if refused {
+				wait = 0
+			}
+			if listed, ok := listedSoon(client, hash, settings.Category, wait); ok {
+				// This call's torrent sits where it asked for it. Found elsewhere, or after a refusal,
+				// it was there before: a magnet takes it like add's present branch, with none of a
+				// new torrent's marks; an upload of files on disk doesn't (decisions/215).
+				own := !refused && sameQBitPath(listed.SavePath, req.SavePath)
+				if own || metafile == nil {
+					logger.Logger.Warn().Err(err).Str("hash", hash).Bool("own", own).Msg("qBittorrent answered the add with an error but has the torrent: keeping it")
+					b.mu.Lock()
+					if !own {
+						undoMarksLocked()
+					}
+					b.storeInfoLocked(listed)
+					b.mu.Unlock()
+					return hash, nil
+				}
+			}
+		}
 		b.mu.Lock()
-		b.forgetLocked(hash)
+		undoMarksLocked()
 		b.mu.Unlock()
 		return "", err
 	}
 	// torrents/add answers before qBittorrent has the torrent; wait until it lists it, so the caller
 	// can Get it at once.
-	for attempt := 0; attempt < 40; attempt++ {
-		listed, err := client.info(ctx, "", hash)
-		if err == nil && len(listed) > 0 {
-			b.mu.Lock()
-			b.storeInfoLocked(listed[0])
-			b.mu.Unlock()
-			return hash, nil
-		}
-		time.Sleep(250 * time.Millisecond)
+	if listed, ok := listedSoon(client, hash, "", qbitListWait); ok {
+		b.mu.Lock()
+		b.storeInfoLocked(listed)
+		b.mu.Unlock()
+		return hash, nil
 	}
-	return "", fmt.Errorf("qBittorrent accepted torrent %s but never listed it", hash)
+	// Accepted is added, listed or not: qBittorrent took it, and a busy one lists it late (seven adds
+	// in one check, 2026-12-08). An error here sent the caller to the next release and left this one
+	// downloading for good with no record (decisions/272). The next sync brings it in; one that never
+	// shows up is a missing torrent the next check downloads again.
+	logger.Logger.Warn().Str("hash", hash).Dur("waited", qbitListWait).
+		Msg("qBittorrent accepted the torrent but hasn't listed it yet; counting it as added")
+	return hash, nil
+}
+
+// sameQBitPath compares two folders as qBittorrent writes them: either separator, no trailing one.
+func sameQBitPath(a, b string) bool {
+	clean := func(p string) string { return strings.TrimRight(strings.ReplaceAll(p, `\`, "/"), "/") }
+	return clean(a) == clean(b)
+}
+
+// qbitListWait is how long Add waits for qBittorrent to list a torrent it took; qBittorrent adds in
+// the background, and a busy one lists late. qbitListPoll is the step. Vars for the tests.
+var (
+	qbitListWait = 10 * time.Second
+	qbitListPoll = 250 * time.Millisecond
+)
+
+// listedSoon asks qBittorrent for hash until it lists it or wait runs out (wait 0: one look).
+// category "" takes any. Its own context: after an add that timed out, the add's is spent.
+func listedSoon(client *qbitClient, hash, category string, wait time.Duration) (qbitTorrent, bool) {
+	ctx, cancel := context.WithTimeout(context.Background(), wait+15*time.Second)
+	defer cancel()
+	deadline := time.Now().Add(wait)
+	for {
+		listed, err := client.info(ctx, category, hash)
+		if err == nil && len(listed) > 0 {
+			return listed[0], true
+		}
+		if !time.Now().Before(deadline) || ctx.Err() != nil {
+			return qbitTorrent{}, false
+		}
+		time.Sleep(qbitListPoll)
+	}
 }
 
 // storeInfoLocked puts a torrents/info entry in raw, as if sync/maindata had sent it. The next

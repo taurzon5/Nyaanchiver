@@ -3,6 +3,7 @@ package torrents
 import (
 	"encoding/json"
 	"errors"
+	"net/http"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -1468,5 +1469,194 @@ func TestQBit_WantingAFileOfAFinishedTorrentReopensIt(t *testing.T) {
 	// empty ".part" to its final name meanwhile (decisions/140).
 	if err := b.FinalizePlacement(qbHashA); err == nil || !strings.Contains(err.Error(), "not complete yet") {
 		t.Fatalf("FinalizePlacement on the stale complete state = %v, want \"not complete yet\"", err)
+	}
+}
+
+// shortListWait makes Add's wait for qBittorrent to list a torrent short, for the tests that let it
+// run out.
+func shortListWait(t *testing.T, wait time.Duration) {
+	t.Helper()
+	oldWait, oldPoll := qbitListWait, qbitListPoll
+	qbitListWait, qbitListPoll = wait, 5*time.Millisecond
+	t.Cleanup(func() { qbitListWait, qbitListPoll = oldWait, oldPoll })
+}
+
+// A torrent qBittorrent accepted is added even when a busy qBittorrent lists it late. Reported as a
+// failure, the check added its next release for the episode and this one downloaded with no record
+// naming it: Super Psychic Policeman Chojo episode 5 twice, 2026-12-08 (decisions/272).
+func TestQBit_AddCountsAnAcceptedTorrentQBittorrentListsLate(t *testing.T) {
+	for _, modern := range []bool{false, true} {
+		t.Run(map[bool]string{false: "5.0", true: "5.3"}[modern], func(t *testing.T) {
+			shortListWait(t, 30*time.Millisecond)
+			q := newQBitTest(t)
+			q.fake.modern = modern
+			q.fake.unlisted[qbHashA] = true
+			hash, err := q.backend.Add(qbMagnet(qbHashA))
+			if err != nil || hash != qbHashA {
+				t.Fatalf("Add = (%q, %v), want (%q, nil): qBittorrent took the torrent", hash, err, qbHashA)
+			}
+			q.fake.mu.Lock()
+			delete(q.fake.unlisted, qbHashA)
+			q.fake.mu.Unlock()
+			q.backend.poll()
+			if _, ok := q.backend.Get(qbHashA); !ok {
+				t.Fatal("the torrent is not the app's once qBittorrent lists it")
+			}
+		})
+	}
+}
+
+// An add call that broke on the way back (a 5xx, a timeout) after qBittorrent took the torrent is
+// the torrent added; one qBittorrent doesn't have is the failure it was (decisions/272).
+func TestQBit_AddLooksBeforeReportingABrokenCall(t *testing.T) {
+	shortListWait(t, 30*time.Millisecond)
+	q := newQBitTest(t)
+	q.fake.addBreak = http.StatusInternalServerError
+	hash, err := q.backend.Add(qbMagnet(qbHashA))
+	if err != nil || hash != qbHashA {
+		t.Fatalf("Add = (%q, %v), want (%q, nil): qBittorrent has the torrent", hash, err, qbHashA)
+	}
+	if _, ok := q.backend.Get(qbHashA); !ok {
+		t.Fatal("the torrent qBittorrent took is not the app's")
+	}
+	q.backend.mu.Lock()
+	done, seen := q.backend.complete[qbHashA]
+	q.backend.mu.Unlock()
+	if !seen || done {
+		t.Fatalf("complete = (%v, seen %v), want a new torrent's false: finishing must fire onComplete", done, seen)
+	}
+
+	q.fake.unlisted[qbHashB] = true
+	if hash, err := q.backend.Add(qbMagnet(qbHashB)); err == nil || hash != "" {
+		t.Fatalf("Add = (%q, %v), want an error: qBittorrent doesn't list the torrent", hash, err)
+	}
+}
+
+// A refusal is believed after one look: no wait for a torrent qBittorrent said it didn't take.
+func TestQBit_AddBelievesARefusal(t *testing.T) {
+	for _, modern := range []bool{false, true} {
+		t.Run(map[bool]string{false: "5.0", true: "5.3"}[modern], func(t *testing.T) {
+			shortListWait(t, 5*time.Second)
+			q := newQBitTest(t)
+			q.fake.modern = modern
+			q.fake.addRefuse = true
+			start := time.Now()
+			_, err := q.backend.Add(qbMagnet(qbHashA))
+			if !errors.Is(err, errQBitRefused) {
+				t.Fatalf("Add error = %v, want a refusal", err)
+			}
+			if waited := time.Since(start); waited > 2*time.Second {
+				t.Fatalf("Add waited %v for a refused torrent", waited)
+			}
+		})
+	}
+}
+
+// A refused magnet qBittorrent already has in the app's category, which the snapshot hasn't shown
+// yet, is that torrent: added, with none of a new torrent's marks, as add's present branch would
+// take it (no start at its metadata, no onComplete for one first seen complete). A refused .torrent
+// upload is not looked for: a torrent qBittorrent already had has its own data (decisions/215,
+// decisions/272).
+func TestQBit_ARefusedAddTakesTheAppsTorrentOnlyForAMagnet(t *testing.T) {
+	q := newQBitTest(t)
+	q.fake.put(qbitTorrent{Hash: qbHashA, Category: "aad", State: "stalledUP", Progress: 1, TotalSize: 4})
+	q.fake.addRefuse = true
+	hash, err := q.backend.Add(qbMagnet(qbHashA))
+	if err != nil || hash != qbHashA {
+		t.Fatalf("Add = (%q, %v), want (%q, nil): qBittorrent has the torrent in the app's category", hash, err, qbHashA)
+	}
+	q.backend.mu.Lock()
+	_, awaiting := q.backend.awaitingStart[qbHashA]
+	_, seen := q.backend.complete[qbHashA]
+	q.backend.mu.Unlock()
+	if awaiting || seen {
+		t.Fatalf("a torrent that was there before the add got a new torrent's marks (awaitingStart %v, complete %v)", awaiting, seen)
+	}
+
+	data := MakeMetafile("Pack", 4, []MetafileEntry{{Path: "Show - 01.mkv", Data: []byte("episode one")}})
+	m, err := ParseMetainfo(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, _ := InfoHash(m.MagnetLink())
+	q.fake.put(qbitTorrent{Hash: h, Category: "aad", State: "stalledUP", Progress: 1, TotalSize: 4})
+	if got, err := q.backend.AddMetafile(data); !errors.Is(err, errQBitRefused) {
+		t.Fatalf("AddMetafile = (%q, %v), want the refusal: its data is not the files on disk", got, err)
+	}
+}
+
+// A failed add puts back the marks it set, and only those: an earlier accepted add of the same hash,
+// not listed yet, keeps its own, or the torrent would never fire onComplete (decisions/272).
+func TestQBit_AFailedAddKeepsAnEarlierAddsMarks(t *testing.T) {
+	shortListWait(t, 30*time.Millisecond)
+	q := newQBitTest(t)
+	q.fake.unlisted[qbHashA] = true
+	if _, err := q.backend.Add(qbMagnet(qbHashA)); err != nil {
+		t.Fatal(err)
+	}
+	q.fake.addRefuse = true
+	if _, err := q.backend.Add(qbMagnet(qbHashA)); err == nil {
+		t.Fatal("the second add was not refused")
+	}
+	q.backend.mu.Lock()
+	done, seen := q.backend.complete[qbHashA]
+	q.backend.mu.Unlock()
+	if !seen || done {
+		t.Fatalf("complete = (%v, seen %v), want the first add's false", done, seen)
+	}
+
+	if _, err := q.backend.Add(qbMagnet(qbHashB)); err == nil {
+		t.Fatal("a refused new torrent was added")
+	}
+	q.backend.mu.Lock()
+	_, seen = q.backend.complete[qbHashB]
+	q.backend.mu.Unlock()
+	if seen {
+		t.Fatal("a refused new torrent kept its marks")
+	}
+}
+
+// A broken add that finds the torrent somewhere other than where it asked for it found one that was
+// there before: a magnet takes it with none of a new torrent's marks, an upload of files on disk
+// doesn't take it at all (decisions/215, decisions/272).
+func TestQBit_ABrokenAddTakesATorrentElsewhereOnlyAsItWas(t *testing.T) {
+	shortListWait(t, 30*time.Millisecond)
+	q := newQBitTest(t)
+	q.fake.addDrop = true
+	q.fake.put(qbitTorrent{Hash: qbHashA, Category: "aad", SavePath: "/elsewhere", State: "stalledUP", Progress: 1, TotalSize: 4})
+	if hash, err := q.backend.Add(qbMagnet(qbHashA)); err != nil || hash != qbHashA {
+		t.Fatalf("Add = (%q, %v), want (%q, nil): the torrent is in the app's category", hash, err, qbHashA)
+	}
+	q.backend.mu.Lock()
+	_, seen := q.backend.complete[qbHashA]
+	q.backend.mu.Unlock()
+	if seen {
+		t.Fatal("a torrent that was there before got a new torrent's marks: it would fire onComplete again")
+	}
+
+	data := MakeMetafile("Pack", 4, []MetafileEntry{{Path: "Show - 01.mkv", Data: []byte("episode one")}})
+	m, err := ParseMetainfo(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, _ := InfoHash(m.MagnetLink())
+	q.fake.put(qbitTorrent{Hash: h, Category: "aad", SavePath: "/elsewhere", State: "stalledUP", Progress: 1, TotalSize: 4})
+	if got, err := q.backend.AddMetafile(data); err == nil {
+		t.Fatalf("AddMetafile = %q, want the error: that torrent's data is not the files on disk", got)
+	}
+}
+
+func TestSameQBitPath(t *testing.T) {
+	for _, c := range []struct {
+		a, b string
+		same bool
+	}{
+		{"/library", "/library/", true},
+		{`C:\Anime\`, "C:/Anime", true},
+		{"/library", "/library2", false},
+	} {
+		if got := sameQBitPath(c.a, c.b); got != c.same {
+			t.Errorf("sameQBitPath(%q, %q) = %v, want %v", c.a, c.b, got, c.same)
+		}
 	}
 }

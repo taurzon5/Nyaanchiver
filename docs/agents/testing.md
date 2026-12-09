@@ -50,7 +50,10 @@ same politeness delay. Run `-run TestLive_ExtrasVsNextCour`. Offline pins:
 
 `torrents/qbittorrent_test.go` drives `QBitBackend` against `fakeQBit`, an httptest server that
 answers in both the pre-5.0 format (200 `Ok.`) and the 5.x one (empty 204, 401, JSON from
-`torrents/add`). What only a real qBittorrent proves (the Host header check, its real answers,
+`torrents/add`). It can also list a torrent late (`unlisted`), break an add after taking the
+torrent (`addBreak`) or without taking it (`addDrop`), or refuse one (`addRefuse`); a test that lets `Add`'s wait run out shortens it
+with `shortListWait`
+([decisions/272](decisions/272-a-torrent-qbittorrent-took-is-added-even-when-it.md)). What only a real qBittorrent proves (the Host header check, its real answers,
 whether a placed torrent lands renamed in the library) `TestQBitLive` checks against two
 throwaway containers, under the same kind of gate as the live AniList and Nyaa tests:
 

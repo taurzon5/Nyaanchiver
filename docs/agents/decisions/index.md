@@ -254,3 +254,4 @@ do not edit by hand.
 - [**#269** — The found files' search ignores the download limits, and adopting a pack over the ceiling needs no OK](269-the-found-files-search-ignores-the-download-limits.md)
 - [**#270** — A found file Shoko recognized takes its anime from Shoko, mapped back to AniList by the Shoko match's own rules](270-a-found-file-shoko-recognized-takes-its-anime-from.md)
 - [**#271** — An anime's found-file candidates live in the found_candidates table, written only when the list changes](271-an-animes-found-file-candidates-live-in-the-found.md)
+- [**#272** — A torrent qBittorrent took is added, even when it lists it late or the add call breaks on the way back](272-a-torrent-qbittorrent-took-is-added-even-when-it.md)

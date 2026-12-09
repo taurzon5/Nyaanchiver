@@ -37,6 +37,10 @@ var errQBitLoginRefused = fmt.Errorf("%w: check the user and password; if qBitto
 // topPrio, a rename onto a taken path.
 var errQBitConflict = errors.New("qBittorrent answered 409 Conflict")
 
+// errQBitRefused is torrents/add answered with a refusal ("Fails.", a failure count, a 409): unlike a
+// call that broke on the way, qBittorrent said it didn't take the torrent (decisions/272).
+var errQBitRefused = errors.New("qBittorrent did not add the torrent")
+
 // errQBitNotFound is qBittorrent's 404: an unknown torrent hash.
 var errQBitNotFound = errors.New("qBittorrent answered 404 Not Found")
 
@@ -286,7 +290,7 @@ func (c *qbitClient) add(ctx context.Context, r qbitAddRequest) error {
 	body, err := c.callWith(ctx, http.MethodPost, "torrents/add", form, up)
 	if errors.Is(err, errQBitConflict) {
 		// Web API 2.14+: 409 when every torrent of the call failed.
-		return fmt.Errorf("qBittorrent did not add the torrent: %w", err)
+		return fmt.Errorf("%w: %w", errQBitRefused, err)
 	}
 	if err != nil {
 		return err
@@ -310,9 +314,9 @@ func qbitAddResult(body []byte) error {
 		if counts.Success+counts.Pending > 0 {
 			return nil
 		}
-		return fmt.Errorf("qBittorrent did not add the torrent (%d failed)", counts.Failure)
+		return fmt.Errorf("%w (%d failed)", errQBitRefused, counts.Failure)
 	}
-	return fmt.Errorf("qBittorrent did not add the torrent (%s)", text)
+	return fmt.Errorf("%w (%s)", errQBitRefused, text)
 }
 
 // qbitTorrent is the part of a torrents/info (or sync/maindata) entry the backend reads.

@@ -43,6 +43,15 @@ type fakeQBit struct {
 	prefs        qbitManagedPrefs
 	ignoreLimits bool
 	ignoreDiskIO bool
+	// unlisted hashes are in the table but left out of torrents/info and sync/maindata, as a busy
+	// qBittorrent lists a torrent it took late. addBreak answers torrents/add with that status after
+	// taking the torrent (a call that broke on the way back); addRefuse refuses without taking it
+	// (decisions/272). addDrop answers 500 without taking it: the call broke and qBittorrent kept
+	// what it had.
+	unlisted  map[string]bool
+	addBreak  int
+	addRefuse bool
+	addDrop   bool
 }
 
 type fakeTorrent struct {
@@ -62,6 +71,7 @@ func newFakeQBit(t *testing.T) *fakeQBit {
 		categories: map[string]bool{},
 		torrents:   map[string]*fakeTorrent{},
 		meta:       map[string][]qbitFile{},
+		unlisted:   map[string]bool{},
 		prefs: qbitManagedPrefs{qbitQueuePrefs: qbitQueuePrefs{QueueingEnabled: true, MaxActiveDownloads: 3, MaxActiveUploads: 3, MaxActiveTorrents: 5},
 			IncompleteFilesExt: true, DiskIOType: qbitDiskIODefault},
 	}
@@ -168,6 +178,19 @@ func (f *fakeQBit) handle(w http.ResponseWriter, r *http.Request) {
 		f.record("setCategory %s", r.Form.Get("category"))
 		f.noContent(w)
 	case "torrents/add":
+		if f.addDrop {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		if f.addRefuse {
+			if f.modern {
+				w.WriteHeader(http.StatusConflict)
+				fmt.Fprint(w, `{"success_count":0,"pending_count":0,"failure_count":1,"added_torrent_ids":[]}`)
+				return
+			}
+			fmt.Fprint(w, "Fails.")
+			return
+		}
 		magnet := r.Form.Get("urls")
 		var uploaded *Metainfo
 		if r.MultipartForm != nil && len(r.MultipartForm.File["torrents"]) > 0 {
@@ -218,6 +241,10 @@ func (f *fakeQBit) handle(w http.ResponseWriter, r *http.Request) {
 		f.record("add %s savepath=%s stopAtMeta=%v useDownloadPath=%s limits=%s/%s/%s upLimit=%s downloadPath=%s", h, r.Form.Get("savepath"),
 			f.torrents[h].stopAtMeta, r.Form.Get("useDownloadPath"), r.Form.Get("ratioLimit"), r.Form.Get("seedingTimeLimit"),
 			r.Form.Get("inactiveSeedingTimeLimit"), r.Form.Get("upLimit"), r.Form.Get("downloadPath"))
+		if f.addBreak != 0 {
+			w.WriteHeader(f.addBreak)
+			return
+		}
 		if f.modern {
 			w.WriteHeader(http.StatusAccepted)
 			fmt.Fprint(w, `{"success_count":0,"pending_count":1,"failure_count":0,"added_torrent_ids":[]}`)
@@ -233,6 +260,9 @@ func (f *fakeQBit) handle(w http.ResponseWriter, r *http.Request) {
 			if c := r.Form.Get("category"); c != "" && t.Category != c {
 				continue
 			}
+			if f.unlisted[t.Hash] {
+				continue
+			}
 			out = append(out, t.qbitTorrent)
 		}
 		_ = json.NewEncoder(w).Encode(out)
@@ -240,7 +270,9 @@ func (f *fakeQBit) handle(w http.ResponseWriter, r *http.Request) {
 		f.rid++
 		table := map[string]qbitTorrent{}
 		for h, t := range f.torrents {
-			table[h] = t.qbitTorrent
+			if !f.unlisted[h] {
+				table[h] = t.qbitTorrent
+			}
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"rid": f.rid, "full_update": true, "torrents": table})
 	case "torrents/files":

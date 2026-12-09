@@ -78,7 +78,7 @@ var keyClasses = map[string]keyClass{
 	"seeders": keep, "series_links": keep, "size_bytes": keep, "standalone_orphans": keep,
 	"start_episode": keep, "status": keep, "status_code": keep, "stalled_for": keep,
 	"time_until_airing": keep, "torrents_found": keep, "total_attempts": keep, "held": keep, "unsure": keep, "variants": keep,
-	"total_time": keep, "type": keep, "webhook": keep,
+	"total_time": keep, "type": keep, "waited": keep, "own": keep, "webhook": keep,
 	// The in-app browser (internal/browser): the display number, the GPU render node, why it stopped.
 	"display": keep, "gpu": keep, "minutes": keep, "reason": keep, "sandboxed": keep, "scale": keep,
 }
