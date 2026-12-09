@@ -196,10 +196,12 @@ func daemonLogFiles(dir string, cutoff time.Time) []string {
 	return files
 }
 
-// backupTime reads lumberjack's backup name, daemon-2006-01-02T15-04-05.000.log.gz (local time).
+// backupTime reads lumberjack's backup name, daemon-2006-01-02T15-04-05.000.log.gz, in UTC:
+// lumberjack writes the stamp in UTC unless LocalTime is set, and logger.newRotator leaves it off.
+// Read as local time, the export's cutoff and the viewer's "ended" were off by the UTC offset.
 func backupTime(name string) (time.Time, bool) {
 	stamp := strings.TrimSuffix(strings.TrimPrefix(name, "daemon-"), ".log.gz")
-	t, err := time.ParseInLocation("2006-01-02T15-04-05.000", stamp, time.Local)
+	t, err := time.ParseInLocation("2006-01-02T15-04-05.000", stamp, time.UTC)
 	return t, err == nil
 }
 

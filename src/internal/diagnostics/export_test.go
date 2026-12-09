@@ -47,7 +47,7 @@ func TestExportLogs_EverythingRedacted(t *testing.T) {
 	now := time.Now()
 	old := now.Add(-48 * time.Hour).Format(time.RFC3339)
 	recent := now.Add(-time.Hour).Format(time.RFC3339)
-	writeGzip(t, filepath.Join(dir, "daemon-"+now.Add(-47*time.Hour).Format("2006-01-02T15-04-05.000")+".log.gz"),
+	writeGzip(t, filepath.Join(dir, "daemon-"+now.Add(-47*time.Hour).UTC().Format("2006-01-02T15-04-05.000")+".log.gz"),
 		`{"level":"info","time":"`+old+`","message":"rotated line"}`+"\n")
 	must(os.WriteFile(filepath.Join(dir, "daemon.log"), []byte(
 		`{"level":"info","time":"`+recent+`","request_id":"r1d","method":"GET","path":"/api/v1/x","remote_addr":"10.0.0.9:5","status":500,"message":"HTTP request"}`+"\n"+
