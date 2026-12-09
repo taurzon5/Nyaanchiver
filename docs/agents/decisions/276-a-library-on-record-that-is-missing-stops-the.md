@@ -1,0 +1,83 @@
+# 276. A library on record that is missing stops the check, and is neither created nor a swap
+
+**Location:** `internal/daemon/verification.go` — the library gate of `AnimeVerification`
+(`libraryOnRecord`, `files.CheckWritable(…, !libraryOnRecord)`, `trackLibraryGone`);
+`internal/files/probe.go` — `CheckWritable`'s `create`, `ensureLibrary`, `ErrLibraryMissing`;
+`internal/torrents/backend.go` — `TorrentBackend.LibraryOnRecord` (`QBitBackend.LibraryOnRecord`
+in `qbittorrent.go`, `FakeBackend.LibraryRecorded`); `internal/torrents/qbittorrent.go` —
+`checkRootMarkers`' first lines; `internal/daemon/health.go` — `trackLibraryGone`,
+`libraryGoneItem`; `internal/notifications/state.go` — `AlertState.LibraryGone`. Pinned by
+`TestCheckWritable_NeverCreatesALibraryOnRecord`, `TestCheckWritable_CreatesTheLibraryOnTheFirstRun`
+(`internal/files/checkwritable_test.go`), `TestAnimeVerification_FirstRunCreatesTheLibrary`,
+`TestAnimeVerification_MissingLibraryOnRecordStopsTheCheck` (`internal/daemon/verification_test.go`),
+`TestTrackLibraryGone_OncePerAbsence` (`internal/daemon/health_test.go`),
+`TestVanishedLibraryComesBackWithoutASwap`, `TestVanishedLibraryRecreatedEmptyIsASwap`,
+`TestMissingLibraryIsMarkedOnceItAppearsWithoutASwap`, `TestUnreadableRecordedIdCountsAsOnRecord`
+(`internal/torrents/rootmarker_test.go`).
+
+**What it looks like:** the check creates a missing library folder on a first run but refuses to on
+every later one, and asks the torrent backend (`LibraryOnRecord`) before a file-system check. A
+library folder that vanished, the textbook case for the swap of
+[#34](034-a-download-folder-swap-is-detected-by-a-dual.md), is not a swap. The config save
+(`ProbeWritable`) and the folder picker (`POST /folders`,
+[#224](224-the-folder-picker-lists-the-daemons-whole-file.md)) still create it.
+
+**Why it's right:** the library usually sits on a second drive, say `/mnt/media/Anime`. With the
+drive not mounted, `/mnt/media` is an empty folder on the system disk. The check used to create
+the library there (`MkdirAll`, [#26](026-the-hardlink-probe-runs-on-every-verification-pass.md)).
+The connect then found a library with no marker: a swap. Every record's library paths were
+cleared, and the downloads filled the system disk under the mount point. The markers stopped
+creating the folder on 2026-12-07 (#34); the check still did.
+
+- **On record = the data folder holds `download_root.id`.** The id is recorded only once the
+  library holds its marker (`writeRootMarkers`), so it means "this library was there before". A
+  library folder missing then is a drive that isn't mounted or a folder moved away. The check stops
+  with the `library_unwritable` pass error before it connects, reads the records, clears anything
+  or downloads. Its message (`ErrLibraryMissing`) says the folder is missing, asks whether its
+  drive is mounted, and says that saving the Library Folder setting again, or creating the folder,
+  brings it back. The web UI's Status banner keeps the `library_unwritable` sentence ("check that
+  its drive is mounted") and shows the message under Technical details.
+- **The first run still creates it.** With no id on record (a fresh install, a Docker entrypoint's
+  `config.json`, an upgrade from before the markers), the check creates the library as before.
+- **An explicit user action still creates it.** Saving the config (`ProbeWritable` in `PUT
+  /config`) and the folder picker are the user asking for that folder. The next check then finds a
+  folder without the marker: that is the swap of #34, and the records of the old library go once.
+- **An id it can't read counts as on record.** Wrongly creating the library is the harm this
+  guards against; wrongly stopping costs a check and a log line.
+- **A missing library folder is no swap.** `checkRootMarkers` returns "no swap, nothing to write"
+  when the library folder isn't there. Without that, a connect while the drive is away (at start,
+  which often runs before the drive mounts, or for a download by hand) latched a swap. The latch
+  waited, since the check stops, and the first check after the drive came back consumed it and
+  cleared every record of a library that came back whole. The swap is a folder found **without**
+  its marker; the drive back with its marker is no swap.
+- **The user is told once.** `library_missing` used to go out on the swap, which no longer
+  happens while the folder is gone. `trackLibraryGone` sends it on the first check that stops on
+  the missing library, and re-arms when a check finds the library again. The edge lives in
+  `notification_state` like every state alert
+  ([#127](127-a-state-alert-fires-on-the-edge-and-remembers-it.md)), so a restart doesn't repeat
+  it. `check_failing` still counts these checks like any other failure.
+
+**Limits, accepted:**
+
+- A library that **is** the mount point (`/mnt/media` itself) still exists when the drive is away,
+  as an empty folder: that is still read as a swap (#34). Pick a folder inside the drive, as for
+  the incomplete folder ([#141](141-staged-downloads-are-copied-into-the-library-while.md)).
+- `PUT /config` probes the library on **every** full save, whatever field changed: a Config page
+  save, or `config set` of any field, while the drive is away creates the library on the system
+  disk, and the next check reads it as a swap. Only the Library Folder setting should do that; for
+  now the save is taken as the user's say-so.
+- Only the check is gated. The search queue's worker, the manual downloads and the other
+  `Ensure` callers don't run the library check: a torrent they add while the drive is away is
+  written where qBittorrent creates the folder.
+- A Docker setup that changes `completed_anime_path` to a folder that doesn't exist yet, with an id
+  on record, stops the check until the folder is created or the setting saved once.
+
+**Don't "fix" by:**
+- Creating the missing library in the check again "so the pass can run": that is the bug.
+- Treating a missing folder as a swap again: the latch outlives the drive's return and clears the
+  records of a library that came back whole.
+- Refusing to create the library when no id is on record: a fresh install and a Docker entrypoint's
+  config would never start.
+- Firing `library_missing` on every check that stops: one push per `check_interval` (#127).
+- Reading the id file in `daemon` or `files`: its name and format belong to `torrents`, and
+  `torrents` doesn't import `files`; the backend answers and the daemon passes `create` down.

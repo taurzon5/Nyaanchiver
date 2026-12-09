@@ -76,6 +76,13 @@ Example: your library is on a second drive.
 nyaanchiver config set completed_anime_path /mnt/media/Anime
 ```
 
+Pick a folder inside the drive, not its mount point. If the drive isn't mounted, the app does not
+create the library again on the system disk: checks stop until the folder is back, Status says so,
+and the **Library folder is gone** notification goes out once. Mount the drive and checks go on as
+before. If the folder is gone for good, save the Library Folder setting again (or create the
+folder): the app starts a new, empty library there, and the torrents that wrote to the old one
+stop with their files missing. On a first run the app creates the folder itself.
+
 A file you delete by hand (from Jellyfin, a file manager) is not downloaded again on its own: its
 row on the Downloads page says **File not found**. **Redownload missing files**, above that list,
 fetches it again into the same place.
@@ -1134,7 +1141,7 @@ only. The other Library events are reminders you opt into.
 | Weekly digest of watched files still on disk | `leftover_files` | weekly, while files you are done with are still on disk |
 | A large download waits for your OK | `approval_needed` | a download over [Ask Above](#ask-first-for-large-downloads) is held in To review; once per torrent |
 | **System** | | |
-| Library folder is gone | `library_missing` | the library folder vanished or was replaced (an unmounted drive) |
+| Library folder is gone | `library_missing` | the library folder is missing (an unmounted drive; once, while checks wait for it) or was replaced |
 | Daemon crashed | `daemon_crashed` | at start, when the previous run crashed |
 | Checks are failing (and back to normal) | `check_failing` | checks have failed for 30 minutes and twice in a row, and again when they recover |
 | New version available | `update_available` | a newer release is out ([Check for Updates](#check-for-updates)) |

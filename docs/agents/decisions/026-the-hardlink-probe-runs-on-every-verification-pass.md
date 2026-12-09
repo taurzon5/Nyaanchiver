@@ -1,7 +1,8 @@
 # 26. Every verification pass probes that the library is writable, not just the config save, and a full disk passes
 
 **Location:** `internal/daemon/verification.go` — the `files.CheckWritable` gate right after
-the incomplete-config check, which also creates a missing library folder (cause `errCauseLibraryUnwritable`, pass error `library_unwritable`), and the
+the incomplete-config check, which creates a missing library folder only on a first run
+([#276](276-a-library-on-record-that-is-missing-stops-the.md)) (cause `errCauseLibraryUnwritable`, pass error `library_unwritable`), and the
 `files.CheckIncompleteFolder` gate after it (`ProbeWritable` and `ProbeIncompleteFolder` until
 [#225](225-the-app-writes-to-disk-only-what-it-needs-to-run.md)); `internal/files/probe.go` — `ProbeWritable`,
 `ProbeIncompleteFolder`, the `isDiskFull` case in both; `internal/api/endpoint_config.go` —
@@ -47,6 +48,16 @@ system's answer is only "it exists", every check still probes for real.
 `PUT /config` still probes for real (`ProbeWritable`, `ProbeIncompleteFolder`). Pinned by
 `TestCheckWritable_ProbesNowAndThen`.
 
+**Amendment (see [#276](276-a-library-on-record-that-is-missing-stops-the.md)):** the gate no longer
+creates a missing library once one is on record (`download_root.id` in the data folder,
+`TorrentBackend.LibraryOnRecord`). Missing then, it is a drive that isn't mounted, and creating it
+put the library on the system disk under the empty mount point, which the connect read as a swap.
+The gate stops the pass with `library_unwritable` and `files.ErrLibraryMissing`'s message, and
+`library_missing` goes out once. A first run (no id on record) still creates it, and so does
+`PUT /config` (`ProbeWritable` is unchanged). `CheckWritable` takes `create` for this. Pinned by
+`TestCheckWritable_NeverCreatesALibraryOnRecord`, `TestCheckWritable_CreatesTheLibraryOnTheFirstRun`
+and `TestAnimeVerification_MissingLibraryOnRecordStopsTheCheck`.
+
 **Don't "fix" by:**
 - Removing the gate because "the endpoint already validates it" (it does not, for configs written
   by the entrypoint or a library that changed since).
@@ -57,3 +68,4 @@ system's answer is only "it exists", every check still probes for real.
   read-only remount or a permission change on a local disk. The cache is only of the last real
   probe's time, by path, so a new folder in the config is probed for real at its first check.
 - Probing for real on every check again: see [#225](225-the-app-writes-to-disk-only-what-it-needs-to-run.md).
+- Creating a missing library in the gate whatever is on record: see [#276](276-a-library-on-record-that-is-missing-stops-the.md).

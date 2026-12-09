@@ -91,7 +91,7 @@ folder ([decisions/218](decisions/218-app-state-lives-in-one-sqlite-database-one
 | `crash-pending.log` | `~/.nyaanchiver/` | The previous run's crash, promoted from `crash.log` at boot. Its existence is `pending_crash_at` in `/status` |
 | `crashes/` | `~/.nyaanchiver/` | Handled crashes (`crash-<yyyymmdd-hhmmss>.log`, named from the crash's mtime), newest 5 kept |
 | `browser/` | `~/.nyaanchiver/` | The in-app browser's: `profile/` (Firefox's profile — cookies, tabs, uBlock Origin and the gathering add-on in `extensions/`), `home/` (Firefox's `HOME`), `run/` (rewritten at each start: the display's Xauthority, KasmVNC's password file, the LAN certificate, `kasmvnc.log`, `firefox.log`). Deleting `profile/` signs out of every site and reinstalls uBlock Origin at the next start. The gathered list that was `gathered.json` here is the `gathered` table |
-| `download_root.id` | `~/.nyaanchiver/` | Id of the library the backend is bound to. Its twin is `<library>/.aad_root` (it was `<library>/.torrents/.aad_root` in hardlink mode; the first connect after the upgrade reads that one when the new one is missing, so it is no swap, and writes the new one); the pair is how a moved/trashed/replaced library is detected — see decisions/034 |
+| `download_root.id` | `~/.nyaanchiver/` | Id of the library the backend is bound to. Its twin is `<library>/.aad_root` (it was `<library>/.torrents/.aad_root` in hardlink mode; the first connect after the upgrade reads that one when the new one is missing, so it is no swap, and writes the new one); the pair is how a moved/trashed/replaced library is detected — see decisions/034. While it holds an id, the check never creates a missing library ([decisions/276](decisions/276-a-library-on-record-that-is-missing-stops-the.md)) |
 
 **The tables of `state.db`.** Each is named after the file it imports once (the name without
 `.json`, `-` made `_`), and every one has the same shape: `key TEXT PRIMARY KEY, pos INTEGER, body
@@ -146,6 +146,12 @@ Windows uses `%APPDATA%\.nyaanchiver\` for **all** the config/state files above 
   no `Config.DownloadPath()`, no hardlink probe, no `library_mode`. The library only has to be
   writable (`files.ProbeWritable` on config save; on every pass `files.CheckWritable`, which writes
   its probe file once a day and asks `access(2)` in between, [decisions/225](decisions/225-the-app-writes-to-disk-only-what-it-needs-to-run.md)).
+  Both create a missing library, except the check once one is on record: `AnimeVerification` asks
+  the backend (`TorrentBackend.LibraryOnRecord`, `download_root.id`) and passes `create` down: the
+  id file belongs to `torrents`, which doesn't import `files`. A library on record that is
+  missing stops the check before `Ensure` (`files.ErrLibraryMissing`, pass error
+  `library_unwritable`), and `trackLibraryGone` (`health.go`) sends `library_missing` once
+  ([decisions/276](decisions/276-a-library-on-record-that-is-missing-stops-the.md)).
 - **Hardlink-era leftovers.** An install from the built-in client's hardlink mode may still have
   `<completed_anime_path>/.torrents` (`files.LegacyDownloadDirName`). The app never creates or
   writes it; `daemon.RetireRain` removes, once, the copies there that are a second name of a
@@ -1154,7 +1160,10 @@ the user does not move. The pair is how a moved/deleted/swapped library is detec
 (decisions/034). With no id recorded (first run or upgrade) it is **never** a swap, and a marker
 still in `<library>/.torrents/` (hardlink era) is read when the new one is missing, then written
 anew. The markers never create the library folder, and the id is recorded only once the library
-holds its marker. The swap is latched by `Ensure` and read by `ConsumeRootSwap`, because the manual-download
+holds its marker. A library folder that isn't there is **not** a swap either (`checkRootMarkers`):
+the swap is a folder found without its marker, so a connect while the drive is away latches nothing
+that outlives the drive's return ([decisions/276](decisions/276-a-library-on-record-that-is-missing-stops-the.md)).
+The swap is latched by `Ensure` and read by `ConsumeRootSwap`, because the manual-download
 endpoints also call `Ensure`. The `placements` table lives **outside** the library (in `state.db`), so
 it survives a library-path swap.
 

@@ -236,8 +236,9 @@ func TestRootMarkersNeverCreateTheLibraryFolder(t *testing.T) {
 	}
 }
 
-// A first connect to a library that doesn't exist yet creates nothing; once the folder appears, the
-// next pass marks it as a first run, not as a swapped library.
+// A first connect to a library that doesn't exist yet creates nothing and records no id, so the
+// check, on this first run, still creates the folder (decisions/276); once it appears, the next
+// pass marks it as a first run, not as a swapped library.
 func TestMissingLibraryIsMarkedOnceItAppearsWithoutASwap(t *testing.T) {
 	b, _, library := newSwapTest(t)
 	if _, err := b.Ensure(library); err != nil {
@@ -248,6 +249,9 @@ func TestMissingLibraryIsMarkedOnceItAppearsWithoutASwap(t *testing.T) {
 	}
 	if b.ConsumeRootSwap() {
 		t.Fatal("a library with no id on record is no swap")
+	}
+	if b.LibraryOnRecord() {
+		t.Fatal("no id is recorded before the library holds its marker: the first run's check must still create it")
 	}
 
 	if err := os.Mkdir(library, 0o755); err != nil {
@@ -263,11 +267,57 @@ func TestMissingLibraryIsMarkedOnceItAppearsWithoutASwap(t *testing.T) {
 	if id == "" || readMarker(t, b.idPath) != id {
 		t.Errorf("marker %q, recorded id %q: want the library marked and its id recorded", id, readMarker(t, b.idPath))
 	}
+	if !b.LibraryOnRecord() {
+		t.Error("a marked library must be on record")
+	}
 }
 
-// A library on record that is gone (its drive unmounted) is a swap, and the folder isn't created
-// under the mount point.
-func TestVanishedLibraryIsASwapAndNotCreatedAgain(t *testing.T) {
+// A library on record that is gone (its drive unmounted) is no swap while nothing is at its path,
+// and it isn't created under the mount point. A connect that saw it missing, at start or for a
+// download by hand, latches nothing, so the drive coming back with the marker is no swap either
+// (decisions/276).
+func TestVanishedLibraryComesBackWithoutASwap(t *testing.T) {
+	b, library, _ := newSwapTest(t)
+	if _, err := b.Ensure(library); err != nil {
+		t.Fatalf("first Ensure: %v", err)
+	}
+	if err := b.Close(); err != nil {
+		t.Fatal(err)
+	}
+	unmounted := library + "-unmounted"
+	if err := os.Rename(library, unmounted); err != nil {
+		t.Fatal(err)
+	}
+
+	restarted := NewQBitBackend(filepath.Dir(b.idPath), b.settings)
+	restarted.pollInterval = time.Hour
+	t.Cleanup(func() { _ = restarted.Close() })
+	for i := 0; i < 2; i++ {
+		if _, err := restarted.Ensure(library); err != nil {
+			t.Fatalf("Ensure %d while the library is missing: %v", i+1, err)
+		}
+	}
+	if _, err := os.Stat(library); !os.IsNotExist(err) {
+		t.Fatalf("the vanished library folder was created again: %v", err)
+	}
+	if !restarted.LibraryOnRecord() {
+		t.Fatal("the id must stay on record while the library is missing")
+	}
+
+	if err := os.Rename(unmounted, library); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := restarted.Ensure(library); err != nil {
+		t.Fatalf("Ensure once the library is back: %v", err)
+	}
+	if restarted.ConsumeRootSwap() {
+		t.Fatal("the library came back with its marker and was read as a swap: its records would be cleared")
+	}
+}
+
+// A library on record whose path comes back as an empty folder (created by hand, or by saving the
+// Library Folder setting) is the swap, reported once the folder is there (decisions/034).
+func TestVanishedLibraryRecreatedEmptyIsASwap(t *testing.T) {
 	b, library, _ := newSwapTest(t)
 	if _, err := b.Ensure(library); err != nil {
 		t.Fatalf("first Ensure: %v", err)
@@ -278,10 +328,28 @@ func TestVanishedLibraryIsASwapAndNotCreatedAgain(t *testing.T) {
 	if _, err := b.Ensure(library); err != nil {
 		t.Fatalf("Ensure after the library vanished: %v", err)
 	}
-	if !b.ConsumeRootSwap() {
-		t.Error("a library on record that vanished must be reported as swapped")
+	if b.ConsumeRootSwap() {
+		t.Fatal("a missing library was reported as swapped before anything was at its path")
 	}
-	if _, err := os.Stat(library); !os.IsNotExist(err) {
-		t.Errorf("the vanished library folder was created again: %v", err)
+	if err := os.Mkdir(library, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Ensure(library); err != nil {
+		t.Fatalf("Ensure once an empty folder is there: %v", err)
+	}
+	if !b.ConsumeRootSwap() {
+		t.Error("an empty folder in place of a library on record must be reported as swapped")
+	}
+}
+
+// An id file that can't be read counts as on record: the check then stops on a missing library
+// rather than create it under an empty mount point (decisions/276).
+func TestUnreadableRecordedIdCountsAsOnRecord(t *testing.T) {
+	b, _, _ := newSwapTest(t)
+	if err := os.Mkdir(b.idPath, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if !b.LibraryOnRecord() {
+		t.Error("an unreadable recorded id must count as on record")
 	}
 }

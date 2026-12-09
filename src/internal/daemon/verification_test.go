@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -14,6 +16,7 @@ import (
 
 	"github.com/taurzon5/Nyaanchiver/src/internal/anilist"
 	"github.com/taurzon5/Nyaanchiver/src/internal/files"
+	"github.com/taurzon5/Nyaanchiver/src/internal/notifications"
 	"github.com/taurzon5/Nyaanchiver/src/internal/nyaa"
 	"github.com/taurzon5/Nyaanchiver/src/internal/torrents"
 )
@@ -566,5 +569,96 @@ func TestAnimeVerification_SkipsWhenAnotherPassIsRunning(t *testing.T) {
 	AnimeVerification(context.Background(), fm, state, nil, torrents.NewFakeBackend(), files.NewLibrarian(files.NewOSFileSystem()))
 	if got := fm.loads(); got <= before {
 		t.Errorf("once the first pass is done, the next one must run (reads: %d -> %d)", before, got)
+	}
+}
+
+// A first run (no library on record) creates the missing library, as a fresh install or a Docker
+// entrypoint's config.json needs, and the check goes on (decisions/276).
+func TestAnimeVerification_FirstRunCreatesTheLibrary(t *testing.T) {
+	notifications.ResetState()
+	t.Cleanup(notifications.ResetState)
+	reportPassAniList(t)
+	emptyNyaa(t)
+	fm := &lifecycleFM{configs: reportPassConfig(t)}
+	state := NewState()
+
+	AnimeVerification(context.Background(), fm, state, nil, torrents.NewFakeBackend(), files.NewLibrarian(files.NewOSFileSystem()))
+
+	if err := state.GetLastCheckError(); err != nil {
+		t.Fatalf("the first run's check stopped: %v", err)
+	}
+	if info, err := os.Stat(fm.configs.CompletedAnimePath); err != nil || !info.IsDir() {
+		t.Fatalf("the first run's check did not create the library folder: %v", err)
+	}
+}
+
+// A library on record that is missing (its drive unmounted) stops the check before it connects,
+// reads the records or downloads: nothing is created under the mount point and nothing is cleared.
+// The user is told once, not on every check; the library back in place lets the check run with no
+// swap, and losing it again tells the user again (decisions/276).
+func TestAnimeVerification_MissingLibraryOnRecordStopsTheCheck(t *testing.T) {
+	notifications.ResetState()
+	t.Cleanup(notifications.ResetState)
+	reportPassAniList(t)
+	emptyNyaa(t)
+	hook, bodies := alertHook(t, "library_missing")
+	configs := reportPassConfig(t)
+	configs.Notifications = hook.Notifications
+	library := configs.CompletedAnimePath
+	fm := &lifecycleFM{configs: configs, saved: []files.EpisodeStruct{{
+		AnimeID: 900, AnimeName: "Report Anime", EpisodeNumber: 1,
+		EpisodeHash: "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee", LibraryPaths: []string{filepath.Join(library, "Report Anime", "ep1.mkv")},
+	}}}
+	backend := torrents.NewFakeBackend()
+	backend.LibraryRecorded = true
+	state := NewState()
+	check := func() {
+		AnimeVerification(context.Background(), fm, state, nil, backend, files.NewLibrarian(files.NewOSFileSystem()))
+	}
+
+	check()
+	err := state.GetLastCheckError()
+	if code := state.GetLastCheckErrorCode(); code != PassErrLibraryUnwritable {
+		t.Fatalf("pass error code = %q (%v); want %q", code, err, PassErrLibraryUnwritable)
+	}
+	for _, want := range []string{"is missing", "is its drive mounted?", "saving the Library Folder setting again"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("the pass error %q does not say %q", err, want)
+		}
+	}
+	if got := received(bodies); !strings.HasPrefix(got, "Library folder is gone|"+library+" is missing: is its drive mounted?") {
+		t.Errorf("library_missing = %q; want the missing library named and the drive asked about", got)
+	}
+
+	check()
+	noneReceived(t, bodies)
+	if _, err := os.Stat(library); !os.IsNotExist(err) {
+		t.Fatalf("the check created the library on record: %v", err)
+	}
+	if calls := backend.EnsureCalls(); len(calls) != 0 {
+		t.Fatalf("the check connected to qBittorrent with the library missing: %v", calls)
+	}
+	if fm.passRan() {
+		t.Fatal("the check read the records with the library missing: a swap clears them, a search downloads")
+	}
+
+	if err := os.MkdirAll(library, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	check()
+	if err := state.GetLastCheckError(); err != nil {
+		t.Fatalf("the check stopped with the library back: %v", err)
+	}
+	if !fm.passRan() {
+		t.Fatal("the check did not run with the library back")
+	}
+	noneReceived(t, bodies)
+
+	if err := os.RemoveAll(library); err != nil {
+		t.Fatal(err)
+	}
+	check()
+	if got := received(bodies); !strings.HasPrefix(got, "Library folder is gone|") {
+		t.Errorf("the library lost again was not told again, got %q", got)
 	}
 }

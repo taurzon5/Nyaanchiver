@@ -7,8 +7,8 @@
 `TestRootSwapIsDetectedAndReportedOnce`, `TestRootMovedAndRepointedIsNotASwap`,
 `TestRootFirstRunAdoptsExistingFolder`, `TestRootSwapSurvivesAnotherEnsure`,
 `TestRootMarkerInTheOldTorrentsFolderIsNotASwap`, `TestRootMarkersNeverCreateTheLibraryFolder`,
-`TestMissingLibraryIsMarkedOnceItAppearsWithoutASwap`, `TestVanishedLibraryIsASwapAndNotCreatedAgain`
-(`internal/torrents/rootmarker_test.go`),
+`TestMissingLibraryIsMarkedOnceItAppearsWithoutASwap`, `TestVanishedLibraryComesBackWithoutASwap`,
+`TestVanishedLibraryRecreatedEmptyIsASwap` (`internal/torrents/rootmarker_test.go`),
 `TestClearLibraryPathsAfterRootSwap` (`internal/daemon/orchestration_test.go`) and
 `TestClearLibraryPathsAfterRootSwap_ClearsReleased` (`internal/daemon/disable_seeding_test.go`).
 
@@ -107,7 +107,8 @@ returning the flag from `Ensure` instead of the latch; replacing the markers wit
 permission failure would start wiping library records — that is why `readRootID` only swallows
 `IsNotExist`); cleaning `LibraryPaths` on every pass instead of only on a swap (that really would be
 the #29 violation); re-adding the placed torrents on a swap (that is the re-download #139 rules
-out).
+out); reading a library folder that isn't there as a swap (the latch would outlive the drive's
+return, see the #276 amendment below).
 
 **Amendment (see [#211](211-a-finished-animes-creditless-openings-and-endings.md)):** a swap also drops the `op_ed.json` records released into the vanished
 library (`forgetReleasedOPED`), the way it clears `TorrentReleased`: their files went with it, and
@@ -122,8 +123,21 @@ exists. Two changes keep that from reading as a swap: `writeRootMarkers` writes 
 first and records its id in the data folder only once the library holds it (an id recorded without
 its marker would read as a swap as soon as the folder appears), and `checkSwap` writes the markers
 on every pass when they differ, so a first run whose library didn't exist at the connect is marked
-on the pass that finds it (no write when they already match, #225). A library on record that is
-gone is still a swap. The pass's writable check (`files.CheckWritable`,
-[#26](026-the-hardlink-probe-runs-on-every-verification-pass.md)) still creates a missing library
-before it connects, so the pass marks it and the swap stays reported once; what no longer creates
-it is a connect outside the pass (at start, a download by hand).
+on the pass that finds it (no write when they already match, #225). A library on record that was
+gone was still a swap then, and the pass's writable check (`files.CheckWritable`,
+[#26](026-the-hardlink-probe-runs-on-every-verification-pass.md)) still created it before it
+connected; both ended with #276, below.
+
+**Amendment (see [#276](276-a-library-on-record-that-is-missing-stops-the.md)): a missing library
+folder is no swap, and the check never creates a library on record.** A library on record
+(`download_root.id` in the data folder) whose folder is missing stops the check before it connects
+(`files.CheckWritable` with `create` false, `files.ErrLibraryMissing`): it is no longer created
+under an empty mount point, and `library_missing` goes out once from the check
+(`trackLibraryGone`), not from a swap. `checkRootMarkers` reads a library folder that isn't there
+as no swap, with nothing to write. Before, a connect while the drive was away (at start, a download
+by hand) latched a swap that waited, the check stopping, until the first check after the drive came
+back consumed it and cleared the records of a library that came back whole. What still holds: a
+folder at the path **without** the marker is a swap, reported once. That is the user creating the
+folder or saving the Library Folder setting (`ProbeWritable` creates it), another folder taking the
+library's place, or a library that is the mount point itself, left as an empty folder. Pinned by
+`TestVanishedLibraryComesBackWithoutASwap` and `TestVanishedLibraryRecreatedEmptyIsASwap`.
