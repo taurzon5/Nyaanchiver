@@ -83,6 +83,9 @@ type FoundCandidate struct {
 	NyaaID int    `json:"nyaa_id"`
 	Name   string `json:"name,omitempty"`
 	Size   int64  `json:"size,omitempty"`
+	// Online marks a candidate the online search brought, not a stored sweep's row: only a match of
+	// one of those ends the category walk (decisions/279).
+	Online bool `json:"online,omitempty"`
 }
 
 // FoundCandidates are an anime's candidate torrents for its found files, from the stored sweeps and
@@ -93,8 +96,12 @@ type FoundCandidates struct {
 	List    []FoundCandidate `json:"list,omitempty"`
 	// SearchedAt is when the set was started; the set answers for 12 hours from then.
 	SearchedAt time.Time `json:"searched_at"`
-	// Online marks a set an online search filled: once it is all read, what's left is unmatched.
-	Online bool `json:"online,omitempty"`
+	// Walked is the Nyaa categories the online search has searched, in the fallback order; Matched
+	// marks a file matched by a torrent it brought. Once the set is all read, what's left is
+	// unmatched if a file matched or no category is left; else the next category is searched in a
+	// later slot (decisions/279).
+	Walked  []string `json:"walked,omitempty"`
+	Matched bool     `json:"matched,omitempty"`
 }
 
 // FoundStore is the found_files table, one row per file by id (found_files.json until

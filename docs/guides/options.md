@@ -886,7 +886,10 @@ with English alone, and the extra searches only run for what English doesn't hav
 match against the uploads already read looks at the first category only: a day without an English
 release doesn't mean there is none on Nyaa, so the later categories wait for the search queue's
 online search. If Nyaa doesn't answer for a category, the later ones wait for the next check rather than
-stand in for a release that may exist.
+stand in for a release that may exist. **Found files** walk the same order but go on until a
+torrent holds one of the files: when none of a category's torrents does, the next category is
+searched (another search of the search queue's budget), since a file from a raw release is never
+in the English category.
 
 | Option | What it brings | What it costs |
 |---|---|---|

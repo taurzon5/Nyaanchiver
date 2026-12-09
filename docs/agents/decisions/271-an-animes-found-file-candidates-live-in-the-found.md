@@ -1,6 +1,6 @@
 # 271. An anime's found-file candidates live in the found_candidates table, written only when the list changes
 
-**Location:** `internal/daemon/found.go` — `foundCandidates` (`dirty`, `add`, `searchedOnline`,
+**Location:** `internal/daemon/found.go` — `foundCandidates` (`dirty`, `add`, `walk`, `noteMatch`,
 `persist`), `candidatesOf`, `loadFoundCandidates`, the `persist` calls in `foundStep`, the
 `DeleteCandidates` in `RetryFound`; `internal/files/found.go` — `FoundCandidates`,
 `FoundCandidatesFileName`, `FoundStore.Candidates`, `PutCandidates`, `DeleteCandidates`;
@@ -24,7 +24,8 @@ memory a restart within the 12 hours spent another one.
   was started (`SearchedAt`, kept). Older, it is dropped at the first use after a start, its row
   too, as it would have been replaced in memory.
 - **Written only when the list changes** ([#225](225-the-app-writes-to-disk-only-what-it-needs-to-run.md)).
-  One row per anime (`Put`), written when a candidate is added or the online search marks the set,
+  One row per anime (`Put`), written when a candidate is added or the online search's walk changes
+  (a category walked, a file matched, [#279](279-the-found-files-category-walk-goes-on-while-a.md)),
   and only then (`dirty`). A new set holds nothing worth a write; a stale row is overwritten once
   the new set finds something, else dropped at the next start. Writing `tried` would rewrite the
   row on every step of matching; reading again costs nothing on Nyaa, since every `.torrent` file
@@ -52,3 +53,17 @@ memory a restart within the 12 hours spent another one.
 - reading a stored set older than 12 hours, or keeping its row;
 - leaving the row behind on Retry;
 - taking `found_candidates` out of `volatileTables`.
+
+**Amendment (2026-12-09, see [#278](278-the-found-files-online-search-keeps-the-singles-of.md)):**
+the online search's set now holds the singles of the episodes its waiting files' names gave. A file
+of another episode that joins while the set is fresh is matched against it as it is; once the set's
+category walk is over ([#279](279-the-found-files-category-walk-goes-on-while-a.md)) it shows as
+unmatched, its own singles never asked for, until Retry or a new scan of its folder once the set is
+older than 12 hours.
+
+**Amendment (2026-12-09, see [#279](279-the-found-files-category-walk-goes-on-while-a.md)):** the
+row also holds the online search's walk: the categories it searched (`walked`), whether a torrent it
+brought matched a file (`matched`), and on each candidate whether the online search brought it
+(`online`). They replace the set's `online` flag (a set the search filled is one with a category
+walked) and are written when they change, like the list. A row from before has no `walked`: its
+walk starts again at the first category once.
