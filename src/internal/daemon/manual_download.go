@@ -168,7 +168,8 @@ func ManualDownloadEpisodeWithMagnet(fm FileManagerInterface, backend torrents.T
 
 // ManualDownloadAnimeWithMagnet downloads an entire anime using a user-supplied batch magnet link.
 // Marks all aired episodes as downloaded sharing the same torrent hash. picked is the Nyaa row the
-// torrent picker chose it from; empty for a pasted magnet.
+// torrent picker chose it from; empty for a pasted magnet. The aired episodes are the ones the
+// anime page lists: a movie AniList lists no episode for has its episode 1 (decisions/242).
 func ManualDownloadAnimeWithMagnet(fm FileManagerInterface, backend torrents.TorrentBackend, animeId int, magnet string, configs *files.Config, picked PickedRelease) ([]files.EpisodeStruct, error) {
 	if _, err := backend.Ensure(configs.CompletedAnimePath); err != nil {
 		return nil, err
@@ -191,7 +192,7 @@ func ManualDownloadAnimeWithMagnet(fm FileManagerInterface, backend torrents.Tor
 
 	now := time.Now()
 	var episodes []files.EpisodeStruct
-	for _, node := range anilist.EpisodeList(details.mediaList, 1) {
+	for _, node := range EpisodeList(details.mediaList, 1) {
 		if node.TimeUntilAiring > 0 {
 			continue
 		}

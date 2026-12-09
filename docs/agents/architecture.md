@@ -764,8 +764,8 @@ is what separates the two.
 real `airingSchedule` node when one exists, because AniList only keeps a window of the schedule.
 `AiringNode.ID` is the schedule-node id and **does not identify** an episode. Not to be confused
 with `daemon.EpisodeList`, which is this list plus, for a movie AniList lists no episode for, its
-episode 1: the check, a new anime's local look, the anime page and its per-episode buttons read
-that one ([decisions/242](decisions/242-a-movie-is-searched-only-when-the-selection-wants.md)).
+episode 1: the check, a new anime's local look, the anime page, its per-episode buttons and its
+anime-level Replace with a magnet read that one ([decisions/242](decisions/242-a-movie-is-searched-only-when-the-selection-wants.md)).
 
 **Identity: `Media.Id`, never `MediaList.Id`.** The same anime on several accounts appears once per
 account, each with its own `MediaList.Id`/`Progress`/`Status`, but the same `Media`. `Media.Id` is
