@@ -119,11 +119,6 @@ func (m *acceptFM) LoadAnimeSettings(id int) (*files.AnimeSettings, error) {
 	return nil, nil
 }
 
-func (m *acceptFM) SaveAnimeSettings(id int, s files.AnimeSettings) error {
-	m.settings[id] = s
-	return nil
-}
-
 func (m *acceptFM) UpdateAnimeSettings(id int, change func(*files.AnimeSettings) bool) (files.AnimeSettings, error) {
 	s := m.settings[id]
 	if change(&s) {

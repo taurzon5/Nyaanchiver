@@ -66,13 +66,6 @@ func (m *animeIDMigrationFM) DropMigrationCopies(mediaByEntry map[int]int) (int,
 func (m *animeIDMigrationFM) LoadAllAnimeSettings() (map[int]files.AnimeSettings, error) {
 	return m.settings, nil
 }
-func (m *animeIDMigrationFM) SaveAnimeSettings(id int, s files.AnimeSettings) error {
-	if m.settings == nil {
-		m.settings = map[int]files.AnimeSettings{}
-	}
-	m.settings[id] = s
-	return nil
-}
 
 // mockEntryToMedia answers the entry->media query with the given map. A missing entry
 // becomes 404, which is what AniList returns for an entry the user deleted.

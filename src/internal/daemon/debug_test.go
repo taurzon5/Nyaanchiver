@@ -43,10 +43,9 @@ func (m *debugMockFileManager) LoadAnimeSettings(id int) (*files.AnimeSettings, 
 	}
 	return &files.AnimeSettings{}, nil
 }
-func (m *debugMockFileManager) SaveAnimeSettings(id int, s files.AnimeSettings) error { return nil }
-func (m *debugMockFileManager) LoadStandaloneAnimes() ([]int, error)                  { return nil, nil }
-func (m *debugMockFileManager) AddStandaloneAnime(int) error                          { return nil }
-func (m *debugMockFileManager) RemoveStandaloneAnime(int) error                       { return nil }
+func (m *debugMockFileManager) LoadStandaloneAnimes() ([]int, error) { return nil, nil }
+func (m *debugMockFileManager) AddStandaloneAnime(int) error         { return nil }
+func (m *debugMockFileManager) RemoveStandaloneAnime(int) error      { return nil }
 
 func (m *debugMockFileManager) UpdateAnimeSettings(id int, change func(*files.AnimeSettings) bool) (files.AnimeSettings, error) {
 	s := m.settings[id]

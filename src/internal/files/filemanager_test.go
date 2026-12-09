@@ -413,6 +413,17 @@ func TestUpdateAnimeSettings_NoChangeWritesNothing(t *testing.T) {
 	}
 }
 
+// blacklistNamed gives the anime settings that a rekey has to carry: a blacklisting under name.
+func blacklistNamed(t *testing.T, m *FileManager, animeID int, name string) {
+	t.Helper()
+	if _, err := m.UpdateAnimeSettings(animeID, func(s *AnimeSettings) bool {
+		s.Blacklisted = &Blacklisting{Name: name}
+		return true
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // The anime-id migration's move, its settings copy and its mark are one save: a fresh manager reads
 // the mark and the copied settings (decisions/263).
 func TestRekeyAnimeIDsMarksTheMediaIDs(t *testing.T) {
@@ -424,9 +435,7 @@ func TestRekeyAnimeIDsMarksTheMediaIDs(t *testing.T) {
 	if err := m.SaveEpisodesToFile([]EpisodeStruct{{AnimeID: 488911345, EpisodeNumber: 1, EpisodeHash: "h", DownloadDate: time.Now()}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := m.SaveAnimeSettings(488911345, AnimeSettings{Blacklisted: &Blacklisting{Name: "Show"}}); err != nil {
-		t.Fatal(err)
-	}
+	blacklistNamed(t, m, 488911345, "Show")
 	if moved, err := m.RekeyAnimeIDs(map[int]int{488911345: 194829}); err != nil || moved != 1 {
 		t.Fatalf("RekeyAnimeIDs = %d, %v", moved, err)
 	}
@@ -441,9 +450,7 @@ func TestRekeyAnimeIDsMarksTheMediaIDs(t *testing.T) {
 	// An id that is an entry and a media id: each media id gets its own entry's settings as they
 	// were loaded, never a copy made in the same save.
 	for id, name := range map[int]string{100: "hundred", 200: "two hundred"} {
-		if err := m.SaveAnimeSettings(id, AnimeSettings{Blacklisted: &Blacklisting{Name: name}}); err != nil {
-			t.Fatal(err)
-		}
+		blacklistNamed(t, m, id, name)
 	}
 	if _, err := m.RekeyAnimeIDs(map[int]int{100: 200, 200: 300}); err != nil {
 		t.Fatal(err)
