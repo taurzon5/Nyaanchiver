@@ -38,3 +38,7 @@ filters refuse most rows reaches the worst case too: the floor counts only rows 
 (the seeders range aside, since the pages come sorted by seeders), so such a search can go to
 `max_search_pages` in each category it walks. Accepted: those rows are not candidates, and stopping
 early would hide the ones a filter takes further down.
+
+**Amendment (see [#278](278-the-found-files-online-search-keeps-the-singles-of.md)):** the found
+files' search counts only its packs toward the floor: the singles of the files' episodes it keeps
+would otherwise end the descent before the packs it read without them.

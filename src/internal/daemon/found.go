@@ -661,7 +661,7 @@ func foundStep(ctx context.Context, p StartLoopPayload, configs *files.Config, s
 		if !ok {
 			return true
 		}
-		results, answered := searchFoundAnime(configs, ml)
+		results, answered := searchFoundAnime(configs, ml, foundFileEpisodes(targets))
 		if s := searchQueueStore.Load(); s != nil {
 			if _, err := s.Update(func(st *files.SearchQueueState) { spendSearchSlot(st, configs, time.Now()) }); err != nil {
 				logger.Logger.Warn().Err(err).Msg("Failed to save the search queue")
@@ -737,17 +737,25 @@ func sweepCandidates(ml anilist.MediaList) []foundCandidate {
 // walk: the pack ceiling, the seeders floor and the anime's filters say what to download, and
 // matching files already on disk downloads nothing (decisions/269). Judged by them, a category
 // whose only releases were over the ceiling was passed over, and its packs never became candidates.
-func searchFoundAnime(configs *files.Config, ml anilist.MediaList) ([]foundCandidate, bool) {
+//
+// episodes are the files' own episode numbers (foundFileEpisodes): the one anime search keeps the
+// single-episode releases of those, as the check's does for the episodes it wants. Only its packs
+// count, toward the pagination floor and as found for the walk, so it reads the pages and the
+// categories it read for the packs alone, and the singles of each category walked come along
+// (decisions/278).
+func searchFoundAnime(configs *files.Config, ml anilist.MediaList, episodes []int) ([]foundCandidate, bool) {
 	_, queue := files.QueueOf(loadQueues(), ml.Media.Id)
 	fallback := queueFallbackFor(configs, queue, nil).anyRow()
 	unanswered := false
 	fallback.unanswered = &unanswered
+	movie := isAnimeMovie(ml)
+	fallback.packsOnly = !movie
 	searcher := defaultNyaaSearcherFor(fallback, nil)
 	var results []nyaa.TorrentResult
-	if isAnimeMovie(ml) {
+	if movie {
 		results = searcher.searchMovie(ml.Media.Title, ml.Media.Format == anilist.MediaFormatMovie)
 	} else {
-		results = searcher.searchAnime(ml.Media, nil)
+		results = searcher.searchAnime(ml.Media, episodes)
 	}
 	out := make([]foundCandidate, 0, len(results))
 	for _, r := range results {
@@ -756,6 +764,19 @@ func searchFoundAnime(configs *files.Config, ml anilist.MediaList) ([]foundCandi
 		}
 	}
 	return out, !unanswered
+}
+
+// foundFileEpisodes are the episode numbers targets' own names give, each once, in order. A renamed
+// file whose name gives none adds nothing: its torrent can still be a pack.
+func foundFileEpisodes(targets []files.FoundFile) []int {
+	var out []int
+	for _, t := range targets {
+		if n := nyaa.ExtractEpisodeNumber(filepath.Base(t.Path)); n != nil && !slices.Contains(out, *n) {
+			out = append(out, *n)
+		}
+	}
+	slices.Sort(out)
+	return out
 }
 
 // matchFoundCandidates reads up to limit of the candidates not tried yet, best first, and adopts

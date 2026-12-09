@@ -50,3 +50,8 @@ ceiling: the ceiling stops large downloads, and matching files already on disk d
 - dropping the `AboveCeiling` rows from the found candidates "since the pass never takes them";
 - holding a matched big pack for an `ask_first` OK: nothing downloads, and the files wait for an
   answer to a question that isn't there.
+
+**Amendment (2026-12-09, see [#278](278-the-found-files-online-search-keeps-the-singles-of.md)):**
+the search also keeps the singles of the files' own episodes. What counts, for the floor and the
+walk alike, is now the packs among its rows (`packsOnly`, `countsRow`), so the walk and the descent
+read what they read before, and the singles of each category walked come along.

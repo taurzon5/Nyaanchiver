@@ -52,3 +52,9 @@ memory a restart within the 12 hours spent another one.
 - reading a stored set older than 12 hours, or keeping its row;
 - leaving the row behind on Retry;
 - taking `found_candidates` out of `volatileTables`.
+
+**Amendment (2026-12-09, see [#278](278-the-found-files-online-search-keeps-the-singles-of.md)):**
+the online search's set now holds the singles of the episodes its waiting files' names gave. A file
+of another episode that joins while the set is fresh is matched against it as it is and shows as
+unmatched, its own singles never asked for, until Retry or a new scan of its folder once the set is
+older than 12 hours.

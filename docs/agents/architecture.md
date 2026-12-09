@@ -346,6 +346,11 @@ file, or a category of the online search) stops the found files for `queueErrorW
 (`foundNyaaDownUntil`, in memory) and marks nothing unmatched. The online search
 (`searchFoundAnime`) is not the pass's search: no pack ceiling, seeders floor or anime filter
 decides which category's releases come back ([decisions/269](decisions/269-the-found-files-search-ignores-the-download-limits.md)).
+It is the anime search (`searchAnime`) asked for the episodes the unmatched files' names give
+(`foundFileEpisodes`), so their singles come back beside the packs. `categoryFallback.packsOnly`
+counts only the packs, toward the pagination floor and as found for the category walk, so the
+pages and categories it reads stay the packs' alone, and `run` carries the singles of every
+category it walks past ([decisions/278](decisions/278-the-found-files-online-search-keeps-the-singles-of.md)).
 Only `adoptFound` takes `verificationMu` (`holdCheckLock`, the
 same holder the queued search uses). The anime guess is a hint for the search, never the match.
 With Shoko on, the scan asks Shoko first (`found_shoko.go`, at scan time only, not on the worker):

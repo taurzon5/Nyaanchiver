@@ -154,3 +154,9 @@ with Shoko on, a file Shoko recognized takes its anime from Shoko before any nam
 Shoko file by its path in an import folder and its size, its regular episode, and the series mapped
 to AniList by the Shoko match's own rules read backwards. What doesn't add up to one anime is left to
 the names.
+
+**Amendment (2026-12-09, see [#278](278-the-found-files-online-search-keeps-the-singles-of.md)):**
+the online search keeps the single-episode releases of the episodes the unmatched files' names
+give, in the same one anime search, where it used to offer packs alone; only its packs count toward
+the pagination floor, so it reads the pages it read before. The names still only pick candidates:
+the length and the hashes decide.

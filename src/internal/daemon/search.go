@@ -430,21 +430,36 @@ type categoryFallback struct {
 	// counts, when set, is the anime's filters: a row they refuse doesn't count toward a search's
 	// pagination floor, nor as "found something" for the walk (decisions/200).
 	counts func(nyaa.TorrentResult) bool
+	// packsOnly, when set, counts only packs, toward each search's pagination floor and as "found
+	// something" for the walk, and the singles of every category walked come along with what it
+	// returns: the found files' search, which keeps the singles of its files' episodes and still
+	// reads the pages and categories it read for the packs alone (decisions/278).
+	packsOnly bool
 	// unanswered, when set, is turned true when a category's search got no answer from Nyaa: what
 	// the walk returns is then incomplete, which the found files must not read as "no torrent"
 	// (decisions/215).
 	unanswered *bool
 }
 
+// countsRow is what counts toward the floor and as found: the rows the anime's filters accept
+// (counts), only the packs among them with packsOnly; nil counts every row.
+func (f categoryFallback) countsRow() func(nyaa.TorrentResult) bool {
+	if !f.packsOnly {
+		return f.counts
+	}
+	return func(tr nyaa.TorrentResult) bool { return tr.IsBatch && (f.counts == nil || f.counts(tr)) }
+}
+
 // scopes is the categories to search, in order, each with the walk's pack ceiling and filters.
 func (f categoryFallback) scopes() []nyaa.Scope {
 	scopes := f.sections.Scopes()
+	counts := f.countsRow()
 	for i := range scopes {
 		if f.batchSet {
 			scopes[i] = scopes[i].WithBatchCeiling(f.batchGB)
 		}
-		if f.counts != nil {
-			scopes[i] = scopes[i].WithCounts(f.counts)
+		if counts != nil {
+			scopes[i] = scopes[i].WithCounts(counts)
 		}
 	}
 	return scopes
@@ -493,8 +508,8 @@ func (f categoryFallback) anyRow() categoryFallback {
 // unsure one is held for review, never taken (decisions/172).
 func (f categoryFallback) found(results []nyaa.TorrentResult) bool {
 	sure, _ := splitUnsure(results)
-	if f.counts != nil {
-		sure = slices.DeleteFunc(slices.Clone(sure), func(tr nyaa.TorrentResult) bool { return !f.counts(tr) })
+	if counts := f.countsRow(); counts != nil {
+		sure = slices.DeleteFunc(slices.Clone(sure), func(tr nyaa.TorrentResult) bool { return !counts(tr) })
 	}
 	return len(sure) > 0 && (f.keeps == nil || f.keeps(sure))
 }
@@ -505,7 +520,7 @@ func (f categoryFallback) found(results []nyaa.TorrentResult) bool {
 // and the next category's would be taken in place of a release that may exist.
 //
 // The unsure rows of every category walked come along with what it returns, for review
-// (decisions/172).
+// (decisions/172), and with packsOnly its sure singles too (decisions/278).
 func (f categoryFallback) run(search func(nyaa.Scope) ([]nyaa.TorrentResult, bool)) []nyaa.TorrentResult {
 	var first, held []nyaa.TorrentResult
 	withHeld := func(results []nyaa.TorrentResult) []nyaa.TorrentResult {
@@ -525,7 +540,10 @@ func (f categoryFallback) run(search func(nyaa.Scope) ([]nyaa.TorrentResult, boo
 		}
 		sure, unsure := splitUnsure(results)
 		held = append(held, unsure...)
-		if first == nil && len(sure) > 0 {
+		if f.packsOnly {
+			// A category with no pack is walked past as before, and its singles stay candidates.
+			held = append(held, sure...)
+		} else if first == nil && len(sure) > 0 {
 			first = sure
 		}
 		if !answered {

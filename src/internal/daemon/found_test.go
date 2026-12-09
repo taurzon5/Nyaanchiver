@@ -4,12 +4,15 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -392,7 +395,7 @@ func TestSearchFoundAnime_PacksOverTheCeilingAreCandidates(t *testing.T) {
 	c.MinSeeders = 3
 	c.NyaaSections = nyaa.Sections{Categories: []string{nyaa.CategoryEnglish, nyaa.CategoryRaw}}
 
-	got, answered := searchFoundAnime(c, foundAnime(1, "Sousou no Frieren", 28))
+	got, answered := searchFoundAnime(c, foundAnime(1, "Sousou no Frieren", 28), nil)
 
 	if !answered {
 		t.Fatal("Nyaa answered every category")
@@ -403,6 +406,192 @@ func TestSearchFoundAnime_PacksOverTheCeilingAreCandidates(t *testing.T) {
 	}
 	if !ids[900] || !ids[902] {
 		t.Errorf("candidates %+v, want the pack over the ceiling (900) and the dead one (902)", got)
+	}
+}
+
+// serveFoundNyaa answers Nyaa's search pages with listing's rows for the page's category code and
+// page ("" for page 1), and its /download/<id>.torrent with metafiles (404 for any other id). It
+// returns every URL asked, in order.
+func serveFoundNyaa(t *testing.T, listing func(code, page string) []string, metafiles map[int][]byte) func() []string {
+	t.Helper()
+	var mu sync.Mutex
+	var asked []string
+	restore := nyaa.MockNyaaHttpGet(func(u string) (*http.Response, error) {
+		mu.Lock()
+		asked = append(asked, u)
+		mu.Unlock()
+		if strings.Contains(u, "/download/") {
+			for id, data := range metafiles {
+				if strings.HasSuffix(u, fmt.Sprintf("/download/%d.torrent", id)) {
+					return &http.Response{StatusCode: 200, Body: io.NopCloser(bytes.NewReader(data))}, nil
+				}
+			}
+			return &http.Response{StatusCode: 404, Body: io.NopCloser(strings.NewReader(""))}, nil
+		}
+		q, _ := url.Parse(u)
+		rows := listing(q.Query().Get("c"), q.Query().Get("p"))
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(previewListingHTML(rows...)))}, nil
+	})
+	t.Cleanup(restore)
+	return func() []string {
+		mu.Lock()
+		defer mu.Unlock()
+		return slices.Clone(asked)
+	}
+}
+
+// countAsked is how many of asked contain every part.
+func countAsked(asked []string, parts ...string) int {
+	n := 0
+	for _, u := range asked {
+		if !slices.ContainsFunc(parts, func(p string) bool { return !strings.Contains(u, p) }) {
+			n++
+		}
+	}
+	return n
+}
+
+// scanFoundFrieren scans folder with Frieren as the only followed anime and skips the stored
+// sweeps (there are none in the test), so the next step with a slot is the online search.
+func scanFoundFrieren(t *testing.T, store *files.FoundStore, folder string) {
+	t.Helper()
+	anime := foundAnime(1, "Sousou no Frieren", 28)
+	RememberCheckedAnimes([]anilist.MediaList{anime})
+	if _, err := scanFoundFolder(store, &mockFileManagerForEpisodes{}, nil, folder, []anilist.MediaList{anime}, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	all, err := store.All()
+	if err != nil {
+		t.Fatal(err)
+	}
+	markOfflineTried(store, all)
+}
+
+// The online search keeps the single-episode releases of the episodes the files' own names give: an
+// old single-episode download matches through it, not only through the stored sweeps or a torrent
+// named by hand. A single of an episode no file is stays out (decisions/278).
+func TestFoundStep_OnlineSearchOffersTheFilesOwnEpisodes(t *testing.T) {
+	store := withFoundStore(t)
+	t.Cleanup(nyaa.SetRequestDelay(0))
+	folder := t.TempDir()
+	path := filepath.Join(folder, "old", "[Grp] Sousou no Frieren - 03 [1080p].mkv")
+	writeFile(t, path, "episode three bytes")
+	single := torrents.MakeMetafile("[Grp] Sousou no Frieren - 03 [1080p].mkv", 4, []torrents.MetafileEntry{
+		{Path: "[Grp] Sousou no Frieren - 03 [1080p].mkv", Data: []byte("episode three bytes")},
+	})
+	asked := serveFoundNyaa(t, func(code, page string) []string {
+		if code != "1_2" || page != "" {
+			return nil
+		}
+		return []string{
+			previewListingRow(900, "[Grp] Sousou no Frieren (01-28) [1080p]", "20.0 GiB", "5", "1"),
+			previewListingRow(903, "[Grp] Sousou no Frieren - 03 [1080p]", "1.4 GiB", "5", "1"),
+			previewListingRow(905, "[Grp] Sousou no Frieren - 05 [1080p]", "1.4 GiB", "5", "1"),
+		}
+	}, map[int][]byte{903: single})
+	scanFoundFrieren(t, store, folder)
+	p := StartLoopPayload{FileManager: &mockFileManagerForEpisodes{}, Backend: torrents.NewFakeBackend()}
+
+	for range 4 {
+		if !foundStep(context.Background(), p, &files.Config{}, true) {
+			break
+		}
+	}
+
+	if f := foundByPath(t, store, path); f.State != files.FoundAdopted || f.TorrentNyaa != 903 {
+		t.Fatalf("the episode 3 single holds the file: %+v", f)
+	}
+	if n := countAsked(asked(), "/download/905.torrent"); n != 0 {
+		t.Error("episode 5's single was read: no file is episode 5")
+	}
+	// One search: page 1, and page 2, which the single pack alone already asked for and which ends
+	// the descent empty.
+	if n := countAsked(asked(), "q="); n != 2 {
+		t.Errorf("%d search requests, want the anime search's two pages: %v", n, asked())
+	}
+}
+
+// The singles of the files' episodes don't count toward the search's pagination floor: three of
+// them on page 1 would end the descent there, before the pack on page 2 the search read for the
+// packs alone (decisions/278).
+func TestFoundStep_TheFilesEpisodesKeepTheSearchsPages(t *testing.T) {
+	store := withFoundStore(t)
+	t.Cleanup(nyaa.SetRequestDelay(0))
+	folder := t.TempDir()
+	path := filepath.Join(folder, "old", "Sousou no Frieren - 03.mkv")
+	writeFile(t, path, "episode three bytes")
+	pack := torrents.MakeMetafile("[Pack] Sousou no Frieren (01-28)", 4, []torrents.MetafileEntry{
+		{Path: "[Pack] Sousou no Frieren - 02.mkv", Data: []byte("episode two bytes!!")},
+		{Path: "[Pack] Sousou no Frieren - 03.mkv", Data: []byte("episode three bytes")},
+	})
+	asked := serveFoundNyaa(t, func(code, page string) []string {
+		switch {
+		case code != "1_2":
+			return nil
+		case page == "":
+			return []string{
+				previewListingRow(903, "[A] Sousou no Frieren - 03 [1080p]", "1.4 GiB", "50", "1"),
+				previewListingRow(913, "[B] Sousou no Frieren - 03 [1080p]", "1.4 GiB", "40", "1"),
+				previewListingRow(923, "[C] Sousou no Frieren - 03 [720p]", "700.0 MiB", "30", "1"),
+			}
+		case page == "2":
+			return []string{previewListingRow(910, "[Pack] Sousou no Frieren (01-28) [1080p]", "20.0 GiB", "5", "1")}
+		}
+		return nil
+	}, map[int][]byte{910: pack})
+	scanFoundFrieren(t, store, folder)
+	p := StartLoopPayload{FileManager: &mockFileManagerForEpisodes{}, Backend: torrents.NewFakeBackend()}
+
+	for range 4 {
+		if !foundStep(context.Background(), p, &files.Config{}, true) {
+			break
+		}
+	}
+
+	if countAsked(asked(), "q=", "&p=2") != 1 {
+		t.Errorf("page 2 was not read: %v", asked())
+	}
+	if f := foundByPath(t, store, path); f.State != files.FoundAdopted || f.TorrentNyaa != 910 {
+		t.Fatalf("the pack on page 2 holds the file: %+v", f)
+	}
+}
+
+// A category whose only rows are the files' singles is walked past as it was when the search kept
+// packs alone: the next category's packs are still read in the same search, and the singles stay
+// candidates (decisions/278).
+func TestFoundStep_ACategoryWithOnlyTheFilesSinglesIsWalkedPast(t *testing.T) {
+	store := withFoundStore(t)
+	t.Cleanup(nyaa.SetRequestDelay(0))
+	folder := t.TempDir()
+	path := filepath.Join(folder, "old", "Sousou no Frieren - 03.mkv")
+	writeFile(t, path, "episode three bytes")
+	single := torrents.MakeMetafile("[Grp] Sousou no Frieren - 03 [1080p].mkv", 4, []torrents.MetafileEntry{
+		{Path: "[Grp] Sousou no Frieren - 03 [1080p].mkv", Data: []byte("episode three bytes")},
+	})
+	asked := serveFoundNyaa(t, func(code, page string) []string {
+		switch {
+		case page != "":
+			return nil
+		case code == "1_2":
+			return []string{previewListingRow(903, "[Grp] Sousou no Frieren - 03 [1080p]", "1.4 GiB", "5", "1")}
+		case code == "1_4":
+			return []string{previewListingRow(901, "[Raw] Sousou no Frieren (01-28) [1080p]", "30.0 GiB", "2", "0")}
+		}
+		return nil
+	}, map[int][]byte{903: single})
+	scanFoundFrieren(t, store, folder)
+	configs := &files.Config{NyaaSections: nyaa.Sections{Categories: []string{nyaa.CategoryEnglish, nyaa.CategoryRaw}}}
+	p := StartLoopPayload{FileManager: &mockFileManagerForEpisodes{}, Backend: torrents.NewFakeBackend()}
+
+	if !foundStep(context.Background(), p, configs, true) {
+		t.Fatal("the online search was the step's work")
+	}
+
+	if countAsked(asked(), "q=", "c=1_4") == 0 {
+		t.Errorf("the raw category was not searched: English had no pack: %v", asked())
+	}
+	if f := foundByPath(t, store, path); f.State != files.FoundAdopted || f.TorrentNyaa != 903 {
+		t.Fatalf("the English single holds the file: %+v", f)
 	}
 }
 
