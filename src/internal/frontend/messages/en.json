@@ -105,6 +105,7 @@
   "config_section_library": "Library",
   "config_section_search": "Torrent Search",
   "config_section_general": "General",
+  "config_section_logs": "Logs",
   "config_label_username": "AniList Usernames",
   "config_hint_anilist_usernames": "AniList accounts to track. Optional — you can also add animes one by one from the Add anime screen.",
   "config_label_mal_usernames": "MyAnimeList Usernames",
@@ -1973,6 +1974,9 @@
   "config_label_backup_folder": "Backup folder",
   "config_hint_backup_folder": "Empty: the data folder's backups folder. Another disk keeps a copy if the data folder's disk fails.",
   "config_open_backups": "See the backups",
+  "config_label_logs_download": "Download Logs",
+  "config_btn_logs_download": "Download",
+  "config_open_logs": "Open the log viewer",
   "recovery_title_missing": "Your settings file is missing",
   "recovery_missing": "config.json isn't there, but the app's records are: it was deleted while the app was stopped. Starting on default settings could clear your library's records, so restore a backup or start fresh."
 }

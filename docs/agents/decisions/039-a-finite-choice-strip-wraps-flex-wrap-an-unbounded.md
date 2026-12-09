@@ -22,3 +22,7 @@ layout test checks every group and both links.
 
 **Amendment (2026-11-28):** eight groups (Browser added, for the in-app browser) plus the two exit
 links, ten items. It still wraps; the layout test lists the Browser group too.
+
+**Amendment (2026-12-09):** nine groups (Logs added: the log download, level and rotation, moved
+out of General) plus the two exit links, eleven items. It still wraps; the layout test lists the
+Logs group too.

@@ -26,6 +26,8 @@
   export let href: string | undefined = undefined
   /** Only meaningful with `href` — `"_blank"` for links leaving the app. */
   export let target: string | undefined = undefined
+  /** Only meaningful with `href`: the browser saves what the link answers instead of opening it. */
+  export let download = false
   /**
    * The id of the form a submit button belongs to, when the button sits outside it: a page's Save
    * in the pinned header (PageHeader) still submits the page's form and its validation.
@@ -48,6 +50,7 @@
   <a
     {href}
     {target}
+    download={download ? "" : undefined}
     rel={target === '_blank' ? 'noopener noreferrer' : undefined}
     aria-label={ariaLabel}
     class="{BASE_CLASSES} {classes}"

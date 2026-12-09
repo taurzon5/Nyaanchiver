@@ -8,7 +8,7 @@
   // (anilist_usernames, mal_usernames, excluded_lists) swapped the "input + button +" pair for
   // artboard 1e's ChipsInput.
   import { onDestroy, onMount } from "svelte";
-  import { ArrowUpRight, Check } from "@lucide/svelte";
+  import { ArrowUpRight, Check, Download } from "@lucide/svelte";
   import {
     getConfig,
     updateConfig,
@@ -17,6 +17,7 @@
     shokoLogin,
     getShokoStatus,
     shokoSync,
+    logsExportUrl,
     SECRET_PLACEHOLDER,
     type Config,
     type KnownGroup,
@@ -47,7 +48,7 @@
     onboardingDone,
   } from "../lib/stores/onboarding.js";
 
-  type GroupId = "library" | "anilist" | "downloads" | "search" | "client" | "shoko" | "browser" | "general";
+  type GroupId = "library" | "anilist" | "downloads" | "search" | "client" | "shoko" | "browser" | "general" | "logs";
 
   $: T = $locale && {
     title: m.config_title(),
@@ -169,10 +170,13 @@
     { id: "shoko" as GroupId, label: m.config_section_shoko(), advanced: false },
     { id: "browser" as GroupId, label: m.config_section_browser(), advanced: false },
     { id: "general" as GroupId, label: m.config_section_general(), advanced: false },
+    { id: "logs" as GroupId, label: m.config_section_logs(), advanced: false },
     { id: "search" as GroupId, label: m.config_section_search(), advanced: true },
   ]) || [];
 
   let activeGroup: GroupId = "library";
+  // How far back the Logs group's download goes: "" is everything still on disk.
+  let logsExportSince = "";
 
   const categoryLabel = (c: NyaaCategory) =>
     ({ english: m.nyaa_category_english(), "non-english": m.nyaa_category_non_english(), raw: m.nyaa_category_raw() })[c];
@@ -779,7 +783,7 @@
       message: m.config_val_nyaa_request_delay,
     },
     {
-      group: "general" as GroupId,
+      group: "logs" as GroupId,
       ok: [config.log_max_size_mb, config.log_max_files, config.log_max_age_days].every((v) => v === undefined || (isNum(v) && v >= 0)),
       message: m.config_val_log_rotation,
     },
@@ -1643,6 +1647,56 @@
               />
             </div>
 
+            <!-- Backups (decisions/261): the settings, the login and the records, in one zip. -->
+            <div class="space-y-1.5 p-4.5" data-testid="backup-settings">
+              <Toggle
+                id="backup_enabled"
+                describedBy="backup_enabled-hint"
+                bind:checked={config.backup_enabled}
+                label={$locale && m.config_label_backup_enabled()}
+                inline={true}
+              />
+              <p id="backup_enabled-hint" class="text-caption text-subtle">{$locale && m.config_hint_backup_enabled()}</p>
+              <a href="#/backups" class="inline-block text-caption text-accent hover:underline">{$locale && m.config_open_backups()}</a>
+            </div>
+            {#if config.backup_enabled}
+              <div class="p-4.5">
+                <Input id="backup_interval_hours" label={$locale && m.config_label_backup_interval_hours()} type="number" bind:value={config.backup_interval_hours} min="1" inline={true} suffix={$locale && m.config_suffix_backup_interval_hours()} />
+              </div>
+            {/if}
+            <div class="p-4.5">
+              <Input id="backup_keep" label={$locale && m.config_label_backup_keep()} subtitle={$locale && m.config_hint_backup_keep()} type="number" bind:value={config.backup_keep} min="0" inline={true} />
+            </div>
+            <div class="p-4.5">
+              <Input id="backup_folder" label={$locale && m.config_label_backup_folder()} subtitle={$locale && m.config_hint_backup_folder()} bind:value={config.backup_folder} />
+            </div>
+          {/if}
+
+          {#if activeGroup === "logs"}
+            <!-- The logs' own group: the download first, the way to hand them over when looking for
+                 a bug; the same zip as the Logs page's Export (decisions/222), a plain link the
+                 browser downloads. Not a config field: Save and the unsaved-changes guard ignore it. -->
+            <div class="space-y-2 p-4.5" data-testid="config-logs-download">
+              <p class="text-[14.5px] font-bold text-heading">{$locale && m.config_label_logs_download()}</p>
+              <p class="text-caption text-subtle">{$locale && m.logs_export_hint()}</p>
+              <div class="flex flex-wrap items-center gap-2">
+                <select
+                  bind:value={logsExportSince}
+                  aria-label={($locale && m.logs_export_since()) || ""}
+                  class="rounded-field border border-default bg-control px-3 py-2 text-copy text-body"
+                >
+                  <option value="">{$locale && m.logs_export_all()}</option>
+                  <option value="24h">{$locale && m.logs_export_24h()}</option>
+                  <option value="7d">{$locale && m.logs_export_7d()}</option>
+                </select>
+                <Button variant="solid" href={logsExportUrl(logsExportSince)} download={true}>
+                  <Download class="h-4 w-4" aria-hidden="true" />
+                  {$locale && m.config_btn_logs_download()}
+                </Button>
+              </div>
+              <a href="#/logs" class="inline-block text-caption text-accent hover:underline">{$locale && m.config_open_logs()}</a>
+            </div>
+
             <!-- The daemon's log (decisions/222): the level applies at once, the rotation too. -->
             <div class="space-y-1.5 p-4.5" data-testid="log-level">
               <label for="log_level" class="text-[14.5px] font-bold text-heading">{$locale && m.config_label_log_level()}</label>
@@ -1667,30 +1721,6 @@
             </div>
             <div class="p-4.5">
               <Input id="log_max_age_days" label={$locale && m.config_label_log_max_age_days()} type="number" bind:value={config.log_max_age_days} min="0" inline={true} suffix={$locale && m.unit_days()} />
-            </div>
-
-            <!-- Backups (decisions/261): the settings, the login and the records, in one zip. -->
-            <div class="space-y-1.5 p-4.5" data-testid="backup-settings">
-              <Toggle
-                id="backup_enabled"
-                describedBy="backup_enabled-hint"
-                bind:checked={config.backup_enabled}
-                label={$locale && m.config_label_backup_enabled()}
-                inline={true}
-              />
-              <p id="backup_enabled-hint" class="text-caption text-subtle">{$locale && m.config_hint_backup_enabled()}</p>
-              <a href="#/backups" class="inline-block text-caption text-accent hover:underline">{$locale && m.config_open_backups()}</a>
-            </div>
-            {#if config.backup_enabled}
-              <div class="p-4.5">
-                <Input id="backup_interval_hours" label={$locale && m.config_label_backup_interval_hours()} type="number" bind:value={config.backup_interval_hours} min="1" inline={true} suffix={$locale && m.config_suffix_backup_interval_hours()} />
-              </div>
-            {/if}
-            <div class="p-4.5">
-              <Input id="backup_keep" label={$locale && m.config_label_backup_keep()} subtitle={$locale && m.config_hint_backup_keep()} type="number" bind:value={config.backup_keep} min="0" inline={true} />
-            </div>
-            <div class="p-4.5">
-              <Input id="backup_folder" label={$locale && m.config_label_backup_folder()} subtitle={$locale && m.config_hint_backup_folder()} bind:value={config.backup_folder} />
             </div>
           {/if}
 

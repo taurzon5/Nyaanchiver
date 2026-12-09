@@ -112,6 +112,16 @@ test('each group holds its own fields', async ({ page }) => {
   await expect(page.getByLabel(/check for updates/i)).toBeVisible()
   await expect(page.getByLabel(/recently downloaded shelf/i)).toBeVisible()
 
+  // The logs' own group: the download first, then the level and how long logs are kept.
+  await openGroup(page, /^logs$/i)
+  await expect(page.getByLabel(/log level/i)).toBeVisible()
+  await expect(page.getByLabel(/^file size/i)).toBeVisible()
+  const download = page.getByTestId('config-logs-download').getByRole('link', { name: /^download$/i })
+  await expect(download).toHaveAttribute('href', /\/logs\/export$/)
+  await expect(download).toHaveAttribute('download', '')
+  await page.getByLabel(/logs to export/i).selectOption('24h')
+  await expect(download).toHaveAttribute('href', /\/logs\/export\?since=24h$/)
+
   await openGroup(page, /torrent search/i)
   await expect(page.getByLabel(/minimum seeders/i)).toBeVisible()
   await expect(page.getByLabel(/max search pages/i)).toBeVisible()
