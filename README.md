@@ -199,13 +199,19 @@ curl -fsSL https://raw.githubusercontent.com/taurzon5/Nyaanchiver/master/install
   it. A qBittorrent config this script didn't make is left alone.
 - `--browser` adds the in-app browser's parts, as `--with-browser` below, and checks whether Firefox can
   run inside its sandbox there: if not, the summary says to run `pct set <id> -features nesting=1`
-  on the Proxmox host. Once they are installed, every later run updates them too, as if `--browser`
-  were given; `--without-browser` leaves them as they are.
+  on the Proxmox host.
 - `--library PATH` makes PATH the library, after checking the app's user can write to it.
 - `--version TAG` installs that release instead of the latest stable (a pre-release such as
   `v0.2.1-rc.1`, or an older version); `--pre-release` installs the newest release, pre-releases
   included. Both work with `install.sh` too. Each run picks its release again: run without them and
   it goes back to the latest stable.
+
+**Updating.** A run without options updates only what is installed, and installs nothing that
+isn't there: the app; the in-app browser's parts, once they are installed; and the qBittorrent
+`--qbittorrent` set up, its package only (`apt-get install --only-upgrade`, restarted only when it
+changed): never its port, password or settings. It ends with one line per component: updated,
+unchanged, or not installed. `--without-browser` and `--without-qbittorrent` leave those as they
+are; `--qbittorrent` given again redoes its whole setup. `install.sh --system` does the same.
 
 **Library mount.** A container can't mount a host folder by itself: on the Proxmox **host**, bind
 it in first, then pass the path inside the container to `--library`:
