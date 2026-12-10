@@ -511,8 +511,6 @@ func validateShokoPathMap(maps []files.ShokoPathMapping) string {
 	return ""
 }
 
-// keepBookSettings keeps the saved books settings the body doesn't carry: a page older than them
-// would otherwise save each as false, 0 or empty, books off among them (decisions/232).
 // keepUpdateSettings keeps the saved update_channel and auto_update when the body leaves them out (a
 // tab older than the settings), as keepBookSettings does: otherwise such a save would put the channel
 // back to automatic and turn auto-update off.
@@ -539,6 +537,8 @@ func recheckUpdatesIfChanged(previous, saved *files.Config) {
 	}
 }
 
+// keepBookSettings keeps the saved books settings the body doesn't carry: a page older than them
+// would otherwise save each as false, 0 or empty, books off among them (decisions/232).
 func keepBookSettings(config, previous *files.Config, sent map[string]json.RawMessage) {
 	if sent == nil {
 		return

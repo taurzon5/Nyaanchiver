@@ -696,7 +696,8 @@ nyaanchiver update settings --channel auto   # the same setting, back to automat
 
 Installs the newest release on the channel as soon as the daily check finds it, through the
 built-in updater: only on a Linux install made by `install.sh`, never while a check runs. The app
-restarts on the new version (qBittorrent's downloads go on) and backs up first. A release whose
+restarts on the new version (qBittorrent's downloads go on; it restarts only when the update upgraded
+the qBittorrent `install-lxc.sh` set up) and backs up first. A release whose
 install failed is not tried again on its own: **Update now** retries it.
 
 Example: the app runs unattended in an LXC container on a home server.

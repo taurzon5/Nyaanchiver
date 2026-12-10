@@ -30,16 +30,20 @@ it in (`install-lxc.sh`, a system service as user `nyaanchiver`).
   script. A second updater in Go would drift from it.
 - **That tag's install.sh, not master's.** The release and its installer were tested together;
   master's may expect files a later release ships.
-- **Restarting doesn't stop downloads.** qBittorrent is its own process. The daemon picks its
-  torrents up again when it comes back, and the first start of the new version backs up first
-  ([#261](261-backups-are-one-zip-of-configjson-authjson-and.md)).
+- **Restarting the app doesn't stop downloads.** qBittorrent is its own process. The daemon picks
+  its torrents up again when it comes back, and the first start of the new version backs up first
+  ([#261](261-backups-are-one-zip-of-configjson-authjson-and.md)). qBittorrent itself restarts only
+  when the update upgraded its package, for the one `install-lxc.sh --qbittorrent` set up (#283);
+  it resumes its torrents on its own.
 - **Where it works is what is installed, not a guess.** `Support` offers it only when a
   `nyaanchiver-update.path` (system, or the user's) has `PathExists=` this daemon's own request: a
   unit watching another data folder would never see it. Otherwise `why_not` says what to do:
   Docker (`docker compose pull`, then `up -d`), Windows (the new `.exe`), a `dev` build, and an
   install without the unit (the `install.sh` command that adds it, system or user by which app
   unit exists). `install-global` gets no updater and removes one `install-user` left: its runner
-  would run `install.sh` as a user install and move the app to `~/.local/bin`.
+  would run `install.sh` as a user install and move the app to `~/.local/bin`, leaving the old
+  binaries in `/usr/local/bin`. For the same reason its `why_not` (found by its user unit's
+  `ExecStart=/usr/local/bin/…`) says to `make uninstall-global` before installing with `install.sh`.
 - **States come from files, not memory.** The daemon is restarted mid-update, so `GET /update` reads
   the request (`requested`) and the runner's result (`running`, `done`, `failed`; a result still
   `running` 35 minutes after it started reads as failed, past the unit's 30-minute timeout). The

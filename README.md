@@ -255,7 +255,8 @@ web UI: when a newer release is out, the badge next to the version opens the upd
 **Configuration → General** has the same **Update now**. It asks first, with the version and a link
 to its release notes, then shows the progress; the page reloads once the app is back on the new
 version. The first start of the new version backs up the settings, the login and the records first.
-qBittorrent's downloads go on while the app restarts. From the CLI:
+qBittorrent's downloads go on while the app restarts (qBittorrent restarts too only when the update
+upgraded the package of the one `install-lxc.sh --qbittorrent` set up). From the CLI:
 
 ```bash
 nyaanchiver update                         # installed, newest on the channel, whether it can update

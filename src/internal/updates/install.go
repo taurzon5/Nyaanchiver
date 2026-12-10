@@ -184,10 +184,23 @@ func (i *Installer) noUpdaterText() string {
 	system := "curl -fsSL " + installCommandURL + " | sudo bash -s -- --system"
 	user := "curl -fsSL " + installCommandURL + " | bash"
 	prefix := "This install has no updater (" + PathUnitName + "): install.sh adds it. Run the install command once"
+	userUnit := ""
+	if i.UserServicePath != "" {
+		if data, err := os.ReadFile(i.UserServicePath); err == nil {
+			userUnit = string(data)
+		}
+	}
 	switch {
 	case fileExists(i.SystemServicePath):
 		return prefix + ", as root: " + system
-	case i.UserServicePath != "" && fileExists(i.UserServicePath):
+	case strings.Contains(userUnit, "ExecStart=/usr/local/bin/"):
+		// make install-global: binaries in /usr/local/bin, a user service, and no updater on purpose
+		// (decisions/280). install.sh would install for the user into ~/.local/bin, so the old
+		// binaries go first.
+		return "This install was made with sudo make install-global, which has no updater. To get one, " +
+			"remove it (sudo make uninstall-global, in the release's folder; the data folder stays) and " +
+			"install with install.sh: " + user
+	case userUnit != "":
 		return prefix + ": " + user
 	default:
 		return prefix + ": " + system + " (a system service), or " + user + " (a user install)."
