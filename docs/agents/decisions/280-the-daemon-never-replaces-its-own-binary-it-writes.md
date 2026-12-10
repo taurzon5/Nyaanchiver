@@ -55,10 +55,14 @@ it in (`install-lxc.sh`, a system service as user `nyaanchiver`).
   `pass_error`): it carries facts about this install the code can't, the install command for the
   units that exist (system, user, or `install-global`'s uninstall first). The code is there to
   branch on, not to rebuild the text.
-- **The runner is one bash function called at the end** (`main "$@"`): `make` replaces the script
-  file while it runs, and bash reads a script as it goes.
+- **The runner is one bash function called at the end, with the exit on the same line**
+  (`main "$@"; exit $?`): `make` replaces the script file while it runs, and bash reads a script as
+  it goes. `install` writes a new file, so the old one's text stays readable, but a line read after
+  `main` returned would come from wherever the old offset points if it were ever overwritten in
+  place. One line leaves nothing to read.
 
 **Don't "fix" by:**
+- Splitting `main "$@"; exit $?` back into two lines, or adding code after it: see the runner rule.
 - Downloading and swapping the binary from the daemon, or giving the service user sudo or write
   access to `/usr/local/bin`: the service user would own the code root runs at boot.
 - Fetching master's `install.sh` in the runner: an old release would install with a newer installer.

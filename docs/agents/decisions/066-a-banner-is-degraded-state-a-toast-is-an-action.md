@@ -35,6 +35,11 @@ the app no longer calls kept it lit for the tab's life), and an aborted request 
 
 The cause travels **inside** the error (sentinels wrapped with `%w`), not in a new `SetLastCheckError` parameter: there are ~15 call sites, most passing `nil` to clear, and none of them needed to change. A new abort site that forgets to wrap falls into `unknown`, which has its own phrase — degrades, does not break.
 
+**Amendment (see [#280](280-the-daemon-never-replaces-its-own-binary-it-writes.md)):** the
+updater's `why_not` is the one ready-made phrase from Go the web UI shows as sent: it names commands,
+units and paths that depend on how the app was installed, which the daemon knows and the frontend
+doesn't. 280 says why; it doesn't loosen the rule for anything else.
+
 **Don't "fix" by:**
 - Stacking the banners "because they are different problems" — with the backend down, AniList state on screen is a dated lie.
 - Making the banner vanish by timer — the state either ended (a 200 arrived) or it did not.
