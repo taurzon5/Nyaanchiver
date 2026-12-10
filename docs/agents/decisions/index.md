@@ -264,5 +264,7 @@ do not edit by hand.
 - [**#281** — Root never acts as root where the service user can write: the runner reads the request as that user, checks the tag, and writes its result into a folder root owns](281-root-never-acts-as-root-where-the-service-user-can.md)
 - [**#282** — The update channel follows the running version unless set, the pre-release channel reads the release list, and auto-update asks for a release once](282-the-update-channel-follows-the-running-version.md)
 - [**#283** — An update refreshes only the components that are installed: the in-app browser's parts, and the package of the qBittorrent install-lxc.sh set up, never its settings](283-an-app-install-updates-the-in-app-browsers-parts.md)
+- [**#284** — Every path that adds a torrent into the library runs the check's library gate first](284-every-path-that-adds-a-torrent-into-the-library.md)
+- [**#285** — A config save creates the library only when it sets it, and a missing library on record does not refuse the save](285-a-config-save-creates-the-library-only-when-it.md)
 - [**#287** — A file that joins a fresh candidate set is read against all its candidates, and its episode is searched in each category walked without it, one slot each](287-a-file-that-joins-a-fresh-candidate-set-is-read.md)
 - [**#288** — The found files' online search skips the release ignore list, which every other search applies inside the scrape](288-the-found-files-online-search-skips-the-release.md)
