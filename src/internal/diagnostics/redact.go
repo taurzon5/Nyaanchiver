@@ -41,6 +41,10 @@ var keyClasses = map[string]keyClass{
 	// Trace ids and what the log level switch writes (decisions/222).
 	"check_id": keep, "search_id": keep, "request_id": keep, "log_level": keep, "answered": keep,
 
+	// The update check's channel and the release tag the updater was asked for (decisions/280);
+	// "version" is the daemon's --version flag, which the key scan reads like a log field.
+	"channel": keep, "tag": keep, "version": keep,
+
 	"username": pseudonymize, "usernames": pseudonymize, "mal_user": pseudonymize, "mal_usernames": pseudonymize,
 
 	"anime": title, "anime_name": title, "title": title, "term": title, "name": title,

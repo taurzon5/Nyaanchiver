@@ -1,5 +1,6 @@
-// Mock of the one GitHub endpoint the daemon calls: the latest release, for the update check.
-// LATEST_TAG sets the tag it answers (default v99.0.0, newer than any build).
+// Mock of the GitHub endpoints the daemon calls for the update check: the latest release (the
+// stable channel) and the release list (the pre-release channel). LATEST_TAG sets the tag both
+// answer (default v99.0.0, newer than any build).
 package main
 
 import (
@@ -7,6 +8,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"strings"
 )
 
 func main() {
@@ -18,10 +20,16 @@ func main() {
 	if tag == "" {
 		tag = "v99.0.0"
 	}
+	release := fmt.Sprintf(`{"tag_name":%q,"html_url":"https://github.com/taurzon5/Nyaanchiver/releases/tag/%s","draft":false,"prerelease":%t}`,
+		tag, tag, strings.Contains(tag, "-"))
 
 	http.HandleFunc("/repos/taurzon5/Nyaanchiver/releases/latest", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		fmt.Fprintf(w, `{"tag_name":%q,"html_url":"https://github.com/taurzon5/Nyaanchiver/releases/tag/%s","draft":false,"prerelease":false}`, tag, tag)
+		fmt.Fprint(w, release)
+	})
+	http.HandleFunc("/repos/taurzon5/Nyaanchiver/releases", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, "["+release+"]")
 	})
 	log.Printf("Mock GitHub server starting on port %s (latest %s)", port, tag)
 	log.Fatal(http.ListenAndServe(":"+port, nil))

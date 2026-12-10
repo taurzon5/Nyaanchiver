@@ -49,3 +49,11 @@ tag (`git describe --exclude='*-*'`), so `v0.2.2` after its rcs lists all that w
 `v0.2.1`, not only what the last rc added; an rc still counts from the tag before it, rc or not.
 Don't "fix" by dropping the exclude for stable tags: their notes would shrink to the last rc's
 leftovers and their compare link would start at that rc.
+
+**Amendment (see [#282](282-the-update-channel-follows-the-running-version.md)):** the update check
+now has a channel (`update_channel`). On the stable channel it still reads `releases/latest`, as
+above, and a stable install still never hears of an rc. The pre-release channel, which an install
+on an rc gets by default, reads the release list and takes its highest version, so someone on an
+rc **is** told about a later rc, and `Newer` orders rcs. The first "Don't fix by" now reads: don't
+point the **stable** channel at the list. The installers still remember no channel; the daemon's
+setting is config.json's, which the user sees and changes.

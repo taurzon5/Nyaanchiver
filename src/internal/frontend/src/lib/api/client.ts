@@ -349,6 +349,10 @@ export interface Config {
   disable_seeding: boolean
   /** Asks GitHub once a day whether a newer release exists (the update badge and update_available). */
   check_for_updates: boolean
+  /** "" follows the running version (pre-release on an rc), or "stable", or "pre-release" (decisions/282). */
+  update_channel?: UpdateChannel
+  /** Requests the newest release on the channel once the check finds it (decisions/280). */
+  auto_update?: boolean
   download_statuses: string[]
   download_media_statuses: string[]
   delete_statuses: string[]
@@ -836,6 +840,67 @@ export async function moveAnimeToQueue(animeId: number, queue: string): Promise<
 /** Saves the notification settings only (PUT /config/notifications). */
 export async function updateNotifications(notifications: Config['notifications']): Promise<void> {
   await apiRequest<unknown>('PUT', '/config/notifications', notifications)
+}
+
+/** update_channel: "" is automatic. */
+export type UpdateChannel = '' | 'stable' | 'pre-release'
+
+export type UpdateState = 'idle' | 'requested' | 'running' | 'done' | 'failed'
+
+/** What the updater's runner reported last (GET /update's last_result). */
+export interface UpdateResult {
+  tag: string
+  status: string
+  started_at?: string
+  finished_at?: string
+  exit_code?: number
+  message: string
+  output: string
+}
+
+/** GET /update: the built-in updater (decisions/280). */
+export interface UpdateStatus {
+  current: string
+  /** The newer release the check found on `channel`, without the v; "" when none is known. */
+  latest: string
+  latest_url: string
+  /** The channel in effect; channel_setting is update_channel as saved. */
+  channel: 'stable' | 'pre-release'
+  channel_setting: UpdateChannel
+  auto_update: boolean
+  check_for_updates: boolean
+  can_update: boolean
+  mode?: 'system' | 'user'
+  /** Why "Update now" isn't offered, and what to do instead (Docker, Windows, no updater…). */
+  why_not?: string
+  why_not_code?: string
+  state: UpdateState
+  /** The tag waiting for the updater, while state is requested. */
+  requested?: string
+  requested_at?: string
+  last_result: UpdateResult | null
+}
+
+export interface UpdateRequestResult {
+  state: UpdateState
+  tag: string
+  release_url: string
+}
+
+/** Silent: it is polled while an update restarts the daemon, which is down for a while. */
+export async function getUpdate(opts: { silent?: boolean } = {}): Promise<UpdateStatus> {
+  return apiRequest<UpdateStatus>('GET', '/update', null, opts)
+}
+
+/** Asks the updater for a release: `version` empty is the newest on the channel. Throws ApiError
+ * with the refusal's code (UPDATE_UNSUPPORTED, NOT_NEWER, NO_UPDATE_KNOWN, UPDATE_RUNNING…). */
+export async function requestUpdate(version = ''): Promise<UpdateRequestResult> {
+  return apiRequest<UpdateRequestResult>('POST', '/update', version ? { version } : null, { silent: true })
+}
+
+/** Saves update_channel and auto_update alone (PUT /config/updates), as the update dialog does. */
+export async function updateUpdateSettings(settings: { update_channel?: UpdateChannel; auto_update?: boolean }): Promise<void> {
+  await apiRequest<unknown>('PUT', '/config/updates', settings)
 }
 
 /** Tests qBittorrent with the settings being edited (unsaved); a secret still at the placeholder

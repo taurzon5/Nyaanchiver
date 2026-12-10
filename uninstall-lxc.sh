@@ -4,7 +4,8 @@
 #
 #   curl -fsSL https://raw.githubusercontent.com/taurzon5/Nyaanchiver/master/uninstall-lxc.sh | bash -s -- [options]
 #
-# With no option it removes the app: its service and its two binaries (the CLI and the daemon). It
+# With no option it removes the app: its service, its two binaries (the CLI and the daemon) and its
+# built-in updater (nyaanchiver-update.path, .service, the runner and /var/lib/nyaanchiver-update). It
 # keeps the app's data (config, state.db, logs) in the service user's home, so installing again
 # picks up where it left off.
 #
@@ -38,6 +39,10 @@ fi
 SERVICE_NAME=nyaanchiver.service
 # The service and binaries of an install from before the rename, never upgraded: removed too.
 OLD_SERVICE_NAME=autoanimedownloader.service
+# The built-in updater the zip's Makefile installs with the system service.
+UPDATE_PATH=nyaanchiver-update.path
+UPDATE_SERVICE=nyaanchiver-update.service
+UPDATE_RESULT_DIR=/var/lib/nyaanchiver-update
 BIN_DIR=/usr/local/bin
 PASS_FILE=/root/qbittorrent-webui-password
 BROWSER_PACKAGES=(kasmvncserver firefox-esr matchbox-window-manager bubblewrap fonts-noto-cjk)
@@ -126,6 +131,7 @@ fi
 # What will go, said before anything goes.
 echo "This removes, in this container:"
 echo "  - the app's service ($SERVICE_NAME) and $BIN_DIR/nyaanchiver{,-daemon}, and those from before the rename ($OLD_SERVICE_NAME, $BIN_DIR/autoanimedownloader{,-daemon}) if there"
+echo "  - the updater: $UPDATE_PATH, $UPDATE_SERVICE, $BIN_DIR/nyaanchiver-update and $UPDATE_RESULT_DIR, if there"
 [ "$QBIT" = 1 ] && echo "  - qBittorrent: $QBIT_UNIT, the qbittorrent-nox package, $PASS_FILE"
 [ "$BROWSER" = 1 ] && echo "  - the browser's packages: ${BROWSER_PACKAGES[*]}"
 if [ "$PURGE" = 1 ] && [ -n "$SERVICE_HOME" ]; then
@@ -144,6 +150,13 @@ if [ "$YES" = 0 ]; then
 fi
 
 note "Removing the app's service and binaries..."
+# The built-in updater first (decisions/280), so no request starts it while the app goes.
+for unit in "$UPDATE_PATH" "$UPDATE_SERVICE"; do
+	systemctl disable --now "$unit" >/dev/null 2>&1 || true
+	rm -f "/etc/systemd/system/$unit"
+done
+rm -f "$BIN_DIR/nyaanchiver-update"
+rm -rf "$UPDATE_RESULT_DIR"
 for unit in "$SERVICE_NAME" "$OLD_SERVICE_NAME"; do
 	systemctl disable --now "$unit" >/dev/null 2>&1 || true
 	rm -f "/etc/systemd/system/$unit"

@@ -175,6 +175,30 @@ func (c *Client) UpdateNotifications(notifications files.NotificationsConfig) er
 	return c.send(http.MethodPut, "/api/v1/config/notifications", notifications, nil)
 }
 
+// GetUpdate is GET /update: the installed and newest versions, whether this install can update
+// itself, and how the last update went.
+func (c *Client) GetUpdate() (*UpdateStatusResponse, error) {
+	var out UpdateStatusResponse
+	if err := c.get("/api/v1/update", &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// RequestUpdate is POST /update: version "" asks for the newest on the channel.
+func (c *Client) RequestUpdate(version string) (*UpdateRequestResponse, error) {
+	var out UpdateRequestResponse
+	if err := c.send(http.MethodPost, "/api/v1/update", UpdateRequestBody{Version: version}, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// UpdateUpdateSettings is PUT /config/updates: the fields left nil keep their saved value.
+func (c *Client) UpdateUpdateSettings(settings UpdateSettingsBody) error {
+	return c.send(http.MethodPut, "/api/v1/config/updates", settings, nil)
+}
+
 // GetAnimes also returns the accounts whose list failed for this response (FailedAccountsHeader),
 // as "<source>:<username>" keys; none of the animes carries them.
 func (c *Client) GetAnimes() ([]AnimeInfo, []string, error) {

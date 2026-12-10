@@ -8,12 +8,16 @@
 #
 # Options:
 #   --qbittorrent       install qbittorrent-nox (5.0 or later, Debian 13+) as a service running as the
-#                       app's user, with a generated WebUI password, and point the app at it
+#                       app's user, with a generated WebUI password, and point the app at it. Once it
+#                       is set up, a run without it upgrades its package only (below)
 #   --qbittorrent-port N  its WebUI port (default 8080)
+#   --without-qbittorrent  leave the qBittorrent this script set up as it is, package included
 #   --browser           the in-app browser's parts (Firefox ESR, KasmVNC): install.sh --with-browser.
 #                       About 0.8 GB more RAM while the Browser page is open. Firefox runs inside
 #                       bubblewrap only where the container allows user namespaces: on Proxmox,
-#                       `pct set <id> -features nesting=1` on the HOST. The script checks and tells you
+#                       `pct set <id> -features nesting=1` on the HOST. The script checks and tells you.
+#                       Once they are installed, every run updates them, and checks the sandbox again
+#   --without-browser   leave the in-app browser's parts as they are
 #   --library PATH      use PATH as the library: a folder in the container, usually one the Proxmox
 #                       host bind-mounts in (see "Library mount" below). Checked writable by the app's user
 #   --version TAG       install that exact release instead of the latest stable (e.g. v0.2.1-rc.1)
@@ -29,11 +33,16 @@
 # inside the container: this script prints the exact `chown` to run on the host when it can't write.
 # qBittorrent runs as the same user, so both can write there.
 #
-# Running it again updates the app (and qBittorrent through apt) and keeps every setting: the
-# qBittorrent password is generated once and kept in /root/qbittorrent-webui-password. The release is
-# picked afresh on every run, not remembered: run again without --version or --pre-release, it goes
-# to the latest stable release, even from a newer pre-release (a downgrade, e.g. v0.2.1-rc.1 back to
-# v0.2.0 until v0.2.1 ships). Pass the option again to stay on pre-releases.
+# Running it again updates only what is installed and keeps every setting (decisions/283): the app;
+# the in-app browser's parts once they are installed; the qBittorrent this script set up, its
+# package only (apt --only-upgrade, its unit restarted only when the package changed), never its
+# port, password or qBittorrent.conf. Nothing that isn't there is installed without its option.
+# install.sh does those updates and ends with one line per component: updated, unchanged, or not
+# installed. --qbittorrent given again redoes its whole setup instead; the WebUI password is
+# generated once and kept in /root/qbittorrent-webui-password. The release is picked afresh on every
+# run, not remembered: run again without --version or --pre-release, it goes to the latest stable
+# release, even from a newer pre-release (a downgrade, e.g. v0.2.1-rc.1 back to v0.2.0 until v0.2.1
+# ships). Pass the option again to stay on pre-releases.
 set -euo pipefail
 
 REPO="taurzon5/Nyaanchiver"
@@ -47,8 +56,10 @@ if [ -z "${SERVICE_USER:-}" ]; then
 fi
 API="http://127.0.0.1:8091"
 QBIT=0
+WITHOUT_QBIT=0
 QBIT_PORT=8080
 BROWSER=0
+WITHOUT_BROWSER=0
 LIBRARY=""
 ALLOW_PVE=0
 RELEASE_ARGS=()
@@ -63,12 +74,14 @@ note() { echo "==> $*"; }
 while [ $# -gt 0 ]; do
 	case "$1" in
 	--qbittorrent) QBIT=1 ;;
+	--without-qbittorrent) WITHOUT_QBIT=1 ;;
 	--qbittorrent-port)
 		[ $# -ge 2 ] || die "--qbittorrent-port needs a port"
 		QBIT_PORT="$2"
 		shift
 		;;
 	--browser) BROWSER=1 ;;
+	--without-browser) WITHOUT_BROWSER=1 ;;
 	--library)
 		[ $# -ge 2 ] || die "--library needs a path"
 		LIBRARY="$2"
@@ -87,10 +100,12 @@ while [ $# -gt 0 ]; do
 		sed -n '2,/^set -euo pipefail$/{/^#/p;}' "$0" 2>/dev/null || echo "see the comment at the top of install-lxc.sh"
 		exit 0
 		;;
-	*) die "unknown option: $1 (the options are --qbittorrent, --qbittorrent-port N, --browser, --library PATH, --version TAG, --pre-release, --allow-proxmox-host)" ;;
+	*) die "unknown option: $1 (the options are --qbittorrent, --qbittorrent-port N, --without-qbittorrent, --browser, --without-browser, --library PATH, --version TAG, --pre-release, --allow-proxmox-host)" ;;
 	esac
 	shift
 done
+[ "$BROWSER" = 0 ] || [ "$WITHOUT_BROWSER" = 0 ] || die "--browser and --without-browser can't be used together"
+[ "$QBIT" = 0 ] || [ "$WITHOUT_QBIT" = 0 ] || die "--qbittorrent and --without-qbittorrent can't be used together"
 
 # Never on the Proxmox host itself: the app, qBittorrent and the browser belong inside a container,
 # and the host's own apt, users and services must stay the hypervisor's. /etc/pve is the cluster
@@ -123,7 +138,19 @@ if [ -f "${BASH_SOURCE[0]:-}" ]; then
 fi
 INSTALL_ARGS=(--system "${RELEASE_ARGS[@]}")
 [ "$BROWSER" = 1 ] && INSTALL_ARGS+=(--with-browser)
+[ "$WITHOUT_BROWSER" = 1 ] && INSTALL_ARGS+=(--without-browser)
+# install.sh updates what is installed (decisions/283), so each update happens there, once. With
+# --qbittorrent this script sets qBittorrent up itself below, apt install and restart included, so
+# install.sh must leave it alone.
+{ [ "$QBIT" = 1 ] || [ "$WITHOUT_QBIT" = 1 ]; } && INSTALL_ARGS+=(--without-qbittorrent)
 [ "$ALLOW_PVE" = 1 ] && INSTALL_ARGS+=(--allow-proxmox-host)
+# The browser's parts already here: install.sh updates them by itself (a failure there is a warning,
+# the app being in place); here only the sandbox check and the summary run, as with --browser. Not
+# by passing --with-browser, which would make that failure fatal.
+installed_pkg() { dpkg-query -W -f='${Status}' "$1" 2>/dev/null | grep -q 'install ok installed'; }
+if [ "$BROWSER" = 0 ] && [ "$WITHOUT_BROWSER" = 0 ] && installed_pkg kasmvncserver; then
+	BROWSER=1
+fi
 if [ -n "$SELF_DIR" ] && [ -f "$SELF_DIR/install.sh" ]; then
 	SERVICE_USER="$SERVICE_USER" bash "$SELF_DIR/install.sh" "${INSTALL_ARGS[@]}"
 else
@@ -289,6 +316,11 @@ else
 	echo "  Library:      not set: bind-mount a host folder (pct set <id> -mp0 /host/anime,mp=/mnt/anime on the"
 	echo "                host), then run this script again with --library /mnt/anime, or set it in the web UI"
 fi
-if [ "$QBIT" = 0 ]; then
+if [ "$QBIT" = 0 ] && installed_pkg qbittorrent-nox &&
+	systemctl is-enabled --quiet "qbittorrent-nox@$SERVICE_USER.service" 2>/dev/null; then
+	port=$(sed -n 's/^WebUI\\Port=\([0-9]*\)$/\1/p' "$SERVICE_HOME/.config/qBittorrent/qBittorrent.conf" 2>/dev/null | head -n 1) || port=""
+	echo "  qBittorrent:  http://$ADDR:${port:-8080}  (set up by an earlier --qbittorrent: its package is kept"
+	echo "                current, its settings untouched)"
+elif [ "$QBIT" = 0 ]; then
 	echo "  qBittorrent:  not installed here: give the app yours in Configuration -> Torrent Client"
 fi

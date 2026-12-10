@@ -17,6 +17,7 @@
   import Toasts from '../Toasts.svelte'
   import NavRail from './NavRail.svelte'
   import NavTabBar from './NavTabBar.svelte'
+  import UpdateDialog from './UpdateDialog.svelte'
   import { ensureWsConnected } from '../../lib/websocket/shared.js'
 
   const DESKTOP_QUERY = '(min-width: 768px)' // = Tailwind `md:`, as the spec asks
@@ -67,6 +68,10 @@
   {#if !isDesktop}
     <NavTabBar {currentPath} />
   {/if}
+
+  <!-- The update badge's dialog, here and not in the rail: the rail's stacking context would put it
+       under the page (lib/stores/updates.ts). -->
+  <UpdateDialog />
 
   <Toasts />
 </div>

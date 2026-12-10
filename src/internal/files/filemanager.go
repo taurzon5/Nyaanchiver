@@ -275,7 +275,15 @@ type Config struct {
 	// CheckForUpdates lets the daemon ask GitHub once a day for the latest release (the update badge
 	// and update_available). false = no request ever leaves; whoever installs from a container image
 	// already hears about updates from there.
-	CheckForUpdates       bool     `json:"check_for_updates"`
+	CheckForUpdates bool `json:"check_for_updates"`
+	// UpdateChannel is which releases the update check and the built-in updater follow: "" is
+	// automatic (pre-release while the running version is one, else stable), or "stable" or
+	// "pre-release", which reads the release list (decisions/282).
+	UpdateChannel string `json:"update_channel"`
+	// AutoUpdate requests the newest release on the channel as soon as the check finds it, once no
+	// verification check runs, where the built-in updater is installed (decisions/280,
+	// decisions/282). Off by default.
+	AutoUpdate            bool     `json:"auto_update"`
 	DeleteWatchedEpisodes bool     `json:"delete_watched_episodes"`
 	WatchedEpisodesToKeep int      `json:"watched_episodes_to_keep"`
 	ExcludedList          string   `json:"excluded_list,omitempty"`

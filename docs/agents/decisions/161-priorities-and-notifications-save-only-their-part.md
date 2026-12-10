@@ -53,3 +53,10 @@ the saved ranking too, the way `savePart` does, so a list the body leaves out ke
 body without `priorities` keeps the whole ranking. It still writes every list it is sent, so a
 Settings tab opened earlier still writes back the ranking it loaded, and `config set priorities.*`
 works as before. `notifications` is still taken as sent.
+
+**Amendment (see [#282](282-the-update-channel-follows-the-running-version.md)):** a fourth partial
+PUT, `PUT /config/updates` (`handleUpdateSettings`, `endpoint_update.go`), saves `update_channel`
+and `auto_update` the same way, for the update dialog that opens from the update badge; CLI
+`update settings`. `savePart` now reports whether it saved, so that handler checks for updates
+again after a changed channel. The full `PUT /config` keeps both settings when its body leaves
+them out (`keepUpdateSettings`), as it does the books settings.

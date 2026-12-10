@@ -675,6 +675,39 @@ settings. `restore` (`POST /recovery`) puts one back, `fresh` starts with the de
 the loop stopped until you save the settings and start it. Either way the broken file is kept as
 `config.json.broken-<time>`. Outside recovery both are refused with `NOT_IN_RECOVERY`.
 
+## Update
+
+```bash
+nyaanchiver update
+nyaanchiver --json update
+nyaanchiver update install --yes
+nyaanchiver update install --version v0.3.0-rc.1 --yes
+nyaanchiver update settings --channel auto
+nyaanchiver update settings --channel stable --auto-update=false
+```
+
+`update` (`GET /update`) says what is installed, the newest release on the update channel and its
+release notes, the channel (automatic follows the installed version: pre-release on an rc), whether
+auto-update is on, whether this install can update itself and, when it can't, what to do instead
+(Docker: `docker compose pull`, then `up -d`; Windows: the new `.exe`; an install made without the
+updater: the `install.sh` command that adds it). Then the state (`idle`, `requested`, `running`,
+`done`, `failed`) and the last update's result; the tail of its output with `--verbose`, or when it
+failed.
+
+`update install` (`POST /update`) asks the built-in updater for a release: the newest on the
+channel, or `--version`. The daemon never replaces its own binary: the updater installed next to it
+(`nyaanchiver-update.path`, on a Linux install made by `install.sh`) runs that release's own
+`install.sh` and restarts the app, which backs up first on the new version's first start. It answers
+at once; follow it with `update`. Refused with `UPDATE_UNSUPPORTED` (why, and what to do),
+`NO_UPDATE_KNOWN` (no newer release known: the check is off or hasn't run; give `--version`),
+`NOT_NEWER` (never a downgrade), `UPDATE_RUNNING`, or `INVALID_VERSION` (not `vX.Y.Z` or
+`vX.Y.Z-rc.N`). Needs `--yes`: the app restarts.
+
+`update settings` (`PUT /config/updates`) changes only the flags given: `--channel` (`auto`,
+`stable`, `pre-release`) and `--auto-update` (`--auto-update=false` turns it off). The same fields
+as `config set update_channel` and `config set auto_update`, without the full config save's checks.
+A changed channel checks for updates at once.
+
 ## Logs
 
 ```bash
@@ -754,6 +787,7 @@ These require `--yes`. Optional flags map 1:1 onto API query params (the param n
 | `recovery restore` | |
 | `recovery fresh` | |
 | `torrents delete` | `--keep-data` `--block` |
+| `update install` | `--version` (in the body; default the newest on the channel) |
 
 ## Examples
 
