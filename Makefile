@@ -157,34 +157,60 @@ package-linuxamd64:
 		cp infra/linux/nyaanchiver.desktop $$PACKAGE_DIR/$$PACKAGE_NAME/ || exit 1; \
 		cp src/internal/tray/icon.png $$PACKAGE_DIR/$$PACKAGE_NAME/icon.png || exit 1; \
 		{ \
-			echo "# Nyaanchiver - Linux Installation"; \
+			echo "# Nyaanchiver - Linux x86_64"; \
 			echo ""; \
 			echo "## Installation"; \
 			echo ""; \
-			echo "1. Extract this archive"; \
-			echo "2. Run \`make install-user\` or \`sudo make install-global\` in the extracted directory"; \
+			echo "The usual way is install.sh: it downloads the latest stable release zip (\`--version TAG\` or"; \
+			echo "\`--pre-release\` picks another), checks its checksum and runs \`make install-user\` from it, or"; \
+			echo "\`make install-system\` with \`--system\` (as root). Running it again updates:"; \
 			echo ""; \
-			echo "This will install:"; \
-			echo "- nyaanchiver-daemon (with embedded frontend)"; \
-			echo "- nyaanchiver (CLI)"; \
-			echo "- systemd user service"; \
+			echo "    curl -fsSL https://raw.githubusercontent.com/taurzon5/Nyaanchiver/master/install.sh | bash"; \
+			echo "    curl -fsSL https://raw.githubusercontent.com/taurzon5/Nyaanchiver/master/install.sh | sudo bash -s -- --system"; \
 			echo ""; \
-			echo "### install-user vs install-global"; \
+			echo "In a Debian LXC container, install-lxc.sh (as root, inside the container) does the system install"; \
+			echo "and can also set up qBittorrent, the in-app browser and the library (\`--qbittorrent\`, \`--browser\`,"; \
+			echo "\`--library PATH\`):"; \
 			echo ""; \
-			echo "- \`make install-user\` — installs to ~/.local/bin (no sudo required)"; \
-			echo "- \`sudo make install-global\` — installs to /usr/local/bin (accessible system-wide)"; \
+			echo "    curl -fsSL https://raw.githubusercontent.com/taurzon5/Nyaanchiver/master/install-lxc.sh | bash -s -- --qbittorrent"; \
+			echo ""; \
+			echo "By hand, in this extracted folder:"; \
+			echo ""; \
+			echo "- \`make install-user\`: binaries in ~/.local/bin, a systemd user service, the updater and a desktop"; \
+			echo "  entry. No sudo."; \
+			echo "- \`sudo make install-system\`: for a machine with no desktop and no logged-in user (a headless"; \
+			echo "  server, an LXC container). Binaries in /usr/local/bin, a system service started at boot and"; \
+			echo "  running as its own user (nyaanchiver, created when missing; \`SERVICE_USER=<name>\` picks another),"; \
+			echo "  and the updater. No desktop entry."; \
+			echo "- \`sudo make install-global\`: binaries in /usr/local/bin, a systemd user service for the user who"; \
+			echo "  ran sudo, and a desktop entry. No updater: to update, run it again from a newer release zip."; \
+			echo ""; \
+			echo "Each one installs nyaanchiver-daemon (the daemon, with the web UI built in) and nyaanchiver (the"; \
+			echo "CLI), and starts the daemon. The app downloads through your own qBittorrent 5.0 or later, which"; \
+			echo "none of them installs."; \
+			echo ""; \
+			echo "## Updating"; \
+			echo ""; \
+			echo "\`install-user\` and \`install-system\` set up the built-in updater: the systemd units"; \
+			echo "nyaanchiver-update.path and nyaanchiver-update.service, and the nyaanchiver-update runner. The web"; \
+			echo "UI has Update now (the CLI: \`nyaanchiver update install\`): it hands them a release, and they run"; \
+			echo "the install.sh of that release in the same mode, as root for a system install."; \
 			echo ""; \
 			echo "## Usage"; \
 			echo ""; \
-			echo "After installation, the daemon will start automatically. You can:"; \
-			echo ""; \
-			echo "- Access the web UI at http://localhost:8091"; \
-			echo "- Use the CLI: \`nyaanchiver status\`"; \
-			echo "- Manage the service: \`systemctl --user status nyaanchiver\`"; \
+			echo "- Web UI: http://localhost:8091 (a system install: http://<its address>:8091 from another computer)"; \
+			echo "- CLI: \`nyaanchiver status\`"; \
+			echo "- Service: \`systemctl --user status nyaanchiver\`, or \`systemctl status nyaanchiver\` for a system"; \
+			echo "  install"; \
 			echo ""; \
 			echo "## Uninstallation"; \
 			echo ""; \
-			echo "Run \`make uninstall-user\` or \`sudo make uninstall-global\` in the installation directory."; \
+			echo "Run the counterpart of the install in this folder: \`make uninstall-user\`,"; \
+			echo "\`sudo make uninstall-global\` or \`sudo make uninstall-system\`. The data folder (.nyaanchiver in the"; \
+			echo "home of the user the app runs as) stays, and uninstall-system keeps that user too. In an LXC"; \
+			echo "container, uninstall-lxc.sh does it."; \
+			echo ""; \
+			echo "More: https://github.com/taurzon5/Nyaanchiver"; \
 		} > $$PACKAGE_DIR/$$PACKAGE_NAME/README.md || exit 1; \
 		cd $$PACKAGE_DIR && \
 		zip -r $$PACKAGES_DIR_ABS/$$PACKAGE_NAME.zip $$PACKAGE_NAME > /dev/null || exit 1; \
@@ -210,34 +236,60 @@ package-linuxarm64:
 		cp infra/linux/nyaanchiver.desktop $$PACKAGE_DIR/$$PACKAGE_NAME/ || exit 1; \
 		cp src/internal/tray/icon.png $$PACKAGE_DIR/$$PACKAGE_NAME/icon.png || exit 1; \
 		{ \
-			echo "# Nyaanchiver - Linux ARM64 Installation"; \
+			echo "# Nyaanchiver - Linux ARM64"; \
 			echo ""; \
 			echo "## Installation"; \
 			echo ""; \
-			echo "1. Extract this archive"; \
-			echo "2. Run \`make install-user\` or \`sudo make install-global\` in the extracted directory"; \
+			echo "The usual way is install.sh: it downloads the latest stable release zip (\`--version TAG\` or"; \
+			echo "\`--pre-release\` picks another), checks its checksum and runs \`make install-user\` from it, or"; \
+			echo "\`make install-system\` with \`--system\` (as root). Running it again updates:"; \
 			echo ""; \
-			echo "This will install:"; \
-			echo "- nyaanchiver-daemon (with embedded frontend)"; \
-			echo "- nyaanchiver (CLI)"; \
-			echo "- systemd user service"; \
+			echo "    curl -fsSL https://raw.githubusercontent.com/taurzon5/Nyaanchiver/master/install.sh | bash"; \
+			echo "    curl -fsSL https://raw.githubusercontent.com/taurzon5/Nyaanchiver/master/install.sh | sudo bash -s -- --system"; \
 			echo ""; \
-			echo "### install-user vs install-global"; \
+			echo "In a Debian LXC container, install-lxc.sh (as root, inside the container) does the system install"; \
+			echo "and can also set up qBittorrent, the in-app browser and the library (\`--qbittorrent\`, \`--browser\`,"; \
+			echo "\`--library PATH\`):"; \
 			echo ""; \
-			echo "- \`make install-user\` — installs to ~/.local/bin (no sudo required)"; \
-			echo "- \`sudo make install-global\` — installs to /usr/local/bin (accessible system-wide)"; \
+			echo "    curl -fsSL https://raw.githubusercontent.com/taurzon5/Nyaanchiver/master/install-lxc.sh | bash -s -- --qbittorrent"; \
+			echo ""; \
+			echo "By hand, in this extracted folder:"; \
+			echo ""; \
+			echo "- \`make install-user\`: binaries in ~/.local/bin, a systemd user service, the updater and a desktop"; \
+			echo "  entry. No sudo."; \
+			echo "- \`sudo make install-system\`: for a machine with no desktop and no logged-in user (a headless"; \
+			echo "  server, an LXC container). Binaries in /usr/local/bin, a system service started at boot and"; \
+			echo "  running as its own user (nyaanchiver, created when missing; \`SERVICE_USER=<name>\` picks another),"; \
+			echo "  and the updater. No desktop entry."; \
+			echo "- \`sudo make install-global\`: binaries in /usr/local/bin, a systemd user service for the user who"; \
+			echo "  ran sudo, and a desktop entry. No updater: to update, run it again from a newer release zip."; \
+			echo ""; \
+			echo "Each one installs nyaanchiver-daemon (the daemon, with the web UI built in) and nyaanchiver (the"; \
+			echo "CLI), and starts the daemon. The app downloads through your own qBittorrent 5.0 or later, which"; \
+			echo "none of them installs."; \
+			echo ""; \
+			echo "## Updating"; \
+			echo ""; \
+			echo "\`install-user\` and \`install-system\` set up the built-in updater: the systemd units"; \
+			echo "nyaanchiver-update.path and nyaanchiver-update.service, and the nyaanchiver-update runner. The web"; \
+			echo "UI has Update now (the CLI: \`nyaanchiver update install\`): it hands them a release, and they run"; \
+			echo "the install.sh of that release in the same mode, as root for a system install."; \
 			echo ""; \
 			echo "## Usage"; \
 			echo ""; \
-			echo "After installation, the daemon will start automatically. You can:"; \
-			echo ""; \
-			echo "- Access the web UI at http://localhost:8091"; \
-			echo "- Use the CLI: \`nyaanchiver status\`"; \
-			echo "- Manage the service: \`systemctl --user status nyaanchiver\`"; \
+			echo "- Web UI: http://localhost:8091 (a system install: http://<its address>:8091 from another computer)"; \
+			echo "- CLI: \`nyaanchiver status\`"; \
+			echo "- Service: \`systemctl --user status nyaanchiver\`, or \`systemctl status nyaanchiver\` for a system"; \
+			echo "  install"; \
 			echo ""; \
 			echo "## Uninstallation"; \
 			echo ""; \
-			echo "Run \`make uninstall-user\` or \`sudo make uninstall-global\` in the installation directory."; \
+			echo "Run the counterpart of the install in this folder: \`make uninstall-user\`,"; \
+			echo "\`sudo make uninstall-global\` or \`sudo make uninstall-system\`. The data folder (.nyaanchiver in the"; \
+			echo "home of the user the app runs as) stays, and uninstall-system keeps that user too. In an LXC"; \
+			echo "container, uninstall-lxc.sh does it."; \
+			echo ""; \
+			echo "More: https://github.com/taurzon5/Nyaanchiver"; \
 		} > $$PACKAGE_DIR/$$PACKAGE_NAME/README.md || exit 1; \
 		cd $$PACKAGE_DIR && \
 		zip -r $$PACKAGES_DIR_ABS/$$PACKAGE_NAME.zip $$PACKAGE_NAME > /dev/null || exit 1; \
