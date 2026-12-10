@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"math"
 	"os"
 	"path"
@@ -36,7 +37,8 @@ import (
 //
 // The work runs on the search queue's worker, after the episodes' searches: a torrent the user
 // named and the stored sweeps cost no search; an anime's online search takes one slot of the
-// budget, and its candidates are kept for the next steps.
+// budget per Nyaa category it searches (decisions/279), and its candidates are kept for the next
+// steps and scans, every one read against every file that joins later (decisions/287).
 
 var foundStore atomic.Pointer[files.FoundStore]
 
@@ -393,21 +395,88 @@ type foundCandidate struct {
 
 // foundCandidates are an anime's candidates and which of them were read already. The candidates,
 // their age and the online search's walk live in the found_candidates table too, so a restart
-// within foundSearchFresh doesn't search Nyaa again; tried stays in memory, since every .torrent
-// file read is kept in nyaa-files/ and reading it again costs no request (decisions/271).
+// within foundSearchFresh doesn't search Nyaa again; tried and unreadable stay in memory, since
+// every .torrent file read is kept in nyaa-files/ and reading it again costs no request
+// (decisions/271).
 type foundCandidates struct {
-	animeID    int
-	list       []foundCandidate
-	tried      map[int]bool
+	animeID int
+	list    []foundCandidate
+	// tried is, per found file (its id), the candidates read against it: a file that joins the set
+	// later, or comes back to waiting through a scan, is read against every candidate too, not only
+	// the ones read after it joined (decisions/287). unreadable is the candidates whose .torrent file
+	// Nyaa didn't have or that didn't parse: never asked again within the set, for any file.
+	tried      map[string]map[int]bool
+	unreadable map[int]bool
 	searchedAt time.Time
 	// walked is the Nyaa categories the online search has searched, in the fallback order, and
 	// matched marks a file matched by a torrent it brought. Once every candidate is read, what's left
 	// is unmatched if a file matched or no category is left; otherwise the next category is searched
-	// in a later slot, each category once per set (decisions/279).
+	// in a later slot, each category once per set (decisions/279) but for the episodes of files that
+	// joined later (asked).
 	walked  []string
 	matched bool
+	// asked is, per category walked, the episodes whose singles its searches asked for. A waiting
+	// file of an episode a walked category didn't ask for has that category searched again for it,
+	// in a slot of its own, before the walk goes on (decisions/287).
+	asked map[string][]int
 	// dirty marks a change of the list or the walk not written yet (persist).
 	dirty bool
+}
+
+func newFoundCandidates(animeID int, searchedAt time.Time) *foundCandidates {
+	return &foundCandidates{animeID: animeID, tried: map[string]map[int]bool{}, unreadable: map[int]bool{},
+		asked: map[string][]int{}, searchedAt: searchedAt}
+}
+
+// forget drops what was read against targets: they are read against every candidate again.
+func (c *foundCandidates) forget(targets []files.FoundFile) {
+	for _, t := range targets {
+		delete(c.tried, t.ID)
+	}
+}
+
+// markTried records that cand was read against targets.
+func (c *foundCandidates) markTried(nyaaID int, targets []files.FoundFile) {
+	for _, t := range targets {
+		if c.tried[t.ID] == nil {
+			c.tried[t.ID] = map[int]bool{}
+		}
+		c.tried[t.ID][nyaaID] = true
+	}
+}
+
+// untriedTargets are the targets cand wasn't read against yet; none for an unreadable candidate.
+func (c *foundCandidates) untriedTargets(cand foundCandidate, targets []files.FoundFile) []files.FoundFile {
+	if c.unreadable[cand.nyaaID] {
+		return nil
+	}
+	var out []files.FoundFile
+	for _, t := range targets {
+		if !c.tried[t.ID][cand.nyaaID] {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+// unasked is the first category walked, in the walk's order and still on, whose searches didn't ask
+// for some of episodes, and those episodes; "" when every walked category asked for all of them.
+func (c *foundCandidates) unasked(episodes []int, on []string) (string, []int) {
+	for _, cat := range c.walked {
+		if !slices.Contains(on, cat) {
+			continue
+		}
+		var missing []int
+		for _, ep := range episodes {
+			if !slices.Contains(c.asked[cat], ep) {
+				missing = append(missing, ep)
+			}
+		}
+		if len(missing) > 0 {
+			return cat, missing
+		}
+	}
+	return "", nil
 }
 
 var foundSearches struct {
@@ -426,7 +495,7 @@ func candidatesOf(animeID int) *foundCandidates {
 	if c == nil || time.Since(c.searchedAt) > foundSearchFresh {
 		// A stale set's row is overwritten once the new one finds something, else dropped at the next
 		// start (loadFoundCandidates): an empty set holds nothing worth a write.
-		c = &foundCandidates{animeID: animeID, tried: map[int]bool{}, searchedAt: time.Now()}
+		c = newFoundCandidates(animeID, time.Now())
 		foundSearches.byAnime[animeID] = c
 	}
 	return c
@@ -451,7 +520,11 @@ func loadFoundCandidates(now time.Time) map[int]*foundCandidates {
 			stale = append(stale, id)
 			continue
 		}
-		c := &foundCandidates{animeID: id, tried: map[int]bool{}, searchedAt: s.SearchedAt, walked: s.Walked, matched: s.Matched}
+		c := newFoundCandidates(id, s.SearchedAt)
+		c.walked, c.matched = s.Walked, s.Matched
+		// A row from before asked had none: its walked categories ask again for the waiting files'
+		// episodes once (decisions/287).
+		maps.Copy(c.asked, s.Asked)
 		for _, f := range s.List {
 			c.list = append(c.list, foundCandidate{nyaaID: f.NyaaID, name: f.Name, size: f.Size, online: f.Online})
 		}
@@ -475,12 +548,20 @@ func (c *foundCandidates) add(list []foundCandidate) {
 	}
 }
 
-// walk records the categories an online search walked.
-func (c *foundCandidates) walk(categories []string) {
+// walk records the categories an online search walked, and the episodes whose singles it asked
+// for in each.
+func (c *foundCandidates) walk(categories []string, episodes []int) {
 	for _, cat := range categories {
 		if !slices.Contains(c.walked, cat) {
 			c.walked = append(c.walked, cat)
 			c.dirty = true
+		}
+		for _, ep := range episodes {
+			if !slices.Contains(c.asked[cat], ep) {
+				c.asked[cat] = append(c.asked[cat], ep)
+				slices.Sort(c.asked[cat])
+				c.dirty = true
+			}
 		}
 	}
 }
@@ -520,7 +601,7 @@ func (c *foundCandidates) persist() {
 	if foundSearches.byAnime[c.animeID] != c {
 		return
 	}
-	rec := files.FoundCandidates{AnimeID: c.animeID, SearchedAt: c.searchedAt, Walked: c.walked, Matched: c.matched}
+	rec := files.FoundCandidates{AnimeID: c.animeID, SearchedAt: c.searchedAt, Walked: c.walked, Matched: c.matched, Asked: c.asked}
 	for _, f := range c.list {
 		rec.List = append(rec.List, files.FoundCandidate{NyaaID: f.nyaaID, Name: f.name, Size: f.size, Online: f.online})
 	}
@@ -641,7 +722,8 @@ func foundStep(ctx context.Context, p StartLoopPayload, configs *files.Config, s
 		if !ok {
 			return true
 		}
-		named := &foundCandidates{list: []foundCandidate{{nyaaID: f.NyaaID}}, tried: map[int]bool{}}
+		named := newFoundCandidates(f.AnimeID, time.Time{})
+		named.list = []foundCandidate{{nyaaID: f.NyaaID}}
 		left, nyaaDown := matchFoundCandidates(ctx, p, configs, ml, waiting(f.AnimeID), named, 1)
 		if nyaaDown {
 			return false
@@ -669,6 +751,10 @@ func foundStep(ctx context.Context, p StartLoopPayload, configs *files.Config, s
 			if !ok {
 				return true
 			}
+			// A file just back to waiting (a new scan of its folder, Set anime) is read against every
+			// candidate again, from the kept .torrent files: a scan of the folder retries it for real
+			// (decisions/287).
+			cands.forget(slices.DeleteFunc(slices.Clone(targets), func(f files.FoundFile) bool { return f.OfflineTried }))
 			cands.add(sweepCandidates(ml))
 			cands.persist()
 			left, nyaaDown := matchFoundCandidates(ctx, p, configs, ml, targets, cands, foundFetchesPerStep)
@@ -685,21 +771,43 @@ func foundStep(ctx context.Context, p StartLoopPayload, configs *files.Config, s
 			cands.persist()
 			return !nyaaDown
 		}
-		// Every candidate is read. The walk goes on to the next category only while nothing it
-		// brought matched a file and a category is left (decisions/279).
-		left := foundCategoriesLeft(configs, animeID, cands.walked)
-		if cands.matched || len(left) == 0 {
-			setFoundState(store, targets, files.FoundUnmatched, cands.unmatchedReason())
-			return true
+		// Every candidate is read against every file. A walked category that never asked for the
+		// singles of a waiting file's episode (a file that joined the set later) is searched again for
+		// them first, one category per slot, in the walk's order (decisions/287).
+		var ml anilist.MediaList
+		haveMedia := false
+		episodes := foundFileEpisodes(targets)
+		search, searchEpisodes := cands.unasked(episodes, foundCategoriesOn(configs, animeID))
+		if search != "" {
+			if ml, haveMedia = foundMedia(store, animeID, targets); !haveMedia {
+				return true
+			}
+			if isAnimeMovie(ml) {
+				// A movie's search keeps its rows whatever the episode: there is nothing more to ask.
+				search = ""
+			}
+		}
+		var categories []string
+		if search != "" {
+			categories = []string{search}
+		} else {
+			// The walk goes on to the next category only while nothing it brought matched a file and a
+			// category is left (decisions/279).
+			categories, searchEpisodes = foundCategoriesLeft(configs, animeID, cands.walked), episodes
+			if cands.matched || len(categories) == 0 {
+				setFoundState(store, targets, files.FoundUnmatched, cands.unmatchedReason())
+				return true
+			}
 		}
 		if !slot {
 			continue
 		}
-		ml, ok := foundMedia(store, animeID, targets)
-		if !ok {
-			return true
+		if !haveMedia {
+			if ml, haveMedia = foundMedia(store, animeID, targets); !haveMedia {
+				return true
+			}
 		}
-		results, walked, answered := searchFoundAnime(configs, ml, foundFileEpisodes(targets), left)
+		results, walked, answered := searchFoundAnime(configs, ml, searchEpisodes, categories)
 		if s := searchQueueStore.Load(); s != nil {
 			if _, err := s.Update(func(st *files.SearchQueueState) { spendSearchSlot(st, configs, time.Now()) }); err != nil {
 				logger.Logger.Warn().Err(err).Msg("Failed to save the search queue")
@@ -708,7 +816,7 @@ func foundStep(ctx context.Context, p StartLoopPayload, configs *files.Config, s
 		cands.add(results)
 		// The categories Nyaa answered for are walked even when a later one went unanswered: the next
 		// search starts at the one that wasn't.
-		cands.walk(walked)
+		cands.walk(walked, searchEpisodes)
 		if !answered {
 			// What Nyaa didn't answer is unknown, not "no torrent holds the files": the search runs
 			// again after the wait.
@@ -717,8 +825,8 @@ func foundStep(ctx context.Context, p StartLoopPayload, configs *files.Config, s
 			return false
 		}
 		cands.persist()
-		logger.Logger.Info().Str("anime", getAnimeTitleSafe(ml)).Strs("categories", walked).Int("candidates", len(results)).
-			Int("files", len(targets)).Msg("Found files: searched Nyaa for the anime's torrents")
+		logger.Logger.Info().Str("anime", getAnimeTitleSafe(ml)).Strs("categories", walked).Ints("episodes", searchEpisodes).
+			Int("candidates", len(results)).Int("files", len(targets)).Msg("Found files: searched Nyaa for the anime's torrents")
 		_, nyaaDown := matchFoundCandidates(ctx, p, configs, ml, targets, cands, foundFetchesPerStep)
 		cands.persist()
 		return !nyaaDown
@@ -726,11 +834,13 @@ func foundStep(ctx context.Context, p StartLoopPayload, configs *files.Config, s
 	return false
 }
 
-// untried reports a candidate left to read that could hold one of targets.
+// untried reports a candidate left to read against one of targets that could hold it.
 func untried(c *foundCandidates, targets []files.FoundFile) bool {
 	for _, cand := range c.list {
-		if _, ok := candidateScore(cand, targets); ok && !c.tried[cand.nyaaID] {
-			return true
+		if pending := c.untriedTargets(cand, targets); len(pending) > 0 {
+			if _, ok := candidateScore(cand, pending); ok {
+				return true
+			}
 		}
 	}
 	return false
@@ -785,9 +895,11 @@ func sweepCandidates(ml anilist.MediaList) []foundCandidate {
 // categories it read for the packs alone, and the singles of each category walked come along
 // (decisions/278).
 //
-// It walks only the categories of left (foundCategoriesLeft, never empty here), from the first, and
-// returns the ones Nyaa answered for: the set's walk goes on from there in a later slot when nothing
-// they brought matches a file, each category searched once per set (decisions/279).
+// It walks only the categories of left, from the first, and returns the ones Nyaa answered for:
+// those not walked yet (foundCategoriesLeft), the set's walk going on from there in a later slot when
+// nothing they brought matches a file, each category searched once per set (decisions/279); or one
+// category walked already, asked for the episodes of files that joined the set later
+// (decisions/287). Never empty here.
 func searchFoundAnime(configs *files.Config, ml anilist.MediaList, episodes []int, left []string) (found []foundCandidate, walked []string, answered bool) {
 	_, queue := files.QueueOf(loadQueues(), ml.Media.Id)
 	fallback := queueFallbackFor(configs, queue, nil).anyRow()
@@ -813,12 +925,15 @@ func searchFoundAnime(configs *files.Config, ml anilist.MediaList, episodes []in
 	return found, walked, !unanswered
 }
 
-// foundCategoriesLeft is the anime's download queue's Nyaa categories, in the fallback order, that
-// walked doesn't hold yet.
-func foundCategoriesLeft(configs *files.Config, animeID int, walked []string) []string {
+// foundCategoriesOn is the anime's download queue's Nyaa categories, in the fallback order.
+func foundCategoriesOn(configs *files.Config, animeID int) []string {
 	_, queue := files.QueueOf(loadQueues(), animeID)
-	return slices.DeleteFunc(slices.Clone(searchSections(configs, queue).Normalized().Categories),
-		func(c string) bool { return slices.Contains(walked, c) })
+	return searchSections(configs, queue).Normalized().Categories
+}
+
+// foundCategoriesLeft is foundCategoriesOn without the categories walked holds already.
+func foundCategoriesLeft(configs *files.Config, animeID int, walked []string) []string {
+	return slices.DeleteFunc(foundCategoriesOn(configs, animeID), func(c string) bool { return slices.Contains(walked, c) })
 }
 
 // foundFileEpisodes are the episode numbers targets' own names give, each once, in order. A renamed
@@ -834,23 +949,27 @@ func foundFileEpisodes(targets []files.FoundFile) []int {
 	return out
 }
 
-// matchFoundCandidates reads up to limit of set's candidates not tried yet, best first, and adopts
-// each torrent that holds some of targets, noting the match in set (noteMatch). It returns the
-// targets still unmatched, and nyaaDown when it stopped because Nyaa didn't answer a .torrent file:
-// the found files' work then waits (waitOutNyaaOutage), and the candidates not read stay untried.
+// matchFoundCandidates reads up to limit of set's candidates not read yet against one of targets,
+// best first, and adopts each torrent that holds some of targets, noting the match in set
+// (noteMatch). A candidate is read against every target still unmatched, and a target joining
+// later is read against the candidates read before it joined: their .torrent files are kept, so
+// that costs no request (decisions/287). It returns the targets still unmatched, and nyaaDown when
+// it stopped because Nyaa didn't answer a .torrent file: the found files' work then waits
+// (waitOutNyaaOutage), and the candidates not read stay untried.
 func matchFoundCandidates(ctx context.Context, p StartLoopPayload, configs *files.Config, ml anilist.MediaList, targets []files.FoundFile, set *foundCandidates, limit int) (left []files.FoundFile, nyaaDown bool) {
 	store := foundStore.Load()
-	tried := set.tried
 	type scored struct {
 		c     foundCandidate
 		score float64
 	}
 	var order []scored
 	for _, c := range set.list {
-		if tried[c.nyaaID] {
+		pending := set.untriedTargets(c, targets)
+		if len(pending) == 0 {
 			continue
 		}
-		if s, ok := candidateScore(c, targets); ok {
+		// Scored against the files it wasn't read against: a late file's single comes first.
+		if s, ok := candidateScore(c, pending); ok {
 			order = append(order, scored{c, s})
 		}
 	}
@@ -864,16 +983,18 @@ func matchFoundCandidates(ctx context.Context, p StartLoopPayload, configs *file
 			waitOutNyaaOutage(time.Now())
 			return left, true
 		}
-		tried[c.nyaaID] = true
 		if err != nil {
 			logger.Logger.Debug().Err(err).Int("nyaa_id", c.nyaaID).Msg("Found files: no torrent file")
+			set.unreadable[c.nyaaID] = true
 			continue
 		}
 		meta, err := torrents.ParseMetainfo(data)
 		if err != nil {
 			logger.Logger.Debug().Err(err).Int("nyaa_id", c.nyaaID).Msg("Found files: unreadable torrent file")
+			set.unreadable[c.nyaaID] = true
 			continue
 		}
+		set.markTried(c.nyaaID, left)
 		pairs := pairFoundFiles(meta, left)
 		if len(pairs) == 0 {
 			continue

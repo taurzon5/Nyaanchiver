@@ -217,7 +217,10 @@ where it is: its episodes are recorded and qBittorrent seeds it; nothing is move
 files you don't have are not downloaded (so packs over the size ceiling and dead torrents count too,
 and adopting one never asks first). Matching uses the search queue's budget after your
 episodes' searches, one search per anime, plus one per further Nyaa category while none of the
-torrents found so far matches its files, so a big folder takes hours. The filter chips count each state. **Anime unknown**
+torrents found so far matches its files, so a big folder takes hours. A file scanned later (the
+same folder again, or another one) is checked against every torrent its anime's search found, with
+no new search, and when its episode is one that search didn't look for, that episode is searched too,
+one search per category already searched. The filter chips count each state. **Anime unknown**
 and **No torrent matched** take **Set anime** (an AniList id, for the whole folder by default) and
 **Name torrent** (a Nyaa id or address); **Not adopted** says why (qBittorrent can't see the folder,
 the torrent is already in qBittorrent, the app has those episodes already) and has **Retry**.

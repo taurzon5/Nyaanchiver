@@ -102,3 +102,7 @@ search for its found files can take up to one slot per Nyaa category: when the t
 categories searched so far match none of its files, the next category is searched in a later slot,
 counted against the budget and the spacing like the first. Its files matched in the first category,
 it costs the one slot it always did.
+
+**Amendment (see [#287](287-a-file-that-joins-a-fresh-candidate-set-is-read.md)):** and one more
+slot per walked category when files of an episode its searches didn't ask for join it later, each
+counted like the others; never a search outside a slot.

@@ -102,6 +102,10 @@ type FoundCandidates struct {
 	// later slot (decisions/279).
 	Walked  []string `json:"walked,omitempty"`
 	Matched bool     `json:"matched,omitempty"`
+	// Asked is, per category walked, the episodes whose singles its searches asked for: a waiting
+	// file of another episode has the category searched again for it (decisions/287). A row from
+	// before has none, so its walked categories ask again once.
+	Asked map[string][]int `json:"asked,omitempty"`
 }
 
 // FoundStore is the found_files table, one row per file by id (found_files.json until

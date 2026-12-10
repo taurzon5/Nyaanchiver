@@ -926,7 +926,8 @@ online search. If Nyaa doesn't answer for a category, the later ones wait for th
 stand in for a release that may exist. **Found files** walk the same order but go on until a
 torrent holds one of the files: when none of a category's torrents does, the next category is
 searched (another search of the search queue's budget), since a file from a raw release is never
-in the English category.
+in the English category. A found file scanned later, of an episode the search didn't look for, gets
+that episode looked for in each category already searched, one search of the budget each.
 
 | Option | What it brings | What it costs |
 |---|---|---|

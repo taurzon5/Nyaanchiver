@@ -166,3 +166,9 @@ The names still only pick candidates: the length and the hashes decide.
 categories searched so far. When none of their torrents holds a file, the next Nyaa category is
 searched in a later slot, each category once per set, until one matches a file or none is left; a
 file left over is unmatched with the categories searched as the reason.
+
+**Amendment (2026-12-09, see [#287](287-a-file-that-joins-a-fresh-candidate-set-is-read.md)):**
+what was read is kept per file: a file that joins its anime while the set is fresh (a scan of
+another folder, Set anime, a new scan of its own folder) is read against every candidate, and a
+walked category that never asked for its episode is searched again for it, in a slot of its own.
+"Each category once per set" holds for the walk itself.

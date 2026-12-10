@@ -1,7 +1,8 @@
 # 278. The found files' online search keeps the singles of the files' own episodes, and only its packs count toward the pagination floor
 
 **Location:** `internal/daemon/found.go` — `searchFoundAnime` (its `episodes`, `packsOnly`),
-`foundFileEpisodes`, the call in `foundStep`; `internal/daemon/search.go` —
+`foundFileEpisodes`, the calls in `foundStep` (a late file's episodes:
+[#287](287-a-file-that-joins-a-fresh-candidate-set-is-read.md)); `internal/daemon/search.go` —
 `categoryFallback.packsOnly`, `countsRow`, `scopes`, `found`, the `packsOnly` branch of `run`.
 Tests: `TestFoundStep_OnlineSearchOffersTheFilesOwnEpisodes`,
 `TestFoundStep_TheFilesEpisodesKeepTheSearchsPages`,
@@ -60,3 +61,12 @@ by hand.
 - dropping the singles of a category walked past: they are the candidates this entry is for;
 - setting `packsOnly` on the movie search, or on the check's: a movie's rows would never count and
   every movie search would read all its pages and categories.
+
+**Amendment (2026-12-09, see [#287](287-a-file-that-joins-a-fresh-candidate-set-is-read.md)):**
+the known limit is gone. A file that joins the anime while its set is fresh is read against every
+candidate already read, from the kept `.torrent` files. Once they are all read, each walked
+category that didn't ask for its episode is searched again for it, the same one anime search with
+`packsOnly`, one category per slot, before the walk goes on. The set's row holds, per category, the
+episodes asked for (`asked`). A scan of the folder within the 12 hours retries its files the same
+way; Retry still asks for a whole new search. Still never `searchSingleEpisode`, never one search
+per file.

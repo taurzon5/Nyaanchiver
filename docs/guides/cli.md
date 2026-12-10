@@ -493,7 +493,11 @@ A file whose anime wasn't guessed (`no_anime`) needs `anime`; one no torrent mat
 (`unmatched`) can be given another anime, or the Nyaa upload it came from (`torrent`, an id or a
 `/view/` address). `failed` says why in the list (qBittorrent doesn't see the folder, the torrent is
 already in qBittorrent, the app has those episodes already). Scanning a folder again retries its
-unmatched and failed files.
+unmatched and failed files: each is checked again against every torrent its anime's search found
+(no new search, and a `.torrent` file already read is never asked for again), and if its episode is
+one the search didn't look for, that episode's releases are searched in each category already
+searched, one search of the budget each. The same goes for a file scanned later in another folder.
+Within 12 hours of the anime's search no whole new search runs; `retry` asks for one.
 
 ## Aliases
 
