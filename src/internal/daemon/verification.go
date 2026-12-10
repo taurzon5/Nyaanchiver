@@ -61,6 +61,19 @@ func releaseVerification() {
 	}
 }
 
+// CheckLockBusy reports whether something that writes the records holds verificationMu right now:
+// a check, a queued search (the found files' too), a book search or a download action
+// (decisions/243). Auto-update waits for all of them, not only for the "checking" status, or its
+// restart would cut one short (decisions/282). The probe lets go as a check does, so a check refused
+// during it runs anyway (decisions/067).
+func CheckLockBusy() bool {
+	if !verificationMu.TryLock() {
+		return true
+	}
+	releaseVerification()
+	return false
+}
+
 func AnimeVerification(ctx context.Context, fileManager FileManagerInterface, state *State, jobQueue *JobQueue, backend torrents.TorrentBackend, librarian files.Librarian) {
 	if !verificationMu.TryLock() {
 		// Held by a queued search or by another check: whoever holds it kicks one more check when it

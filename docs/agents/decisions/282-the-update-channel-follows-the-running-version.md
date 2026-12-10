@@ -38,12 +38,17 @@ offered the next rc, so the updater would be useless exactly where it is used.
 - **A saved setting survives an older tab.** A `PUT /config` body without `update_channel` or
   `auto_update` keeps them, as for the books settings.
 - **Auto-update asks once, between checks.** It requests the newest release on the channel when the
-  check finds it (`onNewer`), never while a verification check runs (the restart would cut it
-  short), only where the updater is installed, never an older version, and not again for a tag
+  check finds it (`onNewer`), never while anything holds the check lock: a check, a queued search
+  (the found files' too), a book search or a download action (`daemon.CheckLockBusy`, beside the
+  "checking" status). The restart would cut one short. The window between that look and the
+  restart (the runner downloads first) is accepted: holding the lock until the daemon stops would
+  leave it held for good if the install failed before stopping it. Only where the updater is installed, never an older version, and not again for a tag
   whose last install failed: a failure that repeats every day would restart the app every day.
   The user retries by hand. Off by default: an update restarts the app.
 
 **Don't "fix" by:**
+- waiting only for the "checking" status: queued searches, book searches and download actions hold
+  the check lock without it, and they write the records too;
 - Making the empty channel mean stable: an install on an rc would never hear of the next rc.
 - Pointing the stable channel at the list too: #221's reason stands, every stable user would be
   offered release candidates.

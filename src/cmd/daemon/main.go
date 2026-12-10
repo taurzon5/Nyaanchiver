@@ -514,7 +514,8 @@ func main() {
 
 	// GitHub's newest release on update_channel, once a day, unless check_for_updates is off (asked
 	// before every check, so turning it off needs no restart). A "dev" build never asks. With
-	// auto_update on, a newer one is requested once no verification check runs (decisions/282).
+	// auto_update on, a newer one is requested once no check, queued search, book search or download
+	// action holds the check lock (decisions/282).
 	updates.Start(context.Background(), version.Version, func() updates.CheckSettings {
 		cfg, err := fileManager.LoadConfigs()
 		if err != nil {
@@ -524,7 +525,9 @@ func main() {
 	}, func(v, url string) {
 		daemon.NotifyUpdate(fileManager, v, url)
 		if cfg, err := fileManager.LoadConfigs(); err == nil && cfg.AutoUpdate {
-			updater.AutoRequest(updates.TagOf(v), func() bool { return state.GetStatus() == daemon.StatusChecking })
+			updater.AutoRequest(updates.TagOf(v), func() bool {
+				return state.GetStatus() == daemon.StatusChecking || daemon.CheckLockBusy()
+			})
 		}
 	})
 
