@@ -136,3 +136,7 @@ have its own size ceilings and seeders floor (`DownloadQueue.Limits`, `PUT /queu
 **Amendment (see [#211](211-a-finished-animes-creditless-openings-and-endings.md)):** the search queue's OP/ED entries (creditless openings and endings)
 come after every episode search, whatever their anime's download queue: `dueEntry` orders by the
 download queues only within each kind.
+
+**Amendment (see [#288](288-the-found-files-online-search-skips-the-release.md)):** the ignore list
+stays shared and inside the scrape, but a scope can turn it off (`Scope.WithoutIgnoreList`): only
+the found files' online search does, since it downloads nothing and its hashes decide.

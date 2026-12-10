@@ -1,7 +1,9 @@
 # 271. An anime's found-file candidates live in the found_candidates table, written only when the list changes
 
 **Location:** `internal/daemon/found.go` — `foundCandidates` (`dirty`, `add`, `walk`, `noteMatch`,
-`persist`), `candidatesOf`, `loadFoundCandidates`, the `persist` calls in `foundStep`, the
+`persist`; `tried`, `unreadable` and `asked` since
+[#287](287-a-file-that-joins-a-fresh-candidate-set-is-read.md)), `newFoundCandidates`,
+`candidatesOf`, `loadFoundCandidates`, the `persist` calls in `foundStep`, the
 `DeleteCandidates` in `RetryFound`; `internal/files/found.go` — `FoundCandidates`,
 `FoundCandidatesFileName`, `FoundStore.Candidates`, `PutCandidates`, `DeleteCandidates`;
 `cmd/daemon/backups.go` — `found_candidates` in `volatileTables`. Tests:
@@ -67,3 +69,12 @@ brought matched a file (`matched`), and on each candidate whether the online sea
 (`online`). They replace the set's `online` flag (a set the search filled is one with a category
 walked) and are written when they change, like the list. A row from before has no `walked`: its
 walk starts again at the first category once.
+
+**Amendment (2026-12-09, see [#287](287-a-file-that-joins-a-fresh-candidate-set-is-read.md)):**
+which candidates were read is now kept per file (`tried`, by the file's id), with the candidates
+whose `.torrent` file couldn't be had (`unreadable`); both still in memory only, for the reason
+above. The #278 amendment's late file is no longer unmatched as it is: it is read against every
+candidate, from the kept files, and a walked category that didn't ask for its episode is searched
+again for it. The row also holds, per category walked, the episodes its searches asked for
+(`asked`), written when it changes; a row from before has none, so its walked categories are
+searched again once for the files waiting then.

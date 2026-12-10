@@ -485,15 +485,20 @@ file left over says which categories were searched. A
 torrent matches a file only when one of its files has **exactly** the file's size and the same
 bytes (pieces hashed against its `.torrent` file); names never decide. A matched torrent is
 adopted: its episodes are recorded and qBittorrent seeds it from the files, nothing moved. Files of
-the torrent you don't have are not downloaded, so packs over `max_batch_torrent_size_gb` and dead
-torrents are matched too, and adopting one never asks first. `keep_found_files` (on by default) keeps the app
+the torrent you don't have are not downloaded, so packs over `max_batch_torrent_size_gb`, dead
+torrents and releases on the ignore list (`[Raw]`, `[Dub]`…) are matched too, and adopting one never
+asks first. `keep_found_files` (on by default) keeps the app
 from ever deleting adopted files; off, they follow the usual delete rules.
 
 A file whose anime wasn't guessed (`no_anime`) needs `anime`; one no torrent matched
 (`unmatched`) can be given another anime, or the Nyaa upload it came from (`torrent`, an id or a
 `/view/` address). `failed` says why in the list (qBittorrent doesn't see the folder, the torrent is
 already in qBittorrent, the app has those episodes already). Scanning a folder again retries its
-unmatched and failed files.
+unmatched and failed files: each is checked again against every torrent its anime's search found
+(no new search, and a `.torrent` file already read is never asked for again), and if its episode is
+one the search didn't look for, that episode's releases are searched in each category already
+searched, one search of the budget each. The same goes for a file scanned later in another folder.
+Within 12 hours of the anime's search no whole new search runs; `retry` asks for one.
 
 ## Aliases
 

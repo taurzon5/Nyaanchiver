@@ -1141,7 +1141,7 @@ func ScrapNyaa(scope Scope, animeName string, episode int, requestedSeason, requ
 		}
 
 		// Check whether the torrent must be ignored (dub, raw, hardcoded, etc.)
-		if ShouldIgnore(name) {
+		if scope.ignores(name) {
 			return
 		}
 
@@ -1287,7 +1287,8 @@ func ScrapNyaaForAnime(scope Scope, animeName string, episodes []int, requestedS
 		}
 		logger.Logger.Debug().Str("name", name).Msg("Raw Nyaa row")
 
-		if ShouldIgnore(name) {
+		// The ignore list, unless the scope is the found files' (decisions/288).
+		if scope.ignores(name) {
 			return
 		}
 		// Filter by base title (make sure the torrent belongs to the anime); a close name stays, unsure
@@ -1430,8 +1431,9 @@ func ScrapNyaaForMovie(scope Scope, animeName string, isFormatMovie ...bool) ([]
 			logger.Logger.Debug().Str("name", name).Msg("Raw Nyaa row")
 		}
 
-		// Check whether the torrent must be ignored
-		if ShouldIgnore(name) {
+		// Check whether the torrent must be ignored, unless the scope is the found files'
+		// (decisions/288)
+		if scope.ignores(name) {
 			return
 		}
 

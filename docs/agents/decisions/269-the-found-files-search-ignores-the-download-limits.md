@@ -1,8 +1,10 @@
 # 269. The found files' search ignores the download limits, and adopting a pack over the ceiling needs no OK
 
-**Location:** `internal/daemon/found.go` — `searchFoundAnime` (`queueFallbackFor(…, nil).anyRow()`);
+**Location:** `internal/daemon/found.go` — `searchFoundAnime` (`queueFallbackFor(…, nil).anyRow()`,
+and `noIgnoreList` since [#288](288-the-found-files-online-search-skips-the-release.md));
 `internal/daemon/search.go` — `categoryFallback.anyRow`.
-Test: `TestSearchFoundAnime_PacksOverTheCeilingAreCandidates`.
+Tests: `TestSearchFoundAnime_PacksOverTheCeilingAreCandidates`,
+`TestSearchFoundAnime_ReleasesOnTheIgnoreListAreCandidates`.
 
 **What it looks like:**
 - a pack far over `max_batch_torrent_size_gb` (its queue's, [#197](197-the-pack-ceiling-is-a-queues-own-when-it-has-one.md)),
@@ -59,3 +61,8 @@ read what they read before, and the singles of each category walked come along.
 **Amendment (2026-12-09, see [#279](279-the-found-files-category-walk-goes-on-while-a.md)):** "a
 later category is read only when the earlier ones hold nothing" is now "or when their torrents
 match none of the files": the next category is searched in a later slot once they are all read.
+
+**Amendment (2026-12-09, see [#288](288-the-found-files-online-search-skips-the-release.md)):**
+the release ignore list is one of the limits the search ignores: its scope keeps the releases the
+list drops (`[Raw]`, `[Dub]` by default), so a file downloaded from one can match. Only this search;
+the check, the pickers and the debug run keep the list.

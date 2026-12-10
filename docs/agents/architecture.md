@@ -64,7 +64,8 @@ The daemon ships as a single self-contained binary, but it is **not** a torrent 
 2. **Found files** (on demand, [decisions/215](decisions/215-a-file-already-on-disk-is-tied-to-its-nyaa.md)): the user scans any folder of anime
    downloaded elsewhere (`daemon/found.go`, the `found_files` table); each video file's anime is guessed
    from its names, the anime's torrents are found (stored sweeps, then one search of the search
-   queue's slot, and one more per Nyaa category while none of them matches a file), and a torrent
+   queue's slot, one more per Nyaa category while none of them matches a file, and one more per
+   category for a file that joins later with an episode not asked for), and a torrent
    ties to a file only by exact length plus sampled piece hashes from
    its `.torrent` file. A match is adopted in place: a placement over the files on disk, the torrent
    added from its `.torrent` file (qBittorrent rechecks and seeds), records written up front.
@@ -125,7 +126,7 @@ and keep their order in `pos`, and a store that was one object is one row under 
 | `filters` | `files.NewFilterStore` | filter id (list) | The **filters** (set in `main.go` with `daemon.SetFilterStore`): each filter's lists, priority, kinds, "when the name doesn't say" mode and fields ([decisions/200](decisions/200-a-release-is-taken-by-the-highest-priority-filter.md)) |
 | `nyaa_files` | `nyaa.SetFileListCacheDir` | Nyaa id | Each torrent file list read from Nyaa, kept forever ([decisions/163](decisions/163-a-megapack-is-a-torrent-whose-files-map-onto-two.md)) |
 | `found_files` | `files.NewFoundStore` | the entry's id (list) | The video files the user scanned for matching (set in `main.go` with `daemon.SetFoundStore`): each one's anime, state (`no_anime`, `waiting`, `unmatched`, `failed`, `adopted`), reason and matched torrent. Forgetting an entry never touches the file ([decisions/215](decisions/215-a-file-already-on-disk-is-tied-to-its-nyaa.md)) |
-| `found_candidates` | `files.NewFoundStore` | AniList media id | Each anime's candidate torrents for its found files (the stored sweeps' rows and its online search's, each marked), when the set was started, the Nyaa categories the online search walked and whether a torrent it brought matched a file ([decisions/279](decisions/279-the-found-files-category-walk-goes-on-while-a.md)): a restart within 12 h reads them instead of searching Nyaa again. Written only when the list or the walk changes; a set older than 12 h is dropped at the first use after a start; which candidates were read stays in memory. No `found_candidates.json` ever existed. Disposable: emptying it costs one search per anime ([decisions/271](decisions/271-an-animes-found-file-candidates-live-in-the-found.md)) |
+| `found_candidates` | `files.NewFoundStore` | AniList media id | Each anime's candidate torrents for its found files (the stored sweeps' rows and its online search's, each marked), when the set was started, the Nyaa categories the online search walked and whether a torrent it brought matched a file ([decisions/279](decisions/279-the-found-files-category-walk-goes-on-while-a.md)), and per category the episodes whose singles it asked for ([decisions/287](decisions/287-a-file-that-joins-a-fresh-candidate-set-is-read.md)): a restart within 12 h reads them instead of searching Nyaa again. Written only when the list or the walk changes; a set older than 12 h is dropped at the first use after a start; which candidates were read against which file stays in memory. No `found_candidates.json` ever existed. Disposable: emptying it costs one search per anime ([decisions/271](decisions/271-an-animes-found-file-candidates-live-in-the-found.md)) |
 | `placements` | `torrents.newPlacementStore` | info hash | Where every file of each torrent the app added lives, paths relative to the library or the torrent's download root. Client state the app keeps, outside the library, so it survives a library path change |
 | `shoko` | `shoko.NewStore` | `""` (one row) | The synced state of the Shoko library |
 | `notification_state` | `notifications.OpenState` | `""` (one row) | What the alert notifications already said: a state alert fires on the edge and a restart neither repeats it nor forgets a recovery. Unreadable = starts empty with a warning; disposable — emptying it costs at most one round of repeated alerts ([decisions/127](decisions/127-a-state-alert-fires-on-the-edge-and-remembers-it.md)) |
@@ -222,7 +223,7 @@ Key endpoints:
 | `POST` | `/api/v1/reviews/{id}/reject` | `handleReviewReject` | `{remember_release, remember_title}`, both optional and independent; neither only takes it off the list. CLI `reviews reject --release --title`. On a `large` one, `remember_release` is Skip: the pass then leaves that release out (`daemon.withoutUserSkipped`). CLI `reviews skip` |
 | `DELETE` | `/api/v1/reviews/rejections?anime=&name=\|title=` | `handleReviewRejection` | undoes one rejection. CLI `reviews unreject` |
 | `GET` | `/api/v1/found-files` | `handleFoundFiles` | `endpoint_found.go` — the found files (the `found_files` table) and the running or last scan ([decisions/215](decisions/215-a-file-already-on-disk-is-tied-to-its-nyaa.md)). CLI `found list` |
-| `POST` | `/api/v1/found-files/scan` | `handleFoundScan` | `{folder}`, absolute, any folder; 202, the scan runs in the background (`daemon.StartFoundScan`); 409 `SCAN_RUNNING`. Scanning a folder again queues its unmatched and failed files again. CLI `found scan` |
+| `POST` | `/api/v1/found-files/scan` | `handleFoundScan` | `{folder}`, absolute, any folder; 202, the scan runs in the background (`daemon.StartFoundScan`); 409 `SCAN_RUNNING`. Scanning a folder again queues its unmatched and failed files again: each is read again against its anime's candidates, and a walked category that didn't ask for its episode is searched again for it ([decisions/287](decisions/287-a-file-that-joins-a-fresh-candidate-set-is-read.md)). CLI `found scan` |
 | `POST` | `/api/v1/found-files/{id}/anime` | `handleFoundAnime` | `{anime_id, same_folder}`: the anime by hand (every file of the folder not adopted with `same_folder`); 404 `ANIME_NOT_FOUND` when AniList has none. CLI `found anime [--folder]` |
 | `POST` | `/api/v1/found-files/{id}/torrent` | `handleFoundTorrent` | `{nyaa}`: a Nyaa id or `/view/<id>` address the file came from, tried alone with no search; needs the anime first. CLI `found torrent` |
 | `POST` | `/api/v1/found-files/{id}/retry` | `handleFoundRetry` | an unmatched or failed file waits again, with a new search. CLI `found retry` |
@@ -360,7 +361,9 @@ then spends it (`spendSearchSlot`). A Nyaa request of theirs that gets no answer
 file, or a category of the online search) stops the found files for `queueErrorWait`
 (`foundNyaaDownUntil`, in memory) and marks nothing unmatched. The online search
 (`searchFoundAnime`) is not the pass's search: no pack ceiling, seeders floor or anime filter
-decides which category's releases come back ([decisions/269](decisions/269-the-found-files-search-ignores-the-download-limits.md)).
+decides which category's releases come back ([decisions/269](decisions/269-the-found-files-search-ignores-the-download-limits.md)),
+and its scopes keep what the ignore list drops (`categoryFallback.noIgnoreList` →
+`Scope.WithoutIgnoreList`, [decisions/288](decisions/288-the-found-files-online-search-skips-the-release.md)).
 It is the anime search (`searchAnime`) asked for the episodes the unmatched files' names give
 (`foundFileEpisodes`), so their singles come back beside the packs. `categoryFallback.packsOnly`
 counts only the packs, toward the pagination floor and as found for the category walk, so the
@@ -371,6 +374,12 @@ Its category walk doesn't end where the check's does: once a category's candidat
 later slot of its own, unless a torrent the online search brought matched a file
 (`foundCandidates.matched`, `noteMatch`); `categoryFallback.walked` is how `run` reports the
 categories Nyaa answered for ([decisions/279](decisions/279-the-found-files-category-walk-goes-on-while-a.md)).
+What was read is kept per file (`foundCandidates.tried`, by the file's id, in memory), not per
+candidate: a file that joins the set later, or comes back to waiting through a scan or Set anime
+(`OfflineTried` off, so the sweep step `forget`s it first), is read against every candidate, from
+the kept `.torrent` files. Before the walk goes on, a walked category whose searches didn't ask for
+a waiting file's episode (`asked`, `unasked`) is searched again for it, one category per slot
+([decisions/287](decisions/287-a-file-that-joins-a-fresh-candidate-set-is-read.md)).
 Only `adoptFound` takes `verificationMu` (`holdCheckLock`, the
 same holder the queued search uses). The anime guess is a hint for the search, never the match.
 With Shoko on, the scan asks Shoko first (`found_shoko.go`, at scan time only, not on the worker):
@@ -1049,7 +1058,10 @@ criterion (`ReleaseLanguage`: dual, en, ja) is added to a ranking stored before 
 `UpgradeLanguage`, which runs only on stored data (`LoadConfigs`, `QueueStore.loadLocked`), never
 in `UnmarshalJSON`: there it would undo every PUT that unticks it
 ([decisions/233](decisions/233-the-audio-language-ranks-first-in-every-family.md)). The ignore
-list is only ever the active one (`ShouldIgnore`, inside the scrape). `SetPriorities` and
+list is only ever the active one (`ShouldIgnore`, inside the scrape: through `Scope.ignores` in
+the three scope scrapers, where a scope `WithoutIgnoreList`, only the found files' online search's,
+skips it, [decisions/288](decisions/288-the-found-files-online-search-skips-the-release.md); directly
+in `ScrapNyaaForOPED`, which takes no scope). `SetPriorities` and
 `SetMaxSearchPages`/`SetMaxBatchTorrentSizeGB` use the same atomic+restore pattern, pushed by
 `files.LoadConfigs` on every successful load.
 

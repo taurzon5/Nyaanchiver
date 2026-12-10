@@ -130,7 +130,7 @@ fail until the file is fixed
 | `FamilyRanking.Fansubs` | `priorities.<family>.fansubs` | `[]string` | `["subsplease","erai-raws","judas","toonshub","asw","ember","hd-zone","kamig","remix","aniverse","dub","raw"]` in every family | Fansub preference order (a group's name found anywhere in the release name) |
 | `FamilyRanking.Codecs` | `priorities.<family>.codecs` | `[]string` | `["h.264","hevc","av1","xvid"]` in every family | Codec preference order. Tokens must match what `ExtractCodec` returns (`x265` → `hevc`, `x264`/`AVC` → `h.264`); a name with no codec ties (decisions/069) |
 | `FamilyRanking.Audio` | `priorities.<family>.audio` | `[]string` | `["flac","dts-hd","truehd","ddp","dts","aac","ac3","mp3"]` in every family | Audio codec preference order; counts only where the family's criteria order has `audio` (BD by default). The audio *language* is `languages` |
-| `Priorities.IgnoreList` | `priorities.ignore_list` | `[]string` | `["[dub]","[raw]","[hardcoded]","[hc]","re-encode"]` | Substrings (case-insensitive) that discard a release entirely |
+| `Priorities.IgnoreList` | `priorities.ignore_list` | `[]string` | `["[dub]","[raw]","[hardcoded]","[hc]","re-encode"]` | Substrings (case-insensitive) that discard a release entirely, from every search but the found files' online search ([decisions/288](decisions/288-the-found-files-online-search-skips-the-release.md)) |
 
 Items absent from a list rank worst (sent to the end). Edited via the `#/priorities` screen, persisted through the regular `GET/PUT /api/v1/config` endpoints.
 

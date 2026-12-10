@@ -298,10 +298,11 @@ func TestFoundStep_SameSizeOtherBytesIsNoMatch(t *testing.T) {
 	if _, err := scanFoundFolder(store, &mockFileManagerForEpisodes{}, nil, folder, []anilist.MediaList{foundAnime(1, "Sousou no Frieren", 28)}, nil, nil); err != nil {
 		t.Fatal(err)
 	}
-	// An online search already made in the one category on, its one candidate the torrent.
+	// An online search already made in the one category on, for the file's episode, its one
+	// candidate the torrent.
 	c := candidatesOf(1)
 	c.add([]foundCandidate{{nyaaID: 7, size: int64(len("episode three bytes")), online: true}})
-	c.walk([]string{nyaa.CategoryEnglish})
+	c.walk([]string{nyaa.CategoryEnglish}, []int{3})
 	backend := torrents.NewFakeBackend()
 	p := StartLoopPayload{FileManager: &mockFileManagerForEpisodes{}, Backend: backend}
 	for range 4 {
@@ -407,6 +408,52 @@ func TestSearchFoundAnime_PacksOverTheCeilingAreCandidates(t *testing.T) {
 	}
 	if !ids[900] || !ids[902] {
 		t.Errorf("candidates %+v, want the pack over the ceiling (900) and the dead one (902)", got)
+	}
+}
+
+// The found files' search skips the release ignore list, as it skips the other download limits: a
+// file from a release tagged [Raw] or [Dub] (both on the default list) can be one of the user's, and
+// its hashes decide. The check's own search still drops them (decisions/288).
+func TestSearchFoundAnime_ReleasesOnTheIgnoreListAreCandidates(t *testing.T) {
+	t.Cleanup(nyaa.SetRequestDelay(0))
+	t.Cleanup(nyaa.SetPriorities(nyaa.DefaultPriorities()))
+	serveFoundNyaa(t, func(code, page string) []string {
+		if code != "1_4" || page != "" {
+			return nil
+		}
+		return []string{
+			previewListingRow(901, "[Raw] Sousou no Frieren (01-28) [1080p]", "30.0 GiB", "2", "0"),
+			previewListingRow(902, "[Grp] Sousou no Frieren (01-28) [Dub] [1080p]", "20.0 GiB", "2", "0"),
+			previewListingRow(911, "[Raw] Kimi no Na wa. (2016) [1080p]", "4.0 GiB", "2", "0"),
+		}
+	}, nil)
+	c := files.DefaultConfig()
+	c.NyaaSections = englishAndRaw
+	ids := func(cands []foundCandidate) map[int]bool {
+		out := map[int]bool{}
+		for _, cand := range cands {
+			out[cand.nyaaID] = true
+		}
+		return out
+	}
+
+	anime := foundAnime(1, "Sousou no Frieren", 28)
+	got, _, answered := searchFoundAnime(c, anime, nil, foundCategoriesLeft(c, 1, nil))
+	if !answered {
+		t.Fatal("Nyaa answered every category")
+	}
+	if found := ids(got); !found[901] || !found[902] {
+		t.Errorf("candidates %+v, want the [Raw] pack (901) and the [Dub] one (902)", got)
+	}
+	movie := anilist.MediaList{Media: anilist.Media{Id: 2, Title: anilist.Title{Romaji: strp("Kimi no Na wa.")},
+		Format: anilist.MediaFormatMovie}}
+	if got, _, _ := searchFoundAnime(c, movie, nil, foundCategoriesLeft(c, 2, nil)); !ids(got)[911] {
+		t.Errorf("movie candidates %+v, want the [Raw] movie (911)", got)
+	}
+
+	_, queue := files.QueueOf(loadQueues(), 1)
+	if checked := defaultNyaaSearcher(queueFallbackFor(c, queue, nil)).searchAnime(anime.Media, nil); len(checked) != 0 {
+		t.Errorf("the check's search kept releases the ignore list drops: %+v", checked)
 	}
 }
 
@@ -746,6 +793,175 @@ func TestFoundStep_TheWalkStopsAtTheFirstCategoryThatMatchesAFile(t *testing.T) 
 	}
 }
 
+// withTorrentFileCache keeps the .torrent files read in a temp nyaa-files folder, as the daemon
+// does: a second read of one costs no request.
+func withTorrentFileCache(t *testing.T) {
+	t.Helper()
+	nyaa.SetFileListCacheDir(filepath.Join(t.TempDir(), nyaa.FileListCacheFolder))
+	t.Cleanup(func() { nyaa.SetFileListCacheDir("") })
+}
+
+// scanLateFrieren scans folder the way the user does, sweeps and all: its files join anime 1 while
+// the anime's candidate set is fresh.
+func scanLateFrieren(t *testing.T, store *files.FoundStore, folder string) {
+	t.Helper()
+	if _, err := scanFoundFolder(store, &mockFileManagerForEpisodes{}, nil, folder, []anilist.MediaList{foundAnime(1, "Sousou no Frieren", 28)}, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// runFoundSteps runs up to n steps of the found files' work, slot or not, until one does nothing.
+func runFoundSteps(p StartLoopPayload, configs *files.Config, slot bool, n int) {
+	for range n {
+		if !foundStep(context.Background(), p, configs, slot) {
+			return
+		}
+	}
+}
+
+// A file that joins its anime once the set's candidates are all read (a scan of another folder) is
+// read against every one of them, from the kept .torrent files: no request, no search. It used to
+// be marked unmatched at once, none of them read for it (decisions/287).
+func TestFoundStep_ALateFileIsReadAgainstTheCandidatesAlreadyRead(t *testing.T) {
+	store := withFoundStore(t)
+	used := withSearchQueueStore(t)
+	withTorrentFileCache(t)
+	t.Cleanup(nyaa.SetRequestDelay(0))
+	first, later := t.TempDir(), t.TempDir()
+	third := filepath.Join(first, "Sousou no Frieren", "third.mkv")
+	fourth := filepath.Join(later, "Sousou no Frieren", "fourth.mkv")
+	writeFile(t, third, "episode three bytes")
+	writeFile(t, fourth, "episode four bytes!")
+	asked := serveFoundNyaa(t, func(code, page string) []string {
+		if code != "1_2" || page != "" {
+			return nil
+		}
+		return []string{previewListingRow(900, "[Grp] Sousou no Frieren (01-28) [1080p]", "20.0 GiB", "50", "1")}
+	}, map[int][]byte{
+		900: frierenPack("[Grp] Sousou no Frieren", map[int]string{3: "EPISODE THREE BYTES", 4: "episode four bytes!"}),
+	})
+	scanFoundFrieren(t, store, first)
+	p := StartLoopPayload{FileManager: &mockFileManagerForEpisodes{}, Backend: torrents.NewFakeBackend()}
+	configs := &files.Config{}
+
+	runFoundSteps(p, configs, true, 4)
+	if f := foundByPath(t, store, third); f.State != files.FoundUnmatched {
+		t.Fatalf("the pack holds other bytes for the third file: %+v", f)
+	}
+	before := len(asked())
+
+	scanLateFrieren(t, store, later)
+	runFoundSteps(p, configs, false, 6)
+
+	if f := foundByPath(t, store, fourth); f.State != files.FoundAdopted || f.TorrentNyaa != 900 {
+		t.Fatalf("the pack already read holds the late file: %+v", f)
+	}
+	if extra := asked()[before:]; len(extra) != 0 {
+		t.Errorf("the late file cost Nyaa requests: %v", extra)
+	}
+	if used() != 1 {
+		t.Errorf("budget used %d, want the one search", used())
+	}
+}
+
+// A late file of an episode the set's search never asked for gets that episode's singles searched:
+// in a slot of the search queue's own, counted against the budget, one category, never in a step
+// without a slot (decisions/287). They used to be never asked for (decisions/278's late-file limit).
+func TestFoundStep_ALateFilesEpisodeIsSearchedInASlot(t *testing.T) {
+	store := withFoundStore(t)
+	used := withSearchQueueStore(t)
+	withTorrentFileCache(t)
+	t.Cleanup(nyaa.SetRequestDelay(0))
+	first, later := t.TempDir(), t.TempDir()
+	third := filepath.Join(first, "old", "Sousou no Frieren - 03.mkv")
+	fifth := filepath.Join(later, "old", "Sousou no Frieren - 05.mkv")
+	writeFile(t, third, "episode three bytes")
+	writeFile(t, fifth, "episode five bytes!")
+	single := func(ep int, data string) []byte {
+		name := fmt.Sprintf("[Grp] Sousou no Frieren - %02d [1080p].mkv", ep)
+		return torrents.MakeMetafile(name, 4, []torrents.MetafileEntry{{Path: name, Data: []byte(data)}})
+	}
+	asked := serveFoundNyaa(t, func(code, page string) []string {
+		if code != "1_2" || page != "" {
+			return nil
+		}
+		return []string{
+			previewListingRow(903, "[Grp] Sousou no Frieren - 03 [1080p]", "1.4 GiB", "5", "1"),
+			previewListingRow(905, "[Grp] Sousou no Frieren - 05 [1080p]", "1.4 GiB", "5", "1"),
+		}
+	}, map[int][]byte{903: single(3, "episode three bytes"), 905: single(5, "episode five bytes!")})
+	scanFoundFrieren(t, store, first)
+	p := StartLoopPayload{FileManager: &mockFileManagerForEpisodes{}, Backend: torrents.NewFakeBackend()}
+	configs := &files.Config{}
+
+	runFoundSteps(p, configs, true, 4)
+	if f := foundByPath(t, store, third); f.State != files.FoundAdopted || f.TorrentNyaa != 903 {
+		t.Fatalf("the episode 3 single holds the third file: %+v", f)
+	}
+	if n := countAsked(asked(), "/download/905.torrent"); n != 0 {
+		t.Fatal("episode 5's single was read before any file was episode 5")
+	}
+	searches := countAsked(asked(), "q=")
+
+	scanLateFrieren(t, store, later)
+	runFoundSteps(p, configs, false, 6)
+	if f := foundByPath(t, store, fifth); f.State != files.FoundWaiting {
+		t.Fatalf("the late file's episode wasn't searched: it waits for a slot: %+v", f)
+	}
+	if n := countAsked(asked(), "q="); n != searches {
+		t.Fatalf("a search ran without a slot: %d requests, want %d", n, searches)
+	}
+
+	runFoundSteps(p, configs, true, 4)
+
+	if f := foundByPath(t, store, fifth); f.State != files.FoundAdopted || f.TorrentNyaa != 905 {
+		t.Fatalf("the episode 5 single holds the late file: %+v", f)
+	}
+	if used() != 2 {
+		t.Errorf("budget used %d, want the first search and the late episode's", used())
+	}
+	if n := countAsked(asked(), "q="); n != 2*searches {
+		t.Errorf("%d search requests, want the first search's %d again for the one category", n, searches)
+	}
+}
+
+// Scanning a folder again retries its failed and unmatched files for real: each is read again
+// against the set's candidates, though the set is fresh and they were read for it before. A file
+// that failed because qBittorrent didn't see its folder is adopted once it does (decisions/287).
+func TestFoundStep_ARescanRetriesAFailedFile(t *testing.T) {
+	store := withFoundStore(t)
+	withSearchQueueStore(t)
+	withTorrentFileCache(t)
+	t.Cleanup(nyaa.SetRequestDelay(0))
+	folder := t.TempDir()
+	path := filepath.Join(folder, "Sousou no Frieren", "third.mkv")
+	writeFile(t, path, "episode three bytes")
+	serveFoundNyaa(t, func(code, page string) []string {
+		if code != "1_2" || page != "" {
+			return nil
+		}
+		return []string{previewListingRow(900, "[Grp] Sousou no Frieren (01-28) [1080p]", "20.0 GiB", "50", "1")}
+	}, map[int][]byte{900: frierenPack("[Grp] Sousou no Frieren", map[int]string{3: "episode three bytes"})})
+	scanFoundFrieren(t, store, folder)
+	backend := torrents.NewFakeBackend()
+	backend.Blind = true
+	p := StartLoopPayload{FileManager: &mockFileManagerForEpisodes{}, Backend: backend}
+	configs := &files.Config{}
+
+	runFoundSteps(p, configs, true, 4)
+	if f := foundByPath(t, store, path); f.State != files.FoundFailed {
+		t.Fatalf("qBittorrent doesn't see the folder: %+v", f)
+	}
+
+	backend.Blind = false
+	scanLateFrieren(t, store, folder)
+	runFoundSteps(p, configs, false, 6)
+
+	if f := foundByPath(t, store, path); f.State != files.FoundAdopted || f.TorrentNyaa != 900 {
+		t.Fatalf("the rescan read the pack again for the file: %+v", f)
+	}
+}
+
 // forgetFoundCandidatesInMemory is a restart, as far as the candidates go.
 func forgetFoundCandidatesInMemory() {
 	foundSearches.Lock()
@@ -835,15 +1051,16 @@ func TestFoundCandidates_WrittenOnlyWhenTheListChanges(t *testing.T) {
 	if _, ok := stored(); ok {
 		t.Fatal("a set that didn't change was written")
 	}
-	c.walk([]string{nyaa.CategoryEnglish})
+	c.walk([]string{nyaa.CategoryEnglish}, []int{3})
 	c.persist()
-	if got, ok := stored(); !ok || !slices.Equal(got.Walked, []string{nyaa.CategoryEnglish}) {
+	if got, ok := stored(); !ok || !slices.Equal(got.Walked, []string{nyaa.CategoryEnglish}) ||
+		!slices.Equal(got.Asked[nyaa.CategoryEnglish], []int{3}) {
 		t.Fatalf("after the online search: %+v %v", got, ok)
 	}
 	if err := store.DeleteCandidates(1); err != nil {
 		t.Fatal(err)
 	}
-	c.walk([]string{nyaa.CategoryEnglish})
+	c.walk([]string{nyaa.CategoryEnglish}, []int{3})
 	c.noteMatch(foundCandidate{nyaaID: 7})
 	c.persist()
 	if _, ok := stored(); ok {
@@ -853,6 +1070,12 @@ func TestFoundCandidates_WrittenOnlyWhenTheListChanges(t *testing.T) {
 	c.persist()
 	if got, ok := stored(); !ok || !got.Matched {
 		t.Fatalf("after a match of the online search's torrent: %+v %v", got, ok)
+	}
+	// A late file's episode asked for in a category walked already (decisions/287).
+	c.walk([]string{nyaa.CategoryEnglish}, []int{5})
+	c.persist()
+	if got, ok := stored(); !ok || !slices.Equal(got.Asked[nyaa.CategoryEnglish], []int{3, 5}) {
+		t.Fatalf("after a late episode's search: %+v %v", got, ok)
 	}
 }
 

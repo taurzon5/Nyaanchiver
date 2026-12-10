@@ -1,9 +1,11 @@
 # 279. The found files' category walk goes on while a category's torrents match none of the files, one search slot per category
 
-**Location:** `internal/daemon/found.go` — `foundStep` (the `cands.matched || len(left) == 0`
+**Location:** `internal/daemon/found.go` — `foundStep` (the `cands.matched || len(categories) == 0`
 check, the walk after the search), `foundCandidates` (`walked`, `matched`, `walk`, `noteMatch`,
 `unmatchedReason`, `persist`, `loadFoundCandidates`), `foundCandidate.online`, `searchFoundAnime`
-(its `left` and `walked`), `foundCategoriesLeft`, `matchFoundCandidates` (`noteMatch`);
+(its `left` and `walked`), `foundCategoriesLeft`, `foundCategoriesOn`, `matchFoundCandidates`
+(`noteMatch`); the search of a walked category again is
+[#287](287-a-file-that-joins-a-fresh-candidate-set-is-read.md)'s (`asked`, `unasked`);
 `internal/daemon/search.go` — `categoryFallback.walked`, set in `run`; `internal/files/found.go` —
 `FoundCandidates.Walked`, `Matched`, `FoundCandidate.Online`; `found_budget_hint` in
 `frontend/messages/en.json`. Tests: `TestFoundStep_ACategoryWhoseTorrentsMatchNoFileGoesOnToTheNext`,
@@ -77,3 +79,12 @@ every category walked are read, not only the first one's.
   restart: each costs a slot for nothing;
 - changing the check's walk: its releases are what it downloads, and a raw must not beat an English
   release it can take (#180).
+
+**Amendment (2026-12-09, see [#287](287-a-file-that-joins-a-fresh-candidate-set-is-read.md)):**
+"each category once per set" holds for the walk itself. A walked category is searched once more
+when a waiting file's episode is one its searches didn't ask for (a file that joined later, `asked`):
+for those episodes alone, in a slot of its own, counted like the walk's, one category per slot in
+the walk's order, before the walk goes on. A torrent such a search brought is the online search's:
+its match ends the walk. The worst case per set is now C·(1 + L) category searches, L being how many
+times files of episodes not asked yet joined while the set was fresh. "Searching a walked category
+again within the set" above is still wrong for episodes it asked for already.
