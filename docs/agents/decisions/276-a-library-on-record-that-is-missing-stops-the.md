@@ -1,7 +1,9 @@
 # 276. A library on record that is missing stops the check, and is neither created nor a swap
 
 **Location:** `internal/daemon/verification.go` — the library gate of `AnimeVerification`
-(`libraryOnRecord`, `files.CheckWritable(…, !libraryOnRecord)`, `trackLibraryGone`);
+(`LibraryReady` in `library_gate.go`: `files.CheckWritable(…, !LibraryOnRecord())`, shared with
+every path that adds a torrent since [#284](284-every-path-that-adds-a-torrent-into-the-library.md);
+`trackLibraryGone`);
 `internal/files/probe.go` — `CheckWritable`'s `create`, `ensureLibrary`, `ErrLibraryMissing`;
 `internal/torrents/backend.go` — `TorrentBackend.LibraryOnRecord` (`QBitBackend.LibraryOnRecord`
 in `qbittorrent.go`, `FakeBackend.LibraryRecorded`); `internal/torrents/qbittorrent.go` —
@@ -69,9 +71,6 @@ creating the folder on 2026-12-07 (#34); the check still did.
   save, or `config set` of any field, while the drive is away creates the library on the system
   disk, and the next check reads it as a swap. Only the Library Folder setting should do that; for
   now the save is taken as the user's say-so.
-- Only the check is gated. The search queue's worker, the manual downloads and the other
-  `Ensure` callers don't run the library check: a torrent they add while the drive is away is
-  written where qBittorrent creates the folder.
 - A Docker setup that changes `completed_anime_path` to a folder that doesn't exist yet, with an id
   on record, stops the check until the folder is created or the setting saved once.
 
@@ -84,3 +83,14 @@ creating the folder on 2026-12-07 (#34); the check still did.
 - Firing `library_missing` on every check that stops: one push per `check_interval` (#127).
 - Reading the id file in `daemon` or `files`: its name and format belong to `torrents`, and
   `torrents` doesn't import `files`; the backend answers and the daemon passes `create` down.
+
+**Amendment (see [#284](284-every-path-that-adds-a-torrent-into-the-library.md)):** the limit
+"only the check is gated" no longer holds. The check's gate moved into `LibraryReady`
+(`library_gate.go`), and every other path that adds a torrent into the library runs it first: the
+search queue's worker (anime and OP/ED searches, the found files' adoptions), Download, Redownload,
+Replace, Find again, Get now, Download now, the review accept, Get OP/ED and Redownload missing
+files. A user action is refused with 409 `LIBRARY_UNAVAILABLE` and the gate's message, before it
+deletes anything; the worker leaves its entries due, charged nothing, and logs once. What still
+holds: only the check sends `library_missing`; through the gate only a first run creates the
+library, and an explicit user action (the config save, the folder picker) still does. A torrent
+already in qBittorrent when the drive goes is not held back (a limit of #284).

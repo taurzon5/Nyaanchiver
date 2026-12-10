@@ -102,3 +102,11 @@ search for its found files can take up to one slot per Nyaa category: when the t
 categories searched so far match none of its files, the next category is searched in a later slot,
 counted against the budget and the spacing like the first. Its files matched in the first category,
 it costs the one slot it always did.
+
+**Amendment (see [#284](284-every-path-that-adds-a-torrent-into-the-library.md)):** a search the
+library gate refuses is not "a search that couldn't run". While the library on record is missing or
+not writable, `searchQueueStep` leaves the anime and OP/ED entries due, charged nothing and
+without `queueErrorWait`, and looks again within a minute; a library that goes between that look and
+the search leaves its entry the same way (`heldForLibrary`). Book entries still run. A drive away
+for a day would otherwise push every entry back each half hour for nothing that ran. The 30-minute
+wait still holds for every other reason a search can't run.

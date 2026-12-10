@@ -482,9 +482,14 @@ func searchQueueStep(ctx context.Context, p StartLoopPayload, now time.Time) tim
 		logger.Logger.Warn().Err(err).Msg("Failed to read the search queue")
 		return idle
 	}
+	// A library the check stops on holds back what would add into it: the found files' adoptions and
+	// the anime and OP/ED searches. They wait where they are, charged nothing, and run once it is
+	// back; the book entries go to the books folders and still run (decisions/284).
+	libraryErr := LibraryReady(configs, p.Backend)
+	noteQueueLibrary(libraryErr)
 	// The found files' work that costs no search: a torrent the user named, the stored sweeps, the
 	// candidates of a search already made (decisions/215).
-	if foundStep(ctx, p, configs, false) {
+	if libraryErr == nil && foundStep(ctx, p, configs, false) {
 		return time.Second
 	}
 	slot := nextSearchSlot(configs, st, now)
@@ -498,21 +503,34 @@ func searchQueueStep(ctx context.Context, p StartLoopPayload, now time.Time) tim
 	if !configs.BooksEnabled || !configs.BookSearchQueue {
 		st.Entries = slices.DeleteFunc(slices.Clone(st.Entries), func(e files.SearchQueueEntry) bool { return e.Reason == files.SearchReasonBook })
 	}
+	if libraryErr != nil {
+		st.Entries = slices.DeleteFunc(slices.Clone(st.Entries), func(e files.SearchQueueEntry) bool { return e.Reason != files.SearchReasonBook })
+	}
 	entry, soonest := dueEntry(st, loadQueues(), now)
 	if entry == nil {
 		// No episode's search is due: the slot is the found files' (decisions/215).
-		if foundStep(ctx, p, configs, true) {
+		if libraryErr == nil && foundStep(ctx, p, configs, true) {
 			return time.Second
 		}
 		if !soonest.IsZero() {
 			queueStatusMu.Lock()
 			queueNextAt = later(slot, soonest)
 			queueStatusMu.Unlock()
-			return min(max(soonest.Sub(now), time.Second), time.Hour)
+			wait := min(max(soonest.Sub(now), time.Second), time.Hour)
+			if libraryErr != nil {
+				// The entries held back run once a look finds the library again.
+				wait = min(wait, idle)
+			}
+			return wait
 		}
 		return idle
 	}
 	runQueuedSearch(ctx, p, configs, *entry)
+	// The library went between the look above and the search (it may have waited for a check): the
+	// entry was left due on purpose, and the worker looks again soon (decisions/284).
+	if entry.Reason != files.SearchReasonBook && queueHeldForLibrary.Load() {
+		return idle
+	}
 	// An entry still due right after its search was never rescheduled: the queue's save failed (a
 	// full disk). Looking again a second later would run the same whole search back to back.
 	if stillDue(s, *entry, time.Now()) {
@@ -571,6 +589,9 @@ func runQueuedSearch(ctx context.Context, p StartLoopPayload, configs *files.Con
 	}
 	logger.Logger.Info().Str("anime", entry.Name).Ints("episodes", entry.Episodes).Msg("Search queue: searching Nyaa")
 	missing, err := searchOneAnime(p.FileManager, p.Backend, p.State, configs, anime)
+	if heldForLibrary(err) {
+		return
+	}
 	if err != nil {
 		logger.Logger.Warn().Err(err).Str("anime", entry.Name).Dur("retry_in", queueErrorWait).
 			Msg("Search queue: the search could not run; it waits and the next anime goes first")
@@ -678,7 +699,7 @@ func searchOneAnime(fm FileManagerInterface, backend torrents.TorrentBackend, st
 	if backend == nil {
 		return nil, fmt.Errorf("%w: not initialized", errCauseTorrent)
 	}
-	if _, err := backend.Ensure(configs.CompletedAnimePath); err != nil {
+	if err := readyToAdd(configs, backend); err != nil {
 		return nil, err
 	}
 	// Listed BEFORE the saved episodes are read, as the check does (AnimeVerification): a torrent

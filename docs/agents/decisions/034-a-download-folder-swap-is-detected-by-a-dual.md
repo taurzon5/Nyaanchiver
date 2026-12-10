@@ -141,3 +141,13 @@ folder at the path **without** the marker is a swap, reported once. That is the 
 folder or saving the Library Folder setting (`ProbeWritable` creates it), another folder taking the
 library's place, or a library that is the mount point itself, left as an empty folder. Pinned by
 `TestVanishedLibraryComesBackWithoutASwap` and `TestVanishedLibraryRecreatedEmptyIsASwap`.
+
+**Amendment (see [#284](284-every-path-that-adds-a-torrent-into-the-library.md)): no other path
+adds a torrent into a missing library either.** The search queue's worker and the download actions (the manual
+downloads, Find again, Get now, Download now, the review accept, OP/ED, Redownload missing files)
+used to connect and add torrents while the library on record was missing, so qBittorrent created
+the folder under the empty mount point and the next check read it as this swap. They now run the
+check's gate first (`daemon.LibraryReady`) and add nothing, and so connect to nothing, while it
+refuses. A torrent already in qBittorrent when the drive goes is not held back by this, and can
+still have qBittorrent recreate its folder (a limit of #284). The latch's reason above still holds:
+with the library there, those paths still call `Ensure`, and only the check consumes the swap.

@@ -404,7 +404,8 @@ func handleTorrentsRedownloadMissing(server *Server) http.HandlerFunc {
 		saved, _ := server.FileManager.LoadSavedEpisodes()
 		result, err := daemon.RedownloadMissingFiles(configs, server.Torrents, saved, req.Hashes)
 		if err != nil {
-			JSONInternalError(w, err)
+			// 409 LIBRARY_UNAVAILABLE with the library's drive away, nothing restarted (decisions/284).
+			JSONDownloadError(w, err, "INTERNAL_ERROR")
 			return
 		}
 		JSONSuccess(w, http.StatusOK, result)

@@ -22,6 +22,17 @@ func holdCheckLockFor(w http.ResponseWriter, r *http.Request) (unlock func(), ok
 	return unlock, ok
 }
 
+// libraryReadyFor refuses a download action that deletes the current download first, before it
+// deletes anything: with a library the check stops on, the download after the removal would be
+// refused too and leave the episode with nothing (decisions/284). ok false: the answer is written.
+func libraryReadyFor(w http.ResponseWriter, server *Server, configs *files.Config, code string) (ok bool) {
+	if err := daemon.LibraryReady(configs, server.Torrents); err != nil {
+		JSONDownloadError(w, err, code)
+		return false
+	}
+	return true
+}
+
 func handleDownloadEpisode(server *Server) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
@@ -210,6 +221,9 @@ func handleRedownloadEpisode(server *Server) http.HandlerFunc {
 			return
 		}
 		defer unlock()
+		if !libraryReadyFor(w, server, configs, "REDOWNLOAD_FAILED") {
+			return
+		}
 
 		savedEpisodes, err := server.FileManager.LoadSavedEpisodes()
 		if err != nil {
@@ -324,9 +338,12 @@ func handleReplaceEpisodeWithMagnet(server *Server) http.HandlerFunc {
 			}
 		}
 
-		// Refused before the episode's current download is deleted (decisions/165).
+		// Refused before the episode's current download is deleted (decisions/165, decisions/284).
 		if err := daemon.CheckEpisodeMagnet(server.FileManager, server.Torrents, configs, animeId, episodeNumber, body.Magnet); err != nil {
 			JSONDownloadError(w, err, "REPLACE_FAILED")
+			return
+		}
+		if !libraryReadyFor(w, server, configs, "REPLACE_FAILED") {
 			return
 		}
 
@@ -426,6 +443,9 @@ func handleReplaceAnimeWithMagnet(server *Server) http.HandlerFunc {
 			}
 		}
 
+		if !libraryReadyFor(w, server, configs, "REPLACE_FAILED") {
+			return
+		}
 		if len(keysToDelete) > 0 {
 			// Abort on failure: the replacement batch torrent would otherwise be untracked.
 			if err := daemon.RemoveEpisodesWithLinks(server.FileManager, server.Torrents, server.Librarian, keysToDelete); err != nil {

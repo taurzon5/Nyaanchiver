@@ -56,10 +56,15 @@ func JSONInternalError(w http.ResponseWriter, err error) {
 }
 
 // JSONDownloadError maps a manual-download failure. Full disk is 409, not 500: the cause is
-// known and the user can act on it.
+// known and the user can act on it. So is a library the check stops on, missing or not writable:
+// nothing was added, and the message says which folder and what to check (decisions/284).
 func JSONDownloadError(w http.ResponseWriter, err error, code string) {
 	if errors.Is(err, daemon.ErrInsufficientDiskSpace) {
 		JSONError(w, http.StatusConflict, "INSUFFICIENT_DISK_SPACE", err.Error())
+		return
+	}
+	if errors.Is(err, daemon.ErrLibraryUnavailable) {
+		JSONError(w, http.StatusConflict, "LIBRARY_UNAVAILABLE", err.Error())
 		return
 	}
 	if errors.Is(err, daemon.ErrEpisodeFileUnticked) {

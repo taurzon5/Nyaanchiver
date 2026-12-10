@@ -166,3 +166,9 @@ The names still only pick candidates: the length and the hashes decide.
 categories searched so far. When none of their torrents holds a file, the next Nyaa category is
 searched in a later slot, each category once per set, until one matches a file or none is left; a
 file left over is unmatched with the categories searched as the reason.
+
+**Amendment (see [#284](284-every-path-that-adds-a-torrent-into-the-library.md)):** the found
+files' steps, the ones that cost no search included, wait while the library fails the check's gate
+(on record and missing, or not writable), even for files outside the library: an adoption writes
+records only the check follows, and the check is stopped. They run on the first look that finds the
+library back; their files' state is left as it was.

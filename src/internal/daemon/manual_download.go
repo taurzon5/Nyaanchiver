@@ -129,7 +129,7 @@ func findEpisodeNode(ml anilist.MediaList, episodeNumber int) *anilist.AiringNod
 // Skips Nyaa search entirely. Returns the saved EpisodeStruct with ManuallyManaged=true on success.
 // picked is the Nyaa row the episode picker chose it from; empty for a pasted magnet.
 func ManualDownloadEpisodeWithMagnet(fm FileManagerInterface, backend torrents.TorrentBackend, animeId int, episodeNumber int, magnet string, configs *files.Config, picked PickedRelease) (files.EpisodeStruct, error) {
-	if _, err := backend.Ensure(configs.CompletedAnimePath); err != nil {
+	if err := readyToAdd(configs, backend); err != nil {
 		return files.EpisodeStruct{}, err
 	}
 
@@ -171,7 +171,7 @@ func ManualDownloadEpisodeWithMagnet(fm FileManagerInterface, backend torrents.T
 // torrent picker chose it from; empty for a pasted magnet. The aired episodes are the ones the
 // anime page lists: a movie AniList lists no episode for has its episode 1 (decisions/242).
 func ManualDownloadAnimeWithMagnet(fm FileManagerInterface, backend torrents.TorrentBackend, animeId int, magnet string, configs *files.Config, picked PickedRelease) ([]files.EpisodeStruct, error) {
-	if _, err := backend.Ensure(configs.CompletedAnimePath); err != nil {
+	if err := readyToAdd(configs, backend); err != nil {
 		return nil, err
 	}
 
@@ -228,7 +228,7 @@ func ManualDownloadAnimeWithMagnet(fm FileManagerInterface, backend torrents.Tor
 // ManualDownloadEpisode downloads a specific episode manually (called from API).
 // Returns the saved EpisodeStruct with ManuallyManaged=true on success.
 func ManualDownloadEpisode(fm FileManagerInterface, backend torrents.TorrentBackend, animeId int, episodeNumber int, configs *files.Config) (files.EpisodeStruct, error) {
-	if _, err := backend.Ensure(configs.CompletedAnimePath); err != nil {
+	if err := readyToAdd(configs, backend); err != nil {
 		return files.EpisodeStruct{}, err
 	}
 

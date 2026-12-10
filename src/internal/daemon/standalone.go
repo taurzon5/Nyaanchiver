@@ -131,7 +131,7 @@ func DownloadStandaloneAnime(ctx context.Context, fm FileManagerInterface, backe
 		return 0, ctx.Err()
 	}
 	defer unlock()
-	if _, err := backend.Ensure(configs.CompletedAnimePath); err != nil {
+	if err := readyToAdd(configs, backend); err != nil {
 		return 0, err
 	}
 
@@ -201,7 +201,7 @@ func DownloadStandaloneAnimeWithMagnet(ctx context.Context, fm FileManagerInterf
 		return 0, ctx.Err()
 	}
 	defer unlock()
-	if _, err := backend.Ensure(configs.CompletedAnimePath); err != nil {
+	if err := readyToAdd(configs, backend); err != nil {
 		return 0, err
 	}
 	target, err := standaloneTarget(configs, mediaID)

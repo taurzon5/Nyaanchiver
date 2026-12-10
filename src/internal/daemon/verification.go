@@ -137,9 +137,9 @@ func AnimeVerification(ctx context.Context, fileManager FileManagerInterface, st
 	// The probe file is written only now and then; in between the system is asked (decisions/225).
 	// Only a first run creates a missing library: one on record that is missing is a drive that isn't
 	// mounted, and creating it would fill the system disk under the mount point. The check stops
-	// before anything connects, clears or downloads, and the user is told once (decisions/276).
-	libraryOnRecord := backend != nil && backend.LibraryOnRecord()
-	err = files.CheckWritable(configs.CompletedAnimePath, !libraryOnRecord)
+	// before anything connects, clears or downloads, and the user is told once (decisions/276). The
+	// same gate stands in front of every other path that adds a torrent (decisions/284).
+	err = LibraryReady(configs, backend)
 	libraryGone := errors.Is(err, files.ErrLibraryMissing)
 	trackLibraryGone(configs, libraryGone)
 	if err != nil {

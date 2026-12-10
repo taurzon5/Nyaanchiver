@@ -630,8 +630,14 @@ type RedownloadResult struct {
 //
 // only narrows it to those hashes (the user unticked some in the dialog); empty means every
 // torrent with missing files.
+//
+// Refused while the library fails the check's gate: with its drive away every file in it reads as
+// missing, and the redownload would fill the system disk under the mount point (decisions/284).
 func RedownloadMissingFiles(configs *files.Config, backend torrents.TorrentBackend, saved []files.EpisodeStruct, only []string) (RedownloadResult, error) {
 	var result RedownloadResult
+	if err := LibraryReady(configs, backend); err != nil {
+		return result, err
+	}
 	var errs []error
 	budget := newDiskBudget(backend.List(), saved).withRoots(configs, backend, nil)
 	wanted := make(map[string]bool, len(only))

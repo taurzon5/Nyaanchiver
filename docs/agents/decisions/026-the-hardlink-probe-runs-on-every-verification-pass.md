@@ -1,7 +1,9 @@
 # 26. Every verification pass probes that the library is writable, not just the config save, and a full disk passes
 
 **Location:** `internal/daemon/verification.go` — the `files.CheckWritable` gate right after
-the incomplete-config check, which creates a missing library folder only on a first run
+the incomplete-config check (`LibraryReady` in `library_gate.go`, shared with every path that adds
+a torrent since [#284](284-every-path-that-adds-a-torrent-into-the-library.md)), which creates a
+missing library folder only on a first run
 ([#276](276-a-library-on-record-that-is-missing-stops-the.md)) (cause `errCauseLibraryUnwritable`, pass error `library_unwritable`), and the
 `files.CheckIncompleteFolder` gate after it (`ProbeWritable` and `ProbeIncompleteFolder` until
 [#225](225-the-app-writes-to-disk-only-what-it-needs-to-run.md)); `internal/files/probe.go` — `ProbeWritable`,
@@ -69,3 +71,13 @@ and `TestAnimeVerification_MissingLibraryOnRecordStopsTheCheck`.
   probe's time, by path, so a new folder in the config is probed for real at its first check.
 - Probing for real on every check again: see [#225](225-the-app-writes-to-disk-only-what-it-needs-to-run.md).
 - Creating a missing library in the gate whatever is on record: see [#276](276-a-library-on-record-that-is-missing-stops-the.md).
+- A second, lighter library check for the paths outside the pass: they run this same gate, see
+  [#284](284-every-path-that-adds-a-torrent-into-the-library.md).
+
+**Amendment (see [#284](284-every-path-that-adds-a-torrent-into-the-library.md)):** the gate is
+no longer the pass's alone. It lives in `daemon.LibraryReady` (`library_gate.go`), which the pass
+runs, and so does every path that adds a torrent into the library: the search queue's worker and
+the user's download actions, which were the other way a torrent reached a library qBittorrent
+can't write, or one whose drive was away. A refused action answers 409 `LIBRARY_UNAVAILABLE`;
+the worker waits. What still holds: the probe file now and then, `access(2)` in between, a full
+disk passing, and the abort of the pass.
