@@ -119,6 +119,7 @@ func newApp() *cli.Command {
 			authCommand(),
 			backupCommand(),
 			recoveryCommand(),
+			updateCommand(),
 			notificationsCommand(),
 			queuesCommand(),
 			listsCommand(),
