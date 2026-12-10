@@ -230,7 +230,8 @@
     {#if !status.can_update}
       <div class="rounded-field border border-default bg-control p-3" data-testid="update-why-not">
         <p class="text-copy font-semibold text-heading">{$locale && m.update_unavailable_title()}</p>
-        <p class="mt-1 break-words text-caption text-body">{status.why_not}</p>
+        <!-- Monospace: why_not carries commands to copy, and the body font draws | like I and -- like a dash. -->
+        <p class="mt-1 select-text break-words font-mono text-caption text-body">{status.why_not}</p>
       </div>
     {:else}
       {#if phase === 'requested'}
