@@ -13,6 +13,7 @@ import (
 	"math"
 	"path/filepath"
 	"slices"
+	"sync"
 	"time"
 )
 
@@ -477,9 +478,15 @@ func processAnimeEpisodes(
 		}
 		if len(candidates) == 0 {
 			stuck = searcher.misses != nil
-			logger.Logger.Warn().
-				Str("episode", epName).
-				Msg("No torrent found for episode")
+			// Waiting, not failure (below): Info the first time per episode, Debug on every later
+			// check. At Warn on every check it was 199 of one install's 338 warnings in six days,
+			// each episode repeated every 10 minutes until the next sweep (2026-12-10).
+			ev := logger.Logger.Debug()
+			if noTorrentFirstTime(missKey) {
+				ev = logger.Logger.Info()
+			}
+			ev.Str("episode", epName).
+				Msg("No torrent found for episode yet; it waits for the next sweep, the RSS feed or the search queue")
 			issue := searchIssue(anime.Media.Id, animeTitle, ep.Episode, searchStats, configs)
 			if awaitingEarlier {
 				issue.Code = IssueAwaitingEarlierEpisode
@@ -494,6 +501,7 @@ func processAnimeEpisodes(
 		if searcher.misses != nil {
 			searcher.misses.clear(missKey)
 		}
+		noTorrentSaid.Delete(missKey)
 		torrentKey := candidates[0].MagnetLink
 		if !notifiedNew[torrentKey] {
 			notifiedNew[torrentKey] = true
@@ -1246,6 +1254,17 @@ func handleAlreadySavedEpisode(maxEpisodes int, downloadedEpisodes *int, isInTor
 		Str("episode", epName).
 		Msg("Redownloading episode: was missing from torrents")
 	return true, false
+}
+
+// noTorrentSaid holds the episodes whose "no torrent found" was logged at Info this run: later
+// checks log it at Debug until a release turns up (the entry goes then).
+var noTorrentSaid sync.Map
+
+// noTorrentFirstTime reports whether key's "no torrent found" is the first of this run, and marks
+// it said.
+func noTorrentFirstTime(key files.EpisodeKey) bool {
+	_, said := noTorrentSaid.LoadOrStore(key, true)
+	return !said
 }
 
 // attemptDownloadWithRetries returns the hash of the torrent it added and the candidate it added:
