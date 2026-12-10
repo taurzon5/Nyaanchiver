@@ -172,6 +172,7 @@ write_result() {
 	mv -f "$tmp" "$file"
 }
 
-# Read whole before running: install.sh replaces this file while it runs.
-main "$@"
-exit $?
+# One line: bash reads a script as it runs it, and install.sh replaces this file while main runs.
+# `install` writes a new file, but a line read after main returned would come from wherever the old
+# one's offset points if it ever overwrote in place.
+main "$@"; exit $?
