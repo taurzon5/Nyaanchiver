@@ -11,15 +11,6 @@ import (
 	"time"
 )
 
-// addAndPrioritize adds the magnet and puts it at the front of qBittorrent's download queue.
-//
-// A download asked for by hand has to start now, not when the queue gets to it — but it still
-// respects the queue's limit: qBittorrent's queue decides what waits (decisions/041).
-//
-// A Prioritize failure is only logged: the torrent is already in qBittorrent and will download
-// anyway, just in its turn — aborting the whole download because of that would be worse. sizeBytes
-// is the size Nyaa announced; 0 when the magnet was pasted by the user and there's no way to know
-// the size before the metadata.
 // animeRoot is the anime's download root override (AnimeSettings.Root), "" for none.
 func animeRoot(fm FileManagerInterface, mediaID int) string {
 	if fm == nil {
@@ -31,6 +22,15 @@ func animeRoot(fm FileManagerInterface, mediaID int) string {
 	return ""
 }
 
+// addAndPrioritize adds the magnet and puts it at the front of qBittorrent's download queue.
+//
+// A download asked for by hand has to start now, not when the queue gets to it — but it still
+// respects the queue's limit: qBittorrent's queue decides what waits (decisions/041).
+//
+// A Prioritize failure is only logged: the torrent is already in qBittorrent and will download
+// anyway, just in its turn — aborting the whole download because of that would be worse. sizeBytes
+// is the size Nyaa announced; 0 when the magnet was pasted by the user and there's no way to know
+// the size before the metadata.
 func addAndPrioritize(backend torrents.TorrentBackend, magnet string, sizeBytes int64, configs *files.Config, target torrentTarget) (string, error) {
 	// The disk space guard lives here (and not in the backend's Add) because the torrents package
 	// doesn't know files.Config — passing the config there just to read a percentage would invert the
