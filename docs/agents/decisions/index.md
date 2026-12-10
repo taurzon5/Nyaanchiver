@@ -260,3 +260,7 @@ do not edit by hand.
 - [**#276** — A library on record that is missing stops the check, and is neither created nor a swap](276-a-library-on-record-that-is-missing-stops-the.md)
 - [**#278** — The found files' online search keeps the singles of the files' own episodes, and only its packs count toward the pagination floor](278-the-found-files-online-search-keeps-the-singles-of.md)
 - [**#279** — The found files' category walk goes on while a category's torrents match none of the files, one search slot per category](279-the-found-files-category-walk-goes-on-while-a.md)
+- [**#280** — The daemon never replaces its own binary: it writes the tag it wants, and a systemd path unit runs that release's own install.sh](280-the-daemon-never-replaces-its-own-binary-it-writes.md)
+- [**#281** — Root never acts as root where the service user can write: the runner reads the request as that user, checks the tag, and writes its result into a folder root owns](281-root-never-acts-as-root-where-the-service-user-can.md)
+- [**#282** — The update channel follows the running version unless set, the pre-release channel reads the release list, and auto-update asks for a release once](282-the-update-channel-follows-the-running-version.md)
+- [**#283** — An update refreshes only the components that are installed: the in-app browser's parts, and the package of the qBittorrent install-lxc.sh set up, never its settings](283-an-app-install-updates-the-in-app-browsers-parts.md)
