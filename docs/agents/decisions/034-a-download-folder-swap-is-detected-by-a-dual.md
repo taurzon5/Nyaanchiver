@@ -151,3 +151,9 @@ check's gate first (`daemon.LibraryReady`) and add nothing, and so connect to no
 refuses. A torrent already in qBittorrent when the drive goes is not held back by this, and can
 still have qBittorrent recreate its folder (a limit of #284). The latch's reason above still holds:
 with the library there, those paths still call `Ensure`, and only the check consumes the swap.
+
+**Amendment (see [#285](285-a-config-save-creates-the-library-only-when-it.md)):** "saving the
+Library Folder setting (`ProbeWritable` creates it)" above is now a save that **sets** the library:
+a new path, or none on record. A save of any other setting with the drive away no longer creates the
+library on the system disk, so it no longer causes this swap; creating the folder by hand, or with
+the picker's New folder, still does, once.

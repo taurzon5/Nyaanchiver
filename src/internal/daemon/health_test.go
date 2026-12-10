@@ -196,7 +196,7 @@ func TestTrackLibraryGone_OncePerAbsence(t *testing.T) {
 	noneReceived(t, bodies)
 
 	trackLibraryGone(cfg, true)
-	want := "Library folder is gone|/mnt/drive/Animes is missing: is its drive mounted? Checks stop until it is back. Saving the Library Folder setting again, or creating the folder, brings it back."
+	want := "Library folder is gone|/mnt/drive/Animes is missing: is its drive mounted? Checks and anime downloads stop until it is back. Creating the folder starts a new, empty library there."
 	if got := received(bodies); got != want {
 		t.Fatalf("got %q, want %q", got, want)
 	}

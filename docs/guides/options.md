@@ -83,9 +83,13 @@ download you start (Download, Redownload, Replace, Find again, Get now, Download
 Get OP/ED, Redownload missing files) is refused with the reason, before anything is deleted, and
 the search queue waits without spending its searches (books, which have their own folders, go on).
 The same goes for a library the app can't write to. Mount the drive and checks and downloads go on
-as before. If the folder is gone for good, save the Library Folder setting again (or create the
-folder): the app starts a new, empty library there, and the torrents that wrote to the old one
-stop with their files missing. On a first run the app creates the folder itself.
+as before. You can still change and save other settings while the drive is away: saving them
+doesn't create the library. If the folder is gone for good, create it (the Library Folder's
+**Browse…** picker: type a **New folder name**, then **Create**; `nyaanchiver folders create PATH`;
+or by hand), or set
+the Library Folder to another path: the app starts a new, empty library there, and the torrents
+that wrote to the old one stop with their files missing. Saving the same Library Folder again
+doesn't create it. On a first run the app creates the folder itself.
 
 A file you delete by hand (from Jellyfin, a file manager) is not downloaded again on its own: its
 row on the Downloads page says **File not found**. **Redownload missing files**, above that list,

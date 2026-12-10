@@ -23,8 +23,9 @@ container's, a file system the browser can't see.
   [#143](143-the-qbittorrent-password-and-api-key-come-back.md)), so folder names give nothing more away. Hidden folders are left out to keep the list readable, not as a barrier.
 - **Listing writes nothing.** A probe file written into every folder the picker passes through
   would touch folders the user only looked at: network shares, other apps' folders, read-only
-  mounts that log the attempt. `access(2)` answers without writing. Saving a folder still probes
-  for real, which is the check that counts. On Windows, where ACLs decide and `access` says
+  mounts that log the attempt. `access(2)` answers without writing. Saving a folder picked here
+  still probes for real (a library the save sets, [#285](285-a-config-save-creates-the-library-only-when-it.md)),
+  which is the check that counts. On Windows, where ACLs decide and `access` says
   little, it answers "exists".
 - **New folder only for the library.** The library is already created when missing
   (`ProbeWritable`'s `MkdirAll`). The incomplete folder
@@ -41,3 +42,9 @@ container's, a file system the browser can't see.
 - **Writing a probe file to fill in `writable`.**
 - **Offering New folder for the incomplete folder or the download folders.**
 - **Listing the browser's file system with a browser file input.** It is the wrong machine.
+
+**Amendment (see [#285](285-a-config-save-creates-the-library-only-when-it.md)):** "the library is
+already created when missing" now holds for a save that sets it (a new path, or no library on
+record). A library on record that is gone for good, at the same path, is no longer brought back by
+saving the setting again: the library picker's New folder (or `folders create`) is the way, and it
+starts a new, empty library there.

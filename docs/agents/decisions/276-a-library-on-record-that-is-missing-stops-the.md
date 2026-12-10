@@ -20,8 +20,9 @@ in `qbittorrent.go`, `FakeBackend.LibraryRecorded`); `internal/torrents/qbittorr
 **What it looks like:** the check creates a missing library folder on a first run but refuses to on
 every later one, and asks the torrent backend (`LibraryOnRecord`) before a file-system check. A
 library folder that vanished, the textbook case for the swap of
-[#34](034-a-download-folder-swap-is-detected-by-a-dual.md), is not a swap. The config save
-(`ProbeWritable`) and the folder picker (`POST /folders`,
+[#34](034-a-download-folder-swap-is-detected-by-a-dual.md), is not a swap. A config save that sets
+the library (`ProbeWritable`, [#285](285-a-config-save-creates-the-library-only-when-it.md)) and
+the folder picker (`POST /folders`,
 [#224](224-the-folder-picker-lists-the-daemons-whole-file.md)) still create it.
 
 **Why it's right:** the library usually sits on a second drive, say `/mnt/media/Anime`. With the
@@ -36,16 +37,17 @@ creating the folder on 2026-12-07 (#34); the check still did.
   library folder missing then is a drive that isn't mounted or a folder moved away. The check stops
   with the `library_unwritable` pass error before it connects, reads the records, clears anything
   or downloads. Its message (`ErrLibraryMissing`) says the folder is missing, asks whether its
-  drive is mounted, and says that saving the Library Folder setting again, or creating the folder,
-  brings it back. The web UI's Status banner keeps the `library_unwritable` code and shows the
+  drive is mounted, and says that creating the folder starts a new, empty library there (until
+  #285 it also offered "saving the Library Folder setting again", which no longer creates it). The web UI's Status banner keeps the `library_unwritable` code and shows the
   message under Technical details. Its sentence, and the `check_failing` alert's
   (`passErrorSentence`, which fell to "the check did not finish. See the log" for this code until
   2026-12-09), say the library folder "is missing or cannot be written to" and to check that its
   drive is mounted.
 - **The first run still creates it.** With no id on record (a fresh install, a Docker entrypoint's
   `config.json`, an upgrade from before the markers), the check creates the library as before.
-- **An explicit user action still creates it.** Saving the config (`ProbeWritable` in `PUT
-  /config`) and the folder picker are the user asking for that folder. The next check then finds a
+- **An explicit user action still creates it.** A config save that sets the library (a new path,
+  or none on record: `ProbeWritable` in `PUT /config`, #285) and the folder picker are the user
+  asking for that folder. The next check then finds a
   folder without the marker: that is the swap of #34, and the records of the old library go once.
 - **An id it can't read counts as on record.** Wrongly creating the library is the harm this
   guards against; wrongly stopping costs a check and a log line.
@@ -67,12 +69,9 @@ creating the folder on 2026-12-07 (#34); the check still did.
 - A library that **is** the mount point (`/mnt/media` itself) still exists when the drive is away,
   as an empty folder: that is still read as a swap (#34). Pick a folder inside the drive, as for
   the incomplete folder ([#141](141-staged-downloads-are-copied-into-the-library-while.md)).
-- `PUT /config` probes the library on **every** full save, whatever field changed: a Config page
-  save, or `config set` of any field, while the drive is away creates the library on the system
-  disk, and the next check reads it as a swap. Only the Library Folder setting should do that; for
-  now the save is taken as the user's say-so.
 - A Docker setup that changes `completed_anime_path` to a folder that doesn't exist yet, with an id
-  on record, stops the check until the folder is created or the setting saved once.
+  on record, stops the check until the folder is created (a settings save no longer creates it: the
+  path the entrypoint wrote reads as unchanged, #285).
 
 **Don't "fix" by:**
 - Creating the missing library in the check again "so the pass can run": that is the bug.
@@ -92,5 +91,12 @@ Replace, Find again, Get now, Download now, the review accept, Get OP/ED and Red
 files. A user action is refused with 409 `LIBRARY_UNAVAILABLE` and the gate's message, before it
 deletes anything; the worker leaves its entries due, charged nothing, and logs once. What still
 holds: only the check sends `library_missing`; through the gate only a first run creates the
-library, and an explicit user action (the config save, the folder picker) still does. A torrent
+library, and an explicit user action (a config save that sets it, the folder picker) still does. A torrent
 already in qBittorrent when the drive goes is not held back (a limit of #284).
+
+**Amendment (see [#285](285-a-config-save-creates-the-library-only-when-it.md)):** the limit
+"`PUT /config` probes the library on every full save" no longer holds. A full save creates the
+library only when it sets it (a new path, or no library on record); otherwise it checks the library
+as the check does, never creating it, and a missing one doesn't refuse the save, so a setting
+changed while the drive is away neither creates the library on the system disk nor fails. Saving the
+same Library Folder again is no longer a way back: creating the folder is.

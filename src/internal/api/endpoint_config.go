@@ -2,11 +2,13 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"github.com/taurzon5/Nyaanchiver/src/internal/anilist"
 	"github.com/taurzon5/Nyaanchiver/src/internal/daemon"
 	"github.com/taurzon5/Nyaanchiver/src/internal/files"
 	"github.com/taurzon5/Nyaanchiver/src/internal/logger"
+	"github.com/taurzon5/Nyaanchiver/src/internal/torrents"
 	"github.com/taurzon5/Nyaanchiver/src/internal/updates"
 	"io"
 	"net/http"
@@ -139,8 +141,17 @@ func handleUpdateConfig(server *Server) http.HandlerFunc {
 		}
 
 		// qBittorrent writes into the library and the download folders, so each must be a folder the
-		// app can write to.
-		if err := files.ProbeWritable(config.CompletedAnimePath); err != nil {
+		// app can write to. The library is created only when the user is setting it: a new path, or
+		// no library on record yet. One on record that the save leaves as it is gets the check's own
+		// test, which never creates it, and a missing one doesn't refuse the save: changing any other
+		// setting while its drive is away must neither create it on the system disk (the next check
+		// would read that as a swap and clear the records) nor be refused (decisions/285).
+		if settingLibrary(previous, &config, server.Torrents) {
+			if err := files.ProbeWritable(config.CompletedAnimePath); err != nil {
+				JSONError(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
+				return
+			}
+		} else if err := files.CheckWritable(config.CompletedAnimePath, false); err != nil && !errors.Is(err, files.ErrLibraryMissing) {
 			JSONError(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
 			return
 		}
@@ -604,6 +615,16 @@ func validateBackupSettings(config *files.Config, sent map[string]json.RawMessag
 		return fmt.Errorf("backup_folder must be an absolute path, or empty for the data folder's backups folder")
 	}
 	return nil
+}
+
+// settingLibrary reports whether a full config save sets the library, so it may create the folder:
+// the path changed, or no library is on record yet (a first save, or no backend to ask), as the
+// check creates it only on a first run (decisions/276, decisions/285).
+func settingLibrary(previous, config *files.Config, backend torrents.TorrentBackend) bool {
+	if previous == nil || filepath.Clean(previous.CompletedAnimePath) != filepath.Clean(config.CompletedAnimePath) {
+		return true
+	}
+	return backend == nil || !backend.LibraryOnRecord()
 }
 
 // validateDownloadRoots checks download_roots, direct mode's several download folders

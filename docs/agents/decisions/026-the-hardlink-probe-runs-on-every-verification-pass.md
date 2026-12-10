@@ -8,7 +8,7 @@ missing library folder only on a first run
 `files.CheckIncompleteFolder` gate after it (`ProbeWritable` and `ProbeIncompleteFolder` until
 [#225](225-the-app-writes-to-disk-only-what-it-needs-to-run.md)); `internal/files/probe.go` — `ProbeWritable`,
 `ProbeIncompleteFolder`, the `isDiskFull` case in both; `internal/api/endpoint_config.go` —
-`PUT /config` probes the library and each download root with `ProbeWritable`. Pinned by
+`PUT /config` probes each download root, and the library when it sets it ([#285](285-a-config-save-creates-the-library-only-when-it.md)), with `ProbeWritable`. Pinned by
 `TestProbeIncompleteFolder`, `TestIsDiskFull`, `TestPassErrorCode`.
 
 **Reverses** what this entry said until 2026-11-27: the gate was a hardlink probe
@@ -81,3 +81,9 @@ the user's download actions, which were the other way a torrent reached a librar
 can't write, or one whose drive was away. A refused action answers 409 `LIBRARY_UNAVAILABLE`;
 the worker waits. What still holds: the probe file now and then, `access(2)` in between, a full
 disk passing, and the abort of the pass.
+
+**Amendment (see [#285](285-a-config-save-creates-the-library-only-when-it.md)):** "`PUT /config`
+still probes for real" holds only when the save sets the library (a new path, or no library on
+record): then `ProbeWritable` creates it and writes its probe. A save that leaves a library on
+record as it is runs `CheckWritable(…, false)`, the check's own test without creation, and a
+missing library doesn't refuse it; one that can't be written to still does.

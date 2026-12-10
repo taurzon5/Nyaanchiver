@@ -180,10 +180,15 @@ download whose episode was then fetched from another release leaves no garbage: 
 sweep deletes files no torrent and no episode record points at any more.
 
 Validation (`files.ProbeWritable`) and the per-pass check (`files.CheckWritable`, a probe file once a day, `access(2)` in between) check that the library is **writable**;
-nothing probes hardlinks any more. Both create a missing library folder, except the check once a
-library is on record (`download_root.id`): missing then, the folder is a drive that isn't mounted,
-and the check stops with `library_unwritable` instead of creating it on the system disk
-([decisions/276](decisions/276-a-library-on-record-that-is-missing-stops-the.md)). The check's
+nothing probes hardlinks any more. `ProbeWritable` creates a missing library folder whenever it
+runs; `CheckWritable` only while no library is on record (`download_root.id`): missing then, the
+folder is a drive that isn't mounted, and the check stops with `library_unwritable` instead of
+creating it on the system disk
+([decisions/276](decisions/276-a-library-on-record-that-is-missing-stops-the.md)). A full
+`PUT /config` (the Config page, `config set`) creates it only when it sets it, a new path or none on
+record; one that leaves the library on record as it is checks it without creating it, and a missing
+one doesn't refuse the save
+([decisions/285](decisions/285-a-config-save-creates-the-library-only-when-it.md)). The check's
 gate (`daemon.LibraryReady`) also stands in front of every other path that adds a torrent into the
 library: a download action is refused with 409 `LIBRARY_UNAVAILABLE` and the search queue waits
 ([decisions/284](decisions/284-every-path-that-adds-a-torrent-into-the-library.md)).
@@ -228,7 +233,7 @@ Default: `completed_anime_path` starts as `~/Animes` (`DefaultConfig()`), so a f
 
 `handleUpdateConfig()` in `endpoint_config.go` validates:
 - `completed_anime_path` — non-empty. `anilist_usernames` is **not** validated (see Required Fields); the legacy `anilist_username` is migrated into it by `LoadConfigs`, not by this handler (decisions/090)
-- `completed_anime_path` must be writable (`files.ProbeWritable`); a folder that isn't is rejected with HTTP 400
+- `completed_anime_path` must be writable (`files.ProbeWritable`, which creates it, when the save sets it: a new path or no library on record; else `files.CheckWritable` without creation, where a missing library on record passes, decisions/285); a folder that isn't writable is rejected with HTTP 400
 - `incomplete_files` — `""`, `"part"` or `"in_place"`; `episode_numbering` — `""`, `"season"` or `"entry"` (an empty value means the default)
 - `check_interval` — > 0
 - `backup_interval_hours` ≥ 1 (0 saves the default), `backup_keep` ≥ 0, `backup_folder` empty or absolute; a body without a `backup_*` key or `books_hand_downloads` keeps the saved value (`validateBackupSettings`, `keepBookSettings`, [decisions/261-backups-are-one-zip-of-configjson-authjson-and.md](decisions/261-backups-are-one-zip-of-configjson-authjson-and.md))
@@ -296,7 +301,7 @@ System; a new message preset starts with the episode events plus the system ones
 | `unwatched_backlog` | Library | the next episode to watch (progress + 1) has been in the library for 30 days; says how many unwatched episodes and how much space they take. Once per anime and progress — watching one and stopping again restarts the 30 days from that episode's download date |
 | `leftover_files` | Library | weekly digest, while files you are done with are still in the library after the check's own cleanup: episodes at or below progress − `watched_episodes_to_keep`, and animes that left every download status. One line per anime with its size; the title carries the total of the lines that webhook gets (a webhook filtered by account counts only its animes). Skipped on a check where some list account failed to answer |
 | `approval_needed` | Library | a download over `ask_first_above_gb` is held for the user's OK in To review ([decisions/196](decisions/196-a-download-over-the-ask-first-size-waits-for-the.md)); one line per torrent, once, when it is first held. In the events a new message preset starts with |
-| `library_missing` | System | two cases. **Missing:** the library folder on record isn't there (unmounted drive); checks and anime downloads stop until it is back ([decisions/284](decisions/284-every-path-that-adds-a-torrent-into-the-library.md)), and the alert goes out once, on the first check that stops, re-armed by a check that finds it again ([decisions/276](decisions/276-a-library-on-record-that-is-missing-stops-the.md)). **Replaced:** a folder without the library's marker is at its path (created by hand or by saving the Library Folder setting, or another folder); its torrents stop and show their files missing until the user picks "Redownload missing files" ([decisions/139](decisions/139-a-direct-mode-file-deleted-outside-the-app-is.md)). Episodes from before the app wrote straight to the library (the hardlink era) are downloaded again, and the alert says how many |
+| `library_missing` | System | two cases. **Missing:** the library folder on record isn't there (unmounted drive); checks and anime downloads stop until it is back ([decisions/284](decisions/284-every-path-that-adds-a-torrent-into-the-library.md)), and the alert goes out once, on the first check that stops, re-armed by a check that finds it again ([decisions/276](decisions/276-a-library-on-record-that-is-missing-stops-the.md)). **Replaced:** a folder without the library's marker is at its path (created by hand or with the folder picker, or another folder; a settings save no longer creates it, [decisions/285](decisions/285-a-config-save-creates-the-library-only-when-it.md)); its torrents stop and show their files missing until the user picks "Redownload missing files" ([decisions/139](decisions/139-a-direct-mode-file-deleted-outside-the-app-is.md)). Episodes from before the app wrote straight to the library (the hardlink era) are downloaded again, and the alert says how many |
 | `check_failing` | System | checks have aborted for ≥ 30 min and ≥ 2 passes in a row (setup incomplete doesn't count); once per run of failures, and again with `{{reason}}` = `recovered` on the first pass that finishes. `{{reason}}` is otherwise the pass error code |
 | `update_available` | System | a newer release is on GitHub (`check_for_updates`); once per version. `{{version}}` and `{{url}}` (the release page) are filled only here |
 | `disk_low` | System | two levels, each once until space is freed (free > its floor × 1.25): `{{reason}}` = `warning` when free space drops under 2 × `min_free_disk_gb` (5 % of the volume with the policy at 0), `blocked` when a pass refused downloads for lack of space. A disk that goes straight from fine to full sends `blocked` only. With `incomplete_path` on another drive, the alert follows whichever of the two drives has less room above its own floor (`incomplete_min_free_disk_gb` for the incomplete one, `daemon.diskAlertVolume`) and names that drive. With `download_roots` the library's side is the download folder with the most room above its own floor (`daemon.roomiestRoot`): they fill one after another by design, so the alert speaks only when even the roomiest one runs low |

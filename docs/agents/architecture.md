@@ -149,10 +149,14 @@ Windows uses `%APPDATA%\.nyaanchiver\` for **all** the config/state files above 
   layout sits under the torrent's root. See [config.md](config.md#library-layout) and
   `internal/torrents/` below. **There is no download copy, no hardlink and no `.torrents` folder**:
   no `Config.DownloadPath()`, no hardlink probe, no `library_mode`. The library only has to be
-  writable (`files.ProbeWritable` on config save; on every pass `files.CheckWritable`, which writes
+  writable (`files.ProbeWritable` on a config save that sets it; on every pass `files.CheckWritable`, which writes
   its probe file once a day and asks `access(2)` in between, [decisions/225](decisions/225-the-app-writes-to-disk-only-what-it-needs-to-run.md)).
-  Both create a missing library, except the check once one is on record: `AnimeVerification` asks
-  the backend (`TorrentBackend.LibraryOnRecord`, `download_root.id`) and passes `create` down: the
+  `PUT /config` sets the library only with a new path or none on record (`settingLibrary`); a save
+  that leaves one on record as it is runs `CheckWritable` without creation and lets a missing one
+  through ([decisions/285](decisions/285-a-config-save-creates-the-library-only-when-it.md)).
+  `ProbeWritable` creates a missing library whenever it runs; `CheckWritable` only while none is on
+  record: `AnimeVerification` asks the backend (`TorrentBackend.LibraryOnRecord`,
+  `download_root.id`) and passes `create` down: the
   id file belongs to `torrents`, which doesn't import `files`. A library on record that is
   missing stops the check before `Ensure` (`files.ErrLibraryMissing`, pass error
   `library_unwritable`), and `trackLibraryGone` (`health.go`) sends `library_missing` once

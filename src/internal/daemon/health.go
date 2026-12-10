@@ -126,7 +126,7 @@ func trackLibraryGone(cfg *files.Config, gone bool) {
 }
 
 func libraryGoneItem(completedPath string) notifications.Episode {
-	return notifications.Episode{Text: fmt.Sprintf("%s is missing: is its drive mounted? Checks stop until it is back. Saving the Library Folder setting again, or creating the folder, brings it back.", completedPath)}
+	return notifications.Episode{Text: fmt.Sprintf("%s is missing: is its drive mounted? Checks and anime downloads stop until it is back. Creating the folder starts a new, empty library there.", completedPath)}
 }
 
 // passErrorSentence is the cause in plain English — the same thing the frontend's passError.ts says
