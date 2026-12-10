@@ -33,3 +33,9 @@ and its files once the new one is in the library. The web UI asks the same in a 
 **Amendment (see [#229](229-book-titles-are-anilist-manga-media-kept-in-tables.md)):** `books remove` needs `--yes`, as `animes remove` does without its flags: it
 deletes no file (a title's downloaded volumes stay), but it drops the title's record, and its own
 settings (auto-download, books folder) go with it.
+
+**Amendment (see [#280](280-the-daemon-never-replaces-its-own-binary-it-writes.md)):** `update install` needs `--yes`
+too, though it deletes nothing: it restarts the app on another version, and that can't be undone
+from the app, since the updater refuses to go back to an older one. The API's `POST /update` has no
+confirmation parameter, as everywhere; the web UI asks in a confirm dialog with the version and its
+release notes.

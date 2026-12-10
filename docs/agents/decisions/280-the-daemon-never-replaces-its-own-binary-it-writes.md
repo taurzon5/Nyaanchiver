@@ -50,6 +50,11 @@ it in (`install-lxc.sh`, a system service as user `nyaanchiver`).
   result is a few `key=value` lines and the tail of the output: the runner is bash with no JSON
   encoder, and escaping a log in bash is where bugs hide. The new daemon can come up while the
   runner still updates the browser's parts: the state stays `running` until it ends.
+- **`why_not` is shown as the daemon sends it**, in the web UI and the CLI, not mapped from
+  `why_not_code` to the frontend's messages ([#66](066-a-banner-is-degraded-state-a-toast-is-an-action.md)'s rule for
+  `pass_error`): it carries facts about this install the code can't, the install command for the
+  units that exist (system, user, or `install-global`'s uninstall first). The code is there to
+  branch on, not to rebuild the text.
 - **The runner is one bash function called at the end** (`main "$@"`): `make` replaces the script
   file while it runs, and bash reads a script as it goes.
 
