@@ -43,6 +43,8 @@
   import { locale } from "../lib/stores/locale.js";
   import { setUnsaved, snapshot } from "../lib/stores/unsavedChanges.js";
   import PageHeader from "../components/shell/PageHeader.svelte";
+  import UpdatePanel from "../components/UpdatePanel.svelte";
+  import { savedUpdateSettings } from "../lib/stores/updates.js";
   import {
     ONBOARDING_STEP_IDS,
     onboardingDismissed,
@@ -308,6 +310,8 @@
     episode_numbering: "season",
     disable_seeding: false,
     check_for_updates: true,
+    update_channel: "",
+    auto_update: false,
     typed_aliases: false,
     keep_found_files: true,
     log_level: "",
@@ -609,6 +613,24 @@
   $: setUnsaved("config", unsaved, saveConfig);
   onDestroy(() => setUnsaved("config", false));
 
+  // The update dialog saved the channel or auto-update on the server (PUT /config/updates): a field
+  // not edited here takes the saved value, baseline included, so it neither reads as an edit nor is
+  // put back by the next Save (decisions/129). One edited here stays the user's.
+  const stopFollowingUpdateSettings = savedUpdateSettings.subscribe((saved) => {
+    if (!saved || !baseline) return;
+    const base = JSON.parse(baseline);
+    if ((config.update_channel ?? "") === (base.update_channel ?? "")) {
+      config.update_channel = saved.update_channel;
+      base.update_channel = saved.update_channel;
+    }
+    if ((config.auto_update ?? false) === (base.auto_update ?? false)) {
+      config.auto_update = saved.auto_update;
+      base.auto_update = saved.auto_update;
+    }
+    baseline = snapshot(base);
+  });
+  onDestroy(stopFollowingUpdateSettings);
+
   /**
    * The app is a hash SPA, so the query can be in `?a=b#/config` (rare) or after the `?` INSIDE the
    * hash (`#/config?a=b`, the normal path). The params are resolved ONCE and every parameter comes
@@ -664,6 +686,10 @@
       if (!Array.isArray(config.shoko_path_map)) config.shoko_path_map = [];
       if (!Array.isArray(config.download_custom_lists)) config.download_custom_lists = [];
       if (!Array.isArray(config.notifications.webhooks)) config.notifications.webhooks = [];
+      // The select's binding fills an absent channel with its first option once General opens:
+      // done here, before the snapshot, it isn't an edit nobody made (decisions/129).
+      config.update_channel = config.update_channel ?? "";
+      config.auto_update = config.auto_update ?? false;
       findLibraryRow();
       // Before the snapshot: the row may carry the path with a trailing slash the field didn't have,
       // and copying it later would read as an edit nobody made (decisions/129).
@@ -1600,6 +1626,38 @@
                 inline={true}
               />
               <p id="check_for_updates-hint" class="text-caption text-subtle">{T && T.hintCheckForUpdates}</p>
+            </div>
+
+            <!-- The built-in updater (decisions/280): the channel and auto-update are config fields,
+                 saved with Save; the panel below is not, and its Update now waits for the page to be
+                 saved, since the page reloads once the app is back on the new version. -->
+            <div class="space-y-1.5 p-4.5" data-testid="update-settings">
+              <label for="update_channel" class="text-[14.5px] font-bold text-heading">{$locale && m.config_label_update_channel()}</label>
+              <p id="update_channel-hint" class="text-caption text-subtle">{$locale && m.config_hint_update_channel()}</p>
+              <select
+                id="update_channel"
+                aria-describedby="update_channel-hint"
+                class="w-full rounded-field border border-default bg-control px-3 py-2 text-copy text-body"
+                bind:value={config.update_channel}
+              >
+                <option value="">{$locale && m.config_update_channel_auto()}</option>
+                <option value="stable">{$locale && m.config_update_channel_stable()}</option>
+                <option value="pre-release">{$locale && m.config_update_channel_pre_release()}</option>
+              </select>
+            </div>
+            <div class="space-y-1.5 p-4.5">
+              <Toggle
+                id="auto_update"
+                describedBy="auto_update-hint"
+                bind:checked={config.auto_update}
+                label={($locale && m.config_label_auto_update()) || ""}
+                inline={true}
+              />
+              <p id="auto_update-hint" class="text-caption text-subtle">{$locale && m.config_hint_auto_update()}</p>
+            </div>
+            <div class="space-y-1.5 p-4.5" data-testid="config-update">
+              <p class="text-[14.5px] font-bold text-heading">{$locale && m.update_section_title()}</p>
+              <UpdatePanel blockedReason={unsaved ? ($locale && m.update_save_first()) || "" : ""} />
             </div>
 
             <!-- The way back to the first-steps card. It's NOT a config field: it doesn't go into

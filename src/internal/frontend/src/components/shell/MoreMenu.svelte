@@ -24,7 +24,6 @@
 
   let appVersion = ''
   let latestVersion = ''
-  let latestVersionURL = ''
 
   $: T = $locale && {
     themeLabel: m.theme_label(),
@@ -59,8 +58,7 @@
       .then((status) => {
         appVersion = status.version
         latestVersion = status.latest_version ?? ''
-        latestVersionURL = status.latest_version_url ?? ''
-      })
+        })
       .catch(() => {
         // ignore — version is best-effort, same as the old Layout.svelte
       })
@@ -125,7 +123,7 @@
 
         {#if appVersion}
           <span class="text-[11px] text-subtle">v{appVersion}</span>
-          <UpdateBadge version={latestVersion} url={latestVersionURL} />
+          <UpdateBadge version={latestVersion} />
         {/if}
       </div>
 

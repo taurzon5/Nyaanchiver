@@ -347,6 +347,21 @@ pointer stops resolving:
 
 Fenced code blocks and inline code are skipped — an example is not a link.
 
+## The Installers and the Updater Are Tested Against Stubs
+
+`src/tests/unit/installer_test.go` runs `install.sh` and `install-lxc.sh`, and
+`src/tests/unit/updater_test.go` runs the release zip's `infra/linux/Makefile` (`install-system`,
+`install-user`, `install-global`) and the updater's runner (`nyaanchiver-update.sh`), with a stub
+folder first on `PATH`: `curl` serves a fake release zip (built by the test, sha256 included) and a
+fake `install.sh`, `dpkg-query` reads a fake package database, and `apt-get`, `systemctl`, `runuser`,
+`getent`, `id` and `useradd` only write what they were asked into a log the test reads. Nothing
+touches the machine: no root, no apt, no systemd. They need `bash`, `make`, `unzip`, `sha256sum`,
+`timeout` and `dd`, and skip off Linux. `install_browser` and `install-lxc.sh` source the real
+`/etc/os-release`, so the cases that reach them skip on a machine that isn't Debian. What they don't
+cover: a real systemd running the path unit, a real apt, and a real GitHub
+([decisions/280](decisions/280-the-daemon-never-replaces-its-own-binary-it-writes.md),
+[decisions/283](decisions/283-an-app-install-updates-the-in-app-browsers-parts.md)).
+
 ## Architecture Rules Are Tested
 
 `src/tests/unit/architecture_test.go` turns the import rules the docs state into failures. These
