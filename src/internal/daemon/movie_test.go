@@ -144,3 +144,40 @@ func TestMovie_WithNoEpisodeOnAniListTakesAnAnimeLevelMagnet(t *testing.T) {
 		t.Errorf("records = %+v, want episode 1 with its torrent", eps)
 	}
 }
+
+// movieMagnetRecords records episode 1 whenever no episode has aired, which is wider than
+// EpisodeList's movie fallback (a movie AniList lists no episode for): it also covers a
+// one-episode entry that is no movie (decisions/123) and a movie whose only listed episode hasn't
+// aired by AniList's date. Pinned so the two are not merged into one.
+func TestMovieMagnetRecords_EpisodeOneWheneverNothingAired(t *testing.T) {
+	notAired := animeWithEpisodes(1, anilist.MediaStatusNotYetReleased, true, anilist.MediaFormatMovie)
+	notAired.Media.AiringSchedule.Nodes[0].TimeUntilAiring = 3600
+	ova := animeWithEpisodes(0, anilist.MediaStatusReleasing, false, anilist.MediaFormatOVA)
+	one := 1
+	ova.Media.Episodes = &one
+	cases := []struct {
+		name  string
+		anime anilist.MediaList
+		// listed is whether EpisodeList, the anime page's list, gives it an aired episode 1.
+		listed bool
+	}{
+		{"movie with episode 1 aired", animeWithEpisodes(1, anilist.MediaStatusFinished, true, anilist.MediaFormatMovie), true},
+		{"movie AniList lists no episode for", animeWithEpisodes(0, anilist.MediaStatusReleasing, false, anilist.MediaFormatMovie), true},
+		{"movie whose episode 1 has not aired", notAired, false},
+		{"one-episode OVA with nothing aired", ova, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			records := movieMagnetRecords(tc.anime, tc.anime.Media.Id, "Title", "hash", time.Now())
+			if len(records) != 1 || records[0].EpisodeNumber != 1 || records[0].EpisodeHash != "hash" || records[0].IsBatch {
+				t.Fatalf("records = %+v, want episode 1 alone", records)
+			}
+			listed := slices.ContainsFunc(EpisodeList(tc.anime, 1), func(n anilist.AiringNode) bool {
+				return n.Episode == 1 && n.TimeUntilAiring <= 0
+			})
+			if listed != tc.listed {
+				t.Errorf("EpisodeList gives an aired episode 1: %v, want %v (the case no longer tells the two apart)", listed, tc.listed)
+			}
+		})
+	}
+}
