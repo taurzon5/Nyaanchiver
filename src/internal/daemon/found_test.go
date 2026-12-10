@@ -100,7 +100,7 @@ func TestFoundStep_BacksOffWhileNyaaIsDown(t *testing.T) {
 
 	busy := 0
 	for range 5 {
-		if foundStep(context.Background(), p, &files.Config{}, false) {
+		if foundStep(context.Background(), p, foundConfig(t), false) {
 			busy++
 		}
 	}
@@ -125,7 +125,7 @@ func TestFoundStep_NamedTorrentStaysWaitingWhileNyaaIsDown(t *testing.T) {
 	}
 	nyaaAnswering503(t)
 
-	foundStep(context.Background(), StartLoopPayload{FileManager: &mockFileManagerForEpisodes{}, Backend: torrents.NewFakeBackend()}, &files.Config{}, false)
+	foundStep(context.Background(), StartLoopPayload{FileManager: &mockFileManagerForEpisodes{}, Backend: torrents.NewFakeBackend()}, foundConfig(t), false)
 
 	if f := foundByPath(t, store, path); f.State != files.FoundWaiting {
 		t.Errorf("the named torrent wasn't read, the file must wait: %+v", f)
@@ -141,11 +141,11 @@ func TestFoundStep_UnansweredSearchMarksNothingUnmatched(t *testing.T) {
 	nyaaAnswering503(t)
 	p := StartLoopPayload{FileManager: &mockFileManagerForEpisodes{}, Backend: torrents.NewFakeBackend()}
 
-	if foundStep(context.Background(), p, &files.Config{}, true) {
+	if foundStep(context.Background(), p, foundConfig(t), true) {
 		t.Error("a search Nyaa didn't answer is no work done")
 	}
 	foundNyaaDownUntil.Store(0)
-	foundStep(context.Background(), p, &files.Config{}, false)
+	foundStep(context.Background(), p, foundConfig(t), false)
 
 	if f := foundByPath(t, store, path); f.State != files.FoundWaiting {
 		t.Errorf("an unanswered search marked the file: %+v", f)
@@ -254,7 +254,7 @@ func TestFoundStep_AdoptsTheTorrentOverTheRenamedFile(t *testing.T) {
 
 	fm := &mockFileManagerForEpisodes{}
 	backend := torrents.NewFakeBackend()
-	if !foundStep(context.Background(), StartLoopPayload{FileManager: fm, Backend: backend}, &files.Config{}, false) {
+	if !foundStep(context.Background(), StartLoopPayload{FileManager: fm, Backend: backend}, foundConfig(t), false) {
 		t.Fatal("foundStep did nothing")
 	}
 	f := foundByPath(t, store, renamed)
@@ -306,7 +306,7 @@ func TestFoundStep_SameSizeOtherBytesIsNoMatch(t *testing.T) {
 	backend := torrents.NewFakeBackend()
 	p := StartLoopPayload{FileManager: &mockFileManagerForEpisodes{}, Backend: backend}
 	for range 4 {
-		if !foundStep(context.Background(), p, &files.Config{}, false) {
+		if !foundStep(context.Background(), p, foundConfig(t), false) {
 			break
 		}
 	}
@@ -342,7 +342,7 @@ func TestFoundStep_FailsWhenQBittorrentDoesNotSeeTheFolder(t *testing.T) {
 	}
 	backend := torrents.NewFakeBackend()
 	backend.Blind = true
-	foundStep(context.Background(), StartLoopPayload{FileManager: &mockFileManagerForEpisodes{}, Backend: backend}, &files.Config{}, false)
+	foundStep(context.Background(), StartLoopPayload{FileManager: &mockFileManagerForEpisodes{}, Backend: backend}, foundConfig(t), false)
 	f := foundByPath(t, store, path)
 	if f.State != files.FoundFailed || !strings.Contains(f.Reason, "does not see") {
 		t.Fatalf("entry = %+v", f)
@@ -541,7 +541,7 @@ func TestFoundStep_OnlineSearchOffersTheFilesOwnEpisodes(t *testing.T) {
 	p := StartLoopPayload{FileManager: &mockFileManagerForEpisodes{}, Backend: torrents.NewFakeBackend()}
 
 	for range 4 {
-		if !foundStep(context.Background(), p, &files.Config{}, true) {
+		if !foundStep(context.Background(), p, foundConfig(t), true) {
 			break
 		}
 	}
@@ -591,7 +591,7 @@ func TestFoundStep_TheFilesEpisodesKeepTheSearchsPages(t *testing.T) {
 	p := StartLoopPayload{FileManager: &mockFileManagerForEpisodes{}, Backend: torrents.NewFakeBackend()}
 
 	for range 4 {
-		if !foundStep(context.Background(), p, &files.Config{}, true) {
+		if !foundStep(context.Background(), p, foundConfig(t), true) {
 			break
 		}
 	}
@@ -628,7 +628,8 @@ func TestFoundStep_ACategoryWithOnlyTheFilesSinglesIsWalkedPast(t *testing.T) {
 		return nil
 	}, map[int][]byte{903: single})
 	scanFoundFrieren(t, store, folder)
-	configs := &files.Config{NyaaSections: nyaa.Sections{Categories: []string{nyaa.CategoryEnglish, nyaa.CategoryRaw}}}
+	configs := foundConfig(t)
+	configs.NyaaSections = nyaa.Sections{Categories: []string{nyaa.CategoryEnglish, nyaa.CategoryRaw}}
 	p := StartLoopPayload{FileManager: &mockFileManagerForEpisodes{}, Backend: torrents.NewFakeBackend()}
 
 	if !foundStep(context.Background(), p, configs, true) {
@@ -697,7 +698,8 @@ func TestFoundStep_ACategoryWhoseTorrentsMatchNoFileGoesOnToTheNext(t *testing.T
 		901: frierenPack("[Ohys] Sousou no Frieren", map[int]string{3: "episode three bytes"}),
 	})
 	scanFoundFrieren(t, store, folder)
-	configs := &files.Config{NyaaSections: englishAndRaw}
+	configs := foundConfig(t)
+	configs.NyaaSections = englishAndRaw
 	p := StartLoopPayload{FileManager: &mockFileManagerForEpisodes{}, Backend: torrents.NewFakeBackend()}
 	ctx := context.Background()
 
@@ -764,7 +766,8 @@ func TestFoundStep_TheWalkStopsAtTheFirstCategoryThatMatchesAFile(t *testing.T) 
 		901: frierenPack("[Ohys] Sousou no Frieren", map[int]string{4: "episode four bytes!"}),
 	})
 	scanFoundFrieren(t, store, folder)
-	configs := &files.Config{NyaaSections: englishAndRaw}
+	configs := foundConfig(t)
+	configs.NyaaSections = englishAndRaw
 	p := StartLoopPayload{FileManager: &mockFileManagerForEpisodes{}, Backend: torrents.NewFakeBackend()}
 	ctx := context.Background()
 
@@ -842,7 +845,7 @@ func TestFoundStep_ALateFileIsReadAgainstTheCandidatesAlreadyRead(t *testing.T) 
 	})
 	scanFoundFrieren(t, store, first)
 	p := StartLoopPayload{FileManager: &mockFileManagerForEpisodes{}, Backend: torrents.NewFakeBackend()}
-	configs := &files.Config{}
+	configs := foundConfig(t)
 
 	runFoundSteps(p, configs, true, 4)
 	if f := foundByPath(t, store, third); f.State != files.FoundUnmatched {
@@ -892,7 +895,7 @@ func TestFoundStep_ALateFilesEpisodeIsSearchedInASlot(t *testing.T) {
 	}, map[int][]byte{903: single(3, "episode three bytes"), 905: single(5, "episode five bytes!")})
 	scanFoundFrieren(t, store, first)
 	p := StartLoopPayload{FileManager: &mockFileManagerForEpisodes{}, Backend: torrents.NewFakeBackend()}
-	configs := &files.Config{}
+	configs := foundConfig(t)
 
 	runFoundSteps(p, configs, true, 4)
 	if f := foundByPath(t, store, third); f.State != files.FoundAdopted || f.TorrentNyaa != 903 {
@@ -946,7 +949,7 @@ func TestFoundStep_ARescanRetriesAFailedFile(t *testing.T) {
 	backend := torrents.NewFakeBackend()
 	backend.Blind = true
 	p := StartLoopPayload{FileManager: &mockFileManagerForEpisodes{}, Backend: backend}
-	configs := &files.Config{}
+	configs := foundConfig(t)
 
 	runFoundSteps(p, configs, true, 4)
 	if f := foundByPath(t, store, path); f.State != files.FoundFailed {
@@ -993,7 +996,7 @@ func TestFoundCandidates_ARestartDoesNotSearchAgain(t *testing.T) {
 	t.Cleanup(restore)
 	p := StartLoopPayload{FileManager: &mockFileManagerForEpisodes{}, Backend: torrents.NewFakeBackend()}
 
-	if !foundStep(context.Background(), p, &files.Config{}, true) {
+	if !foundStep(context.Background(), p, foundConfig(t), true) {
 		t.Fatal("the online search was the step's work")
 	}
 	asked := searches
@@ -1002,7 +1005,7 @@ func TestFoundCandidates_ARestartDoesNotSearchAgain(t *testing.T) {
 	}
 	forgetFoundCandidatesInMemory()
 	for range 3 {
-		if !foundStep(context.Background(), p, &files.Config{}, true) {
+		if !foundStep(context.Background(), p, foundConfig(t), true) {
 			break
 		}
 	}
@@ -1156,5 +1159,55 @@ func TestFoundStep_InsideTheLibraryLeavesTheRootImplicit(t *testing.T) {
 	p, ok := backend.Placement(f.InfoHash)
 	if f.State != files.FoundAdopted || !ok || p.RootPath != "" {
 		t.Fatalf("entry %+v, placement %+v", f, p)
+	}
+}
+
+// foundConfig is a config with a library that passes the library gate: an adoption runs it after
+// its wait for a check (decisions/284).
+func foundConfig(t *testing.T) *files.Config {
+	t.Helper()
+	return &files.Config{CompletedAnimePath: t.TempDir()}
+}
+
+// An adoption whose wait for a check outlasted the library writes nothing: the file stays waiting
+// and the same candidate adopts it once the library is back (decisions/284). The worker's look found
+// the library; the gate after the lock is what holds this one.
+func TestFoundStep_AnAdoptionWaitsWhileTheLibraryIsMissing(t *testing.T) {
+	store := withFoundStore(t)
+	withSearchQueueStore(t)
+	withTorrentFileCache(t)
+	t.Cleanup(nyaa.SetRequestDelay(0))
+	folder := t.TempDir()
+	third := filepath.Join(folder, "Sousou no Frieren", "third.mkv")
+	writeFile(t, third, "episode three bytes")
+	serveFoundNyaa(t, func(code, page string) []string {
+		if code != "1_2" || page != "" {
+			return nil
+		}
+		return []string{previewListingRow(900, "[Grp] Sousou no Frieren (01-28) [1080p]", "20.0 GiB", "50", "1")}
+	}, map[int][]byte{
+		900: frierenPack("[Grp] Sousou no Frieren", map[int]string{3: "episode three bytes"}),
+	})
+	scanFoundFrieren(t, store, folder)
+	backend := torrents.NewFakeBackend()
+	backend.LibraryRecorded = true
+	p := StartLoopPayload{FileManager: &mockFileManagerForEpisodes{}, Backend: backend}
+	library := filepath.Join(t.TempDir(), "Animes") // on record, its drive away
+	configs := &files.Config{CompletedAnimePath: library}
+
+	runFoundSteps(p, configs, true, 4)
+	if f := foundByPath(t, store, third); f.State != files.FoundWaiting {
+		t.Fatalf("an adoption ran with the library missing: %+v", f)
+	}
+	if _, err := os.Stat(library); !os.IsNotExist(err) {
+		t.Fatalf("the adoption created the library: %v", err)
+	}
+
+	if err := os.MkdirAll(library, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	runFoundSteps(p, configs, false, 4)
+	if f := foundByPath(t, store, third); f.State != files.FoundAdopted || f.TorrentNyaa != 900 {
+		t.Fatalf("the library is back, the candidate should adopt the file: %+v", f)
 	}
 }

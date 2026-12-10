@@ -958,7 +958,9 @@ func foundFileEpisodes(targets []files.FoundFile) []int {
 // later is read against the candidates read before it joined: their .torrent files are kept, so
 // that costs no request (decisions/287). It returns the targets still unmatched, and nyaaDown when
 // it stopped because Nyaa didn't answer a .torrent file: the found files' work then waits
-// (waitOutNyaaOutage), and the candidates not read stay untried.
+// (waitOutNyaaOutage), and the candidates not read stay untried. A library that fails the gate at
+// an adoption stops it the same way, the matched files left untried for that candidate
+// (decisions/284).
 func matchFoundCandidates(ctx context.Context, p StartLoopPayload, configs *files.Config, ml anilist.MediaList, targets []files.FoundFile, set *foundCandidates, limit int) (left []files.FoundFile, nyaaDown bool) {
 	store := foundStore.Load()
 	type scored struct {
@@ -1007,6 +1009,12 @@ func matchFoundCandidates(ctx context.Context, p StartLoopPayload, configs *file
 		matched := make([]files.FoundFile, len(pairs))
 		for k, pr := range pairs {
 			matched[k] = pr.found
+		}
+		if errors.Is(err, ErrLibraryUnavailable) {
+			// The library went while the adoption waited for a check: nothing is recorded, the files
+			// stay waiting and are read against this candidate again once it is back (decisions/284).
+			set.forget(matched)
+			return left, true
 		}
 		recordFoundMatch(store, pairs, meta, c.nyaaID, episodes, err)
 		left = slices.DeleteFunc(left, func(f files.FoundFile) bool {
@@ -1096,6 +1104,11 @@ func adoptFound(ctx context.Context, p StartLoopPayload, configs *files.Config, 
 		return nil, ctx.Err()
 	}
 	defer unlock()
+	// The wait for a check can outlast the library: the worker's look found it, but an adoption
+	// writes records only the check follows, and a missing library stops the check (decisions/284).
+	if err := LibraryReady(configs, p.Backend); err != nil {
+		return nil, err
+	}
 	saved, err := p.FileManager.LoadSavedEpisodes()
 	if err != nil {
 		return nil, err

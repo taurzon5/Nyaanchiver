@@ -60,7 +60,10 @@ reaches every path.
   nothing (no budget, no `queueErrorWait`), and the worker looks again within a minute; the first
   look that finds the library runs them. A library that goes after the look (the search may wait
   out a check) is refused by the search's own gate (`readyToAdd`), and `heldForLibrary` leaves that
-  entry the same way. One log line per absence (`noteQueueLibrary`): the user was told once by the
+  entry the same way. A found-file adoption waits for a check too (`adoptFound` takes the check
+  lock): it runs `LibraryReady` after the lock, and refused it records nothing, the matched files
+  stay waiting and are read against that candidate again once the library is back
+  (`TestFoundStep_AnAdoptionWaitsWhileTheLibraryIsMissing`). One log line per absence (`noteQueueLibrary`): the user was told once by the
   check's `library_missing` alert ([#127](127-a-state-alert-fires-on-the-edge-and-remembers-it.md)).
 - **Books are not gated by the library.** Their torrents go to the books folders, never into the
   library, their own check (`BookVerification`) runs after an anime check that stopped, and a books
