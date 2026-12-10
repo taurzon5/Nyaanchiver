@@ -16,8 +16,9 @@ func foundCommand() *cli.Command {
 		Usage: "Match video files already on disk to their Nyaa torrents, and adopt them",
 		Description: "Scan a folder of anime downloaded outside the app, even renamed, in renamed folders.\n" +
 			"Each file's anime is guessed from its name and its folders' names; the anime's torrents are\n" +
-			"looked for on Nyaa (the stored daily sweeps first, then one search of the search queue's\n" +
-			"budget), and a torrent matches a file when one of its files has exactly the file's size and\n" +
+			"looked for on Nyaa (the stored daily sweeps first, then searches of the search queue's budget:\n" +
+			"one per Nyaa category while nothing found matches a file, and one more for an episode a file\n" +
+			"added later needs), and a torrent matches a file when one of its files has exactly the file's size and\n" +
 			"the same bytes. A matched torrent is adopted where the files are: its episodes are recorded\n" +
 			"and qBittorrent seeds it from them. Nothing is moved. keep_found_files (on by default) keeps\n" +
 			"the app from ever deleting them. With no subcommand, lists the found files.",

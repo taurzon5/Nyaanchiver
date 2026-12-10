@@ -126,7 +126,9 @@ one search per category, never `c=1_0`.
 **Amendment (see [#269](269-the-found-files-search-ignores-the-download-limits.md)):** the found
 files' online search is a second walk that counts any row (`anyRow`), with no anime filters: the
 limits say what to download, and matching files already on disk downloads nothing. A category of
-huge, dead or filtered releases stops it like any other.
+huge, dead or filtered releases stops it like any other, and since
+[#288](288-the-found-files-online-search-skips-the-release.md) so does one whose packs the ignore
+list drops ([raw], [dub]): the found search keeps them.
 **Amendment (see [#279](279-the-found-files-category-walk-goes-on-while-a.md)):** the found files'
 walk doesn't end at a category that found releases: once that category's `.torrent` files are all
 read and none holds a file, the next category is searched, in a later search-queue slot, until one
