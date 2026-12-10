@@ -243,19 +243,31 @@ func (q *JobQueue) processDueJobs() {
 				Msg("Job queue: job completed")
 		} else {
 			job.Attempts++
+			// The torrent the job is about: a drop that names only the job's id can't be traced to
+			// anything in Downloads (a stray SubsPlease episode, 2026-12-09).
+			hash, name := jobTorrent(job, backend)
 			if job.Attempts >= job.MaxRetries {
 				logger.Logger.Warn().
 					Str("id", job.ID).
 					Str("type", string(job.Type)).
+					Str("hash", hash).
+					Str("torrent", name).
 					Int("attempts", job.Attempts).
-					Msg("Job queue: job exceeded max retries, dropping")
+					Msg("Job queue: job exceeded max retries, dropping; the torrent stays in qBittorrent, see why in the warnings above")
 				q.removeJobLocked(job.ID)
 			} else {
 				backoff := retryBackoff(job.Attempts)
 				job.NextRun = time.Now().Add(backoff)
-				logger.Logger.Debug().
-					Str("id", job.ID).
+				// The first failure at Warn, the retries at Debug: one line says which torrent is
+				// stuck without filling the log every few minutes.
+				ev := logger.Logger.Debug()
+				if job.Attempts == 1 {
+					ev = logger.Logger.Warn()
+				}
+				ev.Str("id", job.ID).
 					Str("type", string(job.Type)).
+					Str("hash", hash).
+					Str("torrent", name).
 					Int("attempts", job.Attempts).
 					Dur("retry_in", backoff).
 					Msg("Job queue: job failed, scheduled retry")
@@ -312,6 +324,24 @@ func (q *JobQueue) executeJob(job *Job, backend torrents.TorrentBackend, librari
 		logger.Logger.Warn().Str("type", string(job.Type)).Msg("Job queue: unknown job type, dropping")
 		return true, false
 	}
+}
+
+// jobTorrent is the hash an organize job is about and the torrent's name in qBittorrent, for the
+// log; "" for what it can't tell.
+func jobTorrent(job *Job, backend torrents.TorrentBackend) (hash, name string) {
+	if job.Type != JobOrganize {
+		return "", ""
+	}
+	var p OrganizePayload
+	if json.Unmarshal(job.Payload, &p) != nil {
+		return "", ""
+	}
+	if backend != nil {
+		if t, ok := backend.Get(p.Hash); ok {
+			name = t.Name
+		}
+	}
+	return p.Hash, name
 }
 
 func (q *JobQueue) removeJobLocked(id string) {
