@@ -139,70 +139,25 @@ release-linuxarm64: build-linuxarm64 package-linuxarm64
 release-windows: build-windows package-windows
 
 # Package targets (require binaries to exist — run make build or make release first)
-package-linuxamd64:
-	@echo -e "$(YELLOW)Packaging Linux AMD64...$(NC)\n"
-	@mkdir -p $(PACKAGES_DIR)
-	@bash -c ' \
-		PACKAGE_DIR=$$(mktemp -d); \
-		trap "rm -rf $$PACKAGE_DIR" EXIT INT TERM; \
-		PACKAGE_NAME=$(PACKAGE_NAME_linuxamd64); \
-		PACKAGES_DIR_ABS="$(CURDIR)/$(PACKAGES_DIR)"; \
-		mkdir -p $$PACKAGE_DIR/$$PACKAGE_NAME || exit 1; \
-		cp $(BUILD_DIR_linuxamd64)/nyaanchiver-daemon $$PACKAGE_DIR/$$PACKAGE_NAME/ || exit 1; \
-		cp $(BUILD_DIR_linuxamd64)/nyaanchiver $$PACKAGE_DIR/$$PACKAGE_NAME/ || exit 1; \
-		cp infra/linux/nyaanchiver.service $$PACKAGE_DIR/$$PACKAGE_NAME/ || exit 1; \
-		cp infra/linux/nyaanchiver-system.service $$PACKAGE_DIR/$$PACKAGE_NAME/ || exit 1; \
-		cp infra/linux/nyaanchiver-update.sh infra/linux/nyaanchiver-update.path infra/linux/nyaanchiver-update.service infra/linux/nyaanchiver-update-system.service $$PACKAGE_DIR/$$PACKAGE_NAME/ || exit 1; \
-		cp infra/linux/Makefile $$PACKAGE_DIR/$$PACKAGE_NAME/ || exit 1; \
-		cp infra/linux/nyaanchiver.desktop $$PACKAGE_DIR/$$PACKAGE_NAME/ || exit 1; \
-		cp src/internal/tray/icon.png $$PACKAGE_DIR/$$PACKAGE_NAME/icon.png || exit 1; \
-		{ \
-			echo "# Nyaanchiver - Linux Installation"; \
-			echo ""; \
-			echo "## Installation"; \
-			echo ""; \
-			echo "1. Extract this archive"; \
-			echo "2. Run \`make install-user\` or \`sudo make install-global\` in the extracted directory"; \
-			echo ""; \
-			echo "This will install:"; \
-			echo "- nyaanchiver-daemon (with embedded frontend)"; \
-			echo "- nyaanchiver (CLI)"; \
-			echo "- systemd user service"; \
-			echo ""; \
-			echo "### install-user vs install-global"; \
-			echo ""; \
-			echo "- \`make install-user\` — installs to ~/.local/bin (no sudo required)"; \
-			echo "- \`sudo make install-global\` — installs to /usr/local/bin (accessible system-wide)"; \
-			echo ""; \
-			echo "## Usage"; \
-			echo ""; \
-			echo "After installation, the daemon will start automatically. You can:"; \
-			echo ""; \
-			echo "- Access the web UI at http://localhost:8091"; \
-			echo "- Use the CLI: \`nyaanchiver status\`"; \
-			echo "- Manage the service: \`systemctl --user status nyaanchiver\`"; \
-			echo ""; \
-			echo "## Uninstallation"; \
-			echo ""; \
-			echo "Run \`make uninstall-user\` or \`sudo make uninstall-global\` in the installation directory."; \
-		} > $$PACKAGE_DIR/$$PACKAGE_NAME/README.md || exit 1; \
-		cd $$PACKAGE_DIR && \
-		zip -r $$PACKAGES_DIR_ABS/$$PACKAGE_NAME.zip $$PACKAGE_NAME > /dev/null || exit 1; \
-		cd $$PACKAGES_DIR_ABS && \
-		sha256sum $$PACKAGE_NAME.zip > $$PACKAGE_NAME.zip.sha256 || exit 1; \
-		printf "$(GREEN)Created: $(PACKAGES_DIR)/$$PACKAGE_NAME.zip$(NC)\n"'
 
-package-linuxarm64:
-	@echo -e "$(YELLOW)Packaging Linux ARM64...$(NC)\n"
+# The architecture's name in the Linux zip's README title.
+LINUX_ARCH_LABEL_amd64 := x86_64
+LINUX_ARCH_LABEL_arm64 := ARM64
+
+# One recipe for both Linux zips, $* being amd64 or arm64. A static pattern rule rather than a plain
+# pattern rule (package-linux%:), which would never run: make looks for no implicit rule for a
+# .PHONY target.
+package-linuxamd64 package-linuxarm64: package-linux%:
+	@echo -e "$(YELLOW)Packaging Linux $(LINUX_ARCH_LABEL_$*)...$(NC)\n"
 	@mkdir -p $(PACKAGES_DIR)
 	@bash -c ' \
 		PACKAGE_DIR=$$(mktemp -d); \
 		trap "rm -rf $$PACKAGE_DIR" EXIT INT TERM; \
-		PACKAGE_NAME=$(PACKAGE_NAME_linuxarm64); \
+		PACKAGE_NAME=$(PACKAGE_NAME_linux$*); \
 		PACKAGES_DIR_ABS="$(CURDIR)/$(PACKAGES_DIR)"; \
 		mkdir -p $$PACKAGE_DIR/$$PACKAGE_NAME || exit 1; \
-		cp $(BUILD_DIR_linuxarm64)/nyaanchiver-daemon $$PACKAGE_DIR/$$PACKAGE_NAME/ || exit 1; \
-		cp $(BUILD_DIR_linuxarm64)/nyaanchiver $$PACKAGE_DIR/$$PACKAGE_NAME/ || exit 1; \
+		cp $(BUILD_DIR_linux$*)/nyaanchiver-daemon $$PACKAGE_DIR/$$PACKAGE_NAME/ || exit 1; \
+		cp $(BUILD_DIR_linux$*)/nyaanchiver $$PACKAGE_DIR/$$PACKAGE_NAME/ || exit 1; \
 		cp infra/linux/nyaanchiver.service $$PACKAGE_DIR/$$PACKAGE_NAME/ || exit 1; \
 		cp infra/linux/nyaanchiver-system.service $$PACKAGE_DIR/$$PACKAGE_NAME/ || exit 1; \
 		cp infra/linux/nyaanchiver-update.sh infra/linux/nyaanchiver-update.path infra/linux/nyaanchiver-update.service infra/linux/nyaanchiver-update-system.service $$PACKAGE_DIR/$$PACKAGE_NAME/ || exit 1; \
@@ -210,34 +165,60 @@ package-linuxarm64:
 		cp infra/linux/nyaanchiver.desktop $$PACKAGE_DIR/$$PACKAGE_NAME/ || exit 1; \
 		cp src/internal/tray/icon.png $$PACKAGE_DIR/$$PACKAGE_NAME/icon.png || exit 1; \
 		{ \
-			echo "# Nyaanchiver - Linux ARM64 Installation"; \
+			echo "# Nyaanchiver - Linux $(LINUX_ARCH_LABEL_$*)"; \
 			echo ""; \
 			echo "## Installation"; \
 			echo ""; \
-			echo "1. Extract this archive"; \
-			echo "2. Run \`make install-user\` or \`sudo make install-global\` in the extracted directory"; \
+			echo "The usual way is install.sh: it downloads the latest stable release zip (\`--version TAG\` or"; \
+			echo "\`--pre-release\` picks another), checks its checksum and runs \`make install-user\` from it, or"; \
+			echo "\`make install-system\` with \`--system\` (as root). Running it again updates:"; \
 			echo ""; \
-			echo "This will install:"; \
-			echo "- nyaanchiver-daemon (with embedded frontend)"; \
-			echo "- nyaanchiver (CLI)"; \
-			echo "- systemd user service"; \
+			echo "    curl -fsSL https://raw.githubusercontent.com/taurzon5/Nyaanchiver/master/install.sh | bash"; \
+			echo "    curl -fsSL https://raw.githubusercontent.com/taurzon5/Nyaanchiver/master/install.sh | sudo bash -s -- --system"; \
 			echo ""; \
-			echo "### install-user vs install-global"; \
+			echo "In a Debian LXC container, install-lxc.sh (as root, inside the container) does the system install"; \
+			echo "and can also set up qBittorrent, the in-app browser and the library (\`--qbittorrent\`, \`--browser\`,"; \
+			echo "\`--library PATH\`):"; \
 			echo ""; \
-			echo "- \`make install-user\` — installs to ~/.local/bin (no sudo required)"; \
-			echo "- \`sudo make install-global\` — installs to /usr/local/bin (accessible system-wide)"; \
+			echo "    curl -fsSL https://raw.githubusercontent.com/taurzon5/Nyaanchiver/master/install-lxc.sh | bash -s -- --qbittorrent"; \
+			echo ""; \
+			echo "By hand, in this extracted folder:"; \
+			echo ""; \
+			echo "- \`make install-user\`: binaries in ~/.local/bin, a systemd user service, the updater and a desktop"; \
+			echo "  entry. No sudo."; \
+			echo "- \`sudo make install-system\`: for a machine with no desktop and no logged-in user (a headless"; \
+			echo "  server, an LXC container). Binaries in /usr/local/bin, a system service started at boot and"; \
+			echo "  running as its own user (nyaanchiver, created when missing; \`SERVICE_USER=<name>\` picks another),"; \
+			echo "  and the updater. No desktop entry."; \
+			echo "- \`sudo make install-global\`: binaries in /usr/local/bin, a systemd user service for the user who"; \
+			echo "  ran sudo, and a desktop entry. No updater: to update, run it again from a newer release zip."; \
+			echo ""; \
+			echo "Each one installs nyaanchiver-daemon (the daemon, with the web UI built in) and nyaanchiver (the"; \
+			echo "CLI), and starts the daemon. The app downloads through your own qBittorrent 5.0 or later, which"; \
+			echo "none of them installs."; \
+			echo ""; \
+			echo "## Updating"; \
+			echo ""; \
+			echo "\`install-user\` and \`install-system\` set up the built-in updater: the systemd units"; \
+			echo "nyaanchiver-update.path and nyaanchiver-update.service, and the nyaanchiver-update runner. The web"; \
+			echo "UI has Update now (the CLI: \`nyaanchiver update install\`): it hands them a release, and they run"; \
+			echo "the install.sh of that release in the same mode, as root for a system install."; \
 			echo ""; \
 			echo "## Usage"; \
 			echo ""; \
-			echo "After installation, the daemon will start automatically. You can:"; \
-			echo ""; \
-			echo "- Access the web UI at http://localhost:8091"; \
-			echo "- Use the CLI: \`nyaanchiver status\`"; \
-			echo "- Manage the service: \`systemctl --user status nyaanchiver\`"; \
+			echo "- Web UI: http://localhost:8091 (a system install: http://<its address>:8091 from another computer)"; \
+			echo "- CLI: \`nyaanchiver status\`"; \
+			echo "- Service: \`systemctl --user status nyaanchiver\`, or \`systemctl status nyaanchiver\` for a system"; \
+			echo "  install"; \
 			echo ""; \
 			echo "## Uninstallation"; \
 			echo ""; \
-			echo "Run \`make uninstall-user\` or \`sudo make uninstall-global\` in the installation directory."; \
+			echo "Run the counterpart of the install in this folder: \`make uninstall-user\`,"; \
+			echo "\`sudo make uninstall-global\` or \`sudo make uninstall-system\`. The data folder (.nyaanchiver in the"; \
+			echo "home of the user the app runs as) stays, and uninstall-system keeps that user too. In an LXC"; \
+			echo "container, uninstall-lxc.sh does it."; \
+			echo ""; \
+			echo "More: https://github.com/taurzon5/Nyaanchiver"; \
 		} > $$PACKAGE_DIR/$$PACKAGE_NAME/README.md || exit 1; \
 		cd $$PACKAGE_DIR && \
 		zip -r $$PACKAGES_DIR_ABS/$$PACKAGE_NAME.zip $$PACKAGE_NAME > /dev/null || exit 1; \

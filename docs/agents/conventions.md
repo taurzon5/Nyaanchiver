@@ -213,6 +213,9 @@ key); no new command.
 2. Set default in `DefaultConfig()` if needed
 3. Add validation in `handleUpdateConfig()` in `endpoint_config.go` if needed
 4. Update `docs/agents/config.md`
-5. Update frontend config form (`src/internal/frontend/src/routes/Config.svelte`)
+5. Update frontend config form (`src/internal/frontend/src/routes/Config.svelte`): the input, and
+   the field in `CONFIG_DEFAULTS` with `DefaultConfig()`'s value. A loaded config without the field
+   takes it from there before the unsaved-changes snapshot, or its input would fill it in and the
+   page would read as edited
 6. CLI: no new command. `config set` already accepts every JSON key; `config get` lists them
 7. Run tests: `go test ./...`

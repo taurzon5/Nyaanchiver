@@ -4,7 +4,6 @@
   // AppShell decides that in JS (matchMedia), not via `hidden md:flex` classes, so the mobile
   // NavTabBar/MoreMenu never coexist in the DOM (would duplicate ids, e.g. #theme-select).
   import { onMount } from 'svelte'
-  import { getStatus } from '../../lib/api/client.js'
   import {
     isMoreMenuActive,
     isNavItemActive,
@@ -16,6 +15,7 @@
   } from '../../lib/navItems.js'
   import * as m from '../../lib/i18n/messages.js'
   import { activeTorrentCount } from '../../lib/stores/activeTorrents.js'
+  import { appVersion, loadAppVersion } from '../../lib/stores/appVersion.js'
   import { heldReviewCount } from '../../lib/stores/heldReviews.js'
   import { locale } from '../../lib/stores/locale.js'
   import { theme, THEMES, type Theme } from '../../lib/stores/theme.js'
@@ -26,8 +26,6 @@
   export let currentPath = ''
 
   let moreOpen = false
-  let appVersion = ''
-  let latestVersion = ''
 
   $: T = $locale && {
     themeLabel: m.theme_label(),
@@ -44,16 +42,7 @@
     secondaryItems: secondaryNavItems.map((item) => ({ ...item, label: item.label() })),
   }
 
-  onMount(async () => {
-    try {
-      // Silent: with the daemon down the banner already says so, and a toast on top repeats it.
-      const status = await getStatus({ silent: true })
-      appVersion = status.version
-      latestVersion = status.latest_version ?? ''
-    } catch {
-      // ignore — version is best-effort, same as the old Layout.svelte
-    }
-  })
+  onMount(loadAppVersion)
 
   $: wsTooltip = T
     ? $wsConnectionState === 'connected'
@@ -180,9 +169,9 @@
       ></span>
     </div>
 
-    {#if appVersion}
-      <span class="text-[11px] text-subtle">v{appVersion}</span>
-      <UpdateBadge version={latestVersion} />
+    {#if $appVersion.version}
+      <span class="text-[11px] text-subtle">v{$appVersion.version}</span>
+      <UpdateBadge version={$appVersion.latest} />
     {/if}
 
     {#if T}

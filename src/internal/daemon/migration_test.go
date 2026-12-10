@@ -17,12 +17,12 @@ import (
 )
 
 // animeIDMigrationFM holds episodes and settings in memory so the test can see what the
-// migration rewrote.
+// migration rewrote. The settings are the embedded mock's map, so LoadAllAnimeSettings,
+// LoadAnimeSettings and UpdateAnimeSettings all read and write the one RekeyAnimeIDs rewrites.
 type animeIDMigrationFM struct {
 	mockFileManagerForEpisodes
 	configs  *files.Config
 	episodes []files.EpisodeStruct
-	settings map[int]files.AnimeSettings
 	// saveConfigErr fails every SaveConfigs, as a full disk or a read-only config.json would.
 	saveConfigErr error
 }
@@ -63,9 +63,6 @@ func (m *animeIDMigrationFM) DropMigrationCopies(mediaByEntry map[int]int) (int,
 	m.mediaIDsMarked = true
 	return dropped, nil
 }
-func (m *animeIDMigrationFM) LoadAllAnimeSettings() (map[int]files.AnimeSettings, error) {
-	return m.settings, nil
-}
 
 // mockEntryToMedia answers the entry->media query with the given map. A missing entry
 // becomes 404, which is what AniList returns for an entry the user deleted.
@@ -102,7 +99,9 @@ func TestMigrateAnimeIDsToMedia_RewritesEpisodesAndSettings(t *testing.T) {
 			{EpisodeNumber: 1, AnimeID: 583631757},
 			{EpisodeNumber: 2, AnimeID: 488911345},
 		},
-		settings: map[int]files.AnimeSettings{583631757: {Progress: 42}},
+		mockFileManagerForEpisodes: mockFileManagerForEpisodes{
+			settings: map[int]files.AnimeSettings{583631757: {Progress: 42}},
+		},
 	}
 
 	if err := MigrateAnimeIDsToMedia(fm); err != nil {

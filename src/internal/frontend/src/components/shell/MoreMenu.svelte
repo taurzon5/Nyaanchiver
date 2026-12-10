@@ -7,9 +7,9 @@
   //
   // Local and simple implementation (close on backdrop + Escape) because the generic menu
   // primitive is Phase 2 (`components/ui/ActionMenu`) — not this scope.
-  import { getStatus } from '../../lib/api/client.js'
   import { isNavItemActive, libraryNavItems, moreMenuItems } from '../../lib/navItems.js'
   import * as m from '../../lib/i18n/messages.js'
+  import { appVersion, loadAppVersion } from '../../lib/stores/appVersion.js'
   import { locale } from '../../lib/stores/locale.js'
   import { theme, THEMES, type Theme } from '../../lib/stores/theme.js'
   import { wsConnectionState } from '../../lib/stores/wsState.js'
@@ -21,9 +21,6 @@
   export let anchorClass = ''
   /** Only true on the mobile tab bar: there the menu also hosts theme/WS/version. */
   export let showFooterControls = false
-
-  let appVersion = ''
-  let latestVersion = ''
 
   $: T = $locale && {
     themeLabel: m.theme_label(),
@@ -52,17 +49,8 @@
           : T.wsDisconnected
     : ''
 
-  // Silent: with the daemon down the banner already says so, and a toast on top repeats it.
-  $: if (open && showFooterControls && !appVersion) {
-    getStatus({ silent: true })
-      .then((status) => {
-        appVersion = status.version
-        latestVersion = status.latest_version ?? ''
-        })
-      .catch(() => {
-        // ignore — version is best-effort, same as the old Layout.svelte
-      })
-  }
+  // Read when the menu opens, until it is known; NavRail shares the read.
+  $: if (open && showFooterControls) loadAppVersion()
 
 
   function close() {
@@ -121,9 +109,9 @@
           ></span>
         </div>
 
-        {#if appVersion}
-          <span class="text-[11px] text-subtle">v{appVersion}</span>
-          <UpdateBadge version={latestVersion} />
+        {#if $appVersion.version}
+          <span class="text-[11px] text-subtle">v{$appVersion.version}</span>
+          <UpdateBadge version={$appVersion.latest} />
         {/if}
       </div>
 

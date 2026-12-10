@@ -275,7 +275,10 @@
   const ALL_STATUSES = ["CURRENT", "REPEATING", "PLANNING", "PAUSED", "DROPPED", "COMPLETED"];
   const ALL_MEDIA_STATUSES = ["RELEASING", "FINISHED", "CANCELLED", "HIATUS"];
 
-  let config: Config = {
+  // The form's starting values, files.DefaultConfig's but for the library path, the known groups and
+  // the priorities, which start empty. A field the loaded config lacks takes its value from here
+  // (loadConfig).
+  const CONFIG_DEFAULTS: Config = {
     anilist_usernames: [],
     mal_usernames: [],
     completed_anime_path: "",
@@ -369,6 +372,7 @@
     browser_lan_port: 6901,
     browser_quality: "high",
   };
+  let config: Config = structuredClone(CONFIG_DEFAULTS);
 
   // The Shoko group: the sign-in (the password is sent once and kept nowhere, not even here once
   // sent) and what the last sync read.
@@ -686,10 +690,14 @@
       if (!Array.isArray(config.shoko_path_map)) config.shoko_path_map = [];
       if (!Array.isArray(config.download_custom_lists)) config.download_custom_lists = [];
       if (!Array.isArray(config.notifications.webhooks)) config.notifications.webhooks = [];
-      // The select's binding fills an absent channel with its first option once General opens:
-      // done here, before the snapshot, it isn't an edit nobody made (decisions/129).
-      config.update_channel = config.update_channel ?? "";
-      config.auto_update = config.auto_update ?? false;
+      // A field the config lacks would be filled in by its input once its group opens (a Toggle
+      // with false, an Input with "", a select with its first option), an edit nobody made
+      // (decisions/129). Filled here with the default, before the snapshot, it isn't one. GET
+      // /config carries every field: this is for a config that doesn't, such as a test's.
+      const filled = config as unknown as Record<string, unknown>;
+      for (const [key, value] of Object.entries(CONFIG_DEFAULTS)) {
+        if (filled[key] === undefined) filled[key] = structuredClone(value);
+      }
       findLibraryRow();
       // Before the snapshot: the row may carry the path with a trailing slash the field didn't have,
       // and copying it later would read as an edit nobody made (decisions/129).

@@ -98,21 +98,13 @@ describe('Config — download folders (decisions/154)', () => {
   })
 })
 
-// What GET /config always carries; missing, the page fills them in and reads as unsaved before any edit.
-const complete = {
-  auto_delete_downloads: false, check_for_updates: false, keep_found_files: true, rename_files_for_jellyfin: false, recent_shelf_days: 3,
-  keep_removed_release_cards: true, shoko_enabled: false, shoko_url: '', shoko_api_key: '',
-  delete_watched_episodes: true,
-  shoko_refresh_hours: 24, shoko_watch: true, shoko_full_resync_days: 30, shoko_full_packs: true,
-}
-
 describe('Config — the library among the download folders', () => {
   beforeEach(() => {
     vi.mocked(client.updateConfig).mockReset().mockResolvedValue({ message: 'ok' } as never)
   })
 
   it('carries the library path on its row: no second field, and editing the row moves the library', async () => {
-    vi.mocked(client.getConfig).mockResolvedValue({ ...structuredClone(saved), ...complete, download_roots: [
+    vi.mocked(client.getConfig).mockResolvedValue({ ...structuredClone(saved), download_roots: [
       { name: 'ssd', path: '/mnt/ssd/anime' }, { name: 'library', path: '/mnt/anime/' },
     ] } as never)
     render(Config)
