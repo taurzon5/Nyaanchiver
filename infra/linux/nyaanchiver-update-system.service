@@ -1,0 +1,18 @@
+# The built-in updater for a system install (`make install-system`, install.sh --system), installed
+# as nyaanchiver-update.service and started by nyaanchiver-update.path only, never at boot or by
+# hand (decisions/280). It runs as root: it installs the release the app asked for with that
+# release's own install.sh --system. It reads and removes the request as @USER@, and writes its
+# result only into /var/lib/nyaanchiver-update, which root owns (decisions/281). The zip's Makefile
+# fills in the user, the paths and the binaries' folder.
+[Unit]
+Description=Nyaanchiver: install the release the app asked for
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart="@BINDIR@/nyaanchiver-update" --mode system --service-user "@USER@" --request "@REQUEST@" --result "@RESULT@" --daemon "@BINDIR@/nyaanchiver-daemon"
+Environment=HOME=/root
+PrivateTmp=true
+# apt and the in-app browser's parts can take a while on a slow line.
+TimeoutStartSec=30min

@@ -211,7 +211,8 @@ isn't there: the app; the in-app browser's parts, once they are installed; and t
 `--qbittorrent` set up, its package only (`apt-get install --only-upgrade`, restarted only when it
 changed): never its port, password or settings. It ends with one line per component: updated,
 unchanged, or not installed. `--without-browser` and `--without-qbittorrent` leave those as they
-are; `--qbittorrent` given again redoes its whole setup. `install.sh --system` does the same.
+are; `--qbittorrent` given again redoes its whole setup. `install.sh --system` does the same, and so
+does the app's own **Update now** ([Updating](#updating), below).
 
 **Library mount.** A container can't mount a host folder by itself: on the Proxmox **host**, bind
 it in first, then pass the path inside the container to `--library`:
@@ -246,6 +247,39 @@ from the host must be writable by the service user's uid inside the container; w
 unprivileged LXC container the uid is shifted (the idmap), so give the host folder to the shifted
 uid or map it, and qBittorrent must be able to write there too. Torrents are written into the
 library in place, with no hardlinks, so a network or FUSE mount works as the library.
+
+### Updating
+
+A Linux install made by `install.sh` (user or `--system`, so `install-lxc.sh` too) updates from the
+web UI: when a newer release is out, the badge next to the version opens the update dialog, and
+**Configuration → General** has the same **Update now**. It asks first, with the version and a link
+to its release notes, then shows the progress; the page reloads once the app is back on the new
+version. The first start of the new version backs up the settings, the login and the records first.
+qBittorrent's downloads go on while the app restarts. From the CLI:
+
+```bash
+nyaanchiver update                         # installed, newest on the channel, whether it can update
+nyaanchiver update install --yes           # the newest on the channel
+nyaanchiver update install --version v0.3.0 --yes
+```
+
+The app never replaces itself: it hands the release's tag to a small updater the install put next
+to it (`nyaanchiver-update.path` and `nyaanchiver-update.service`, systemd units), which runs that
+release's own `install.sh`, in the same mode, as root for a system install. That is the same as
+running the install command again: only what is installed is refreshed
+([what that covers](#headless-server-or-lxc-container)). It never installs an older version.
+
+- **Channel** (`update_channel`): automatic by default, which follows what you run: release
+  candidates when you run one (`v0.2.2-rc.1`), stable releases otherwise. Or `stable`, or
+  `pre-release`.
+- **Update automatically** (`auto_update`, off by default): install the newest release on the
+  channel as soon as the daily check finds it, never during a check. A release whose install failed
+  is not tried again on its own.
+
+An install made before the updater existed has no updater yet: run the install command once more
+(the app says which). Docker updates through its image (`docker compose pull`, then
+`docker compose up -d`), and Windows by downloading the new `.exe`; the app says so instead of
+offering **Update now**.
 
 ### In-app browser
 

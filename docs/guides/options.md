@@ -673,6 +673,42 @@ Example: Docker or your package manager already tells you about updates.
 nyaanchiver config set check_for_updates false
 ```
 
+#### Update Channel
+
+`update_channel` · default automatic (`""`)
+
+Which releases the update check (and **Update now**) follows. Automatic follows the version you run:
+release candidates (`v0.2.2-rc.1`) while you run one, stable releases otherwise. `stable` never
+offers a release candidate; `pre-release` offers the newest release, candidate or not. Changing it
+checks again at once. The app never offers an older version than the one it runs.
+
+Example: you installed a release candidate to try a fix and want to go back to stable releases once
+the fix ships.
+
+```bash
+nyaanchiver config set update_channel stable
+nyaanchiver update settings --channel auto   # the same setting, back to automatic
+```
+
+#### Update Automatically
+
+`auto_update` · default off
+
+Installs the newest release on the channel as soon as the daily check finds it, through the
+built-in updater: only on a Linux install made by `install.sh`, never while a check runs. The app
+restarts on the new version (qBittorrent's downloads go on) and backs up first. A release whose
+install failed is not tried again on its own: **Update now** retries it.
+
+Example: the app runs unattended in an LXC container on a home server.
+
+```bash
+nyaanchiver update settings --auto-update=true
+```
+
+The **Update now** button (Configuration → General, and the update badge's dialog) and
+`nyaanchiver update install` install a release by hand; `nyaanchiver update` says whether this
+install can, and what to do when it can't.
+
 #### Keep Cards of Removed Torrents
 
 `keep_removed_release_cards` · default on
@@ -1424,7 +1460,7 @@ Read by the app itself, inside or outside Docker:
 | `ENVIRONMENT` | `dev` | `dev` writes readable console logs; any other value writes JSON logs |
 | `NYAA_URL` | `https://nyaa.si` | another Nyaa address, such as a mirror |
 | `ANILIST_API_URL` | `https://graphql.anilist.co` | another AniList API address |
-| `GITHUB_API_URL` | `https://api.github.com` | where the update check asks for the latest release |
+| `GITHUB_API_URL` | `https://api.github.com` | where the update check asks for the latest release, or the release list on the pre-release channel |
 | `NYAANCHIVER_API_ENDPOINT` | `http://localhost:8091` | the CLI's daemon address (same as `--endpoint`) |
 
 Example: the app should listen on port 9000.

@@ -7,6 +7,7 @@ import (
 	"github.com/taurzon5/Nyaanchiver/src/internal/daemon"
 	"github.com/taurzon5/Nyaanchiver/src/internal/files"
 	"github.com/taurzon5/Nyaanchiver/src/internal/logger"
+	"github.com/taurzon5/Nyaanchiver/src/internal/updates"
 	"io"
 	"net/http"
 	"net/url"
@@ -240,6 +241,11 @@ func handleUpdateConfig(server *Server) http.HandlerFunc {
 		}
 
 		keepBookSettings(&config, previous, sent)
+		keepUpdateSettings(&config, previous, sent)
+		if !updates.ValidChannel(config.UpdateChannel) {
+			JSONError(w, http.StatusBadRequest, "VALIDATION_ERROR", `update_channel must be "" (automatic), "stable" or "pre-release"`)
+			return
+		}
 		if err := validateBackupSettings(&config, sent); err != nil {
 			JSONError(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
 			return
@@ -324,6 +330,7 @@ func handleUpdateConfig(server *Server) http.HandlerFunc {
 			return
 		}
 		server.State.Shoko().ConfigChanged()
+		recheckUpdatesIfChanged(previous, &config)
 
 		// Apply the limit immediately: without this, lowering concurrent downloads would
 		// only take effect on the next check pass (10 min by default), which reads as
@@ -425,26 +432,27 @@ func readPartBody(w http.ResponseWriter, r *http.Request) ([]byte, bool) {
 
 // savePart reads the saved config, lets change write one part of it (or refuse with a validation
 // message), and saves it, under the same lock as PUT /config so neither drops the other's write.
-// It runs none of PUT /config's checks on purpose (decisions/161).
-func savePart(server *Server, w http.ResponseWriter, done string, change func(*files.Config) string) {
+// It runs none of PUT /config's checks on purpose (decisions/161). It reports whether it saved.
+func savePart(server *Server, w http.ResponseWriter, done string, change func(*files.Config) string) bool {
 	server.configMu.Lock()
 	defer server.configMu.Unlock()
 	config, err := server.FileManager.LoadConfigs()
 	if err != nil {
 		JSONInternalError(w, err)
-		return
+		return false
 	}
 	if msg := change(config); msg != "" {
 		JSONError(w, http.StatusBadRequest, "VALIDATION_ERROR", msg)
-		return
+		return false
 	}
 	if err := server.FileManager.SaveConfigs(config); err != nil {
 		logger.Logger.Error().Err(err).Msg("Failed to save configs")
 		JSONInternalError(w, err)
-		return
+		return false
 	}
 	server.State.Shoko().ConfigChanged()
 	JSONSuccess(w, http.StatusOK, map[string]string{"message": done})
+	return true
 }
 
 // validateShoko, while Shoko is on: signed in (the sign-in sets shoko_url and shoko_api_key; POST
@@ -505,6 +513,32 @@ func validateShokoPathMap(maps []files.ShokoPathMapping) string {
 
 // keepBookSettings keeps the saved books settings the body doesn't carry: a page older than them
 // would otherwise save each as false, 0 or empty, books off among them (decisions/232).
+// keepUpdateSettings keeps the saved update_channel and auto_update when the body leaves them out (a
+// tab older than the settings), as keepBookSettings does: otherwise such a save would put the channel
+// back to automatic and turn auto-update off.
+func keepUpdateSettings(config, previous *files.Config, sent map[string]json.RawMessage) {
+	if sent == nil {
+		return
+	}
+	if _, ok := sent["update_channel"]; !ok {
+		config.UpdateChannel = previous.UpdateChannel
+	}
+	if _, ok := sent["auto_update"]; !ok {
+		config.AutoUpdate = previous.AutoUpdate
+	}
+}
+
+// recheckUpdatesIfChanged checks for updates at once when the channel changed or the check was
+// turned back on, so the badge and GET /update follow the new setting without waiting a day.
+func recheckUpdatesIfChanged(previous, saved *files.Config) {
+	if previous == nil {
+		return
+	}
+	if previous.UpdateChannel != saved.UpdateChannel || (!previous.CheckForUpdates && saved.CheckForUpdates) {
+		updates.Recheck()
+	}
+}
+
 func keepBookSettings(config, previous *files.Config, sent map[string]json.RawMessage) {
 	if sent == nil {
 		return

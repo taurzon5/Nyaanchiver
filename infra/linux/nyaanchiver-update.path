@@ -1,0 +1,13 @@
+# The built-in updater's trigger (decisions/280): the daemon writes a release tag into its data
+# folder's update-request, and this starts nyaanchiver-update.service, which installs that release.
+# The zip's Makefile fills in the request's path and the target: install-system installs it as a
+# system unit, install-user as a user unit.
+[Unit]
+Description=Nyaanchiver: watch for an update the app asked for
+
+[Path]
+PathExists=@REQUEST@
+Unit=nyaanchiver-update.service
+
+[Install]
+WantedBy=@WANTEDBY@

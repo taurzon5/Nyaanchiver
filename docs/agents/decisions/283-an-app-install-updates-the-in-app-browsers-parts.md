@@ -16,9 +16,10 @@ doesn't pass `--with-browser`, and with `--qbittorrent` it tells `install.sh`
 
 **Why it's right:** the user asked on 2026-12-09, "when updating, auto check browser and update it",
 then set the rule: an update refreshes only the components that are installed, and installs nothing
-that isn't there unless its option is given. The built-in updater runs `install.sh` of the new tag,
-so an update that skipped them would
-leave Firefox ESR without its security fixes and KasmVNC and qBittorrent on old releases for good.
+that isn't there unless its option is given. The built-in updater runs `install.sh` of the new tag
+([#280](280-the-daemon-never-replaces-its-own-binary-it-writes.md)), so an update that skipped them
+would leave Firefox ESR without its security fixes and KasmVNC and qBittorrent on old releases for
+good.
 
 - **What counts as installed.** The browser: `kasmvncserver`. No distribution ships it, so only
   `--with-browser` (or the user by hand) put it there; `firefox-esr` alone is no sign, a desktop

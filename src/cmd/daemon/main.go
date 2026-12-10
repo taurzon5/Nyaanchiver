@@ -264,7 +264,15 @@ func ensureStartupSession(manager torrents.TorrentBackend, fileManager *files.Fi
 
 func main() {
 	debugAnimeID := flag.Int("debug-anime", 0, "Run a one-shot debug pass for this AniList media ID and exit (no daemon, no downloads)")
+	// The updater's runner asks the installed binary its version, as root, to refuse a downgrade
+	// (decisions/281): before anything touches the data folder.
+	printVersion := flag.Bool("version", false, "Print the version and exit")
 	flag.Parse()
+
+	if *printVersion {
+		fmt.Println(version.Version)
+		return
+	}
 
 	if *debugAnimeID > 0 {
 		runDebugAnime(*debugAnimeID)
@@ -500,12 +508,25 @@ func main() {
 	// Shoko's changes as they happen, while Shoko and shoko_watch are on (decisions/148).
 	go shokoService.Watch(context.Background(), fileManager.LoadConfigs)
 
-	// GitHub's latest release, once a day, unless check_for_updates is off (asked before every
-	// check, so turning it off needs no restart). A "dev" build never asks.
-	updates.Start(context.Background(), version.Version, func() bool {
+	// The built-in updater's daemon side: the request it writes and what the runner reports
+	// (decisions/280).
+	updater := updates.NewInstaller(dataDir, version.Version)
+
+	// GitHub's newest release on update_channel, once a day, unless check_for_updates is off (asked
+	// before every check, so turning it off needs no restart). A "dev" build never asks. With
+	// auto_update on, a newer one is requested once no verification check runs (decisions/282).
+	updates.Start(context.Background(), version.Version, func() updates.CheckSettings {
 		cfg, err := fileManager.LoadConfigs()
-		return err == nil && cfg.CheckForUpdates
-	}, func(v, url string) { daemon.NotifyUpdate(fileManager, v, url) })
+		if err != nil {
+			return updates.CheckSettings{}
+		}
+		return updates.CheckSettings{Enabled: cfg.CheckForUpdates, Channel: cfg.UpdateChannel}
+	}, func(v, url string) {
+		daemon.NotifyUpdate(fileManager, v, url)
+		if cfg, err := fileManager.LoadConfigs(); err == nil && cfg.AutoUpdate {
+			updater.AutoRequest(updates.TagOf(v), func() bool { return state.GetStatus() == daemon.StatusChecking })
+		}
+	})
 
 	apiServer := api.NewServer(apiPort, state, fileManager, func(p daemon.StartLoopPayload) *daemon.LoopControl {
 		return daemon.StartLoop(p)
@@ -517,6 +538,7 @@ func main() {
 
 	apiServer.Auth = authStore
 	apiServer.Backups = backups
+	apiServer.Updater = updater
 	// The scheduled backups: every half hour it asks whether one is due (decisions/261).
 	go runBackupSchedule(context.Background(), backups, fileManager)
 

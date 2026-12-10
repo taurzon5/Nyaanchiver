@@ -13,7 +13,12 @@ How the app is installed today and what is worth adding. Ordered by return on ef
   and the library)
 - **Windows** — a standalone exe, runs in the foreground, no service and no installer
 
-None of these gives **automatic updates**. That's the main gap, not the lack of a one-liner.
+An install made by `install.sh` (user or `--system`, so `install-lxc.sh` too) updates itself from
+the web UI or `nyaanchiver update install`, and on its own with `auto_update`: the zip's Makefile
+installs a systemd path unit that runs the new release's own `install.sh`
+([decisions/280](agents/decisions/280-the-daemon-never-replaces-its-own-binary-it-writes.md)). The
+other ways (`make install-global` by hand, Windows, Docker until an image is published) still have
+no **automatic updates**.
 
 ## 1. Docker image on ghcr — biggest win
 
@@ -64,9 +69,9 @@ already publishes, and runs the `Makefile` inside the zip. `--version vX.Y.Z-rc.
 exact release and `--pre-release` the newest counting pre-releases; without them it stays on the
 latest stable.
 
-Checking the `.sha256` is **not optional** — it's curl straight into bash. Still no automatic
-updates: whoever installed this way runs the script again (`install-user` stops the service,
-replaces the binaries and starts it).
+Checking the `.sha256` is **not optional** — it's curl straight into bash. Running the script
+again updates (`install-user` stops the service, replaces the binaries and starts it), and so does
+the app's built-in updater, which runs the new release's own `install.sh` the same way.
 
 ## Evaluated and discarded
 

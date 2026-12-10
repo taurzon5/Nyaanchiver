@@ -10,6 +10,7 @@ import (
 	"github.com/taurzon5/Nyaanchiver/src/internal/frontend"
 	"github.com/taurzon5/Nyaanchiver/src/internal/logger"
 	"github.com/taurzon5/Nyaanchiver/src/internal/torrents"
+	"github.com/taurzon5/Nyaanchiver/src/internal/updates"
 	"io"
 	"io/fs"
 	"net/http"
@@ -65,6 +66,9 @@ type Server struct {
 	Auth *auth.Store
 	// Backups makes and restores the backups (decisions/261); nil answers 503 BACKUPS_UNAVAILABLE.
 	Backups *backup.Manager
+	// Updater is the built-in updater's daemon side (decisions/280); nil answers 503
+	// UPDATER_UNAVAILABLE.
+	Updater *updates.Installer
 
 	mu                 sync.Mutex
 	currentLoopControl *daemon.LoopControl
@@ -130,6 +134,8 @@ func (s *Server) SetupRoutes() *http.ServeMux {
 	apiMux.HandleFunc("/api/v1/config/priorities/defaults", handlePriorityDefaults(s))
 	apiMux.HandleFunc("/api/v1/config/priorities", handleUpdatePriorities(s))
 	apiMux.HandleFunc("/api/v1/config/notifications", handleUpdateNotifications(s))
+	apiMux.HandleFunc("/api/v1/config/updates", handleUpdateSettings(s))
+	apiMux.HandleFunc("/api/v1/update", handleUpdate(s))
 	apiMux.HandleFunc("/api/v1/animes", handleAnimes(s))
 	apiMux.HandleFunc("/api/v1/animes/{id}/episodes", handleAnimeEpisodes(s))
 	apiMux.HandleFunc("/api/v1/shoko/login", handleShokoLogin(s))

@@ -36,7 +36,9 @@ src/internal/
                        viewer's file list (logfiles.go, raw) and the crash file lifecycle
   tray/              → System tray icon (fyne/systray)
   version/           → Build-time version injection via ldflags
-  updates/           → Asks GitHub for the latest release once a day (`check_for_updates`); Latest() feeds /status
+  updates/           → Asks GitHub for the newest release on the update channel once a day (`check_for_updates`);
+                       Latest() feeds /status. install.go: the built-in updater's daemon side (the request,
+                       the runner's result, where it can update)
   browser/           → The in-app browser: Firefox ESR on a KasmVNC display, started on demand, proxied
                        under /browser/vnc/, and the list its gathering add-on fills
 src/tests/
@@ -91,6 +93,8 @@ folder ([decisions/218](decisions/218-app-state-lives-in-one-sqlite-database-one
 | `crash-pending.log` | `~/.nyaanchiver/` | The previous run's crash, promoted from `crash.log` at boot. Its existence is `pending_crash_at` in `/status` |
 | `crashes/` | `~/.nyaanchiver/` | Handled crashes (`crash-<yyyymmdd-hhmmss>.log`, named from the crash's mtime), newest 5 kept |
 | `browser/` | `~/.nyaanchiver/` | The in-app browser's: `profile/` (Firefox's profile — cookies, tabs, uBlock Origin and the gathering add-on in `extensions/`), `home/` (Firefox's `HOME`), `run/` (rewritten at each start: the display's Xauthority, KasmVNC's password file, the LAN certificate, `kasmvnc.log`, `firefox.log`). Deleting `profile/` signs out of every site and reinstalls uBlock Origin at the next start. The gathered list that was `gathered.json` here is the `gathered` table |
+| `update-request` | `~/.nyaanchiver/` | The tag the built-in updater is asked to install, one line, written by `Installer.Request` through a temp file. `nyaanchiver-update.path` watches it; the runner removes it before it runs, so it exists only between "Update now" and the runner ([decisions/280](decisions/280-the-daemon-never-replaces-its-own-binary-it-writes.md)) |
+| `update-result` | `~/.nyaanchiver/` (user install) or `/var/lib/nyaanchiver-update/` (system install, root's folder, [decisions/281](decisions/281-root-never-acts-as-root-where-the-service-user-can.md)) | The runner's last result: `key=value` lines (tag, status, times, exit code, message), a blank line, the output's tail. Written by the runner only, read by `GET /update` |
 | `download_root.id` | `~/.nyaanchiver/` | Id of the library the backend is bound to. Its twin is `<library>/.aad_root` (it was `<library>/.torrents/.aad_root` in hardlink mode; the first connect after the upgrade reads that one when the new one is missing, so it is no swap, and writes the new one); the pair is how a moved/trashed/replaced library is detected — see decisions/034 |
 
 **The tables of `state.db`.** Each is named after the file it imports once (the name without
@@ -186,6 +190,8 @@ Key endpoints:
 | `GET/PUT` | `/api/v1/auth/settings` | `handleAuthSettings` | `endpoint_auth.go` — `mode` (`enabled`, `disabled_for_local`) and `username`. CLI `auth mode` |
 | `GET/POST` | `/api/v1/auth/api-key` | `handleAuthAPIKey` | `endpoint_auth.go` — GET reads the key, POST makes a new one. CLI `auth api-key [--regenerate]` |
 | `GET` | `/api/v1/status` | `handleStatus` | `endpoint_status.go` — there is no `torrent_client` or `torrent_client_restart` field: qBittorrent is the only client and a change to its settings applies on the next `Ensure`, with no restart. The `disk_low` threshold lives **only** on the server. It is the add-gate for a torrent of size 0: `free - reserved` against each download root's `min_free_gb` (else `min_free_disk_gb`), low when no root takes it (`daemon.DiskLow`), so the Status banner cannot disagree with what the daemon will refuse ([decisions/093](decisions/093-the-disk-guard-has-two-triggers-and-the-size-one.md)). The AniList state is written by **any** call (a pass or a frontend poll), because they all go through `sendAnilistRequest` — decisions/065 and decisions/066. `anilist.cache_saved_at` is filled in on **read**, not when the state is written: it's not a fact about AniList, it's what the banner uses to say how old the cache on screen is. `pending_crash_at` (mtime of `crash-pending.log`, `null` when there is none) is what makes the web UI offer the report screen after a crash. `latest_version`/`latest_version_url` come from `updates.Latest()` (memory, no request on read) and drive the update badge next to the version in `NavRail`/`MoreMenu` (`UpdateBadge.svelte`), read once when the shell mounts. `incomplete_disk_total`/`incomplete_disk_free` describe the `incomplete_path` drive, only when it is set and not the library's filesystem; `disk_low` covers both drives ([decisions/145](decisions/145-with-qbittorrent-a-staged-torrent-downloads-into.md)); `disks` lists every download folder's drive (`daemon.RootDisks`, decisions/154) Each `disks` entry carries `drive`, the index of the first root on the same filesystem: the Status page shows one line per drive, each folder colored by its own `low` |
+| `GET/POST` | `/api/v1/update` | `handleUpdate` | `endpoint_update.go` — the built-in updater ([decisions/280](decisions/280-the-daemon-never-replaces-its-own-binary-it-writes.md)). GET: `current`, `latest`/`latest_url` on `channel` (the effective one; `channel_setting` is `update_channel` as saved), `auto_update`, `check_for_updates`, `can_update` and `mode` (`system`, `user`), or `why_not` (what to do instead) and `why_not_code` (`dev_build`, `docker`, `windows`, `unsupported_os`, `no_updater`), `state` (`idle`, `requested`, `running`, `done`, `failed`, from the request file and the runner's result, never memory: the daemon restarts mid-update), `requested`, `last_result` (tag, status, times, exit code, message, the output's tail). POST `{"version"}` (optional, default the newest on the channel) writes `<data folder>/update-request` and answers 202 `{state, tag, release_url}`; 409 `UPDATE_UNSUPPORTED` (with `why_not`), `NO_UPDATE_KNOWN`, `NOT_NEWER` (never a downgrade), `UPDATE_RUNNING`; 400 `INVALID_VERSION` (not `vX.Y.Z[-rc.N]`), `INVALID_JSON`; 503 `UPDATER_UNAVAILABLE` without a `Server.Updater`. CLI `update`, `update install` |
+| `PUT` | `/api/v1/config/updates` | `handleUpdateSettings` | `endpoint_update.go` — `update_channel` and `auto_update`, merged over the saved config through `savePart`, without the full save's checks ([decisions/161](decisions/161-priorities-and-notifications-save-only-their-part.md)); a changed channel checks again at once. The update dialog saves here. CLI `update settings` |
 | `GET` | `/api/v1/last-check` | `handleLastCheck` | `endpoint_last_check.go` — memory only. `problems` (should have downloaded and did not) and `limits` (the config doing what it was configured to do), and `waiting` (an offline check's `awaiting_sweep`/`awaiting_search_queue`: episodes the stored sweeps lack that nothing searched Nyaa for yet, [decisions/210](decisions/210-an-episode-the-stored-sweeps-lack-is-waiting-not.md)). When `pass_error` is set all three lists come empty, because `SetLastCheckError` clears the report (decisions/082). A manual download stays out: that path returns the error on its own HTTP response |
 | `GET/PUT` | `/api/v1/config` | `handleConfig` | `endpoint_config.go` — `GET` answers the qBittorrent password and API key as `"__saved__"`, and a `PUT` carrying it keeps the saved value ([decisions/143](decisions/143-the-qbittorrent-password-and-api-key-come-back.md)); an empty `qbittorrent_url` becomes the default before that. The `PUT` always validates the qBittorrent settings (`validateQBittorrent`) and answers no `restart_required`: nothing in the config needs a restart |
 | `GET` | `/api/v1/config/priorities/defaults` | `handlePriorityDefaults` | `endpoint_priorities.go` |
@@ -293,7 +299,9 @@ Version injected at build time via ldflags:
 ```bash
 go build -ldflags "-X github.com/taurzon5/Nyaanchiver/src/internal/version.Version=v1.2.0" ./src/cmd/daemon
 ```
-Defaults to `"dev"` if not injected.
+Defaults to `"dev"` if not injected. `nyaanchiver-daemon --version` prints it and exits before
+taking the data folder's lock: the updater's runner asks it, as root, to refuse a downgrade
+([decisions/281](decisions/281-root-never-acts-as-root-where-the-service-user-can.md)).
 
 ## Debug Mode
 
@@ -1361,19 +1369,50 @@ list. Nothing here runs at boot: the Browser page's `POST /browser/start` starts
   its magnet to the torrent picker, which adds or replaces through the usual endpoints, then marks it
   sent.
 
-### `src/internal/updates/` — update check
+### `src/internal/updates/` — update check and the built-in updater's daemon side
 
-`Start` (from `main.go`) asks `GET {GITHUB_API_URL}/repos/taurzon5/Nyaanchiver/releases/latest`
-2 min after boot and then every 24 h. A `dev` build never starts it; `check_for_updates` is read
-before **every** check, so turning it off stops the requests and clears `Latest()` without a restart.
-Every failure (network, non-200 — the 60/h unauthenticated rate limit included —, an unparsable tag)
-is a `Debug` line and another try next tick: never a pass error, never a notification. `Newer` is a
-hand-rolled X.Y.Z compare (no semver dependency); a prerelease is older than its release.
-`releases/latest` never returns a pre-release (a `vX.Y.Z-rc.N` tag), so a stable install is never
-offered one, and an install on `0.2.1-rc.1` is offered `0.2.1` once it ships but no later rc
-([decisions/221](decisions/221-a-tag-with-a-hyphen-is-a-github-pre-release-that.md)). The
-announcement is deduped by the daemon (`daemon.NotifyUpdate`, `update_announced` in
-`notification_state`), not here.
+Two halves, not to be confused: `updates.go` **checks** (asks GitHub), `install.go` **installs**
+(asks the updater the zip's Makefile installed next to the app). Neither replaces a binary.
+
+**The check.** `Start` (from `main.go`) asks GitHub 2 min after boot, then every 24 h, and at once
+after `Recheck` (a changed `update_channel`, `check_for_updates` turned back on). A `dev` build
+never starts it; `check_for_updates` and the channel are read before **every** check, so turning it
+off stops the requests and clears `Latest()` without a restart. The channel in effect is
+`EffectiveChannel`: empty follows the running version, pre-release on an rc. `stable` reads
+`releases/latest`, which never returns a pre-release, so a stable install is never offered one
+([decisions/221](decisions/221-a-tag-with-a-hyphen-is-a-github-pre-release-that.md));
+`pre-release` reads `releases?per_page=20` and takes the highest version, drafts left out
+([decisions/282](decisions/282-the-update-channel-follows-the-running-version.md)). Every failure
+(network, non-200 — the 60/h unauthenticated rate limit included —, an unparsable tag) is a `Debug`
+line and another try next tick: never a pass error, never a notification. `Newer` is a hand-rolled
+X.Y.Z compare (no semver dependency): a prerelease is older than its release and `rc.N` orders rcs;
+the runner's bash `newer` is the same rule and must stay so. The announcement is deduped by the
+daemon (`daemon.NotifyUpdate`, `update_announced` in `notification_state`), not here; `main.go`'s
+`onNewer` also hands the version to `Installer.AutoRequest` when `auto_update` is on.
+
+**The updater** ([decisions/280](decisions/280-the-daemon-never-replaces-its-own-binary-it-writes.md)).
+The flow crosses three files outside Go: the daemon writes the tag into `<data folder>/update-request`
+(`Installer.Request`, temp file + rename) → `nyaanchiver-update.path` (`PathExists=` that file)
+starts `nyaanchiver-update.service` → the runner `nyaanchiver-update` (`infra/linux/nyaanchiver-update.sh`)
+reads and removes the request, checks the tag, downloads `install.sh` **of that tag** and runs it
+with `--version <tag>` (`--system` for a system install) → `install.sh` checks the zip, runs `make`,
+which stops, replaces and restarts the daemon, then refreshes the installed components
+([decisions/283](decisions/283-an-app-install-updates-the-in-app-browsers-parts.md)) → the runner
+writes its result. System install: units in `/etc/systemd/system`, the runner as root, the result
+in `/var/lib/nyaanchiver-update/update-result` (root's folder,
+[decisions/281](decisions/281-root-never-acts-as-root-where-the-service-user-can.md)). User install:
+user units, the runner as the user, the result in `<data folder>/update-result`. `install-global`
+has none. What bites:
+- `Installer.Support` offers it only when a path unit's `PathExists=` is **this** daemon's request;
+  a container (`/.dockerenv`, `/run/.containerenv`), Windows, another OS and a `dev` build never.
+- `Status` reads files only: the daemon is restarted in the middle of an update, and the new one can
+  come up while the runner still updates the browser's parts (still `running`). A result `running`
+  for over 35 min reads as failed (the unit's timeout is 30 min).
+- The result is `key=value` lines, a blank line, then the output's tail, not JSON: the runner is
+  bash. `readResult` parses it; change both together.
+- The runner asks the installed daemon `--version` (`cmd/daemon/main.go`, before the data-folder
+  lock) to refuse a downgrade; an install from before that flag would read as unknown and refuse.
+  The installers ask the CLI's `--version` instead, which every release has.
 
 ### `src/internal/diagnostics/` — bug report
 

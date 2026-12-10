@@ -1,0 +1,11 @@
+# The built-in updater for a user install (`make install-user`, install.sh), started by
+# nyaanchiver-update.path only (decisions/280). It runs as the user and installs the release the app
+# asked for with that release's own install.sh. The zip's Makefile fills in the paths and the
+# binaries' folder.
+[Unit]
+Description=Nyaanchiver: install the release the app asked for
+
+[Service]
+Type=oneshot
+ExecStart="@BINDIR@/nyaanchiver-update" --mode user --request "@REQUEST@" --result "@RESULT@" --daemon "@BINDIR@/nyaanchiver-daemon"
+TimeoutStartSec=30min

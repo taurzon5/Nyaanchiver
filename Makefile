@@ -152,6 +152,7 @@ package-linuxamd64:
 		cp $(BUILD_DIR_linuxamd64)/nyaanchiver $$PACKAGE_DIR/$$PACKAGE_NAME/ || exit 1; \
 		cp infra/linux/nyaanchiver.service $$PACKAGE_DIR/$$PACKAGE_NAME/ || exit 1; \
 		cp infra/linux/nyaanchiver-system.service $$PACKAGE_DIR/$$PACKAGE_NAME/ || exit 1; \
+		cp infra/linux/nyaanchiver-update.sh infra/linux/nyaanchiver-update.path infra/linux/nyaanchiver-update.service infra/linux/nyaanchiver-update-system.service $$PACKAGE_DIR/$$PACKAGE_NAME/ || exit 1; \
 		cp infra/linux/Makefile $$PACKAGE_DIR/$$PACKAGE_NAME/ || exit 1; \
 		cp infra/linux/nyaanchiver.desktop $$PACKAGE_DIR/$$PACKAGE_NAME/ || exit 1; \
 		cp src/internal/tray/icon.png $$PACKAGE_DIR/$$PACKAGE_NAME/icon.png || exit 1; \
@@ -204,6 +205,7 @@ package-linuxarm64:
 		cp $(BUILD_DIR_linuxarm64)/nyaanchiver $$PACKAGE_DIR/$$PACKAGE_NAME/ || exit 1; \
 		cp infra/linux/nyaanchiver.service $$PACKAGE_DIR/$$PACKAGE_NAME/ || exit 1; \
 		cp infra/linux/nyaanchiver-system.service $$PACKAGE_DIR/$$PACKAGE_NAME/ || exit 1; \
+		cp infra/linux/nyaanchiver-update.sh infra/linux/nyaanchiver-update.path infra/linux/nyaanchiver-update.service infra/linux/nyaanchiver-update-system.service $$PACKAGE_DIR/$$PACKAGE_NAME/ || exit 1; \
 		cp infra/linux/Makefile $$PACKAGE_DIR/$$PACKAGE_NAME/ || exit 1; \
 		cp infra/linux/nyaanchiver.desktop $$PACKAGE_DIR/$$PACKAGE_NAME/ || exit 1; \
 		cp src/internal/tray/icon.png $$PACKAGE_DIR/$$PACKAGE_NAME/icon.png || exit 1; \

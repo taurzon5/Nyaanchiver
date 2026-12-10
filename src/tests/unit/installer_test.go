@@ -135,7 +135,7 @@ func (h *installerHarness) writeRelease(dir string) {
 	}
 	zw := zip.NewWriter(f)
 	for file, body := range map[string]string{
-		"Makefile":                  "install-system install-user:\n\t@echo \"make $@\" >>\"$$STUB_LOG\"\n",
+		"Makefile":                   "install-system install-user:\n\t@echo \"make $@\" >>\"$$STUB_LOG\"\n",
 		"nyaanchiver-system.service": "[Service]\n",
 	} {
 		w, err := zw.Create(name + "/" + file)
