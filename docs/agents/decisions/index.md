@@ -256,3 +256,7 @@ do not edit by hand.
 - [**#271** — An anime's found-file candidates live in the found_candidates table, written only when the list changes](271-an-animes-found-file-candidates-live-in-the-found.md)
 - [**#272** — A torrent qBittorrent took is added, even when it lists it late or the add call breaks on the way back](272-a-torrent-qbittorrent-took-is-added-even-when-it.md)
 - [**#273** — Configuration's log viewer sits outside the settings form, under the Logs group's card](273-configurations-log-viewer-sits-outside-the.md)
+- [**#274** — Start and Stop decide on whether the loop is started, never on the status](274-start-and-stop-decide-on-whether-the-loop-is.md)
+- [**#276** — A library on record that is missing stops the check, and is neither created nor a swap](276-a-library-on-record-that-is-missing-stops-the.md)
+- [**#278** — The found files' online search keeps the singles of the files' own episodes, and only its packs count toward the pagination floor](278-the-found-files-online-search-keeps-the-singles-of.md)
+- [**#279** — The found files' category walk goes on while a category's torrents match none of the files, one search slot per category](279-the-found-files-category-walk-goes-on-while-a.md)
