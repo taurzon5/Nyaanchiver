@@ -35,8 +35,11 @@ creating the folder on 2026-12-07 (#34); the check still did.
   with the `library_unwritable` pass error before it connects, reads the records, clears anything
   or downloads. Its message (`ErrLibraryMissing`) says the folder is missing, asks whether its
   drive is mounted, and says that saving the Library Folder setting again, or creating the folder,
-  brings it back. The web UI's Status banner keeps the `library_unwritable` sentence ("check that
-  its drive is mounted") and shows the message under Technical details.
+  brings it back. The web UI's Status banner keeps the `library_unwritable` code and shows the
+  message under Technical details. Its sentence, and the `check_failing` alert's
+  (`passErrorSentence`, which fell to "the check did not finish. See the log" for this code until
+  2026-12-09), say the library folder "is missing or cannot be written to" and to check that its
+  drive is mounted.
 - **The first run still creates it.** With no id on record (a fresh install, a Docker entrypoint's
   `config.json`, an upgrade from before the markers), the check creates the library as before.
 - **An explicit user action still creates it.** Saving the config (`ProbeWritable` in `PUT
