@@ -97,7 +97,9 @@ func TestSupportExplainsWhereItCannot(t *testing.T) {
 		{"macOS", func(i *Installer) { i.GOOS = "darwin" }, WhyOtherOS, "release"},
 		{"docker", func(i *Installer) { writeFile(t, i.DockerMarkers[0], "") }, WhyDocker, "docker compose pull"},
 		{"system service without updater", func(i *Installer) { writeFile(t, i.SystemServicePath, "") }, WhyNoUpdater, "sudo bash -s -- --system"},
-		{"user service without updater", func(i *Installer) { writeFile(t, i.UserServicePath, "ExecStart=/home/u/.local/bin/nyaanchiver-daemon\n") }, WhyNoUpdater, "install.sh | bash"},
+		{"user service without updater", func(i *Installer) {
+			writeFile(t, i.UserServicePath, "ExecStart=/home/u/.local/bin/nyaanchiver-daemon\n")
+		}, WhyNoUpdater, "install.sh | bash"},
 		// install-global's user unit runs /usr/local/bin's daemon: install.sh would add a second copy.
 		{"install-global", func(i *Installer) { writeFile(t, i.UserServicePath, "ExecStart=/usr/local/bin/nyaanchiver-daemon\n") }, WhyNoUpdater, "uninstall-global"},
 	}
