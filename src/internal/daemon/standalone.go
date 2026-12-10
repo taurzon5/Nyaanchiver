@@ -131,7 +131,7 @@ func DownloadStandaloneAnime(ctx context.Context, fm FileManagerInterface, backe
 		return 0, ctx.Err()
 	}
 	defer unlock()
-	if _, err := backend.Ensure(configs.CompletedAnimePath); err != nil {
+	if err := readyToAdd(configs, backend); err != nil {
 		return 0, err
 	}
 
@@ -201,7 +201,7 @@ func DownloadStandaloneAnimeWithMagnet(ctx context.Context, fm FileManagerInterf
 		return 0, ctx.Err()
 	}
 	defer unlock()
-	if _, err := backend.Ensure(configs.CompletedAnimePath); err != nil {
+	if err := readyToAdd(configs, backend); err != nil {
 		return 0, err
 	}
 	target, err := standaloneTarget(configs, mediaID)
@@ -310,6 +310,12 @@ func magnetDisplayName(magnet string) string {
 	return u.Query().Get("dn")
 }
 
+// movieMagnetRecords records a movie's or a one-episode entry's magnet: its aired episodes, or
+// episode 1 when none has aired. That fallback looks like EpisodeList's movie fallback but is wider,
+// so it is not EpisodeList: EpisodeList gives episode 1 only to a movie AniList lists no episode for
+// at all, while this one gives it whenever nothing has aired, which also covers a one-episode entry
+// that is no movie (decisions/123) and a movie whose only listed episode hasn't aired by AniList's
+// date. Pinned by TestMovieMagnetRecords_EpisodeOneWheneverNothingAired.
 func movieMagnetRecords(anime anilist.MediaList, mediaID int, title, hash string, now time.Time) []files.EpisodeStruct {
 	var nodes []anilist.AiringNode
 	for _, node := range anilist.EpisodeList(anime, 1) {

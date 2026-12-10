@@ -315,8 +315,9 @@ func TestVanishedLibraryComesBackWithoutASwap(t *testing.T) {
 	}
 }
 
-// A library on record whose path comes back as an empty folder (created by hand, or by saving the
-// Library Folder setting) is the swap, reported once the folder is there (decisions/034).
+// A library on record whose path comes back as an empty folder (created by hand, or with the folder
+// picker; a settings save no longer creates it, decisions/285) is the swap, reported once the folder
+// is there (decisions/034).
 func TestVanishedLibraryRecreatedEmptyIsASwap(t *testing.T) {
 	b, library, _ := newSwapTest(t)
 	if _, err := b.Ensure(library); err != nil {

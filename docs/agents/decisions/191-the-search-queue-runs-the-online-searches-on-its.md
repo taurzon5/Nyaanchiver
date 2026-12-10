@@ -106,3 +106,11 @@ it costs the one slot it always did.
 **Amendment (see [#287](287-a-file-that-joins-a-fresh-candidate-set-is-read.md)):** and one more
 slot per walked category when files of an episode its searches didn't ask for join it later, each
 counted like the others; never a search outside a slot.
+
+**Amendment (see [#284](284-every-path-that-adds-a-torrent-into-the-library.md)):** a search the
+library gate refuses is not "a search that couldn't run". While the library on record is missing or
+not writable, `searchQueueStep` leaves the anime and OP/ED entries due, charged nothing and
+without `queueErrorWait`, and looks again within a minute; a library that goes between that look and
+the search leaves its entry the same way (`heldForLibrary`). Book entries still run. A drive away
+for a day would otherwise push every entry back each half hour for nothing that ran. The 30-minute
+wait still holds for every other reason a search can't run.

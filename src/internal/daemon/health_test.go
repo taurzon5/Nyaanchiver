@@ -155,6 +155,33 @@ func TestTrackCheckFailing_SurvivesRestart(t *testing.T) {
 	}
 }
 
+// Every cause check_failing can fire with says what failed and what to look at, as the Status
+// banner does: the library's and the incomplete folder's fell to "the check did not finish. See the
+// log", the vaguest sentence, though both name a folder whose drive the user can mount.
+func TestPassErrorSentence_EveryFailingCauseHasItsOwn(t *testing.T) {
+	vague := passErrorSentence(PassErrUnknown)
+	seen := map[string]string{}
+	for _, code := range []string{PassErrConfig, PassErrLibraryUnwritable, PassErrIncomplete, PassErrTorrent,
+		PassErrAnilist, PassErrMAL, PassErrStorage} {
+		s := passErrorSentence(code)
+		if s == vague {
+			t.Errorf("%s: the alert says only %q", code, s)
+		}
+		if other, ok := seen[s]; ok {
+			t.Errorf("%s and %s share the sentence %q", code, other, s)
+		}
+		seen[s] = code
+	}
+	for code, want := range map[string]string{
+		PassErrLibraryUnwritable: "the library folder is missing or cannot be written to. Check that its drive is mounted",
+		PassErrIncomplete:        "the incomplete downloads folder is missing or cannot be written to. Check that its drive is mounted",
+	} {
+		if got := checkFailingItem(code, time.Now()).Text; !strings.Contains(got, want) {
+			t.Errorf("%s: check_failing = %q; want it to say %q", code, got, want)
+		}
+	}
+}
+
 // A library on record that is missing stops every check until it is back: library_missing goes out
 // on the first such check only, a restart doesn't repeat it, and a check that finds the library
 // re-arms it (decisions/276, decisions/127).
@@ -169,7 +196,7 @@ func TestTrackLibraryGone_OncePerAbsence(t *testing.T) {
 	noneReceived(t, bodies)
 
 	trackLibraryGone(cfg, true)
-	want := "Library folder is gone|/mnt/drive/Animes is missing: is its drive mounted? Checks stop until it is back. Saving the Library Folder setting again, or creating the folder, brings it back."
+	want := "Library folder is gone|/mnt/drive/Animes is missing: is its drive mounted? Checks and anime downloads stop until it is back. Creating the folder starts a new, empty library there."
 	if got := received(bodies); got != want {
 		t.Fatalf("got %q, want %q", got, want)
 	}

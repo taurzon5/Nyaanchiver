@@ -29,7 +29,7 @@ holds how). What stays here is the staging rule as a whole.
 `<incomplete_path>/<hash>/<library-relative path>` and land in the library only once finished,
 when writing straight into the library looks simpler. And the folder is never created, even though
 the app creates the folders it needs (since [#276](276-a-library-on-record-that-is-missing-stops-the.md)
-the library too is created only on a first run, at a settings save and by the folder picker: a
+the library too is created only on a first run, at a settings save that sets it ([#285](285-a-config-save-creates-the-library-only-when-it.md)) and by the folder picker: a
 library on record that is missing stops the check, as this folder does).
 
 **Why it's right:** the user's library is on a USB hard disk that is very likely SMR (shingled).

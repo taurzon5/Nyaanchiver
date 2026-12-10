@@ -174,3 +174,9 @@ what was read is kept per file: a file that joins its anime while the set is fre
 another folder, Set anime, a new scan of its own folder) is read against every candidate, and a
 walked category that never asked for its episode is searched again for it, in a slot of its own.
 "Each category once per set" holds for the walk itself.
+
+**Amendment (see [#284](284-every-path-that-adds-a-torrent-into-the-library.md)):** the found
+files' steps, the ones that cost no search included, wait while the library fails the check's gate
+(on record and missing, or not writable), even for files outside the library: an adoption writes
+records only the check follows, and the check is stopped. They run on the first look that finds the
+library back; their files' state is left as it was.

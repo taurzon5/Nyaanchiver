@@ -136,6 +136,9 @@ func handleBatchRedownloadEpisodes(server *Server) http.HandlerFunc {
 			return
 		}
 		defer unlock()
+		if !libraryReadyFor(w, server, configs, "REDOWNLOAD_FAILED") {
+			return
+		}
 
 		savedEpisodes, err := server.FileManager.LoadSavedEpisodes()
 		if err != nil {

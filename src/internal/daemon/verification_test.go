@@ -621,7 +621,7 @@ func TestAnimeVerification_MissingLibraryOnRecordStopsTheCheck(t *testing.T) {
 	if code := state.GetLastCheckErrorCode(); code != PassErrLibraryUnwritable {
 		t.Fatalf("pass error code = %q (%v); want %q", code, err, PassErrLibraryUnwritable)
 	}
-	for _, want := range []string{"is missing", "is its drive mounted?", "saving the Library Folder setting again"} {
+	for _, want := range []string{"is missing", "is its drive mounted?", "creating the folder starts a new, empty library there"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("the pass error %q does not say %q", err, want)
 		}

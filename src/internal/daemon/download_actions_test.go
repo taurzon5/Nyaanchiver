@@ -109,7 +109,7 @@ func TestAcceptHeldWaitsForARunningCheck(t *testing.T) {
 	id := holdForAcceptance(t)
 	fm := &acceptFM{settings: map[int]files.AnimeSettings{}}
 	waitsForTheCheck(t, func() error {
-		_, _, err := AcceptHeld(context.Background(), fm, torrents.NewFakeBackend(), limitsConfig(), id)
+		_, _, err := AcceptHeld(context.Background(), fm, torrents.NewFakeBackend(), libraryConfig(t), id)
 		return err
 	})
 	if len(fm.upserted) != 1 {

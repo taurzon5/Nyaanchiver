@@ -333,6 +333,9 @@ func dropOPEDEntry(id int) {
 func runQueuedOPEDSearch(p StartLoopPayload, configs *files.Config, anime anilist.MediaList, entry files.SearchQueueEntry) {
 	logger.Logger.Info().Str("anime", entry.Name).Msg("Search queue: searching Nyaa for creditless openings and endings")
 	result, err := searchOPED(p.FileManager, p.Backend, configs, anime, false)
+	if heldForLibrary(err) {
+		return
+	}
 	if err != nil {
 		logger.Logger.Warn().Err(err).Str("anime", entry.Name).Dur("retry_in", queueErrorWait).
 			Msg("Search queue: the OP/ED search could not run; it waits and the next anime goes first")
@@ -448,7 +451,7 @@ func searchOPED(fm FileManagerInterface, backend torrents.TorrentBackend, config
 	if store == nil {
 		return result, ErrOPEDUnavailable
 	}
-	if _, err := backend.Ensure(configs.CompletedAnimePath); err != nil {
+	if err := readyToAdd(configs, backend); err != nil {
 		return result, err
 	}
 	id := anime.Media.Id

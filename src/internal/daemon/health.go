@@ -126,7 +126,7 @@ func trackLibraryGone(cfg *files.Config, gone bool) {
 }
 
 func libraryGoneItem(completedPath string) notifications.Episode {
-	return notifications.Episode{Text: fmt.Sprintf("%s is missing: is its drive mounted? Checks stop until it is back. Saving the Library Folder setting again, or creating the folder, brings it back.", completedPath)}
+	return notifications.Episode{Text: fmt.Sprintf("%s is missing: is its drive mounted? Checks and anime downloads stop until it is back. Creating the folder starts a new, empty library there.", completedPath)}
 }
 
 // passErrorSentence is the cause in plain English — the same thing the frontend's passError.ts says
@@ -137,6 +137,12 @@ func passErrorSentence(code string) string {
 		return "AniList is not responding."
 	case PassErrMAL:
 		return "MyAnimeList is not responding, or the list is private or empty."
+	case PassErrLibraryUnwritable:
+		// Missing (a library on record whose drive isn't mounted, decisions/276) or not writable: the
+		// check stops on both with this code.
+		return "the library folder is missing or cannot be written to. Check that its drive is mounted and the app has permission."
+	case PassErrIncomplete:
+		return "the incomplete downloads folder is missing or cannot be written to. Check that its drive is mounted; downloads waiting for it start again on their own."
 	case PassErrTorrent:
 		return "the app could not connect to qBittorrent. Check that it is running and its address and sign-in in Settings, Torrent Client."
 	case PassErrConfig:

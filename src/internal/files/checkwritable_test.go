@@ -18,7 +18,7 @@ func TestCheckWritable_NeverCreatesALibraryOnRecord(t *testing.T) {
 	if !errors.Is(err, ErrLibraryMissing) {
 		t.Fatalf("CheckWritable = %v; want ErrLibraryMissing", err)
 	}
-	for _, want := range []string{dir, "is its drive mounted?", "saving the Library Folder setting again, or creating the folder, brings it back"} {
+	for _, want := range []string{dir, "is its drive mounted?", "creating the folder starts a new, empty library there"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("the error %q does not say %q", err, want)
 		}

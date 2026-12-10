@@ -1004,7 +1004,7 @@
   "passerror_anilist": "The last check did not run because AniList did not respond. It retries on its own next cycle.",
   "passerror_mal": "The last check did not run because MyAnimeList did not respond, or the list is private or empty. It retries on its own next cycle.",
   "passerror_setup": "The last check did not run because the library folder is not configured yet.",
-  "passerror_library_unwritable": "The last check did not run because the library folder cannot be written to. Check that its drive is mounted and the app has permission.",
+  "passerror_library_unwritable": "The last check did not run because the library folder is missing or cannot be written to. Check that its drive is mounted and the app has permission.",
   "passerror_incomplete_folder": "The last check did not run because the incomplete downloads folder is missing or cannot be written to. Check that its drive is mounted; downloads waiting for it start again on their own.",
   "passerror_torrent_backend": "The last check did not run because the app could not connect to qBittorrent. Check that it is running and that its address and sign-in in Settings → Torrent Client are right.",
   "passerror_config": "The last check did not run because the configuration could not be read.",

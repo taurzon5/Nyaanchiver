@@ -26,7 +26,7 @@ mock qBittorrent (`TEST_QBITTORRENT_URL=http://mock-qbittorrent:8080`, password 
 
 The library path written into the config is likewise not hardcoded: it comes from
 `TEST_COMPLETED_PATH`, defaulting to `~/aad-test/library` — not under `/tmp` (tmpfs). `PUT /config`
-only checks that the library is writable (`files.ProbeWritable`,
+only checks that the library is writable (`files.ProbeWritable` when the save sets it,
 [#26](026-the-hardlink-probe-runs-on-every-verification-pass.md)). Docker overrides it to
 `/app/data/aad-test/library`, inside the volume the daemon and the mock qBittorrent share; note the
 strings are interpreted by the **daemon** container (and the mock), not the test container.

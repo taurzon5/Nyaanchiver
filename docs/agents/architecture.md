@@ -150,14 +150,21 @@ Windows uses `%APPDATA%\.nyaanchiver\` for **all** the config/state files above 
   layout sits under the torrent's root. See [config.md](config.md#library-layout) and
   `internal/torrents/` below. **There is no download copy, no hardlink and no `.torrents` folder**:
   no `Config.DownloadPath()`, no hardlink probe, no `library_mode`. The library only has to be
-  writable (`files.ProbeWritable` on config save; on every pass `files.CheckWritable`, which writes
+  writable (`files.ProbeWritable` on a config save that sets it; on every pass `files.CheckWritable`, which writes
   its probe file once a day and asks `access(2)` in between, [decisions/225](decisions/225-the-app-writes-to-disk-only-what-it-needs-to-run.md)).
-  Both create a missing library, except the check once one is on record: `AnimeVerification` asks
-  the backend (`TorrentBackend.LibraryOnRecord`, `download_root.id`) and passes `create` down: the
+  `PUT /config` sets the library only with a new path or none on record (`settingLibrary`); a save
+  that leaves one on record as it is runs `CheckWritable` without creation and lets a missing one
+  through ([decisions/285](decisions/285-a-config-save-creates-the-library-only-when-it.md)).
+  `ProbeWritable` creates a missing library whenever it runs; `CheckWritable` only while none is on
+  record: `AnimeVerification` asks the backend (`TorrentBackend.LibraryOnRecord`,
+  `download_root.id`) and passes `create` down: the
   id file belongs to `torrents`, which doesn't import `files`. A library on record that is
   missing stops the check before `Ensure` (`files.ErrLibraryMissing`, pass error
   `library_unwritable`), and `trackLibraryGone` (`health.go`) sends `library_missing` once
-  ([decisions/276](decisions/276-a-library-on-record-that-is-missing-stops-the.md)).
+  ([decisions/276](decisions/276-a-library-on-record-that-is-missing-stops-the.md)). The check's
+  gate is `daemon.LibraryReady`, and every other path that adds a torrent into the library runs it
+  too: a library it refuses gets nothing added, by hand or by the search queue
+  ([decisions/284](decisions/284-every-path-that-adds-a-torrent-into-the-library.md)).
 - **Hardlink-era leftovers.** An install from the built-in client's hardlink mode may still have
   `<completed_anime_path>/.torrents` (`files.LegacyDownloadDirName`). The app never creates or
   writes it; `daemon.RetireRain` removes, once, the copies there that are a second name of a
@@ -180,6 +187,15 @@ Windows uses `%APPDATA%\.nyaanchiver\` for **all** the config/state files above 
 
 The table below is the **only** endpoint doc: there is no OpenAPI spec or `/swagger/` anymore
 (removed — they were 33% of the binary and nothing consumed the spec).
+
+**409 `LIBRARY_UNAVAILABLE`**, on every endpoint that adds a torrent into the library, while the
+library fails the check's gate (on record and missing, or not writable): Download, Redownload,
+Replace (an episode, the anime), the batch redownload, Find again (an episode, the anime), Get now,
+`POST /standalone-animes` with a magnet or `now`, the review accept, `POST /animes/{id}/op-ed` and
+`POST /torrents/redownload-missing`. The message is the gate's own (which folder, "is its drive
+mounted?"); no torrent was added and nothing deleted
+([decisions/284](decisions/284-every-path-that-adds-a-torrent-into-the-library.md)). The book
+endpoints answer 409 `NO_BOOKS_FOLDER` for a books folder that isn't there instead.
 
 Key endpoints:
 
@@ -352,6 +368,22 @@ refused by another check gets one kicked check when that check lets go (`release
 however many were refused. The book check (`BookVerification`) runs right after each anime check
 (from the loop and `POST /check`) and takes the same mutex with `TryLock`: busy, it skips that round
 ([decisions/230](decisions/230-the-book-check-runs-right-after-each-anime-check.md)).
+
+**One library gate** (`library_gate.go`,
+[decisions/284](decisions/284-every-path-that-adds-a-torrent-into-the-library.md)): `LibraryReady`
+is the check's library gate, and nothing adds a torrent into the library without it. The download
+actions call `readyToAdd` (the gate, then `Ensure`) where a bare `Ensure` used to be:
+`ManualDownload*`, `findEpisodeNow`, `FindAgainAnimeNow`, `acceptPack`, `DownloadStandaloneAnime*`,
+`searchOPED`, `searchOneAnime`; `RedownloadMissingFiles` runs the gate itself, and the API handlers
+that delete the current download first (Redownload, Replace, the batch redownload) run it before
+they delete (`libraryReadyFor`). Refused, the error is `ErrLibraryUnavailable` with the gate's own
+message, 409 `LIBRARY_UNAVAILABLE`. `searchQueueStep` runs it at each look: refused, the found
+files and the anime and OP/ED entries wait, charged nothing, logged once (`noteQueueLibrary`), and
+the book entries still run; a library gone between that look and the search leaves the entry the
+same way (`heldForLibrary` in `runQueuedSearch`/`runQueuedOPEDSearch`). It holds back new torrents
+only: one already in qBittorrent when the drive goes is not stopped. **A new path that adds a torrent into the library uses `readyToAdd`,
+never a bare `Ensure`.** Books are not gated by it: their folders have their own (`bookRootOrder`
+leaves out one that isn't there).
 
 **Found files** (`found.go`, [decisions/215](decisions/215-a-file-already-on-disk-is-tied-to-its-nyaa.md))
 run on the search queue's worker, not on the check: `searchQueueStep` calls `foundStep` first with

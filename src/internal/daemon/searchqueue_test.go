@@ -48,8 +48,11 @@ func TestSearchQueueStep_UnsavedResultWaitsInsteadOfSearchingAgain(t *testing.T)
 	}
 	failSearchQueueSaves(t, dir)
 
-	// No qBittorrent: the search can't run, and its result (wait queueErrorWait) can't be saved.
-	wait := searchQueueStep(context.Background(), StartLoopPayload{FileManager: &lifecycleFM{configs: files.DefaultConfig()}}, now)
+	// No qBittorrent: the search can't run, and its result (wait queueErrorWait) can't be saved. The
+	// library is a temp folder: the default's ~/Animes would be created by the library gate.
+	cfg := files.DefaultConfig()
+	cfg.CompletedAnimePath = t.TempDir()
+	wait := searchQueueStep(context.Background(), StartLoopPayload{FileManager: &lifecycleFM{configs: cfg}}, now)
 
 	if wait < queueErrorWait {
 		t.Errorf("the worker looks again in %v, and would run the same search again", wait)

@@ -47,7 +47,9 @@ func ensureLibrary(dir string, create bool) error {
 	}
 	if !create {
 		if _, err := os.Stat(dir); errors.Is(err, fs.ErrNotExist) {
-			return fmt.Errorf("%w: %s (is its drive mounted?); saving the Library Folder setting again, or creating the folder, brings it back", ErrLibraryMissing, dir)
+			// Not "save the setting again": a save that leaves the path as it is doesn't create a
+			// library on record (decisions/285).
+			return fmt.Errorf("%w: %s (is its drive mounted?); creating the folder starts a new, empty library there", ErrLibraryMissing, dir)
 		}
 		return nil
 	}

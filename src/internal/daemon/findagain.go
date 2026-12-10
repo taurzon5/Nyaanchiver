@@ -132,7 +132,7 @@ func GetEpisodeNow(ctx context.Context, fm FileManagerInterface, backend torrent
 }
 
 func findEpisodeNow(fm FileManagerInterface, backend torrents.TorrentBackend, configs *files.Config, animeID, episode int, how findHow) (FindAgainResult, error) {
-	if _, err := backend.Ensure(configs.CompletedAnimePath); err != nil {
+	if err := readyToAdd(configs, backend); err != nil {
 		return FindAgainResult{}, err
 	}
 	details, err := resolveAnimeDetails(fm, animeID, configs)
@@ -179,7 +179,7 @@ func FindAgainAnimeNow(ctx context.Context, fm FileManagerInterface, backend tor
 		return FindAgainResult{}, ctx.Err()
 	}
 	defer unlock()
-	if _, err := backend.Ensure(configs.CompletedAnimePath); err != nil {
+	if err := readyToAdd(configs, backend); err != nil {
 		return FindAgainResult{}, err
 	}
 	details, err := resolveAnimeDetails(fm, animeID, configs)
