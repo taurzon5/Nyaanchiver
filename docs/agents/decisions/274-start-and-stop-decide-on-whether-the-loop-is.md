@@ -9,8 +9,9 @@
 
 **What it looks like:** the Status screen reads "checking" and offers Stop; pressing it answers
 400 `ALREADY_STOPPED` and the web UI shows an error toast. Start, during the same kind of check,
-starts the loop instead of answering "already running". Both handlers ignore the status the screen
-shows.
+starts the loop instead of answering "already running". Both handlers decide on the loop, not on
+the status the screen shows. Stop reads the status only to word its answer: with a check running,
+it says the check finishes on its own. The outcome, 400 `ALREADY_STOPPED`, is the loop's alone.
 
 **Why it's right:** the status mixes two facts: whether the verification loop is started, and
 whether a check is running. A manual check (`POST /check`, `startCheck`) runs with or without the

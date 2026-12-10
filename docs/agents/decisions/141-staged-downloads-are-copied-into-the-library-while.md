@@ -28,7 +28,9 @@ holds how). What stays here is the staging rule as a whole.
 **What it looks like:** `incomplete_path` makes a torrent download into
 `<incomplete_path>/<hash>/<library-relative path>` and land in the library only once finished,
 when writing straight into the library looks simpler. And the folder is never created, even though
-every other folder the app needs is.
+the app creates the folders it needs (since [#276](276-a-library-on-record-that-is-missing-stops-the.md)
+the library too is created only on a first run, at a settings save and by the folder picker: a
+library on record that is missing stops the check, as this folder does).
 
 **Why it's right:** the user's library is on a USB hard disk that is very likely SMR (shingled).
 Downloading writes pieces in random order, and on an SMR drive that fills the drive's small fast
