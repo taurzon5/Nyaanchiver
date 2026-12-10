@@ -24,7 +24,23 @@ logger.Logger.Error().Err(err).Msg("Failed to add torrent")
 logger.Logger.Error().Err(err).Stack().Msg("Critical failure")  // .Stack() for serious errors
 ```
 
-No sentinel errors — behavior is message-driven, not `errors.Is`-driven.
+**Sentinel errors when a caller decides on the cause.** A package-level `var ErrX = errors.New(…)`
+(`errX` when only its own package branches on it) is right when some caller acts on that cause
+with `errors.Is`: the API maps it to a status and a stable error code
+(`daemon.ErrInsufficientDiskSpace` → 409 `INSUFFICIENT_DISK_SPACE` in `JSONDownloadError`), a
+check's abort cause becomes the pass error code (`errCause*` → `passErrorCode`), a check or a worker
+stops, waits or skips on it (`files.ErrLibraryMissing`, `torrents.Err*`). Wrap it with `%w` where
+the details are known, so the message still says what and where:
+
+```go
+return fmt.Errorf("%w: %s (is its drive mounted?)", ErrLibraryMissing, dir)
+```
+
+When the caller needs data and not only the cause, an error type read with `errors.As`
+(`*files.UnreadableConfigError`, its file, line and column). An error nobody branches on stays a
+plain `fmt.Errorf`: no sentinel "in case". Never decide on the message text
+(`strings.Contains(err.Error(), …)`): rewording the message would quietly change the behavior; add a
+sentinel instead.
 
 ## HTTP Handler Pattern
 
