@@ -41,8 +41,6 @@ const saved = {
   keep_removed_release_cards: true, shoko_enabled: false, shoko_url: '',
   shoko_api_key: '', shoko_refresh_hours: 24, shoko_watch: true, shoko_full_resync_days: 30, shoko_full_packs: true,
   delete_watched_episodes: true, keep_found_files: true, notifications: { webhooks: [], batch_window_seconds: 60 },
-  // The General group's other fields, so opening it reads as no edit.
-  backup_enabled: true, backup_interval_hours: 24, backup_keep: 10, backup_folder: '',
   update_channel: '', auto_update: false,
 }
 
