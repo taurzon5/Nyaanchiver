@@ -214,8 +214,8 @@ video file is listed with the anime guessed from its name or its folders' names 
 anime Shoko recognized the file as, when its series maps to one AniList anime), then matched to the
 Nyaa torrent it came from by its exact size and bytes, never by name. A matched file is **Adopted**
 where it is: its episodes are recorded and qBittorrent seeds it; nothing is moved, and the torrent's
-files you don't have are not downloaded (so packs over the size ceiling and dead torrents count too,
-and adopting one never asks first). Matching uses the search queue's budget after your
+files you don't have are not downloaded (so packs over the size ceiling, dead torrents and releases
+on the Block list count too, and adopting one never asks first). Matching uses the search queue's budget after your
 episodes' searches, one search per anime, plus one per further Nyaa category while none of the
 torrents found so far matches its files, so a big folder takes hours. A file scanned later (the
 same folder again, or another one) is checked against every torrent its anime's search found, with

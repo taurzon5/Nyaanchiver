@@ -888,6 +888,8 @@ func sweepCandidates(ml anilist.MediaList) []foundCandidate {
 // walk: the pack ceiling, the seeders floor and the anime's filters say what to download, and
 // matching files already on disk downloads nothing (decisions/269). Judged by them, a category
 // whose only releases were over the ceiling was passed over, and its packs never became candidates.
+// The release ignore list doesn't apply either: a [Raw] or [Dub] release can be the user's file
+// (decisions/288).
 //
 // episodes are the files' own episode numbers (foundFileEpisodes): the one anime search keeps the
 // single-episode releases of those, as the check's does for the episodes it wants. Only its packs
@@ -904,6 +906,7 @@ func searchFoundAnime(configs *files.Config, ml anilist.MediaList, episodes []in
 	_, queue := files.QueueOf(loadQueues(), ml.Media.Id)
 	fallback := queueFallbackFor(configs, queue, nil).anyRow()
 	fallback.sections.Categories = left
+	fallback.noIgnoreList = true
 	unanswered := false
 	fallback.unanswered = &unanswered
 	fallback.walked = &walked

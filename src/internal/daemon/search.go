@@ -443,6 +443,10 @@ type categoryFallback struct {
 	// walk goes on from the next one in a later slot when nothing it brought matched a file
 	// (decisions/279).
 	walked *[]string
+	// noIgnoreList keeps the releases the ignore list drops, in every category: the found files'
+	// search, whose hashes decide and which downloads nothing (decisions/288). The check, the
+	// pickers and the debug run never set it.
+	noIgnoreList bool
 }
 
 // countsRow is what counts toward the floor and as found: the rows the anime's filters accept
@@ -464,6 +468,9 @@ func (f categoryFallback) scopes() []nyaa.Scope {
 		}
 		if counts != nil {
 			scopes[i] = scopes[i].WithCounts(counts)
+		}
+		if f.noIgnoreList {
+			scopes[i] = scopes[i].WithoutIgnoreList()
 		}
 	}
 	return scopes

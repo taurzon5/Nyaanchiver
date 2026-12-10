@@ -112,7 +112,21 @@ type Scope struct {
 	// filters accept it (decisions/200). A row it refuses is still returned. Behind a pointer so a
 	// Scope stays comparable.
 	counts *func(TorrentResult) bool
+	// noIgnoreList, when set, keeps the rows the ignore list drops (WithoutIgnoreList).
+	noIgnoreList bool
 }
+
+// WithoutIgnoreList is the scope whose search keeps the releases the ignore list drops: the found
+// files' search, which only reads which torrents hold the user's files and downloads nothing
+// (decisions/288). Every other search keeps the list.
+func (sc Scope) WithoutIgnoreList() Scope {
+	sc.noIgnoreList = true
+	return sc
+}
+
+// ignores reports whether the scope's search drops a release by name: the ignore list
+// (ShouldIgnore), unless the scope is WithoutIgnoreList.
+func (sc Scope) ignores(name string) bool { return !sc.noIgnoreList && ShouldIgnore(name) }
 
 // WithCounts is the scope whose pagination floor counts only the rows counts accepts.
 func (sc Scope) WithCounts(counts func(TorrentResult) bool) Scope {

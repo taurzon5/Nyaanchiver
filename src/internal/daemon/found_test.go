@@ -411,6 +411,52 @@ func TestSearchFoundAnime_PacksOverTheCeilingAreCandidates(t *testing.T) {
 	}
 }
 
+// The found files' search skips the release ignore list, as it skips the other download limits: a
+// file from a release tagged [Raw] or [Dub] (both on the default list) can be one of the user's, and
+// its hashes decide. The check's own search still drops them (decisions/288).
+func TestSearchFoundAnime_ReleasesOnTheIgnoreListAreCandidates(t *testing.T) {
+	t.Cleanup(nyaa.SetRequestDelay(0))
+	t.Cleanup(nyaa.SetPriorities(nyaa.DefaultPriorities()))
+	serveFoundNyaa(t, func(code, page string) []string {
+		if code != "1_4" || page != "" {
+			return nil
+		}
+		return []string{
+			previewListingRow(901, "[Raw] Sousou no Frieren (01-28) [1080p]", "30.0 GiB", "2", "0"),
+			previewListingRow(902, "[Grp] Sousou no Frieren (01-28) [Dub] [1080p]", "20.0 GiB", "2", "0"),
+			previewListingRow(911, "[Raw] Kimi no Na wa. (2016) [1080p]", "4.0 GiB", "2", "0"),
+		}
+	}, nil)
+	c := files.DefaultConfig()
+	c.NyaaSections = englishAndRaw
+	ids := func(cands []foundCandidate) map[int]bool {
+		out := map[int]bool{}
+		for _, cand := range cands {
+			out[cand.nyaaID] = true
+		}
+		return out
+	}
+
+	anime := foundAnime(1, "Sousou no Frieren", 28)
+	got, _, answered := searchFoundAnime(c, anime, nil, foundCategoriesLeft(c, 1, nil))
+	if !answered {
+		t.Fatal("Nyaa answered every category")
+	}
+	if found := ids(got); !found[901] || !found[902] {
+		t.Errorf("candidates %+v, want the [Raw] pack (901) and the [Dub] one (902)", got)
+	}
+	movie := anilist.MediaList{Media: anilist.Media{Id: 2, Title: anilist.Title{Romaji: strp("Kimi no Na wa.")},
+		Format: anilist.MediaFormatMovie}}
+	if got, _, _ := searchFoundAnime(c, movie, nil, foundCategoriesLeft(c, 2, nil)); !ids(got)[911] {
+		t.Errorf("movie candidates %+v, want the [Raw] movie (911)", got)
+	}
+
+	_, queue := files.QueueOf(loadQueues(), 1)
+	if checked := defaultNyaaSearcher(queueFallbackFor(c, queue, nil)).searchAnime(anime.Media, nil); len(checked) != 0 {
+		t.Errorf("the check's search kept releases the ignore list drops: %+v", checked)
+	}
+}
+
 // serveFoundNyaa answers Nyaa's search pages with listing's rows for the page's category code and
 // page ("" for page 1), and its /download/<id>.torrent with metafiles (404 for any other id). It
 // returns every URL asked, in order.

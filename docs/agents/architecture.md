@@ -361,7 +361,9 @@ then spends it (`spendSearchSlot`). A Nyaa request of theirs that gets no answer
 file, or a category of the online search) stops the found files for `queueErrorWait`
 (`foundNyaaDownUntil`, in memory) and marks nothing unmatched. The online search
 (`searchFoundAnime`) is not the pass's search: no pack ceiling, seeders floor or anime filter
-decides which category's releases come back ([decisions/269](decisions/269-the-found-files-search-ignores-the-download-limits.md)).
+decides which category's releases come back ([decisions/269](decisions/269-the-found-files-search-ignores-the-download-limits.md)),
+and its scopes keep what the ignore list drops (`categoryFallback.noIgnoreList` →
+`Scope.WithoutIgnoreList`, [decisions/288](decisions/288-the-found-files-online-search-skips-the-release.md)).
 It is the anime search (`searchAnime`) asked for the episodes the unmatched files' names give
 (`foundFileEpisodes`), so their singles come back beside the packs. `categoryFallback.packsOnly`
 counts only the packs, toward the pagination floor and as found for the category walk, so the
@@ -1056,7 +1058,10 @@ criterion (`ReleaseLanguage`: dual, en, ja) is added to a ranking stored before 
 `UpgradeLanguage`, which runs only on stored data (`LoadConfigs`, `QueueStore.loadLocked`), never
 in `UnmarshalJSON`: there it would undo every PUT that unticks it
 ([decisions/233](decisions/233-the-audio-language-ranks-first-in-every-family.md)). The ignore
-list is only ever the active one (`ShouldIgnore`, inside the scrape). `SetPriorities` and
+list is only ever the active one (`ShouldIgnore`, inside the scrape: through `Scope.ignores` in
+the three scope scrapers, where a scope `WithoutIgnoreList`, only the found files' online search's,
+skips it, [decisions/288](decisions/288-the-found-files-online-search-skips-the-release.md); directly
+in `ScrapNyaaForOPED`, which takes no scope). `SetPriorities` and
 `SetMaxSearchPages`/`SetMaxBatchTorrentSizeGB` use the same atomic+restore pattern, pushed by
 `files.LoadConfigs` on every successful load.
 

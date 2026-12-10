@@ -485,8 +485,9 @@ file left over says which categories were searched. A
 torrent matches a file only when one of its files has **exactly** the file's size and the same
 bytes (pieces hashed against its `.torrent` file); names never decide. A matched torrent is
 adopted: its episodes are recorded and qBittorrent seeds it from the files, nothing moved. Files of
-the torrent you don't have are not downloaded, so packs over `max_batch_torrent_size_gb` and dead
-torrents are matched too, and adopting one never asks first. `keep_found_files` (on by default) keeps the app
+the torrent you don't have are not downloaded, so packs over `max_batch_torrent_size_gb`, dead
+torrents and releases on the ignore list (`[Raw]`, `[Dub]`…) are matched too, and adopting one never
+asks first. `keep_found_files` (on by default) keeps the app
 from ever deleting adopted files; off, they follow the usual delete rules.
 
 A file whose anime wasn't guessed (`no_anime`) needs `anime`; one no torrent matched

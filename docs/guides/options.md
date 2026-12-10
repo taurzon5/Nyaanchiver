@@ -1015,7 +1015,7 @@ Under **Every release** the page shows the shared lists:
 |---|---|---|
 | **Resolutions** (`resolutions`) | `1080p`, `720p`, `1440p`, `2160p`, `480p` | step 2, for every release (`4k` reads as `2160p`) |
 | **Source families** (`families`) | BD, WEB, DVD & TV | step 3 |
-| **Block list** (`ignore_list`) | `[dub]`, `[raw]`, `[hardcoded]`, `[hc]`, `re-encode` | a release whose name contains one is dropped, never ranked |
+| **Block list** (`ignore_list`) | `[dub]`, `[raw]`, `[hardcoded]`, `[hc]`, `re-encode` | a release whose name contains one is dropped, never ranked; Found files still match files on disk to it, since that downloads nothing |
 
 Under **Family rankings**, the BD, WEB and DVD & TV buttons pick whose own lists show:
 
