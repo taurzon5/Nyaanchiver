@@ -30,7 +30,10 @@ library paths cleared, and the downloads filling the system disk. #276 had accep
   settings can't fix, and the user must be able to change settings meanwhile (the qBittorrent
   address, a webhook, the books folders). The check already stops on it and told them once
   (`library_missing`); refusing every save on top of that would lock the whole Configuration page
-  until the drive is back. The save goes through and the library stays missing.
+  until the drive is back. The save goes through and the library stays missing. When the library
+  is one of the Download Folders (its row, #154), that row follows the same rule
+  (`validateDownloadRoots`' `libraryKept`): checked without being created, and missing it refuses
+  nothing; the other rows keep theirs (an existing folder).
 - **A library that is there but can't be written to still refuses the save**: a folder that is
   mounted but read-only, or whose permissions changed, is a fault the user fixes in place, and it
   is the save's job to say so. Through `CheckWritable` the save asks `access(2)` between real probes

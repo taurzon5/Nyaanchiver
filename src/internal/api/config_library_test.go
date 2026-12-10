@@ -60,6 +60,26 @@ func TestUpdateConfig_CreatesTheLibraryOnlyWhenSettingIt(t *testing.T) {
 			t.Fatalf("want 400 for a library it can't write to, got %d: %s", w.Code, w.Body.String())
 		}
 	})
+	t.Run("unchanged library on record, missing, and one of the download folders", func(t *testing.T) {
+		library := filepath.Join(t.TempDir(), "Animes")
+		other := t.TempDir()
+		previous := saved(library)
+		previous.DownloadRoots = []files.DownloadRoot{{Name: "library", Path: library}, {Name: "usb", Path: other}}
+		fm := &mockFileManager{configs: previous}
+		backend := torrents.NewFakeBackend()
+		backend.LibraryRecorded = true
+		server := &Server{State: daemon.NewState(), FileManager: fm, Torrents: backend}
+		body, _ := json.Marshal(files.Config{CompletedAnimePath: library, CheckInterval: 20, MaxEpisodesPerAnime: 12, EpisodeRetryLimit: 3,
+			DownloadRoots: previous.DownloadRoots})
+		w := httptest.NewRecorder()
+		handleUpdateConfig(server)(w, httptest.NewRequest(http.MethodPut, "/api/v1/config", bytes.NewReader(body)))
+		if w.Code != http.StatusOK {
+			t.Fatalf("want 200 (the library's own row follows the library's rule), got %d: %s", w.Code, w.Body.String())
+		}
+		if _, err := os.Stat(library); !os.IsNotExist(err) {
+			t.Fatalf("the save created the library on record: %v", err)
+		}
+	})
 	t.Run("a new path is created", func(t *testing.T) {
 		library := filepath.Join(t.TempDir(), "New Animes")
 		if w, _ := put(t, saved(filepath.Join(t.TempDir(), "Old")), library, true); w.Code != http.StatusOK {

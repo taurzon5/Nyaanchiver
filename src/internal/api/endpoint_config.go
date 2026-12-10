@@ -146,7 +146,8 @@ func handleUpdateConfig(server *Server) http.HandlerFunc {
 		// test, which never creates it, and a missing one doesn't refuse the save: changing any other
 		// setting while its drive is away must neither create it on the system disk (the next check
 		// would read that as a swap and clear the records) nor be refused (decisions/285).
-		if settingLibrary(previous, &config, server.Torrents) {
+		libraryKept := !settingLibrary(previous, &config, server.Torrents)
+		if !libraryKept {
 			if err := files.ProbeWritable(config.CompletedAnimePath); err != nil {
 				JSONError(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
 				return
@@ -155,7 +156,7 @@ func handleUpdateConfig(server *Server) http.HandlerFunc {
 			JSONError(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
 			return
 		}
-		if msg := validateDownloadRoots(config.DownloadRoots, config.CompletedAnimePath); msg != "" {
+		if msg := validateDownloadRoots(config.DownloadRoots, config.CompletedAnimePath, libraryKept); msg != "" {
 			JSONError(w, http.StatusBadRequest, "VALIDATION_ERROR", msg)
 			return
 		}
@@ -632,7 +633,11 @@ func settingLibrary(previous, config *files.Config, backend torrents.TorrentBack
 // existing and writable. A kind is anime or books, and a books folder is neither the library nor
 // inside it nor around it: a media server scanning the library would read Manga/ as a show
 // (decisions/228). Empty is one root, the library. "" when valid.
-func validateDownloadRoots(roots []files.DownloadRoot, library string) string {
+//
+// libraryKept says the save leaves an on-record library as it is: the library's own row then gets
+// the library's rule, not this one's, or a save with its drive away would still be refused when the
+// library is one of the folders (decisions/285).
+func validateDownloadRoots(roots []files.DownloadRoot, library string, libraryKept bool) string {
 	names := map[string]bool{}
 	for i, r := range roots {
 		name := strings.TrimSpace(r.Name)
@@ -678,6 +683,14 @@ func validateDownloadRoots(roots []files.DownloadRoot, library string) string {
 			if rel, err := filepath.Rel(clean, o); err == nil && !strings.HasPrefix(rel, "..") {
 				return fmt.Sprintf("Download folder %q is inside %q", other.Name, name)
 			}
+		}
+		// The library's own row, left as it is: the library's rule. Checked without being created, and
+		// a missing one doesn't refuse the save (decisions/285).
+		if libraryKept && strings.TrimSpace(library) != "" && clean == filepath.Clean(library) {
+			if err := files.CheckWritable(r.Path, false); err != nil && !errors.Is(err, files.ErrLibraryMissing) {
+				return fmt.Sprintf("Download folder %q: %v", name, err)
+			}
+			continue
 		}
 		// Never created: a drive that isn't mounted would otherwise fill the disk its mount point
 		// sits on, as for the incomplete folder (decisions/141).
