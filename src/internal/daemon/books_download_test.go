@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -115,6 +116,30 @@ func TestDownloadBook_NeedsABooksFolder(t *testing.T) {
 	}
 	if len(backend.Placements()) != 0 {
 		t.Error("a placement was registered")
+	}
+}
+
+// A books folder that is set but not there (its drive away) is the same refusal, with a message that
+// names the folder instead of asking for one to be added (decisions/284).
+func TestDownloadBook_BooksFolderGoneSaysSo(t *testing.T) {
+	withBookStores(t)
+	fakeOnePieceManga(t)
+	cacheFileList(t, 557, []nyaa.TorrentFile{{Name: "One Piece v04 (Digital).cbz", SizeBytes: 150 << 20}})
+	cfg, books := booksConfig(t)
+	if err := os.Remove(books); err != nil {
+		t.Fatal(err)
+	}
+	backend := torrents.NewFakeBackend()
+	backend.LibraryRoot = cfg.CompletedAnimePath
+	_, err := DownloadBook(cfg, backend, 30013, BookDownloadRequest{NyaaID: 557, Magnet: bookMagnet, Name: "One Piece v04 (Digital)", SizeBytes: 150 << 20})
+	if !errors.Is(err, ErrNoBooksFolder) {
+		t.Fatalf("err = %v, want ErrNoBooksFolder", err)
+	}
+	if msg := err.Error(); !strings.Contains(msg, books) || strings.Contains(msg, "add one") {
+		t.Errorf("message = %q, want the missing folder named, not a folder asked for", msg)
+	}
+	if _, statErr := os.Stat(books); !os.IsNotExist(statErr) {
+		t.Error("the missing books folder was created")
 	}
 }
 

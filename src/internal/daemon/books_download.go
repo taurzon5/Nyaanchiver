@@ -38,6 +38,29 @@ var (
 	ErrBooksOff        = errors.New("books are off and so are hand downloads: turn books_enabled or books_hand_downloads on")
 )
 
+// booksFoldersGone is ErrNoBooksFolder when books folders are set but none is there (an unmounted
+// drive): the same 409 NO_BOOKS_FOLDER, with a message that names the folders instead of asking for
+// one to be added (decisions/284).
+type booksFoldersGone []string
+
+func (e booksFoldersGone) Error() string {
+	return fmt.Sprintf("no books folder is there (is its drive mounted?): %s", strings.Join(e, ", "))
+}
+
+func (booksFoldersGone) Is(target error) bool { return target == ErrNoBooksFolder }
+
+// noBooksFolder is the error of an add with no books folder to go to: none set, or none there.
+func noBooksFolder(configs *files.Config) error {
+	var paths []string
+	for _, r := range configs.BookRoots() {
+		paths = append(paths, r.Path)
+	}
+	if len(paths) == 0 {
+		return ErrNoBooksFolder
+	}
+	return booksFoldersGone(paths)
+}
+
 // handDownloadsAllowed says whether a book may download by hand: always with books on; with books
 // off only while books_hand_downloads is on (decisions/240).
 func handDownloadsAllowed(configs *files.Config) bool {
@@ -357,7 +380,7 @@ func addBook(configs *files.Config, backend torrents.TorrentBackend, rec files.B
 	rec.Hash = strings.ToLower(hash)
 	order := bookRootOrder(configs, backend, rec.MediaID, rec.Kind, own)
 	if len(order) == 0 {
-		return ErrNoBooksFolder
+		return noBooksFolder(configs)
 	}
 	// Only the taken files count against the disk (decisions/165).
 	root, _, err := (*diskBudget)(nil).reserve(configs, nyaa.TorrentResult{MagnetLink: magnet, Size: rec.SizeBytes},
