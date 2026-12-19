@@ -685,7 +685,7 @@
       if (config.anilist_username && (config.anilist_usernames ?? []).length === 0) {
         config.anilist_usernames = [config.anilist_username];
       }
-      if (!config.notifications) config.notifications = { webhooks: [], batch_window_seconds: 0 };
+      if (!config.notifications) config.notifications = structuredClone(CONFIG_DEFAULTS.notifications);
       if (!Array.isArray(config.qbittorrent_path_map)) config.qbittorrent_path_map = [];
       if (!Array.isArray(config.shoko_path_map)) config.shoko_path_map = [];
       if (!Array.isArray(config.download_custom_lists)) config.download_custom_lists = [];
