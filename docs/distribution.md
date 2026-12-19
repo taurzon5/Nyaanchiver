@@ -7,10 +7,10 @@ How the app is installed today and what is worth adding. Ordered by return on ef
 - **No AUR package.** `autoanimedownloader-bin` and `autoanimedownloader-git` belong to the
   original project and install its releases, not this repo's. Whether this repo gets its own is
   open in [v1.0.0](v1.0.0.md) (D7)
-- **GitHub Releases zip** + `make install-user` / `sudo make install-global` (`infra/linux/Makefile`),
-  or `install.sh` (curl | bash) wrapping the same `install-user` — see section 2; `install-lxc.sh`
-  for a Debian LXC container (the system service plus, optionally, qBittorrent, the in-app browser
-  and the library)
+- **GitHub Releases zip** + `make install-user` / `sudo make install-system` / `sudo make
+  install-global` (`infra/linux/Makefile`), or `install.sh` (curl | bash) wrapping `install-user`,
+  or `install-system` with `--system` — see section 2; `install-lxc.sh` for a Debian LXC container
+  (the system service plus, optionally, qBittorrent, the in-app browser and the library)
 - **Windows** — a standalone exe, runs in the foreground, no service and no installer
 
 An install made by `install.sh` (user or `--system`, so `install-lxc.sh` too) updates itself from
@@ -56,7 +56,8 @@ file (a volume for `completed_anime_path` and one for the data, port 8091).
 ## 2. `install.sh` (curl | bash) — shipped
 
 Serves whoever runs bare-metal outside Arch. `install.sh` at the repo root wraps the existing
-`make install-user`:
+`make install-user`, or with `--system` (as root, for a headless server or LXC container)
+`make install-system`:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/taurzon5/Nyaanchiver/master/install.sh | bash
@@ -70,8 +71,9 @@ exact release and `--pre-release` the newest counting pre-releases; without them
 latest stable.
 
 Checking the `.sha256` is **not optional** — it's curl straight into bash. Running the script
-again updates (`install-user` stops the service, replaces the binaries and starts it), and so does
-the app's built-in updater, which runs the new release's own `install.sh` the same way.
+again updates (`install-user` or `install-system` stops the service, replaces the binaries and
+starts it), and so does the app's built-in updater, which runs the new release's own `install.sh`
+the same way.
 
 ## Evaluated and discarded
 

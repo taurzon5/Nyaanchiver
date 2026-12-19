@@ -1,5 +1,7 @@
 # Makefile for Nyaanchiver installation
-# Run 'make install-user' or 'sudo make install-global'
+# Run 'make install-user' (systemd user service and desktop entry), 'sudo make install-system'
+# (system service for a headless server or LXC container) or 'sudo make install-global' (binaries in
+# /usr/local/bin and a user service, no updater). Each has its uninstall-* target.
 
 DAEMON_BINARY := nyaanchiver-daemon
 CLI_BINARY := nyaanchiver
