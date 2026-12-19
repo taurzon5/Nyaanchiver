@@ -41,7 +41,7 @@ func (m *releasedRightAfterTheRead) LoadSavedEpisodes() ([]files.EpisodeStruct, 
 // releasingEpisodeOne is episode 1 of animeID downloaded on releasedHash, about to be released.
 func releasingEpisodeOne(animeID int) (*releasedRightAfterTheRead, *torrents.FakeBackend) {
 	backend := torrents.NewFakeBackend()
-	backend.AddCompleted(releasedHash, "/tmp/completed")
+	backend.AddCompleted(releasedHash, testLibrary)
 	fm := &releasedRightAfterTheRead{
 		mockFileManagerForEpisodes: &mockFileManagerForEpisodes{savedEpisodes: []files.EpisodeStruct{
 			{AnimeID: animeID, EpisodeNumber: 1, EpisodeHash: releasedHash},

@@ -19,7 +19,7 @@ import (
 func standaloneConfig() *files.Config {
 	return &files.Config{
 		AnilistUsernames:      []string{"user1"},
-		CompletedAnimePath:    "/tmp/completed",
+		CompletedAnimePath:    testLibrary,
 		CheckInterval:         10,
 		MaxEpisodesPerAnime:   12,
 		EpisodeRetryLimit:     5,

@@ -35,7 +35,7 @@ func placedPack(t *testing.T) *torrents.FakeBackend {
 }
 
 func qbitFileManager() *mockFileManager {
-	return &mockFileManager{configs: &files.Config{CompletedAnimePath: "/tmp/lib"}}
+	return &mockFileManager{configs: &files.Config{CompletedAnimePath: testLibrary}}
 }
 
 func putFiles(server *Server, hash, body string) *httptest.ResponseRecorder {

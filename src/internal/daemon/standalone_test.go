@@ -66,7 +66,7 @@ func mockEmptyNyaa() func() {
 func standaloneTestConfig() *files.Config {
 	return &files.Config{
 		AnilistUsernames:      []string{"user1"},
-		CompletedAnimePath:    "/tmp/completed",
+		CompletedAnimePath:    testLibrary,
 		DownloadStatuses:      []string{"CURRENT"},
 		DownloadMediaStatuses: []string{"RELEASING", "FINISHED"},
 		MaxEpisodesPerAnime:   12,

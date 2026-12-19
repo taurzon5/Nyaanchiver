@@ -45,7 +45,7 @@ func (m *mockFileManager) LoadConfigs() (*files.Config, error) {
 	if m.configs == nil {
 		return &files.Config{
 			AnilistUsernames:      []string{"testuser"},
-			CompletedAnimePath:    "/tmp/completed",
+			CompletedAnimePath:    testLibrary,
 			CheckInterval:         10,
 			MaxEpisodesPerAnime:   12,
 			EpisodeRetryLimit:     5,
@@ -285,7 +285,7 @@ func TestHandleUpdateConfig(t *testing.T) {
 	t.Run("PUT with valid config succeeds", func(t *testing.T) {
 		config := files.Config{
 			AnilistUsernames:      []string{"newuser"},
-			CompletedAnimePath:    "/tmp/newcompleted",
+			CompletedAnimePath:    t.TempDir(),
 			CheckInterval:         15,
 			MaxEpisodesPerAnime:   20,
 			EpisodeRetryLimit:     3,
@@ -322,7 +322,7 @@ func TestHandleUpdateConfig(t *testing.T) {
 
 		config := files.Config{
 			AnilistUsernames:       []string{"newuser"},
-			CompletedAnimePath:     "/tmp/newcompleted",
+			CompletedAnimePath:     t.TempDir(),
 			CheckInterval:          15,
 			MaxEpisodesPerAnime:    20,
 			EpisodeRetryLimit:      3,
@@ -353,7 +353,7 @@ func TestHandleUpdateConfig(t *testing.T) {
 			t.Helper()
 			config := files.Config{
 				AnilistUsernames:    []string{"newuser"},
-				CompletedAnimePath:  "/tmp/newcompleted",
+				CompletedAnimePath:  t.TempDir(),
 				CheckInterval:       15,
 				MaxEpisodesPerAnime: 20,
 				EpisodeRetryLimit:   3,
@@ -386,7 +386,7 @@ func TestHandleUpdateConfig(t *testing.T) {
 	t.Run("PUT with negative max_concurrent_downloads returns 400", func(t *testing.T) {
 		config := files.Config{
 			AnilistUsernames:       []string{"newuser"},
-			CompletedAnimePath:     "/tmp/newcompleted",
+			CompletedAnimePath:     t.TempDir(),
 			CheckInterval:          15,
 			MaxEpisodesPerAnime:    20,
 			MaxConcurrentDownloads: -1,
@@ -405,7 +405,7 @@ func TestHandleUpdateConfig(t *testing.T) {
 	t.Run("PUT with negative nyaa_request_delay_seconds returns 400", func(t *testing.T) {
 		config := files.Config{
 			AnilistUsernames:        []string{"newuser"},
-			CompletedAnimePath:      "/tmp/newcompleted",
+			CompletedAnimePath:      t.TempDir(),
 			CheckInterval:           15,
 			MaxEpisodesPerAnime:     20,
 			NyaaRequestDelaySeconds: -0.5,
@@ -454,7 +454,7 @@ func TestHandleUpdateConfig(t *testing.T) {
 
 	// 0 tried no magnet at all: no episode ever downloaded one by one.
 	t.Run("PUT with episode_retry_limit 0 returns 400", func(t *testing.T) {
-		config := files.Config{CompletedAnimePath: "/tmp/completed", CheckInterval: 10, MaxEpisodesPerAnime: 12}
+		config := files.Config{CompletedAnimePath: testLibrary, CheckInterval: 10, MaxEpisodesPerAnime: 12}
 		jsonData, _ := json.Marshal(config)
 		w := httptest.NewRecorder()
 		handler(w, httptest.NewRequest(http.MethodPut, "/api/v1/config", bytes.NewBuffer(jsonData)))
@@ -466,7 +466,7 @@ func TestHandleUpdateConfig(t *testing.T) {
 	t.Run("PUT with invalid check_interval returns 400", func(t *testing.T) {
 		config := files.Config{
 			AnilistUsernames:    []string{"testuser"},
-			CompletedAnimePath:  "/tmp/completed",
+			CompletedAnimePath:  testLibrary,
 			CheckInterval:       0,
 			MaxEpisodesPerAnime: 12,
 		}
@@ -558,7 +558,7 @@ func TestHandleUpdateConfig(t *testing.T) {
 		{EpisodeNumbering: "absolute"},
 	} {
 		t.Run(fmt.Sprintf("PUT with invalid direct-mode value %+v returns 400", bad), func(t *testing.T) {
-			bad.CompletedAnimePath = "/tmp/newcompleted"
+			bad.CompletedAnimePath = t.TempDir()
 			bad.CheckInterval = 10
 			bad.MaxEpisodesPerAnime = 12
 			jsonData, _ := json.Marshal(bad)
@@ -607,7 +607,7 @@ func TestHandleConfig(t *testing.T) {
 	t.Run("PUT method calls handleUpdateConfig", func(t *testing.T) {
 		config := files.Config{
 			AnilistUsernames:      []string{"testuser"},
-			CompletedAnimePath:    "/tmp/completed",
+			CompletedAnimePath:    testLibrary,
 			CheckInterval:         10,
 			MaxEpisodesPerAnime:   12,
 			EpisodeRetryLimit:     5,
@@ -646,7 +646,7 @@ func TestHandleUpdateConfig_NoSavePath(t *testing.T) {
 
 		config := files.Config{
 			AnilistUsernames:    []string{"testuser"},
-			CompletedAnimePath:  "/tmp/completed",
+			CompletedAnimePath:  testLibrary,
 			CheckInterval:       10,
 			MaxEpisodesPerAnime: 12,
 			EpisodeRetryLimit:   5,
@@ -674,7 +674,7 @@ func TestSaveConfig_AcceptsZeroMaxEpisodesPerAnime(t *testing.T) {
 
 	config := files.Config{
 		AnilistUsernames:    []string{"testuser"},
-		CompletedAnimePath:  "/tmp/completed",
+		CompletedAnimePath:  testLibrary,
 		CheckInterval:       10,
 		MaxEpisodesPerAnime: 0,
 		EpisodeRetryLimit:   5,
@@ -702,7 +702,7 @@ func TestHandleUpdateConfig_NoAniListAccount(t *testing.T) {
 
 		config := files.Config{
 			AnilistUsernames:    []string{},
-			CompletedAnimePath:  "/tmp/completed",
+			CompletedAnimePath:  testLibrary,
 			CheckInterval:       10,
 			MaxEpisodesPerAnime: 12,
 			EpisodeRetryLimit:   5,
@@ -892,7 +892,7 @@ func TestSaveConfig_DownloadCustomListsNeedAccountAndName(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			handler := handleUpdateConfig(&Server{State: daemon.NewState(), FileManager: &mockFileManager{}})
-			config := files.Config{CompletedAnimePath: "/tmp/completed", CheckInterval: 10, EpisodeRetryLimit: 5, DownloadCustomLists: []files.CustomListSource{tc.src}}
+			config := files.Config{CompletedAnimePath: testLibrary, CheckInterval: 10, EpisodeRetryLimit: 5, DownloadCustomLists: []files.CustomListSource{tc.src}}
 			jsonData, _ := json.Marshal(config)
 			w := httptest.NewRecorder()
 			handler(w, httptest.NewRequest(http.MethodPut, "/api/v1/config", bytes.NewBuffer(jsonData)))

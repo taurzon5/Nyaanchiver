@@ -14,7 +14,7 @@ import (
 func TestIsConfigComplete_WithoutAniListAccount(t *testing.T) {
 	config := &files.Config{
 		AnilistUsernames:   []string{},
-		CompletedAnimePath: "/tmp/completed",
+		CompletedAnimePath: testLibrary,
 	}
 
 	if !isConfigComplete(config) {

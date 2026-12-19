@@ -54,7 +54,7 @@ func mockCustomListAniList(collectionFails bool) func() {
 func customListConfig() *files.Config {
 	return &files.Config{
 		AnilistUsernames:      []string{"customlist-user"},
-		CompletedAnimePath:    "/tmp/completed",
+		CompletedAnimePath:    testLibrary,
 		DownloadStatuses:      []string{"CURRENT"},
 		DownloadMediaStatuses: []string{"RELEASING", "FINISHED"},
 		DownloadCustomLists:   []files.CustomListSource{{Account: "anilist:customlist-user", CustomList: "To download"}},

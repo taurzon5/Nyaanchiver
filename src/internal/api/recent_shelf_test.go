@@ -85,7 +85,7 @@ func TestHandleAnimesCarriesRecent(t *testing.T) {
 func TestRecentShelfDaysConfig(t *testing.T) {
 	srv := &Server{State: daemon.NewState(), FileManager: &mockFileManager{}}
 	for days, want := range map[int]int{0: http.StatusOK, 3: http.StatusOK, 30: http.StatusOK, 31: http.StatusBadRequest, -1: http.StatusBadRequest} {
-		config := files.Config{AnilistUsernames: []string{"u"}, CompletedAnimePath: "/tmp/x", CheckInterval: 15, MaxEpisodesPerAnime: 20, EpisodeRetryLimit: 3, RecentShelfDays: days}
+		config := files.Config{AnilistUsernames: []string{"u"}, CompletedAnimePath: t.TempDir(), CheckInterval: 15, MaxEpisodesPerAnime: 20, EpisodeRetryLimit: 3, RecentShelfDays: days}
 		data, _ := json.Marshal(config)
 		w := httptest.NewRecorder()
 		handleUpdateConfig(srv)(w, httptest.NewRequest(http.MethodPut, "/api/v1/config", bytes.NewBuffer(data)))
