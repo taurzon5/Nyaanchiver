@@ -305,19 +305,24 @@ func boolBetter(a, b bool) int {
 	return 1
 }
 
-// codecCompare breaks ties by codec, but only when BOTH names carry a codec tag.
-// A name without a tag ("[SubsPlease] Anime - 07 (1080p) [HASH].mkv" doesn't say H.264
-// anywhere) returns a tie instead of going to the end: priorityIndex treats an unknown
-// token as worst, and without this guard every untagged release would lose to any tagged
-// x265 — exactly the opposite of what the codec list configures. Same rule as an
-// unreadable size in filterBySize: data that couldn't be read is no reason to punish
-// the release.
+// codecCompare breaks ties by codec. A name without a tag ("[SubsPlease] Anime - 07 (1080p)
+// [HASH].mkv" doesn't say H.264 anywhere) ranks as the family's first codec instead of going to the
+// end: priorityIndex treats an unknown token as worst, and every untagged release would lose to any
+// tagged x265, the opposite of what the codec list configures. Data that couldn't be read is no
+// reason to punish the release (decisions/069). It ranks as a codec, not as a tie with every codec:
+// that tie was not transitive (HEVC ties untagged, untagged ties H.264, H.264 beats HEVC), and the
+// stable sort then settled the circle by the order Nyaa returned the releases in.
 func codecCompare(r *FamilyRanking, a, b TorrentResult) int {
-	ca, cb := ExtractCodec(a.Name), ExtractCodec(b.Name)
-	if ca == "" || cb == "" {
+	return codecRank(r, a) - codecRank(r, b)
+}
+
+// codecRank is t's place in the family's codec list: an untagged name takes the first place.
+func codecRank(r *FamilyRanking, t TorrentResult) int {
+	c := ExtractCodec(t.Name)
+	if c == "" {
 		return 0
 	}
-	return priorityIndex(r.Codecs, ca) - priorityIndex(r.Codecs, cb)
+	return priorityIndex(r.Codecs, c)
 }
 
 // resCompare: both with a resolution → by index; whoever has a resolution beats whoever is nil;

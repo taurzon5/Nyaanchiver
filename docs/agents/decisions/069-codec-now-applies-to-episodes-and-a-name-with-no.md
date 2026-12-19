@@ -1,4 +1,4 @@
-# 69. `codec` now applies to episodes, and a name with no codec tag ties instead of losing
+# 69. `codec` now applies to episodes, and a name with no codec tag ranks as the first codec instead of losing
 
 `episodeCriteria` (`nyaa/priorities.go`) filters `CriteriaOrder` to the criteria that make sense
 on an episode, and `codec` was **out**: the `priorities.codecs` list showed up on the Priorities
@@ -42,8 +42,8 @@ longer get the tie: the codec list decides between them and a tagged release, wh
 
 **Amendment (see [#195](195-a-release-is-ranked-by-uncensored-then-resolution.md)):** there is no
 `episodeCriteria` any more: source ranks every release and each source family has its own criteria
-order and codec list. The untagged-codec tie (`codecCompare`) is unchanged; its instability is in
-`docs/backlog/codec-tie-makes-the-order-depend-on-the-input.md`.
+order and codec list. The untagged-codec tie (`codecCompare`) is unchanged here; it is gone since
+the 2026-12-12 amendment below.
 
 **Amendment (see [#208](208-find-again-keeps-the-old-release-until-the-new-one.md)):** `H.265` and `H265` now read as HEVC, and `H264` (no dot) as H.264.
 ToonsHub writes "1080p BILI WEB-DL AAC2.0 H.265" and Yameii "H264": their names carry a codec and no
@@ -58,3 +58,13 @@ resolution compares first for every release, so size ranks every pair that reach
 parenthesis above ("only between two releases of the same known resolution") describes the old
 rule, whose string check made the size order depend on the input. An unread size (`0`) now ranks
 last on size instead of smallest. The codec tie is unchanged.
+
+**Amendment (2026-12-12; the title said "ties instead of losing" until then):** the untagged name no longer ties: it ranks as the family's **first**
+codec (`codecRank`). It is still never punished for a tag it doesn't carry, but the criterion is now
+a rank per release, so it is transitive and the ranked order no longer depends on Nyaa's order (the
+circle the #208 amendment describes, and the sao-ii-roman-sequel swaps). With the default list
+(`h.264` first) an untagged name ranks with H.264, which is what SubsPlease's untagged names are.
+With a list that puts HEVC first, an untagged name now beats a tagged H.264 on codec where the next
+criterion used to decide. No golden-set pick moved. Pinned by
+`TestCodecRank_OrderDoesNotDependOnTheInput` (`internal/nyaa/codec_rank_test.go`). "Don't fix by:
+taking the guard off" still holds: an untagged name must not rank last.

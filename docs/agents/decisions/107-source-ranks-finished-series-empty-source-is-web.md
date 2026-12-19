@@ -45,3 +45,8 @@ for resolution only; "health before source" is reversed by the user's choice. (e
 fix by" lines about putting source in the episode sort and audio on episodes no longer apply, and
 neither does (d) or "auto-migrating criteria_order": the old ranking is migrated into the families
 on read, which puts the family before health, by the user's choice.
+
+**Amendment (see [#69](069-codec-now-applies-to-episodes-and-a-name-with-no.md), 2026-12-12):** codec's
+empty tie, which (b) and "What it looks like" compare against, is gone: an untagged name ranks as the
+codec list's first codec. Source's rule here (empty = `web-dl`) is unchanged.
+

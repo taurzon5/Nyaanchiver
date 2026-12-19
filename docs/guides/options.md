@@ -1044,7 +1044,8 @@ many names that don't mention audio included. A tag that lists other languages i
 dual-audio release wins in its family even with fewer seeders: untick it, or move it down, to let
 health decide first. **health** compares seeders in three bands (under 10, 10 to 49, 50 and more),
 **source** orders the family's own sources, **fansub** finds a group's name anywhere in the release
-name, **codec** ties when a name has no codec, **audio** compares the audio codec, and **size**
+name, **codec** follows the codec list (a name with no codec ranks as the list's first), **audio**
+compares the audio codec, and **size**
 prefers the smaller of two releases (a size that couldn't be read comes last). A criterion left unticked doesn't count; tick **audio** in WEB
 to rank WEB releases by it too.
 
@@ -1099,7 +1100,7 @@ nyaanchiver config set priorities.ignore_list "[dub],[raw],[hardcoded],[hc],re-e
    comparison stops there.
 
 With 120 seeders on A instead, both are in the same band. Source: both count as WEB-DL. Codec: A's
-name has no codec, so it ties. Fansub: SubsPlease is above Erai-raws. **A wins**.
+name has no codec, so it ranks as the list's first, H.264, ahead of B's HEVC. **A wins**.
 
 A BD release of the same episode at 1080p would beat both at step 3, whatever its seeders: health
 is compared only inside a family.

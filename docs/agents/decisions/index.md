@@ -80,7 +80,7 @@ do not edit by hand.
 - [**#66** — A banner is degraded state; a toast is an action failure — and the banner has three sources with precedence, not three banners](066-a-banner-is-degraded-state-a-toast-is-an-action.md)
 - [**#67** — The verification pass is one at a time; a concurrent one is refused, and one more check runs after the current one](067-the-verification-pass-is-one-at-a-time-and-a.md)
 - [**#68** — A torrent's library names are fixed when it is added, never renumbered at organize, and a name collision inside one torrent uses its own path](068-pack-numbering-the-offset-is-guessed-from-the.md)
-- [**#69** — `codec` now applies to episodes, and a name with no codec tag ties instead of losing](069-codec-now-applies-to-episodes-and-a-name-with-no.md)
+- [**#69** — `codec` now applies to episodes, and a name with no codec tag ranks as the first codec instead of losing](069-codec-now-applies-to-episodes-and-a-name-with-no.md)
 - [**#70** — Resolution is canonicalized in the extractor, and codec presets are a frontend reordering](070-resolution-is-canonicalized-in-the-extractor-and.md)
 - [**#71** — AniList has no franchise id: the `PREQUEL` chain is the only source, and searching by name is a trap](071-anilist-has-no-franchise-id-the-prequel-chain-is.md)
 - [**#72** — AniList budget is measured from the response headers, not from a counter of ours](072-anilist-budget-is-measured-from-the-response.md)

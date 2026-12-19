@@ -24,8 +24,9 @@ isn't read: a rule the Priorities screen shows nowhere. An unread resolution is 
 ([#54](054-seeders-floor-unreadable-seeders-are-discarded.md)), and as a number that is the
 smallest: the unknown release won the criterion, and with the string check gone it would win it
 against far more releases. It can't be shown smaller, so it ranks after every read size, and two
-unread sizes tie. A tie with everything, like [#69](069-codec-now-applies-to-episodes-and-a-name-with-no.md)'s
-untagged codec, would not be transitive (`docs/backlog/codec-tie-makes-the-order-depend-on-the-input.md`).
+unread sizes tie. A tie with everything would not be transitive, which is why
+[#69](069-codec-now-applies-to-episodes-and-a-name-with-no.md)'s untagged codec stopped being one
+(it ranks as the first codec since 2026-12-12).
 It only decides among releases every earlier criterion ties, and it is still a candidate.
 
 **Don't "fix" by:**
