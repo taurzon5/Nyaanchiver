@@ -1,6 +1,6 @@
 ---
 name: debug-anime
-description: Diagnose why an anime (or one of its episodes) did not download in Nyaanchiver — runs the real search/match pipeline against live AniList/Nyaa with `make debug-anime`, reads the trace, and walks down to the filter or search bug that dropped it. Use when the user says an anime/episode isn't downloading, "não baixou", downloads one by one instead of the pack, picks the wrong torrent, or asks to run debug-anime / debug-batch. Takes an AniList media ID as argument when known.
+description: Diagnose why an anime (or one of its episodes) did not download in Nyaanchiver — runs the real search/match pipeline against live AniList/Nyaa with `make debug-anime`, reads the trace, and walks down to the filter or search bug that dropped it. Use when the user says an anime/episode isn't downloading or didn't download, downloads one by one instead of the pack, picks the wrong torrent, or asks to run debug-anime / debug-batch. Takes an AniList media ID as argument when known.
 ---
 
 # Debug an anime that didn't download
@@ -26,7 +26,8 @@ that downloads for real.
 make debug-anime ID=<mediaId>        # = go run ./src/cmd/daemon --debug-anime <mediaId>
 ```
 
-No running daemon needed. It:
+No running daemon needed, but the VPN must be up: it stops at once, naming the interface, when its
+traffic to AniList or Nyaa would leave outside a tunnel (decisions/293). It:
 
 1. Fetches the anime from AniList and logs the full response (title, progress, status, synonyms,
    relations, airing schedule).

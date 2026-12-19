@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/PuerkitoBio/goquery"
+	"github.com/taurzon5/Nyaanchiver/src/internal/vpncheck"
 )
 
 // Third live sample: extras vs next-cour FILES. Separate from TestLive_PackNumberingRestart
@@ -517,6 +518,12 @@ func TestLive_ExtrasVsNextCour(t *testing.T) {
 	if appenv.Get("LIVE_NYAA") != "1" {
 		t.Skip("set NYAANCHIVER_LIVE_NYAA=1 to run")
 	}
+	// Live requests go out only through the VPN (decisions/293).
+	restoreTransport, err := vpncheck.Guard(BaseHost(), vpncheck.AniList)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(restoreTransport)
 	sum := newExtrasTally()
 	seen := map[string]bool{}
 	for _, q := range extrasSampleQueries {

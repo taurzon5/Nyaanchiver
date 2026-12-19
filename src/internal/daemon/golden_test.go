@@ -40,6 +40,7 @@ import (
 	"github.com/taurzon5/Nyaanchiver/src/internal/nyaa"
 
 	"github.com/PuerkitoBio/goquery"
+	"github.com/taurzon5/Nyaanchiver/src/internal/vpncheck"
 	"golang.org/x/net/html"
 )
 
@@ -341,6 +342,12 @@ func TestGoldenRecord(t *testing.T) {
 	if idStr == "" {
 		t.Skip("set GOLDEN_RECORD=<mediaId> GOLDEN_NAME=<slug> (make golden-record) to record a case")
 	}
+	// Live requests go out only through the VPN (decisions/293).
+	restoreTransport, err := vpncheck.Guard(nyaa.BaseHost(), vpncheck.AniList)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(restoreTransport)
 	animeID, err := strconv.Atoi(idStr)
 	if err != nil {
 		t.Fatalf("GOLDEN_RECORD=%q is not an AniList media id", idStr)

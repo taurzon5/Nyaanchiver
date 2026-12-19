@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/PuerkitoBio/goquery"
+	"github.com/taurzon5/Nyaanchiver/src/internal/vpncheck"
 )
 
 // Live measurement of the title match's near misses, for the "unsure" band of step 3 of the
@@ -126,6 +127,12 @@ func TestLiveMatchNearMisses(t *testing.T) {
 	if appenv.Get("LIVE_NYAA") != "1" {
 		t.Skip("set NYAANCHIVER_LIVE_NYAA=1 to run")
 	}
+	// Live requests go out only through the VPN (decisions/293).
+	restoreTransport, err := vpncheck.Guard(BaseHost(), vpncheck.AniList)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(restoreTransport)
 	out := appenv.Get("MEASURE_OUT")
 	if out == "" {
 		t.Skip("set NYAANCHIVER_MEASURE_OUT to the TSV path")

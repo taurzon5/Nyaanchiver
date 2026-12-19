@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"net/http"
+	"net/url"
 	"os"
 	"path"
 	"path/filepath"
@@ -105,6 +106,16 @@ func getNyaaBaseURL() string {
 		return url
 	}
 	return "https://nyaa.si"
+}
+
+// BaseHost is the host the Nyaa requests go to (NYAA_URL's, else nyaa.si): what the live tests'
+// VPN check asks about (decisions/293).
+func BaseHost() string {
+	u, err := url.Parse(getNyaaBaseURL())
+	if err != nil || u.Hostname() == "" {
+		return "nyaa.si"
+	}
+	return u.Hostname()
 }
 
 // MockNyaaHttpGet allows tests or callers to replace the httpGet function used by

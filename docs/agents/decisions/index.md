@@ -272,3 +272,4 @@ do not edit by hand.
 - [**#290** — A library folder that isn't the library on record is held until the user makes it the new library, never swapped on its own](290-a-library-folder-that-isnt-the-library-on-record.md)
 - [**#291** — The daily book scan judges each sweep once and takes a release AniList doesn't know under its name's title, told apart by name instead of an id](291-the-daily-book-scan-judges-each-sweep-once-and.md)
 - [**#292** — The past book scan reads English Literature by seeders, at most Nyaa's 100 pages, judges it like the daily scan within a size budget, and takes the check lock only to add](292-the-past-book-scan-reads-english-literature-by.md)
+- [**#293** — Every live test and live debug tool refuses to run unless its traffic to Nyaa, AniList or MyAnimeList leaves through a VPN tunnel](293-every-live-test-and-live-debug-tool-refuses-to-run.md)
