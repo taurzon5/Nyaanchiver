@@ -124,6 +124,34 @@ func removePIDFile() error {
 	return nil
 }
 
+// daemonRunningError is claimDataDir's refusal: another daemon holds the data folder. It is
+// instance.ErrHeld to errors.Is.
+type daemonRunningError struct{ dir, running string }
+
+func (e daemonRunningError) Error() string {
+	return fmt.Sprintf("another daemon is already running on %s%s: stop it first, or open its web UI", e.dir, e.running)
+}
+
+func (daemonRunningError) Is(target error) bool { return target == instance.ErrHeld }
+
+// openRunningUI opens the running daemon's web UI for a start from the desktop menu entry that
+// another daemon refused: the menu entry is how a desktop user opens the app, and a refused start
+// used to show nothing at all. Only with --from-menu (never a script, `nyaanchiver start` or a
+// service) and a display. The address follows PORT as every other part of the app does (the
+// menu entry and the service both default to :8091). It reports whether it opened it (decisions/255).
+func openRunningUI(err error, fromMenu, hasDisplay bool, open func(string) error) bool {
+	if !fromMenu || !hasDisplay || !errors.Is(err, instance.ErrHeld) {
+		return false
+	}
+	url := daemon.WebUIURL(os.Getenv("PORT"), "/")
+	if openErr := open(url); openErr != nil {
+		fmt.Fprintf(os.Stderr, "A daemon is already running; could not open its web UI at %s: %v\n", url, openErr)
+		return false
+	}
+	fmt.Printf("A daemon is already running on this data folder; opened its web UI at %s\n", url)
+	return true
+}
+
 // claimDataDir makes this process the data folder's daemon: it takes the folder's lock, then writes
 // daemon.pid right away, since the CLI signals the PID that file names while the lock is held. A
 // second daemon (the menu entry while the service runs) is refused before it writes anything, the
@@ -142,7 +170,7 @@ func claimDataDir() (release func(), warnErr error, err error) {
 		if pid, readErr := os.ReadFile(filepath.Join(dir, pidFileName)); readErr == nil {
 			running = fmt.Sprintf(" (pid %s)", strings.TrimSpace(string(pid)))
 		}
-		return nil, nil, fmt.Errorf("another daemon is already running on %s%s: stop it first, or open its web UI", dir, running)
+		return nil, nil, daemonRunningError{dir: dir, running: running}
 	}
 	if lockErr != nil {
 		unlock = func() {}
@@ -267,6 +295,9 @@ func main() {
 	// The updater's runner asks the installed binary its version, as root, to refuse a downgrade
 	// (decisions/281): before anything touches the data folder.
 	printVersion := flag.Bool("version", false, "Print the version and exit")
+	// The desktop menu entry passes it: a start refused because a daemon already runs opens that
+	// daemon's web UI instead of doing nothing (decisions/255).
+	fromMenu := flag.Bool("from-menu", false, "Started from the desktop menu: if a daemon already runs on this data folder, open its web UI")
 	flag.Parse()
 
 	if *printVersion {
@@ -284,6 +315,9 @@ func main() {
 	// After the --debug-anime branch, which runs beside a daemon and takes no lock.
 	releaseDataDir, claimWarning, err := claimDataDir()
 	if err != nil {
+		if openRunningUI(err, *fromMenu, daemon.HasDisplay(), daemon.OpenBrowser) {
+			return
+		}
 		fmt.Fprintf(os.Stderr, "Not starting: %v\n", err)
 		os.Exit(1)
 	}

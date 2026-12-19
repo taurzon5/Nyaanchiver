@@ -2,7 +2,7 @@
 Type=Application
 Name=Nyaanchiver
 Comment=Automatically download your anime
-Exec=nyaanchiver-daemon
+Exec=nyaanchiver-daemon --from-menu
 Icon=nyaanchiver
 Terminal=false
 Categories=Network;FileTransfer;

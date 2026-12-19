@@ -62,3 +62,14 @@ while the lock is held the PID file names its holder.
   the one this prevents killing.
 - Making the refused start exit 0 so systemd doesn't retry: a service that lost the race would stay
   down after the other daemon ends.
+
+**Amendment (2026-12-12):** a second daemon started from the **desktop menu entry** opens the running
+daemon's web UI instead of leaving with nothing to show: the entry runs `nyaanchiver-daemon
+--from-menu`, and a refused start with that flag and a display (`HasDisplay`) opens
+`WebUIURL(PORT, "/")` and exits 0 (`openRunningUI` in `cmd/daemon/main.go`; the refusal is
+`daemonRunningError`, `instance.ErrHeld` to `errors.Is`). A start from a script, `nyaanchiver start`
+or a service has no flag and still only prints "Not starting". The address follows `PORT` as the CLI
+does; a service that changed its `PORT` while the menu entry didn't is opened at the default port.
+Windows has no menu entry to pass the flag: a second exe still only refuses. Pinned by
+`TestOpenRunningUI` (`cmd/daemon/main_test.go`).
+

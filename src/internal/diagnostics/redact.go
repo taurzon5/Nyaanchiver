@@ -42,8 +42,9 @@ var keyClasses = map[string]keyClass{
 	"check_id": keep, "search_id": keep, "request_id": keep, "log_level": keep, "answered": keep,
 
 	// The update check's channel and the release tag the updater was asked for (decisions/280);
-	// "version" is the daemon's --version flag, which the key scan reads like a log field.
-	"channel": keep, "tag": keep, "version": keep,
+	// "version" and "from-menu" are the daemon's --version and --from-menu flags, which the key scan
+	// reads like log fields.
+	"channel": keep, "tag": keep, "version": keep, "from-menu": keep,
 
 	"username": pseudonymize, "usernames": pseudonymize, "mal_user": pseudonymize, "mal_usernames": pseudonymize,
 
