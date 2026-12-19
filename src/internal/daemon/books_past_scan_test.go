@@ -216,3 +216,21 @@ func TestPastScanSearch_WaitsForTheBudget(t *testing.T) {
 		t.Errorf("found %v, err %v after %d calls; want the title on the third", found, err, calls)
 	}
 }
+
+// Nyaa not answering a release's page makes the past scan wait and ask again.
+func TestPastScanFiles_WaitsOutNyaa(t *testing.T) {
+	prevFiles, prevWait := bookFileList, pastScanNyaaWait
+	t.Cleanup(func() { bookFileList, pastScanNyaaWait = prevFiles, prevWait })
+	pastScanNyaaWait = time.Millisecond
+	calls := 0
+	bookFileList = func(int) ([]nyaa.TorrentFile, error) {
+		calls++
+		if calls < 2 {
+			return nil, fmt.Errorf("view 1: %w", nyaa.ErrNyaaUnavailable)
+		}
+		return volumeFiles("Old Title", 1, 1, 100<<20), nil
+	}
+	if list, err := pastScanFiles(t.Context())(1); err != nil || len(list) != 1 || calls != 2 {
+		t.Errorf("list %d files, err %v after %d calls; want the list on the second", len(list), err, calls)
+	}
+}

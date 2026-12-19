@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	appenv "github.com/taurzon5/Nyaanchiver/src/internal/env"
+	"github.com/taurzon5/Nyaanchiver/src/internal/vpncheck"
 	"io"
 	"net/http"
 	"strings"
@@ -363,6 +364,12 @@ func TestLive_MALList(t *testing.T) {
 	if appenv.Get("LIVE_MAL") != "1" {
 		t.Skip("set NYAANCHIVER_LIVE_MAL=1 to run")
 	}
+	// Live requests go out only through the VPN (decisions/293).
+	restoreTransport, err := vpncheck.Guard(vpncheck.MyAnimeList, vpncheck.AniList)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(restoreTransport)
 	entries, err := GetMALEntries("Xinil", PriorityCritical)
 	if err != nil {
 		t.Fatalf("GetMALEntries: %v", err)

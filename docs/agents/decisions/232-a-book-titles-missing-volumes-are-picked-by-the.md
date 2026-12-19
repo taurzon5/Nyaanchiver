@@ -137,3 +137,9 @@ is no longer the only size gate for every caller: `applyBookRule` takes a `budge
 scan passes (a pick whose taken files don't fit what is left is left out, and each add is taken off
 it). The daily scan, `matchSweptBooks` and `searchOneBook` pass none, so for them the pack ceiling
 is still the only one.
+
+**Amendment (see [#294](294-the-book-scans-file-a-release-by-its-kitsu-title.md)):** for a title with no AniList id (a scan's release filed by its Kitsu or
+own title), `wantedBookVolumes` wants 1 to Kitsu's count, read only once the series is finished,
+and every volume the releases offer too: Kitsu's count can stand for one part of a series, so it
+only adds. That count also decides whether a bare number fits (`volumeFits`), and a single
+numberless file of a one-shot is volume 1. AniList titles keep the rule above.

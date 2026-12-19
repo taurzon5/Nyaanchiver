@@ -12,6 +12,7 @@ import (
 
 	"github.com/taurzon5/Nyaanchiver/src/internal/anilist"
 	"github.com/taurzon5/Nyaanchiver/src/internal/files"
+	"github.com/taurzon5/Nyaanchiver/src/internal/kitsu"
 	"github.com/taurzon5/Nyaanchiver/src/internal/nyaa"
 )
 
@@ -80,6 +81,7 @@ func TestJudgeBookScan_Verdicts(t *testing.T) {
 	cfg, books := scanConfig(t)
 	cfg.BookScanKinds = []string{nyaa.BookFileManga}
 	cfg.BookScanExclude = []string{"avif"}
+	cfg.BookScanAniList = true
 	backend := torrentsFake(t)
 	harem := "Harem Camp"
 	searches := 0
@@ -177,7 +179,7 @@ func TestJudgeBookScan_Verdicts(t *testing.T) {
 func TestJudgeBookScan_UnmatchedOff(t *testing.T) {
 	withBookStores(t)
 	cfg, _ := scanConfig(t)
-	cfg.BookScanUnmatched = false
+	cfg.BookScanAniList, cfg.BookScanUnmatched = true, false
 	searches := 0
 	stubBookScan(t, nil, map[int][]nyaa.TorrentFile{2: volumeFiles("Unknown Title", 1, 3, 150<<20)}, &searches)
 	scan, _ := judgeBookScan(cfg, torrentsFake(t), nil, []nyaa.Row{scanRow(2, "Unknown Title v01-03 (Digital) (Ushi)", 450<<20)})
@@ -427,5 +429,228 @@ func TestBookJudge_RefreshKeepsATitleAniListCantRead(t *testing.T) {
 	}
 	if len(j.titles) != 1 || j.titles[0].media.Id != 500 {
 		t.Errorf("next pages' titles = %d, want the followed title kept", len(j.titles))
+	}
+}
+
+// By default the scans ask AniList nothing: every release is filed by its own title, and a release
+// of a followed title still goes to that title, matched from memory (decisions/291).
+func TestJudgeBookScan_AniListOffByDefault(t *testing.T) {
+	withBookStores(t)
+	cfg, books := scanConfig(t)
+	if cfg.BookScanAniList {
+		t.Fatal("book_scan_anilist is on by default")
+	}
+	harem := "Harem Camp"
+	searches := 0
+	stubBookScan(t, map[string][]anilist.BookMedia{"Harem Camp": {{Id: 500, Format: anilist.MediaFormatManga, Title: anilist.Title{Romaji: &harem}}}},
+		map[int][]nyaa.TorrentFile{1: volumeFiles("Harem Camp", 1, 1, 130<<20), 6: volumeFiles("Drops of God", 5, 5, 150<<20)}, &searches)
+	drops := finishedManga(10)
+	backend := torrentsFake(t)
+	scan, retry := judgeBookScan(cfg, backend, []bookTitleState{{media: drops, title: files.BookTitle{MediaID: drops.Id, ByHand: true}}}, []nyaa.Row{
+		scanRow(1, "Harem Camp v01 (2026) (Digital) (Ushi)", 130<<20),
+		scanRow(6, "Drops of God v05 (Digital) (Rillant)", 150<<20),
+	})
+	got := verdicts(scan)
+	if searches != 0 || retry {
+		t.Errorf("AniList searched %d times (retry %v), want none", searches, retry)
+	}
+	if v := got[1]; v.Verdict != files.BookScanTaken || v.MediaID != 0 || v.Title != "Harem Camp" {
+		t.Errorf("Harem Camp: %+v, want taken under its own title", v)
+	}
+	if v := got[6]; v.Verdict != files.BookScanTaken || v.MediaID != drops.Id {
+		t.Errorf("the followed title's release: %+v, want taken for it", v)
+	}
+	_ = books
+}
+
+// With AniList on, a search it refuses doesn't fail the release: it is filed by its own title.
+func TestJudgeBookScan_AniListRefusedFilesByName(t *testing.T) {
+	withBookStores(t)
+	cfg, _ := scanConfig(t)
+	cfg.BookScanAniList = true
+	prevSearch, prevFiles := bookScanSearch, bookFileList
+	t.Cleanup(func() { bookScanSearch, bookFileList = prevSearch, prevFiles })
+	bookScanSearch = func(string) ([]anilist.BookMedia, error) { return nil, anilist.ErrBudgetLow }
+	bookFileList = func(int) ([]nyaa.TorrentFile, error) { return volumeFiles("Harem Camp", 1, 1, 130<<20), nil }
+	scan, retry := judgeBookScan(cfg, torrentsFake(t), nil, []nyaa.Row{scanRow(1, "Harem Camp v01 (2026) (Digital) (Ushi)", 130<<20)})
+	if v := verdicts(scan)[1]; v.Verdict != files.BookScanTaken || retry {
+		t.Errorf("verdict %+v, retry %v; want taken by name, no retry", v, retry)
+	}
+}
+
+// A release named with bare numbers only is numbered by its files' marked volumes; a chapter's bare
+// number says it isn't a volume, instead of "owned already".
+func TestJudgeBookScan_NumbersFromTheFiles(t *testing.T) {
+	withBookStores(t)
+	cfg, _ := scanConfig(t)
+	searches := 0
+	stubBookScan(t, nil, map[int][]nyaa.TorrentFile{
+		1: {{Name: "The Apothecary Diaries Volume 01.epub", SizeBytes: 5 << 20}, {Name: "The Apothecary Diaries Volume 02.epub", SizeBytes: 5 << 20}},
+		2: {{Name: "Chainsaw Man 231.cbz", SizeBytes: 4 << 20}},
+	}, &searches)
+	scan, _ := judgeBookScan(cfg, torrentsFake(t), nil, []nyaa.Row{
+		scanRow(1, "The Apothecary Diaries 01-02 [J-Novel Club] [CleanBookGuy]", 10<<20),
+		scanRow(2, "Chainsaw Man 231 (2026)", 4<<20),
+	})
+	got := verdicts(scan)
+	if got[1].Verdict != files.BookScanTaken {
+		t.Errorf("bare numbers the files mark as volumes: %+v, want taken", got[1])
+	}
+	if v := got[2]; v.Verdict != files.BookScanSkipped || !strings.Contains(v.Reason, "isn't one of the title's volumes") {
+		t.Errorf("a chapter's bare number: %+v", v)
+	}
+}
+
+// A retry keeps what the try before settled: a release skipped after reading its files isn't read
+// again, only the one that failed is.
+func TestScanDailyBooks_RetryJudgesOnlyWhatFailed(t *testing.T) {
+	withBookStores(t)
+	dir := t.TempDir()
+	sweeps := files.NewSweepStore(filepath.Join(dir, "sweeps"))
+	sweepStore.Store(sweeps)
+	SetBookScanStore(files.NewBookScanStore(filepath.Join(dir, files.BookScanFileName)))
+	t.Cleanup(func() { sweepStore.Store(nil); SetBookScanStore(nil) })
+	cfg, _ := scanConfig(t)
+	cfg.BookScanKinds = []string{nyaa.BookFileManga}
+	searches := 0
+	stubBookScan(t, nil, nil, &searches)
+	reads := map[int]int{}
+	gone := true
+	bookFileList = func(id int) ([]nyaa.TorrentFile, error) {
+		reads[id]++
+		switch {
+		case id == 5:
+			return []nyaa.TorrentFile{{Name: "Liar Liar v01.epub", SizeBytes: 5 << 20}}, nil
+		case id == 3 && gone:
+			return nil, errors.New("page gone")
+		}
+		return volumeFiles("Gone Title", 1, 1, 150<<20), nil
+	}
+	if err := sweeps.Save(files.SweepRun{ReadAt: time.Now().Add(-time.Hour), Newest: map[string]int64{}, Rows: []nyaa.Row{
+		scanRow(5, "Liar Liar v01 [Yen Press]", 5<<20),
+		scanRow(3, "Gone Title v01 (Digital) (Ushi)", 150<<20),
+	}}, 7); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	scanDailyBooks(cfg, torrentsFake(t), nil, now)
+	gone = false
+	scanDailyBooks(cfg, torrentsFake(t), nil, now.Add(bookScanRetry+time.Minute))
+	// The picking step reads a taken release's list once more (from the file-list cache in the app).
+	if reads[5] != 1 || reads[3] < 2 {
+		t.Errorf("file lists read: %v, want the skipped one once and the failed one again", reads)
+	}
+	if view, _ := GetBookScan(cfg); view.Waiting || view.Last == nil || verdicts(*view.Last)[3].Verdict != files.BookScanTaken || verdicts(*view.Last)[5].Verdict != files.BookScanSkipped {
+		t.Errorf("after the retry: %+v", view)
+	}
+}
+
+// stubKitsu answers the details lookup from a map of title to hits.
+func stubKitsu(t *testing.T, hits map[string][]kitsu.Manga) {
+	t.Helper()
+	prev := bookDetailsSearch
+	bookDetailsSearch = func(term string) ([]kitsu.Manga, error) { return hits[term], nil }
+	t.Cleanup(func() { bookDetailsSearch = prev })
+}
+
+// Kitsu's name files every group's release of a series in one folder, its volume count numbers a
+// bare release, and its one-shot makes a single numberless file volume 1 (decisions/294).
+func TestJudgeBookScan_KitsuDetails(t *testing.T) {
+	withBookStores(t)
+	cfg, books := scanConfig(t)
+	searches := 0
+	stubBookScan(t, nil, map[int][]nyaa.TorrentFile{
+		1: volumeFiles("Kaette Kudasai Akutsu-san", 1, 2, 150<<20),
+		2: volumeFiles("Please Go Home, Miss Akutsu!", 3, 3, 150<<20),
+		3: {{Name: "Goodbye, Eri (2023) (Digital) (1r0n).cbz", SizeBytes: 320 << 20}},
+		4: {{Name: "Look Back (2022) (Digital) (1r0n).cbz", SizeBytes: 300 << 20}},
+	}, &searches)
+	akutsu := kitsu.Manga{Canonical: "Kaette Kudasai! Akutsu-san", English: "Please Go Home, Miss Akutsu!", Subtype: "manga", Volumes: 11,
+		Names: []string{"Kaette Kudasai! Akutsu-san", "Please Go Home, Miss Akutsu!"}}
+	stubKitsu(t, map[string][]kitsu.Manga{
+		"Kaette Kudasai! Akutsu-san":   {akutsu},
+		"Please Go Home, Miss Akutsu!": {akutsu},
+		"Goodbye, Eri":                 {{Canonical: "Sayonara Eri", English: "Goodbye, Eri", Subtype: "oneshot", Volumes: 1, Names: []string{"Sayonara Eri", "Goodbye, Eri"}}},
+	})
+	backend := torrentsFake(t)
+	scan, _ := judgeBookScan(cfg, backend, nil, []nyaa.Row{
+		scanRow(1, "Kaette Kudasai! Akutsu-san v01-02 (2023) (Digital) (1r0n)", 300<<20),
+		scanRow(2, "Please Go Home, Miss Akutsu! v03 (2024) (Digital) (Ushi)", 150<<20),
+		scanRow(3, "Goodbye, Eri (2023) (Digital) (1r0n)", 320<<20),
+		scanRow(4, "Look Back (2022) (Digital) (1r0n)", 300<<20),
+	})
+	got := verdicts(scan)
+	for _, id := range []int{1, 2, 3} {
+		if got[id].Verdict != files.BookScanTaken {
+			t.Errorf("release %d: %+v, want taken", id, got[id])
+		}
+	}
+	if got[1].Title != "Kaette Kudasai! Akutsu-san" || got[2].Title != got[1].Title {
+		t.Errorf("titles %q and %q, want both Kitsu's canonical name", got[1].Title, got[2].Title)
+	}
+	if v := got[4]; v.Verdict != files.BookScanSkipped {
+		t.Errorf("a numberless release Kitsu doesn't know: %+v, want skipped", v)
+	}
+	all, _ := bookDownloadStore.Load().All()
+	dirs := map[string]bool{}
+	for hash, rec := range all {
+		if p, ok := backend.Placement(hash); ok {
+			dirs[p.SeriesDir] = true
+		}
+		if rec.NyaaID == 3 && (len(rec.Volumes) != 1 || rec.Volumes[0] != (nyaa.NumberRange{From: 1, To: 1})) {
+			t.Errorf("the one-shot's volumes = %v, want 1", rec.Volumes)
+		}
+	}
+	if !dirs[filepath.Join(books, "Manga", "Kaette Kudasai! Akutsu-san")] || !dirs[filepath.Join(books, "Manga", "Sayonara Eri")] || len(dirs) != 2 {
+		t.Errorf("folders = %v, want one for the series and one for the one-shot", dirs)
+	}
+}
+
+// A light novel's records never count as a same-named manga's volumes; a running series' Kitsu
+// count doesn't cap what is taken; a slash in the title becomes a dash in the folder.
+func TestJudgeBookScan_KindsCountsAndSlashes(t *testing.T) {
+	withBookStores(t)
+	cfg, books := scanConfig(t)
+	searches := 0
+	stubBookScan(t, nil, map[int][]nyaa.TorrentFile{
+		1: {{Name: "Tanya v01.epub", SizeBytes: 5 << 20}, {Name: "Tanya v02.epub", SizeBytes: 5 << 20}},
+		2: volumeFiles("The Saga of Tanya the Evil", 1, 3, 150<<20),
+		3: volumeFiles("Chainsaw Man", 1, 19, 150<<20),
+		4: volumeFiles("Killing me", 1, 1, 150<<20),
+	}, &searches)
+	stubKitsu(t, map[string][]kitsu.Manga{
+		// Kitsu's main entry is the first part: finished, 11 volumes.
+		"Chainsaw Man": {{Canonical: "Chainsaw Man", Subtype: "manga", Volumes: 11, Status: "finished", Names: []string{"Chainsaw Man"}}},
+		"KILLING ME":   {{Canonical: "Killing me/Killing you", Subtype: "manga", Volumes: 3, Status: "current", Names: []string{"Killing me/Killing you", "KILLING ME"}}},
+	})
+	backend := torrentsFake(t)
+	scan, _ := judgeBookScan(cfg, backend, nil, []nyaa.Row{
+		scanRow(1, "The Saga of Tanya the Evil v01-02 [Yen Press]", 10<<20),
+		scanRow(2, "The Saga of Tanya the Evil v01-03 (Digital) (Oak)", 450<<20),
+		scanRow(3, "Chainsaw Man v01-19 (2020-2025) (Digital) (1r0n)", 19*150<<20),
+		scanRow(4, "KILLING ME v01 (2026) (Digital) (Ushi)", 150<<20),
+	})
+	got := verdicts(scan)
+	for id := 1; id <= 4; id++ {
+		if got[id].Verdict != files.BookScanTaken {
+			t.Errorf("release %d: %+v, want taken", id, got[id])
+		}
+	}
+	all, _ := bookDownloadStore.Load().All()
+	for hash, rec := range all {
+		switch rec.NyaaID {
+		case 2:
+			if len(rec.Files) != 3 {
+				t.Errorf("the manga took %d files, want all 3: the novels are another kind", len(rec.Files))
+			}
+		case 3:
+			if len(rec.Files) != 19 {
+				t.Errorf("Chainsaw Man took %d files, want 19: Kitsu's count of 11 (one part) doesn't cap it", len(rec.Files))
+			}
+		case 4:
+			if p, _ := backend.Placement(hash); p.SeriesDir != filepath.Join(books, "Manga", "Killing me-Killing you") {
+				t.Errorf("folder %q, want the slash as a dash", p.SeriesDir)
+			}
+		}
 	}
 }

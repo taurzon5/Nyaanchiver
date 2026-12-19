@@ -123,8 +123,9 @@ var (
 	// edition, and "v01-13, 99.9" a side volume (reBookCommaExtra).
 	reBookVolumeList     = regexp.MustCompile(`(?i)\b(?:v|vol\.?|volumes?)\s*(\d{1,3}(?:\s*,\s*\d{1,3})+)\s*(?:[)\]}]|$)`)
 	reBookVolumeJapanese = regexp.MustCompile(`第\s*` + bookNumber + `(?:\s*[-‐–~～]\s*` + bookNumber + `)?\s*巻`)
-	reBookChapter        = regexp.MustCompile(`(?i)\b(?:ch(?:apters?)?\.?\s*|c)` + bookNumber +
-		`(?:\s*[-~]\s*(?:ch\.?\s*|c)?` + bookNumber + `\b)?`)
+	// The number must end a word: "(c2c)" (cover to cover) is no chapter 2.
+	reBookChapter = regexp.MustCompile(`(?i)\b(?:ch(?:apters?)?\.?\s*|c)` + bookNumber +
+		`(?:\s*[-~]\s*(?:ch\.?\s*|c)?` + bookNumber + `)?\b`)
 	// "v001-111 + 1134-1176": after the volumes, a bare range joined with "+" is the chapters past them.
 	reBookPlusChapters = regexp.MustCompile(`\+\s*` + bookNumber + `(?:\s*-\s*` + bookNumber + `)?\b`)
 	// A bracket that holds only a range is volumes: "Demon Slayer (01-23)", "[LR] RAINBOW (01-22)".
@@ -167,7 +168,11 @@ var (
 	reBookJNovel    = regexp.MustCompile(`(?i)\bj-novel\b`)
 
 	reBookBundle = regexp.MustCompile(`(?i)\b(?:weekly|monthly)\b.*\bupdates?\b|\bebook collection\b|` +
-		`\[雑誌\]|\d{4}年\s*\d+\s*号|\b\d{4}\s+No\.\s*\d+|\(\s*\d+\s*/\s*\d+\s*\)`)
+		`\[雑誌\]|\d{4}年\s*\d+\s*号|\b\d{4}\s+No\.\s*\d+|\(\s*\d+\s*/\s*\d+\s*\)|` +
+		// An author's collection that lists its titles ("Akira Toriyama Complete Collection … [Dr.
+		// Slump, Dragon Ball, …]") and the many-series light novel packs ("Officially Translated
+		// Light Novels (LNs) v24.02"), read live 2026-12-19.
+		`\bcomplete collection\b[^\[]*\[[^\]]*,[^\]]*\]|\bofficially translated light novels\b|\(LNs\)`)
 	reBookVideo = regexp.MustCompile(`(?i)\b(?:480|540|576|720|1080|2160)p\b|\b(?:x26[45]|hevc|avc|h\.?26[45])\b|` +
 		`\bweb-?(?:rip|dl)\b`)
 
@@ -288,6 +293,19 @@ func ParseBookRelease(name string) BookRelease {
 	}
 
 	titles := bookTitles(bare[titleStart:titleEnd])
+	// "Ascendance of a Bookworm + Fanbooks + Short Stories": what follows " + " is side books, not the
+	// title (read live 2026-12-19). Kept apart and added to the extras once those are read.
+	var plusExtras []string
+	for i, t := range titles {
+		if parts := strings.Split(t, " + "); len(parts) > 1 && strings.TrimSpace(parts[0]) != "" {
+			titles[i] = strings.TrimSpace(parts[0])
+			for _, p := range parts[1:] {
+				if p = strings.TrimSpace(p); p != "" {
+					plusExtras = append(plusExtras, p)
+				}
+			}
+		}
+	}
 	if len(titles) > 0 {
 		r.Title, r.AltTitles = titles[0], titles[1:]
 	}
@@ -346,6 +364,7 @@ func ParseBookRelease(name string) BookRelease {
 	}
 
 	r.Extras = bookExtras(name[titleEnd:], len(r.Volumes) > 0)
+	r.Extras = append(r.Extras, plusExtras...)
 	r.AltTitles = dedupeBookTitles(r.Title, r.AltTitles)
 	if r.Title == "" && len(r.AltTitles) > 0 {
 		r.Title, r.AltTitles = r.AltTitles[0], r.AltTitles[1:]

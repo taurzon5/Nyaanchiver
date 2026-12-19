@@ -252,7 +252,9 @@ release with no match is downloaded into a folder named after its name's title
 `book_scan_*` settings; the Filters page's book fields are not built. Each sweep is judged once; the
 first scan judges the newest sweep only. The **past scan** for older Literature uploads still seeded
 was built the same day (decisions/292): by hand, most seeded first, within a size budget, with the
-same filters. Audiobooks' firehose waits for step 9.
+same filters. Later that day, after a live dry run and on the user's word ("i will mostly download
+all series and then get metadata for it"), AniList matching became a setting, off by default, and
+a release is filed by its Kitsu title (decisions/294). Audiobooks' firehose waits for step 9.
 
 ### 10. Web UI and CLI
 

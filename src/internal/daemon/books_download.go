@@ -135,8 +135,11 @@ func bookKindFolder(kind string) string {
 	return "Manga"
 }
 
-// bookSeriesDir is a title's folder in the Komga layout: Manga/<Series> or Light Novels/<Series>.
+// bookSeriesDir is a title's folder in the Komga layout: Manga/<Series> or Light Novels/<Series>. A
+// slash becomes a dash first: SanitizeName drops it, which glued "Killing me/Killing you" and
+// "Ranma 1/2" into one word (books only; the anime folders keep their names).
 func bookSeriesDir(kind, name string) string {
+	name = strings.ReplaceAll(strings.ReplaceAll(name, " / ", " - "), "/", "-")
 	return filepath.Join(bookKindFolder(kind), files.SanitizeName(name))
 }
 
@@ -514,8 +517,10 @@ type BookDownloadView struct {
 }
 
 // bookDownloadsOf is a title's book torrents (sameBookTitle), newest first, and the volumes they
-// hold.
-func bookDownloadsOf(backend torrents.TorrentBackend, mediaID int, name string) ([]BookDownloadView, []nyaa.NumberRange) {
+// hold. kind, when set, keeps the records of that kind only: a title with no AniList id is its name
+// and its kind, so a light novel's volumes are never a same-named manga's (the live dry run of
+// 2026-12-19: Youjo Senki's novels made its manga skip volumes 1-13).
+func bookDownloadsOf(backend torrents.TorrentBackend, mediaID int, name, kind string) ([]BookDownloadView, []nyaa.NumberRange) {
 	all, ok := loadBookDownloads()
 	if !ok {
 		return nil, nil
@@ -523,7 +528,7 @@ func bookDownloadsOf(backend torrents.TorrentBackend, mediaID int, name string) 
 	var out []BookDownloadView
 	var owned []nyaa.NumberRange
 	for _, rec := range all {
-		if !sameBookTitle(mediaID, name, rec.MediaID, rec.Name) {
+		if !sameBookTitle(mediaID, name, rec.MediaID, rec.Name) || (kind != "" && mediaID == 0 && rec.Kind != kind) {
 			continue
 		}
 		v := BookDownloadView{BookDownload: rec, State: "gone"}

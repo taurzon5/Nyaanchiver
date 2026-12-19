@@ -50,7 +50,7 @@ describe('Past scan page (decisions/292)', () => {
     const status = await screen.findByTestId('past-scan-status')
     expect(status.textContent).toMatch(/Pages 2 of 10/)
     const list = screen.getByTestId('past-scan-list')
-    expect(within(list).getByText(/Not on AniList, filed as Old Title/)).toBeTruthy()
+    expect(within(list).getByText(/Filed as Old Title/)).toBeTruthy()
     expect(within(list).queryByText('Another v01 (Digital)')).toBeNull()
     const skipped = screen.getByTestId('past-scan-skipped')
     expect(skipped.textContent).toMatch(/120\s*already downloaded/)

@@ -52,7 +52,7 @@ var lastBookSearches sync.Map // media id → bookSearchResult
 // decimal next to its volume (decisions/241).
 func ownedBookVolumes(configs *files.Config, backend torrents.TorrentBackend, media anilist.BookMedia, kind string) (owned map[int]bool, side map[float64]bool) {
 	owned, side = map[int]bool{}, map[float64]bool{}
-	downloads, vols := bookDownloadsOf(backend, media.Id, media.Name())
+	downloads, vols := bookDownloadsOf(backend, media.Id, media.Name(), kind)
 	addRanges(owned, vols)
 	for _, d := range downloads {
 		if d.State != "gone" {
@@ -219,11 +219,16 @@ func readProgress(lists []ReadingSource) int {
 // book_read_volumes, those read.
 func wantedBookVolumes(configs *files.Config, media anilist.BookMedia, lists []ReadingSource, owned map[int]bool, offered map[int]bool) map[int]bool {
 	want := map[int]bool{}
-	if media.Volumes != nil && *media.Volumes > 0 {
+	hasCount := media.Volumes != nil && *media.Volumes > 0
+	if hasCount {
 		for v := 1; v <= *media.Volumes; v++ {
 			want[v] = true
 		}
-	} else {
+	}
+	// A title with no AniList id has Kitsu's count (decisions/294), which can stand for one part of
+	// a series: Chainsaw Man's main entry is its first part, finished at 11 volumes, with 20 out.
+	// There the count only adds; what the releases offer is wanted too.
+	if !hasCount || media.Id == 0 {
 		for v := range offered {
 			want[v] = true
 		}

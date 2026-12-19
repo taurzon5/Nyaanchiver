@@ -46,6 +46,26 @@ same politeness delay. Run `-run TestLive_ExtrasVsNextCour`. Offline pins:
 `TestExtrasBuckets_KnownPackFiles`. The production rule is
 [decisions/113](decisions/113-packfilerange-min-max-skips-extrasova-an-isolated.md).
 
+## Live Tests Run Behind the VPN
+
+The tests that reach the real Nyaa, AniList or MyAnimeList (`NYAANCHIVER_LIVE_NYAA=1`,
+`NYAANCHIVER_LIVE_ANILIST=1`, `NYAANCHIVER_LIVE_MAL=1`, `GOLDEN_RECORD=…`) and `make debug-anime` /
+`make debug-batch` fail at once unless that traffic leaves through a VPN tunnel
+(`vpncheck.Guard`, [decisions/293](decisions/293-every-live-test-and-live-debug-tool-refuses-to-run.md)).
+The message names the host and the interface it would have used: connect the VPN and run again.
+A VPN whose interface isn't point-to-point is named in `NYAANCHIVER_VPN_INTERFACES`. A new live
+test calls `vpncheck.Guard` right after its env gate, with the hosts it reaches (Nyaa's is
+`nyaa.BaseHost()`, which follows `NYAA_URL`; Kitsu's `kitsu.Host()`), and `t.Cleanup` with what it
+returns: Guard checks the hosts, then checks every connection of the test until the cleanup. The qBittorrent and Shoko live tests below only reach
+local containers and aren't checked.
+
+The book scans' dry run is one of them: `NYAANCHIVER_LIVE_NYAA=1 NYAANCHIVER_MEASURE_OUT=report.txt
+go test ./src/internal/daemon -run TestBookScansLiveDryRun -count=1 -timeout 50m` judges the last
+48 hours of English Literature (`NYAANCHIVER_DAILY_HOURS`) and two past-scan pages by seeders
+(`NYAANCHIVER_PAST_PAGES`) with the real listings, file lists and Kitsu lookups (AniList only with
+`book_scan_anilist`, off), and adds into the fake qBittorrent and a scratch folder: nothing
+downloads.
+
 ## qBittorrent Live Test
 
 `torrents/qbittorrent_test.go` drives `QBitBackend` against `fakeQBit`, an httptest server that
@@ -429,8 +449,8 @@ testdata/golden` is the review.
 
 ## The Book Name Golden Set
 
-`src/internal/nyaa/testdata/book-names.json` holds 303 real names from Nyaa's Literature
-categories, 300 read on 2026-12-04 for the books spec and three on 2026-12-19, each with what `ParseBookRelease` must read from
+`src/internal/nyaa/testdata/book-names.json` holds 308 real names from Nyaa's Literature
+categories, 300 read on 2026-12-04 for the books spec and eight on 2026-12-19, each with what `ParseBookRelease` must read from
 it. It is one entry per line, so `git diff` names the entries that moved. A `note` says why an
 entry reads what it reads when the reading isn't the obvious one. Most notes check the name
 against its file list.

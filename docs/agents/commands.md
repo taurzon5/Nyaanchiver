@@ -121,7 +121,7 @@ Variables: `SANDBOX_PORT` (8092), `SANDBOX_ANILIST_PORT` (18080), `SANDBOX_NYAA_
 on the data folder, the second one opens that daemon's web UI (with a display) instead of only
 refusing ([decisions/255](decisions/255-one-daemon-per-data-folder-the-daemon-holds.md)).
 
-`--debug-anime <anilistId>` on the daemon binary runs a one-shot pass that fetches the anime from AniList, runs the real search/match pipeline against Nyaa, and logs everything (raw Nyaa rows, matched torrents, per-episode results). No download happens, and neither a running daemon nor a qBittorrent is needed: the debug pass has no torrent backend. `<anilistId>` is the AniList **media** ID (same ID used in `/api/v1/animes/{id}/episodes` and in `anilist.co/anime/{id}`).
+`--debug-anime <anilistId>` on the daemon binary runs a one-shot pass that fetches the anime from AniList, runs the real search/match pipeline against Nyaa, and logs everything (raw Nyaa rows, matched torrents, per-episode results). No download happens, and neither a running daemon nor a qBittorrent is needed: the debug pass has no torrent backend. It refuses to run unless its traffic to AniList and Nyaa leaves through a VPN tunnel ([decisions/293](decisions/293-every-live-test-and-live-debug-tool-refuses-to-run.md)). `<anilistId>` is the AniList **media** ID (same ID used in `/api/v1/animes/{id}/episodes` and in `anilist.co/anime/{id}`).
 
 ```bash
 make debug-anime ID=123

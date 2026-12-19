@@ -181,6 +181,39 @@ func TestLoadConfigsAddsTheLanguageCriterionOnce(t *testing.T) {
 	}
 }
 
+// An rc.4 config with book_scan_unmatched off meant "only AniList's matches": with AniList matching
+// a setting of its own, off by default, it turns on, once; one with unmatched on, or one that has
+// the new key, is left as it is (decisions/294).
+func TestLoadConfigsKeepsAniListOnlyScans(t *testing.T) {
+	for name, tc := range map[string]struct {
+		body string
+		want bool
+	}{
+		"rc.4, AniList matches only": {`{"book_daily_scan": true, "book_scan_unmatched": false}`, true},
+		"rc.4, everything":           {`{"book_daily_scan": true, "book_scan_unmatched": true}`, false},
+		"no scan settings":           {`{"check_interval": 10}`, false},
+		"new key off":                {`{"book_scan_unmatched": false, "book_scan_anilist": false}`, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			path := filepath.Join(dir, "config.json")
+			if err := os.WriteFile(path, []byte(tc.body), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			c, err := newTestManagerIn(t, dir).LoadConfigs()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if c.BookScanAniList != tc.want {
+				t.Errorf("book_scan_anilist = %v, want %v", c.BookScanAniList, tc.want)
+			}
+			if saved, _ := os.ReadFile(path); tc.want && !strings.Contains(string(saved), `"book_scan_anilist": true`) {
+				t.Errorf("the migration was not saved: %s", saved)
+			}
+		})
+	}
+}
+
 // A config.json that doesn't parse is the user's settings, a trailing comma away from working: the
 // load refuses with the file and the place, and never writes the defaults over it (decisions/254).
 func TestUnreadableConfigIsRefusedAndKept(t *testing.T) {

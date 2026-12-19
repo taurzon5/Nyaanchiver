@@ -162,7 +162,7 @@ func fetchViewPage(nyaaID int) (*goquery.Document, error) {
 		if errors.As(err, &httpErr) && httpErr.Status == http.StatusNotFound {
 			return nil, fmt.Errorf("torrent %d not found: %w", nyaaID, ErrTorrentNotFound)
 		}
-		return nil, fmt.Errorf("failed to fetch nyaa view %d: %w", nyaaID, ErrNyaaUnavailable)
+		return nil, fmt.Errorf("failed to fetch nyaa view %d (%v): %w", nyaaID, err, ErrNyaaUnavailable)
 	}
 	return doc, nil
 }

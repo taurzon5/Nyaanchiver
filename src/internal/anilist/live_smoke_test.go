@@ -2,6 +2,7 @@ package anilist
 
 import (
 	appenv "github.com/taurzon5/Nyaanchiver/src/internal/env"
+	"github.com/taurzon5/Nyaanchiver/src/internal/vpncheck"
 	"testing"
 )
 
@@ -12,6 +13,12 @@ func TestLive_EpisodeList(t *testing.T) {
 	if appenv.Get("LIVE_ANILIST") != "1" {
 		t.Skip("set NYAANCHIVER_LIVE_ANILIST=1 to run")
 	}
+	// Live requests go out only through the VPN (decisions/293).
+	restoreTransport, err := vpncheck.Guard(vpncheck.AniList)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(restoreTransport)
 	// 21 = ONE PIECE (clipped schedule), 16498 = Shingeki no Kyojin and 20 = NARUTO (empty schedule).
 	for _, id := range []int{21, 16498, 20} {
 		ml, err := GetMediaByID(id, PriorityCritical)

@@ -162,7 +162,7 @@ describe('Daily scan page (decisions/291)', () => {
     expect(within(list).getAllByText('Taken').length).toBe(2)
     expect(within(list).getByText('Skipped')).toBeTruthy()
     expect(within(list).getByRole('link', { name: 'Harem Camp' }).getAttribute('href')).toBe('#/books/500')
-    expect(within(list).getByText(/Not on AniList, filed as Unknown Title/)).toBeTruthy()
+    expect(within(list).getByText(/Filed as Unknown Title/)).toBeTruthy()
     expect(within(list).getByText('a bundle of several titles')).toBeTruthy()
     expect(screen.queryByTestId('books-daily-off')).toBeNull()
   })

@@ -189,6 +189,7 @@ func booksFolderThere(configs *files.Config) bool {
 // runPastScan reads and judges the pages, and says how it ended.
 func runPastScan(ctx context.Context, configs *files.Config, backend torrents.TorrentBackend, req PastScanRequest) (string, error) {
 	j := newBookJudge(ctx, configs, followedBookStates(), pastScanSearch(ctx), files.BookOriginPastScan)
+	j.files = pastScanFiles(ctx)
 	budget := int64(req.MaxGB * (1 << 30))
 	for page := 1; page <= req.Pages; page++ {
 		if ctx.Err() != nil {
@@ -243,6 +244,28 @@ func pastScanSearch(ctx context.Context) func(string) ([]anilist.BookMedia, erro
 				return found, err
 			}
 			if !sleepCtx(ctx, pastScanBudgetWait) {
+				return nil, ctx.Err()
+			}
+		}
+	}
+}
+
+// pastScanNyaaWait is how long the past scan waits when Nyaa doesn't answer a release's page,
+// before asking again (pastScanNyaaTries times at most): a long run meets Nyaa's hiccups, and a
+// release shouldn't fail for one (measured 2026-12-19: 7 of 150 pages failed in a row once).
+var pastScanNyaaWait = 20 * time.Second
+
+const pastScanNyaaTries = 3
+
+// pastScanFiles reads a release's file list, waiting out Nyaa when it doesn't answer.
+func pastScanFiles(ctx context.Context) func(int) ([]nyaa.TorrentFile, error) {
+	return func(id int) ([]nyaa.TorrentFile, error) {
+		for try := 1; ; try++ {
+			list, err := bookFileList(id)
+			if !errors.Is(err, nyaa.ErrNyaaUnavailable) || try >= pastScanNyaaTries {
+				return list, err
+			}
+			if !sleepCtx(ctx, pastScanNyaaWait) {
 				return nil, ctx.Err()
 			}
 		}

@@ -625,6 +625,12 @@ func keepBookSettings(config, previous *files.Config, sent map[string]json.RawMe
 	if absent("book_scan_unmatched") {
 		config.BookScanUnmatched = previous.BookScanUnmatched
 	}
+	if absent("book_scan_anilist") {
+		config.BookScanAniList = previous.BookScanAniList
+	}
+	if absent("book_scan_details") {
+		config.BookScanDetails = previous.BookScanDetails
+	}
 	// The backup settings (decisions/261): a tab older than them would otherwise turn backups off.
 	if absent("backup_enabled") {
 		config.BackupEnabled = previous.BackupEnabled

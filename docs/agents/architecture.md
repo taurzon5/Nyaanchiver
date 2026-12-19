@@ -1297,7 +1297,8 @@ writes a byte under the torrent's own names. What bites:
   `bookPlacementOf`, not `pinSeriesDir` (which keeps the base name only).
 - **A book title without an AniList id is its name** ([decisions/291](decisions/291-the-daily-book-scan-judges-each-sweep-once-and.md)):
   the daily scan (`books_scan.go`, run by `BookVerification` before `matchSweptBooks`, once per
-  sweep) takes a release no AniList title matches with media id 0 and its name's title as `Name`.
+  sweep) takes a release that is no followed title's (nor AniList's, with `book_scan_anilist` on)
+  with media id 0 and its Kitsu title, else its name's, as `Name`.
   `sameBookTitle` is what `bookPlacementOf`, `bookRootOrder` and `bookDownloadsOf` compare with: the
   id, or the name (case and punctuation left out) when both ids are 0. Comparing ids alone would put
   every unknown series in one folder. Such a title is followed by nothing and has no title page; its
@@ -1466,6 +1467,23 @@ list. Nothing here runs at boot: the Browser page's `POST /browser/start` starts
   rows that changed) 3 s after a change and at shutdown (`Flush`). **Sending** a release to an anime is not here: the web UI hands
   its magnet to the torrent picker, which adds or replaces through the usual endpoints, then marks it
   sent.
+
+### `src/internal/kitsu/` — the book scans' details site
+
+`Search` is Kitsu's public manga search (no key; it answers 406 without its
+`application/vnd.api+json` Accept type), cached a day in memory. Only the book scans call it, for a
+title they don't match to a followed one or to AniList: its canonical name files the release, its
+volume count (once finished) and one-shot kind number it ([decisions/294](decisions/294-the-book-scans-file-a-release-by-its-kitsu-title.md)).
+It is not a metadata source for the reader and stores nothing.
+
+### `src/internal/vpncheck/` — the live tests' VPN guard
+
+Used only by the live tests and `--debug-anime`: `Guard` fails unless the traffic to each host
+leaves through a tunnel interface, asked of the kernel so WireGuard's policy routing counts, then
+swaps `http.DefaultTransport` for one that checks every connection the same way
+([decisions/293](decisions/293-every-live-test-and-live-debug-tool-refuses-to-run.md)). The daemon,
+the CLI and the web UI never call it. It must not import `nyaa` (the nyaa package's own live tests
+import it); Nyaa's host comes from `nyaa.BaseHost()` at the call site.
 
 ### `src/internal/updates/` — update check and the built-in updater's daemon side
 

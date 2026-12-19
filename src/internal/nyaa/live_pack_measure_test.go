@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/PuerkitoBio/goquery"
+	"github.com/taurzon5/Nyaanchiver/src/internal/vpncheck"
 )
 
 // Live measurement of the two pack caps checked on 2026-08-30 (decisions/084, sources.md):
@@ -256,6 +257,12 @@ func TestLive_PackNumberingRestart(t *testing.T) {
 	if appenv.Get("LIVE_NYAA") != "1" {
 		t.Skip("set NYAANCHIVER_LIVE_NYAA=1 to run")
 	}
+	// Live requests go out only through the VPN (decisions/293).
+	restoreTransport, err := vpncheck.Guard(BaseHost(), vpncheck.AniList)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(restoreTransport)
 	queries := strings.Split(appenv.Get("LIVE_QUERIES"), "|")
 	if len(queries) == 1 && queries[0] == "" {
 		queries = []string{
@@ -276,6 +283,12 @@ func TestLive_MultiSeasonPacks(t *testing.T) {
 	if appenv.Get("LIVE_NYAA") != "1" {
 		t.Skip("set NYAANCHIVER_LIVE_NYAA=1 to run")
 	}
+	// Live requests go out only through the VPN (decisions/293).
+	restoreTransport, err := vpncheck.Guard(BaseHost(), vpncheck.AniList)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(restoreTransport)
 	runSample(t, []string{
 		"shingeki no kyojin season 1 - 3",
 		"mushoku tensei complete",

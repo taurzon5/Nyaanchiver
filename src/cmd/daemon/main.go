@@ -39,6 +39,7 @@ import (
 	"github.com/taurzon5/Nyaanchiver/src/internal/tray"
 	"github.com/taurzon5/Nyaanchiver/src/internal/updates"
 	"github.com/taurzon5/Nyaanchiver/src/internal/version"
+	"github.com/taurzon5/Nyaanchiver/src/internal/vpncheck"
 	"net/http"
 	"os"
 	"os/signal"
@@ -198,6 +199,12 @@ func shouldShowTray() bool {
 // working directory (debug.jsonl trace + summary.json) — nothing is written
 // to ~/.nyaanchiver.
 func runDebugAnime(animeId int) {
+	// A debug pass reaches the live AniList and Nyaa on purpose: only through the VPN
+	// (decisions/293). The daemon itself never checks.
+	if _, err := vpncheck.Guard(nyaa.BaseHost(), vpncheck.AniList); err != nil {
+		fmt.Fprintf(os.Stderr, "debug-anime: %v\n", err)
+		os.Exit(1)
+	}
 	debugDir, err := daemon.NextDebugDir(".", animeId)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "failed to determine debug directory: %v\n", err)
