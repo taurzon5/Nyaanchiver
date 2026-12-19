@@ -126,8 +126,9 @@ func sweepCategories(configs *files.Config, queues []files.DownloadQueue) []stri
 			out = append(out, c)
 		}
 	}
-	// English Literature for the books, matched offline by the book check (decisions/232).
-	if configs != nil && configs.BooksEnabled && configs.BookSweepLiterature {
+	// English Literature for the books, matched offline by the book check (decisions/232) and judged
+	// by the daily scan (decisions/291).
+	if configs != nil && configs.BooksEnabled && (configs.BookSweepLiterature || configs.BookDailyScan) {
 		out = append(out, nyaa.LiteratureEnglish)
 	}
 	return out

@@ -232,10 +232,12 @@ func BookVerification(ctx context.Context, fileManager FileManagerInterface, bac
 	if prev != nil {
 		leftBookTitles(configs, backend, prev.Titles, titles)
 	}
-	// The automatic volumes (decisions/232): the followed titles' search-queue entries, and the
+	// The automatic volumes (decisions/232): the followed titles' search-queue entries, the daily
+	// scan of a new sweep (decisions/291; first, so a release it takes reads as its own), and the
 	// daily sweep's Literature uploads matched offline.
 	states := followedBookStates()
 	observeBooks(configs, backend, states, result.At)
+	scanDailyBooks(configs, backend, states, result.At)
 	matchSweptBooks(configs, backend, states, result.At)
 	logger.Logger.Info().Int("count", len(titles)).Int("failed_lists", len(errs)).Msg("Book check read the reading lists")
 	if len(errs) > 0 {
@@ -348,7 +350,7 @@ func GetBook(backend torrents.TorrentBackend, mediaID int) (BookView, error) {
 		return BookView{}, ErrBookNotFollowed
 	}
 	views, _ := bookViews([]files.BookTitle{t}, listed, anilist.PriorityCritical)
-	views[0].Downloads, views[0].OwnedVolumes = bookDownloadsOf(backend, mediaID)
+	views[0].Downloads, views[0].OwnedVolumes = bookDownloadsOf(backend, mediaID, "")
 	withSearches(views)
 	return views[0], nil
 }

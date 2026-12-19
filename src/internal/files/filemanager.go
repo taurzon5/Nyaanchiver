@@ -369,6 +369,28 @@ type Config struct {
 	// BookSweepLiterature makes the daily sweep read English Literature too, which each book check
 	// matches offline: new volumes arrive with no search.
 	BookSweepLiterature bool `json:"book_sweep_literature"`
+	// BookDailyScan downloads the new English Literature uploads of each daily sweep that pass the
+	// BookScan* filters, whatever title they are (the books spec, section 9, "the firehose"). Off by
+	// default. It makes the sweep read English Literature even with BookSweepLiterature off.
+	BookDailyScan bool `json:"book_daily_scan"`
+	// BookScanKinds are the kinds the daily scan takes, read from each release's files: "manga",
+	// "light_novel". Empty takes none.
+	BookScanKinds []string `json:"book_scan_kinds"`
+	// BookScanFormats keeps only the releases whose taken files are in one of these formats ("cbz",
+	// "epub"…); empty takes any format book_formats ticks.
+	BookScanFormats []string `json:"book_scan_formats"`
+	// BookScanMinMB and BookScanMaxMB are the release sizes the daily scan takes, in MiB; 0 is no
+	// bound. book_max_pack_gb still caps every book release.
+	BookScanMinMB int `json:"book_scan_min_mb"`
+	BookScanMaxMB int `json:"book_scan_max_mb"`
+	// BookScanOfficialOnly takes only official releases: a name that says "(Digital)" or a
+	// publisher, and isn't a fan translation or a scan.
+	BookScanOfficialOnly bool `json:"book_scan_official_only"`
+	// BookScanExclude are words that keep a release out when its name holds one, case ignored.
+	BookScanExclude []string `json:"book_scan_exclude"`
+	// BookScanUnmatched downloads a release that matches no AniList title too, into a folder named
+	// after its name's title; off, only the releases AniList knows are taken.
+	BookScanUnmatched bool `json:"book_scan_unmatched"`
 	// IncompleteMinFreeDiskGB is MinFreeDiskGB for the IncompletePath volume, in GiB. Only checked
 	// when that folder is on another filesystem than the library.
 	IncompleteMinFreeDiskGB int `json:"incomplete_min_free_disk_gb"`
@@ -1004,6 +1026,10 @@ func DefaultConfig() *Config {
 		BookCountExisting:       true,
 		BookSearchQueue:         true,
 		BookSweepLiterature:     true,
+		BookScanKinds:           []string{"manga", "light_novel"},
+		BookScanFormats:         []string{},
+		BookScanExclude:         []string{},
+		BookScanUnmatched:       true,
 		DownloadMediaStatuses:   []string{"RELEASING", "FINISHED"},
 		DeleteStatuses:          []string{},
 		Notifications:           NotificationsConfig{Webhooks: []WebhookPreset{}, BatchWindowSeconds: 60},

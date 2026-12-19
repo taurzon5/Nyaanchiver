@@ -270,3 +270,4 @@ do not edit by hand.
 - [**#288** — The found files' online search skips the release ignore list, which every other search applies inside the scrape](288-the-found-files-online-search-skips-the-release.md)
 - [**#289** — A stopped torrent is started before qBittorrent rechecks it, never rechecked and then started](289-a-stopped-torrent-is-started-before-qbittorrent.md)
 - [**#290** — A library folder that isn't the library on record is held until the user makes it the new library, never swapped on its own](290-a-library-folder-that-isnt-the-library-on-record.md)
+- [**#291** — The daily book scan judges each sweep once and takes a release AniList doesn't know under its name's title, told apart by name instead of an id](291-the-daily-book-scan-judges-each-sweep-once-and.md)

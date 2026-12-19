@@ -237,7 +237,9 @@ MANGA list and MAL's manga list of the accounts in `anilist_usernames` and `mal_
 `books`. A followed title with auto-download on gets its missing volumes on its own: searched in the
 search queue (`book_search_queue`), by a books worker of its own (`book_search_budget`), and from the
 daily sweep's Literature uploads (`book_sweep_literature`); `books` shows each title's missing volumes
-and next search.
+and next search. The daily scan (`book_daily_scan`, off by default) goes further: it takes each day's new English
+Literature uploads that pass its filters, whatever title they are, and follows the titles AniList
+knows; `books daily` shows its last verdicts.
 
 | Command | What |
 |---------|------|
@@ -250,6 +252,7 @@ and next search.
 | `books candidate <id> <nyaa-id>` | The release's files: kind, format, volumes, and which a download takes (one format per volume) |
 | `books download <id> <nyaa-id> [--skip-file F]… [--magnet M --name N]` | Download the release into the title's books folder (`<folder>/Manga/<Series>/` or `Light Novels/<Series>/`, every file flat). Takes the files `books candidate` ticks; any `--skip-file` replaces that choice. Needs a download folder of kind `books`; follows the title by hand if it wasn't followed |
 | `books get-now <id>` | Search the title now, outside the search queue, and download its missing volumes by the fixed rule: the most missing volumes covered first, then the most bytes per volume. Says what it added and what is still missing |
+| `books daily` | What the daily scan made of the last sweep's English Literature uploads: each release with taken, skipped or failed, the title it matched (an AniList id, or the name's own title when AniList doesn't know it) and why. The scan is off until `config set book_daily_scan true` (with `books_enabled`); its filters are the `book_scan_*` settings |
 | `books settings auto-download <id> on\|off\|default` | Whether its volumes download on their own (default on) |
 | `books settings root <id> <name>\|none` | The books download folder it goes to, or `none` for the fill order |
 

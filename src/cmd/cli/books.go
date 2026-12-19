@@ -90,6 +90,15 @@ func booksCommand() *cli.Command {
 				Action:    handleBooksGetNow,
 			},
 			{
+				Name:  "daily",
+				Usage: "Show what the daily scan made of the last sweep's Literature uploads",
+				Description: "The daily scan (`config set book_daily_scan true`, off by default) judges each daily sweep's new\n" +
+					"English Literature uploads and downloads those that pass its filters (book_scan_*), whatever\n" +
+					"title they are: a match on AniList follows the title, and one AniList doesn't know lands in a\n" +
+					"folder named after its name's title (book_scan_unmatched).",
+				Action: handleBooksDaily,
+			},
+			{
 				Name:  "settings",
 				Usage: "Change a title's own settings",
 				Commands: []*cli.Command{
@@ -549,4 +558,43 @@ func onOff(on bool) string {
 		return "on"
 	}
 	return "off"
+}
+
+func handleBooksDaily(_ context.Context, c *cli.Command) error {
+	view, err := getClient().BookDaily()
+	if err != nil {
+		return mapClientError(err)
+	}
+	if outputJSON {
+		outputJSONResponse(view)
+		return nil
+	}
+	if !view.Enabled {
+		fmt.Println("The daily scan is off (config set book_daily_scan true; books_enabled must be on too).")
+	}
+	if view.Last == nil {
+		fmt.Println("No scan yet: the first one runs after the next daily sweep.")
+		return nil
+	}
+	fmt.Printf("Last scan %s, of the sweep read %s", view.Last.At.Local().Format("2006-01-02 15:04"), view.Last.SweepReadAt.Local().Format("2006-01-02 15:04"))
+	if view.Waiting {
+		fmt.Print(" (judges it again soon: Nyaa or AniList couldn't be read)")
+	}
+	fmt.Println()
+	if len(view.Last.Releases) == 0 {
+		fmt.Println("The sweep had no new English Literature upload.")
+		return nil
+	}
+	t := table.NewWriter()
+	t.SetOutputMirror(os.Stdout)
+	t.AppendHeader(table.Row{"Verdict", "Release", "Size", "Title", "Why"})
+	for _, r := range view.Last.Releases {
+		title := r.Title
+		if r.MediaID != 0 {
+			title = fmt.Sprintf("%s (%d)", r.Title, r.MediaID)
+		}
+		t.AppendRow(table.Row{r.Verdict, r.Name, foundSize(r.SizeBytes), title, r.Reason})
+	}
+	t.Render()
+	return nil
 }

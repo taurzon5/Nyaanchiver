@@ -52,7 +52,7 @@ var lastBookSearches sync.Map // media id → bookSearchResult
 // decimal next to its volume (decisions/241).
 func ownedBookVolumes(configs *files.Config, backend torrents.TorrentBackend, media anilist.BookMedia, kind string) (owned map[int]bool, side map[float64]bool) {
 	owned, side = map[int]bool{}, map[float64]bool{}
-	downloads, vols := bookDownloadsOf(backend, media.Id)
+	downloads, vols := bookDownloadsOf(backend, media.Id, media.Name())
 	addRanges(owned, vols)
 	for _, d := range downloads {
 		if d.State != "gone" {
@@ -66,7 +66,7 @@ func ownedBookVolumes(configs *files.Config, backend torrents.TorrentBackend, me
 	for _, r := range configs.BookRoots() {
 		dirs = append(dirs, filepath.Join(r.Path, bookSeriesDir(kind, media.Name())))
 	}
-	if p, dir, ok := bookPlacementOf(backend, media.Id, kind); ok && p.RootPath != "" {
+	if p, dir, ok := bookPlacementOf(backend, media.Id, media.Name(), kind); ok && p.RootPath != "" {
 		dirs = append(dirs, filepath.Join(p.RootPath, dir))
 	}
 	var bare []bareBookFile
@@ -486,10 +486,14 @@ func followedBookStates() []bookTitleState {
 	return out
 }
 
-// applyBookRule picks a title's releases from cands by the fixed rule and adds them (origin auto,
-// not prioritized), unless the title's auto-download is off: then it only says what is missing.
-// It returns the volumes still missing and the releases added.
-func applyBookRule(configs *files.Config, backend torrents.TorrentBackend, t bookTitleState, cands []nyaa.BookCandidate) ([]int, []string, error) {
+// bookFileList reads a release's file list (cached once read): the fixed rule's and the daily scan's
+// reader, which the tests swap.
+var bookFileList = nyaa.TorrentFileList
+
+// applyBookRule picks a title's releases from cands by the fixed rule and adds them (with origin,
+// auto or scan; not prioritized), unless the title's auto-download is off: then it only says what
+// is missing. It returns the volumes still missing and the releases added.
+func applyBookRule(configs *files.Config, backend torrents.TorrentBackend, t bookTitleState, cands []nyaa.BookCandidate, origin string) ([]int, []string, error) {
 	kind := nyaa.BookFileManga
 	if t.media.Kind() == anilist.BookKindLightNovel {
 		kind = nyaa.BookFileLightNovel
@@ -507,10 +511,10 @@ func applyBookRule(configs *files.Config, backend torrents.TorrentBackend, t boo
 	}
 	var added []string
 	var failed error
-	picks := pickBookReleases(configs, t.media, cands, want, ownedSide, nyaa.TorrentFileList)
+	picks := pickBookReleases(configs, t.media, cands, want, ownedSide, bookFileList)
 	for _, p := range picks {
 		rec := files.BookDownload{MediaID: t.media.Id, Name: t.media.Name(), Kind: p.kind, Release: p.cand.Name, NyaaID: p.cand.NyaaID,
-			Files: p.taken, Volumes: p.volumes, Format: p.format, SizeBytes: p.size, Origin: files.BookOriginAuto, AddedAt: time.Now().UTC()}
+			Files: p.taken, Volumes: p.volumes, Format: p.format, SizeBytes: p.size, Origin: origin, AddedAt: time.Now().UTC()}
 		err := addBook(configs, backend, rec, p.cand.Magnet, p.skip, t.title.Root)
 		switch {
 		case err == nil:
@@ -540,7 +544,7 @@ func searchOneBook(configs *files.Config, backend torrents.TorrentBackend, t boo
 	if err != nil {
 		return nil, nil, err
 	}
-	missing, added, err := applyBookRule(configs, backend, t, cands)
+	missing, added, err := applyBookRule(configs, backend, t, cands, files.BookOriginAuto)
 	lastBookSearches.Store(t.media.Id, bookSearchResult{At: time.Now(), Missing: missing, Added: added, Err: errText(err)})
 	return missing, added, err
 }
@@ -580,7 +584,7 @@ func matchSweptBooks(configs *files.Config, backend torrents.TorrentBackend, tit
 		if len(cands) == 0 {
 			continue
 		}
-		if _, added, err := applyBookRule(configs, backend, t, cands); len(added) > 0 || err != nil {
+		if _, added, err := applyBookRule(configs, backend, t, cands, files.BookOriginAuto); len(added) > 0 || err != nil {
 			logger.Logger.Info().Str("title", t.media.Name()).Int("count", len(added)).Err(err).Msg("Books: matched the daily sweep's Literature uploads")
 		}
 	}

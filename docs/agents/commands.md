@@ -97,7 +97,10 @@ It is not under `runtime/`: the Docker integration suite creates that directory 
 
 What the mocks give you is thin: the AniList mock answers **every** GraphQL query with the same
 single anime ("Test Anime", progress 5, no media id, no released episodes), so the Status list has
-one row and the Nyaa mock is never searched. Enough to check layout, navigation, the config and
+one row and the Nyaa mock is never searched for it. The Nyaa mock's English Literature listing
+(`c=3_1`) does hold three uploads, a volume, a two-volume pack and a bundle, with file lists on
+their `/view/` pages: with books on, a books folder and `book_daily_scan`, **Sweep now** reads them
+and the daily scan takes the two books ([decisions/291](decisions/291-the-daily-book-scan-judges-each-sweep-once-and.md)). Enough to check layout, navigation, the config and
 priorities screens, the add-anime flow and the WebSocket; not enough to see the pass download
 anything. The mock qBittorrent does download: a magnet it is given gets a made-up file list (a
 range such as `01-03` in its name makes a pack), "downloads" in `MOCK_DOWNLOAD_SECONDS` (30 by

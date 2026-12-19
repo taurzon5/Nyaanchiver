@@ -460,6 +460,42 @@ Example: a small disk, at most 6 episodes of each show (with Delete Downloads Au
 nyaanchiver config set max_episodes_per_anime 6
 ```
 
+### Books
+
+Manga and light novels, followed apart from anime (`books_enabled`, off by default). Turned on, the
+titles on your reading lists (**Reading Lists Followed**: the AniList and MyAnimeList manga lists'
+statuses, Current and Planning by default) and those you add by hand get their missing volumes,
+into the download folders of kind **Books**, one folder per series as Komga reads them. Also in the
+group: whether volumes already read download too, whether volumes already in a series folder count
+as owned, what happens to a title that leaves your lists, the largest book release per kind (60 GiB
+for manga, 2 GiB for light novels), and how missing volumes are searched (the shared search queue, a
+books worker's own searches per day, and English Literature in the daily sweep). The CLI's
+`books …` commands do the same: [CLI Guide](cli.md#books).
+
+#### Daily scan
+
+**Daily Scan On** (`book_daily_scan`, off by default) takes each day's new English Literature
+uploads that pass the filters below, whatever title they are. It runs once per daily sweep, with
+books on, and reads each new upload's file list (about ten a day). A release whose title AniList
+knows is downloaded under that title, which is followed from then on; one AniList doesn't know is
+downloaded into a folder named after its title (**Download Releases AniList Doesn't Know**, on by
+default). The same volumes are never taken twice, and a sweep is never judged twice, restarts
+included. Its first run judges the newest sweep only. With no books folder there (an unmounted
+drive), the day's uploads wait for it.
+
+The filters: **Kinds It Takes** (manga, light novels, read from the files), **Formats It Takes**
+(file extensions, empty for any), **Smallest** and **Largest Release** (MiB, 0 for no bound),
+**Official Releases Only** (`(Digital)` or a publisher, not a fan translation or a scan), and
+**Leave Out Names With** (words, such as `AVIF`). Bundles of several titles, audiobooks and releases
+of chapters only are always left out. The Books section's **Daily scan** page and `books daily`
+show the last verdicts.
+
+```bash
+nyaanchiver config set books_enabled true
+nyaanchiver config set book_daily_scan true
+nyaanchiver config set book_scan_exclude '["AVIF"]'
+```
+
 ### Torrent Client
 
 The app downloads through your own qBittorrent, 5.0 or later, which it drives through its WebUI:

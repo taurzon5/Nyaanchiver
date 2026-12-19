@@ -288,6 +288,7 @@ func TestUpdateConfig_KeepsBookSettingsAnOldPageDoesNotSend(t *testing.T) {
 	saved := files.DefaultConfig()
 	saved.CompletedAnimePath = t.TempDir()
 	saved.BooksEnabled, saved.BookSearchBudget = true, 20
+	saved.BookDailyScan, saved.BookScanMaxMB, saved.BookScanExclude = true, 900, []string{"AVIF"}
 	fm := &mockFileManager{configs: saved}
 	server := &Server{State: daemon.NewState(), FileManager: fm}
 
@@ -308,5 +309,41 @@ func TestUpdateConfig_KeepsBookSettingsAnOldPageDoesNotSend(t *testing.T) {
 	}
 	if c := fm.configs; !c.BooksEnabled || c.BookSearchBudget != 20 || !c.BookSearchQueue || !c.BookSweepLiterature || !c.BookReadVolumes || c.BookLeftList != files.BookLeftKeep {
 		t.Fatalf("saved = %+v", c)
+	}
+	if c := fm.configs; !c.BookDailyScan || c.BookScanMaxMB != 900 || len(c.BookScanExclude) != 1 || !c.BookScanUnmatched || len(c.BookScanKinds) != 2 {
+		t.Fatalf("daily scan settings = %v %d %v %v %v", c.BookDailyScan, c.BookScanMaxMB, c.BookScanExclude, c.BookScanUnmatched, c.BookScanKinds)
+	}
+}
+
+// The daily scan's filters: kinds known, formats tidied, sizes in order.
+func TestUpdateConfig_BookScanFilters(t *testing.T) {
+	saved := files.DefaultConfig()
+	saved.CompletedAnimePath = t.TempDir()
+	fm := &mockFileManager{configs: saved}
+	server := &Server{State: daemon.NewState(), FileManager: fm}
+
+	c := *saved
+	c.BookScanKinds = []string{"comic"}
+	if w := putConfig(t, server, &c); w.Code != http.StatusBadRequest {
+		t.Fatalf("an unknown kind = %d, want 400", w.Code)
+	}
+	c.BookScanKinds = []string{"manga", "manga"}
+	c.BookScanMinMB, c.BookScanMaxMB = 500, 100
+	if w := putConfig(t, server, &c); w.Code != http.StatusBadRequest {
+		t.Fatalf("min above max = %d, want 400", w.Code)
+	}
+	c.BookScanMinMB = 0
+	c.BookScanFormats = []string{".CBZ", "epub", "cbz"}
+	c.BookScanExclude = []string{" AVIF ", ""}
+	if w := putConfig(t, server, &c); w.Code != http.StatusOK {
+		t.Fatalf("PUT = %d %s", w.Code, w.Body.String())
+	}
+	got := fm.configs
+	if strings.Join(got.BookScanKinds, ",") != "manga" || strings.Join(got.BookScanFormats, ",") != "cbz,epub" || strings.Join(got.BookScanExclude, ",") != "AVIF" {
+		t.Fatalf("saved kinds %v formats %v exclude %v", got.BookScanKinds, got.BookScanFormats, got.BookScanExclude)
+	}
+	c.BookScanFormats = []string{"c b z"}
+	if w := putConfig(t, server, &c); w.Code != http.StatusBadRequest {
+		t.Fatalf("a bad format = %d, want 400", w.Code)
 	}
 }

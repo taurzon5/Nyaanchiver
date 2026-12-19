@@ -51,7 +51,7 @@
     onboardingDone,
   } from "../lib/stores/onboarding.js";
 
-  type GroupId = "library" | "anilist" | "downloads" | "search" | "client" | "shoko" | "browser" | "general" | "logs";
+  type GroupId = "library" | "anilist" | "downloads" | "books" | "search" | "client" | "shoko" | "browser" | "general" | "logs";
 
   $: T = $locale && {
     title: m.config_title(),
@@ -169,6 +169,7 @@
     { id: "library" as GroupId, label: m.config_section_library(), advanced: false },
     { id: "anilist" as GroupId, label: m.config_section_anilist(), advanced: false },
     { id: "downloads" as GroupId, label: m.config_section_downloads(), advanced: false },
+    { id: "books" as GroupId, label: m.config_section_books(), advanced: false },
     { id: "client" as GroupId, label: m.config_section_client(), advanced: false },
     { id: "shoko" as GroupId, label: m.config_section_shoko(), advanced: false },
     { id: "browser" as GroupId, label: m.config_section_browser(), advanced: false },
@@ -318,6 +319,23 @@
     typed_aliases: false,
     keep_found_files: true,
     log_level: "",
+    books_enabled: false,
+    books_hand_downloads: true,
+    book_statuses: ["CURRENT", "PLANNING"],
+    book_read_volumes: true,
+    book_left_list: "keep",
+    book_count_existing: true,
+    book_search_queue: true,
+    book_search_budget: 0,
+    book_sweep_literature: true,
+    book_daily_scan: false,
+    book_scan_kinds: ["manga", "light_novel"],
+    book_scan_formats: [],
+    book_scan_min_mb: 0,
+    book_scan_max_mb: 0,
+    book_scan_official_only: false,
+    book_scan_exclude: [],
+    book_scan_unmatched: true,
     log_max_size_mb: 20,
     log_max_files: 10,
     log_max_age_days: 90,
@@ -565,6 +583,22 @@
       config.download_statuses = [...(config.download_statuses ?? []), status];
       config.delete_statuses = (config.delete_statuses ?? []).filter(s => s !== status);
     }
+  }
+
+  /** Turns a value on or off in one of the books' list fields (book_statuses, book_scan_kinds). */
+  function toggleBookList(key: "book_statuses" | "book_scan_kinds", value: string) {
+    const list = config[key] ?? [];
+    config[key] = list.includes(value) ? list.filter((v) => v !== value) : [...list, value];
+  }
+  /** A comma-separated text field's words, trimmed, empty ones dropped. */
+  const splitWords = (text: string) => text.split(",").map((w) => w.trim()).filter(Boolean);
+  /** A book pack ceiling: an empty or zero field takes the default (the key leaves the map). */
+  function setPackCeiling(kind: "manga" | "light_novel", text: string) {
+    const gb = Number(text);
+    const next = { ...(config.book_max_pack_gb ?? {}) };
+    if (!text.trim() || !(gb > 0)) delete next[kind];
+    else next[kind] = gb;
+    config.book_max_pack_gb = next;
   }
 
   function toggleDownloadMediaStatus(status: string) {
@@ -1736,6 +1770,140 @@
             </div>
             <div class="p-4.5">
               <Input id="backup_folder" label={$locale && m.config_label_backup_folder()} subtitle={$locale && m.config_hint_backup_folder()} bind:value={config.backup_folder} />
+            </div>
+          {/if}
+
+          {#if activeGroup === "books"}
+            <!-- Books (the books spec): off by default (decisions/232), the reading lists' titles and
+                 their volumes; then how titles are searched, and the daily scan (decisions/291).
+                 book_formats has no field here: `config set book_formats` sets it. -->
+            <div class="space-y-1.5 p-4.5">
+              <Toggle id="books_enabled" describedBy="books_enabled-hint" bind:checked={config.books_enabled} label={($locale && m.config_label_books_enabled()) || ""} inline={true} />
+              <p id="books_enabled-hint" class="text-caption text-subtle">{$locale && m.config_hint_books_enabled()}</p>
+            </div>
+            <div class="space-y-1.5 p-4.5">
+              <Toggle id="books_hand_downloads" describedBy="books_hand_downloads-hint" bind:checked={config.books_hand_downloads} label={($locale && m.config_label_books_hand_downloads()) || ""} inline={true} />
+              <p id="books_hand_downloads-hint" class="text-caption text-subtle">{$locale && m.config_hint_books_hand_downloads()}</p>
+            </div>
+            <fieldset class="p-4.5" data-testid="book-statuses">
+              <legend class="float-left w-full text-[14.5px] font-bold text-heading">{$locale && m.config_label_book_statuses()}</legend>
+              <p class="text-caption text-subtle">{$locale && m.config_hint_book_statuses()}</p>
+              <div class="mt-2.5 flex flex-wrap gap-2">
+                {#each ALL_STATUSES as status}
+                  {@const active = (config.book_statuses ?? []).includes(status)}
+                  <button type="button" aria-pressed={active} on:click={() => toggleBookList("book_statuses", status)}
+                    class="inline-flex items-center gap-1 rounded-pill border px-3 py-1.5 text-caption font-semibold transition-colors {statusPillClass(active, 'accent')}">
+                    {#if active}<Check size={13} strokeWidth={3} />{/if}
+                    <!-- A reading list reads, it doesn't watch: CURRENT and REPEATING get their own words. -->
+                    {status === "CURRENT" ? $locale && m.config_book_status_current() : status === "REPEATING" ? $locale && m.config_book_status_repeating() : T ? T.statusLabels[status] : status}
+                  </button>
+                {/each}
+              </div>
+            </fieldset>
+            <div class="space-y-1.5 p-4.5">
+              <Toggle id="book_read_volumes" describedBy="book_read_volumes-hint" bind:checked={config.book_read_volumes} label={($locale && m.config_label_book_read_volumes()) || ""} inline={true} />
+              <p id="book_read_volumes-hint" class="text-caption text-subtle">{$locale && m.config_hint_book_read_volumes()}</p>
+            </div>
+            <div class="space-y-1.5 p-4.5">
+              <Toggle id="book_count_existing" describedBy="book_count_existing-hint" bind:checked={config.book_count_existing} label={($locale && m.config_label_book_count_existing()) || ""} inline={true} />
+              <p id="book_count_existing-hint" class="text-caption text-subtle">{$locale && m.config_hint_book_count_existing()}</p>
+            </div>
+            <div class="space-y-1.5 p-4.5">
+              <label for="book_left_list" class="text-[14.5px] font-bold text-heading">{$locale && m.config_label_book_left_list()}</label>
+              <p id="book_left_list-hint" class="text-caption text-subtle">{$locale && m.config_hint_book_left_list()}</p>
+              <select id="book_left_list" aria-describedby="book_left_list-hint" class="w-full rounded-field border border-default bg-control px-3 py-2 text-copy text-body" bind:value={config.book_left_list}>
+                <option value="keep">{$locale && m.config_book_left_keep()}</option>
+                <option value="delete">{$locale && m.config_book_left_delete()}</option>
+                <option value="follow">{$locale && m.config_book_left_follow()}</option>
+              </select>
+            </div>
+            <div class="space-y-1.5 p-4.5" data-testid="book-pack-ceilings">
+              <p class="text-[14.5px] font-bold text-heading">{$locale && m.config_label_book_max_pack()}</p>
+              <p class="text-caption text-subtle">{$locale && m.config_hint_book_max_pack()}</p>
+              <div class="flex flex-wrap gap-3">
+                <label class="flex items-center gap-2 text-copy text-body">
+                  {$locale && m.books_kind_manga()}
+                  <input type="number" min="0" step="any" placeholder="60" class="w-24 rounded-field border border-default bg-control px-3 py-2 text-copy text-body"
+                    value={config.book_max_pack_gb?.manga ?? ""} on:change={(e) => setPackCeiling("manga", e.currentTarget.value)} />
+                  GiB
+                </label>
+                <label class="flex items-center gap-2 text-copy text-body">
+                  {$locale && m.books_kind_light_novel()}
+                  <input type="number" min="0" step="any" placeholder="2" class="w-24 rounded-field border border-default bg-control px-3 py-2 text-copy text-body"
+                    value={config.book_max_pack_gb?.light_novel ?? ""} on:change={(e) => setPackCeiling("light_novel", e.currentTarget.value)} />
+                  GiB
+                </label>
+              </div>
+            </div>
+
+            <div class="space-y-1 p-4.5">
+              <p class="text-[14.5px] font-bold text-heading">{$locale && m.config_book_search_title()}</p>
+              <p class="text-caption text-subtle">{$locale && m.config_book_search_hint()}</p>
+            </div>
+            <div class="space-y-1.5 p-4.5">
+              <Toggle id="book_search_queue" describedBy="book_search_queue-hint" bind:checked={config.book_search_queue} label={($locale && m.config_label_book_search_queue()) || ""} inline={true} />
+              <p id="book_search_queue-hint" class="text-caption text-subtle">{$locale && m.config_hint_book_search_queue()}</p>
+            </div>
+            <div class="space-y-1.5 p-4.5">
+              <Input id="book_search_budget" label={$locale && m.config_label_book_search_budget()} type="number" bind:value={config.book_search_budget} min="0" inline={true} suffix={$locale && m.config_unit_per_day()} />
+              <p class="text-caption text-subtle">{$locale && m.config_hint_book_search_budget()}</p>
+            </div>
+            <div class="space-y-1.5 p-4.5">
+              <Toggle id="book_sweep_literature" describedBy="book_sweep_literature-hint" bind:checked={config.book_sweep_literature} label={($locale && m.config_label_book_sweep_literature()) || ""} inline={true} />
+              <p id="book_sweep_literature-hint" class="text-caption text-subtle">{$locale && m.config_hint_book_sweep_literature()}</p>
+            </div>
+
+            <div class="space-y-1 p-4.5" data-testid="book-daily-scan">
+              <p class="text-[14.5px] font-bold text-heading">{$locale && m.config_book_scan_title()}</p>
+              <p class="text-caption text-subtle">{$locale && m.config_book_scan_hint()}</p>
+              <a href="#/books/daily" class="inline-block text-caption text-accent hover:underline">{$locale && m.config_book_scan_open()}</a>
+            </div>
+            <div class="space-y-1.5 p-4.5">
+              <Toggle id="book_daily_scan" describedBy="book_daily_scan-hint" bind:checked={config.book_daily_scan} label={($locale && m.config_label_book_daily_scan()) || ""} inline={true} />
+              <p id="book_daily_scan-hint" class="text-caption text-subtle">{$locale && m.config_hint_book_daily_scan()}</p>
+            </div>
+            <fieldset class="p-4.5" data-testid="book-scan-kinds">
+              <legend class="float-left w-full text-[14.5px] font-bold text-heading">{$locale && m.config_label_book_scan_kinds()}</legend>
+              <p class="text-caption text-subtle">{$locale && m.config_hint_book_scan_kinds()}</p>
+              <div class="mt-2.5 flex flex-wrap gap-2">
+                {#each ["manga", "light_novel"] as kind}
+                  {@const active = (config.book_scan_kinds ?? []).includes(kind)}
+                  <button type="button" aria-pressed={active} on:click={() => toggleBookList("book_scan_kinds", kind)}
+                    class="inline-flex items-center gap-1 rounded-pill border px-3 py-1.5 text-caption font-semibold transition-colors {statusPillClass(active, 'accent')}">
+                    {#if active}<Check size={13} strokeWidth={3} />{/if}
+                    {kind === "manga" ? $locale && m.books_kind_manga() : $locale && m.books_kind_light_novel()}
+                  </button>
+                {/each}
+              </div>
+            </fieldset>
+            <div class="space-y-1.5 p-4.5">
+              <label for="book_scan_formats" class="text-[14.5px] font-bold text-heading">{$locale && m.config_label_book_scan_formats()}</label>
+              <p id="book_scan_formats-hint" class="text-caption text-subtle">{$locale && m.config_hint_book_scan_formats()}</p>
+              <input id="book_scan_formats" aria-describedby="book_scan_formats-hint" placeholder="cbz, epub"
+                class="w-full rounded-field border border-default bg-control px-3 py-2 text-copy text-body"
+                value={(config.book_scan_formats ?? []).join(", ")} on:change={(e) => (config.book_scan_formats = splitWords(e.currentTarget.value))} />
+            </div>
+            <div class="p-4.5">
+              <Input id="book_scan_min_mb" label={$locale && m.config_label_book_scan_min_mb()} type="number" bind:value={config.book_scan_min_mb} min="0" inline={true} suffix="MiB" />
+            </div>
+            <div class="space-y-1.5 p-4.5">
+              <Input id="book_scan_max_mb" label={$locale && m.config_label_book_scan_max_mb()} type="number" bind:value={config.book_scan_max_mb} min="0" inline={true} suffix="MiB" />
+              <p class="text-caption text-subtle">{$locale && m.config_hint_book_scan_sizes()}</p>
+            </div>
+            <div class="space-y-1.5 p-4.5">
+              <Toggle id="book_scan_official_only" describedBy="book_scan_official_only-hint" bind:checked={config.book_scan_official_only} label={($locale && m.config_label_book_scan_official_only()) || ""} inline={true} />
+              <p id="book_scan_official_only-hint" class="text-caption text-subtle">{$locale && m.config_hint_book_scan_official_only()}</p>
+            </div>
+            <div class="space-y-1.5 p-4.5">
+              <label for="book_scan_exclude" class="text-[14.5px] font-bold text-heading">{$locale && m.config_label_book_scan_exclude()}</label>
+              <p id="book_scan_exclude-hint" class="text-caption text-subtle">{$locale && m.config_hint_book_scan_exclude()}</p>
+              <input id="book_scan_exclude" aria-describedby="book_scan_exclude-hint" placeholder="AVIF, Raw"
+                class="w-full rounded-field border border-default bg-control px-3 py-2 text-copy text-body"
+                value={(config.book_scan_exclude ?? []).join(", ")} on:change={(e) => (config.book_scan_exclude = splitWords(e.currentTarget.value))} />
+            </div>
+            <div class="space-y-1.5 p-4.5">
+              <Toggle id="book_scan_unmatched" describedBy="book_scan_unmatched-hint" bind:checked={config.book_scan_unmatched} label={($locale && m.config_label_book_scan_unmatched()) || ""} inline={true} />
+              <p id="book_scan_unmatched-hint" class="text-caption text-subtle">{$locale && m.config_hint_book_scan_unmatched()}</p>
             </div>
           {/if}
 

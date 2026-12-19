@@ -124,3 +124,10 @@ a username changed is let go as under `keep`. Everything else above holds.
 already in the series folder are read by name as before, and a bare-numbered one (`Title 01.cbz`)
 counts as its volume when every bare number there fits AniList's volume count and the file is
 volume-sized.
+
+**Amendment (see [#291](291-the-daily-book-scan-judges-each-sweep-once-and.md)):** the daily scan hands each title's releases from a sweep to
+`applyBookRule` too, with origin `scan` (`applyBookRule` takes the origin; `matchSweptBooks` and
+`searchOneBook` pass `auto`), and runs before `matchSweptBooks` in the book check. A title AniList
+doesn't know goes through the same rule with media id 0 and its name's title, so `ownedBookVolumes`
+reads its records and folder by name (`sameBookTitle`). The fixed rule's file lists come through
+`bookFileList`, which the tests swap.

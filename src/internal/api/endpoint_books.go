@@ -93,6 +93,28 @@ func handleBookSearch(server *Server) http.HandlerFunc {
 	}
 }
 
+// handleBookDaily is GET /books/daily: whether the daily scan is on (books_enabled and
+// book_daily_scan) and the last scan, each release it judged with its verdict.
+func handleBookDaily(server *Server) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			JSONError(w, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "Only GET method is allowed")
+			return
+		}
+		configs, err := server.FileManager.LoadConfigs()
+		if err != nil {
+			JSONInternalError(w, err)
+			return
+		}
+		view, err := daemon.GetBookScan(configs)
+		if err != nil {
+			JSONInternalError(w, err)
+			return
+		}
+		JSONSuccess(w, http.StatusOK, view)
+	}
+}
+
 // handleBook is /books/{id}: GET is the followed title, DELETE stops following a title added by
 // hand (its downloaded volumes stay). 404 NOT_FOLLOWED for a title not followed.
 func handleBook(server *Server) http.HandlerFunc {

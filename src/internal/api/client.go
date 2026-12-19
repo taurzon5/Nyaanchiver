@@ -803,6 +803,15 @@ func (c *Client) SearchBooks(term string) ([]BookSearchResult, error) {
 	return out, nil
 }
 
+// BookDaily is the daily book scan: whether it is on, and the last scan's verdicts.
+func (c *Client) BookDaily() (*daemon.BookScanView, error) {
+	var out daemon.BookScanView
+	if err := c.get("/api/v1/books/daily", &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 // AddBook follows a title by hand.
 func (c *Client) AddBook(mediaID int) (*daemon.BookView, error) {
 	var out daemon.BookView

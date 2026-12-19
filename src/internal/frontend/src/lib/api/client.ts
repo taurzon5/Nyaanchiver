@@ -288,8 +288,37 @@ export interface Config {
   backup_keep?: number
   /** Empty: the data folder's backups folder. */
   backup_folder?: string
+  /** Books (the books spec): off by default; the reading lists' titles are followed while on. */
+  books_enabled?: boolean
   /** With books off, a book picked by hand still downloads (decisions/240). */
   books_hand_downloads?: boolean
+  /** The reading-list statuses whose titles are followed. */
+  book_statuses?: string[]
+  /** Download the volumes already read too. */
+  book_read_volumes?: boolean
+  /** A title that leaves the reading lists: "keep", "delete" or "follow". */
+  book_left_list?: string
+  /** Count the volumes already in a series folder as owned. */
+  book_count_existing?: boolean
+  /** Size ceiling of a book release per kind, in GiB; a missing kind takes the default (60, 2). */
+  book_max_pack_gb?: Record<string, number>
+  /** Book searches go in the shared search queue. */
+  book_search_queue?: boolean
+  /** A books worker's own searches per day; 0 runs none. */
+  book_search_budget?: number
+  /** The daily sweep reads English Literature too. */
+  book_sweep_literature?: boolean
+  /** The daily scan (decisions/291): each sweep's new Literature uploads that pass its filters. */
+  book_daily_scan?: boolean
+  book_scan_kinds?: string[]
+  book_scan_formats?: string[]
+  /** Release sizes the daily scan takes, in MiB; 0 is no bound. */
+  book_scan_min_mb?: number
+  book_scan_max_mb?: number
+  book_scan_official_only?: boolean
+  book_scan_exclude?: string[]
+  /** Download a release no AniList title matches, into a folder named after its title. */
+  book_scan_unmatched?: boolean
   /** Local hour of the daily sweep of Nyaa's uploads (decisions/190). */
   sweep_hour?: number
   /** How far back a sweep reads at most after downtime, in days. */
@@ -2187,4 +2216,226 @@ export async function createBackup(): Promise<import('./backups.js').BackupInfo>
 
 export async function restoreBackupSettings(name: string): Promise<{ restored: string; safety_backup: string }> {
   return apiRequest('POST', `/backups/${encodeURIComponent(name)}/restore-settings`)
+}
+
+// ---------------------------------------------------------------------------------------------
+// Books: manga and light novels from Nyaa's Literature (the books spec; decisions/228-232).
+
+/** A number or a range of numbers ("12", "1-3", "99.5"), as the API writes volumes and chapters. */
+export type BookNumberRange = string
+
+export type BookKind = 'manga' | 'light_novel'
+
+export interface BookMedia {
+  id: number
+  idMal?: number
+  status: string
+  format: string
+  title: { romaji?: string | null; english?: string | null; native?: string | null }
+  synonyms?: string[]
+  /** AniList's counts, set once the title is finished; null while it runs. */
+  volumes: number | null
+  chapters: number | null
+  coverImage?: { large?: string; medium?: string }
+  startDate?: { year?: number | null }
+}
+
+export interface BookReadingSource {
+  /** "anilist:<user>" or "mal:<user>". */
+  account: string
+  status: string
+  progress_volumes: number
+  progress: number
+}
+
+export interface BookDownload {
+  hash: string
+  media_id: number
+  name: string
+  kind: string
+  release: string
+  nyaa_id?: number
+  files: string[]
+  volumes?: BookNumberRange[]
+  chapters?: BookNumberRange[]
+  format?: string
+  size_bytes: number
+  origin: string
+  added_at: string
+  released?: boolean
+  /** "downloading", "seeding", "in library" or "gone". */
+  state: string
+  progress: number
+}
+
+export interface BookTitle {
+  media_id: number
+  name: string
+  kind: BookKind
+  by_hand?: boolean
+  added_at: string
+  /** The title's own switch; absent follows the default (on). */
+  auto_download?: boolean
+  /** A books download folder by name; absent takes the fill order. */
+  root?: string
+  media?: BookMedia
+  lists?: BookReadingSource[]
+  auto_downloads: boolean
+  /** On one title's view only (GET /books/{id}). */
+  downloads?: BookDownload[]
+  owned_volumes?: BookNumberRange[]
+  /** The volumes the last search left missing; absent before the title's first search. */
+  missing?: number[]
+  last_search_at?: string
+  search_error?: string
+  queued: boolean
+  next_search_at?: string
+}
+
+export interface BooksStatus {
+  enabled: boolean
+  titles: BookTitle[]
+  media_error?: string
+  lists_read_at?: string
+  check_error?: string
+}
+
+export interface BookSearchResult extends BookMedia {
+  kind: BookKind
+  followed: boolean
+}
+
+export interface BookRelease {
+  title: string
+  alt_titles?: string[]
+  volumes?: BookNumberRange[]
+  chapters?: BookNumberRange[]
+  unmarked?: BookNumberRange[]
+  extras?: string[]
+  edition?: string
+  source?: string
+  publisher?: string
+  fan_tl?: boolean
+  groups?: string[]
+  completed?: boolean
+  bundle?: boolean
+  audiobook?: boolean
+  light_novel?: boolean
+}
+
+export interface BookCandidate {
+  id: number
+  name: string
+  magnet: string
+  size?: number
+  seeders: string
+  leechers?: number
+  date: string
+  trusted?: boolean
+  remake?: boolean
+  nyaa_id: number
+  release: BookRelease
+}
+
+export interface BookFile {
+  name: string
+  size_bytes: number
+  kind: string
+  format?: string
+  volumes?: BookNumberRange[]
+  chapters?: BookNumberRange[]
+  unmarked?: BookNumberRange[]
+  ticked: boolean
+}
+
+export interface BookCandidateFiles {
+  nyaa_id: number
+  kind: string
+  release?: { name: string; magnet: string; size?: number; seeders: string }
+  files: BookFile[]
+}
+
+export interface BookNowResult {
+  added: string[]
+  missing: number[]
+  error?: string
+}
+
+export async function getBooks(opts: { silent?: boolean } = {}): Promise<BooksStatus> {
+  return apiRequest<BooksStatus>('GET', '/books', null, opts)
+}
+
+export async function getBook(mediaId: number): Promise<BookTitle> {
+  return apiRequest<BookTitle>('GET', `/books/${mediaId}`)
+}
+
+/** Follows an AniList manga or light novel by hand (POST /books). */
+export async function followBook(mediaId: number): Promise<BookTitle> {
+  return apiRequest<BookTitle>('POST', '/books', { media_id: mediaId })
+}
+
+/** Stops following a title added by hand; its volumes stay. */
+export async function unfollowBook(mediaId: number): Promise<void> {
+  return apiRequest<void>('DELETE', `/books/${mediaId}`)
+}
+
+export async function searchBooks(q: string, signal?: AbortSignal): Promise<BookSearchResult[]> {
+  return apiRequest<BookSearchResult[]>('GET', `/books/search?q=${encodeURIComponent(q)}`, null, { silent: true, signal })
+}
+
+export async function getBookCandidates(mediaId: number, q = ''): Promise<BookCandidate[]> {
+  const query = q.trim() ? `?q=${encodeURIComponent(q.trim())}` : ''
+  return apiRequest<BookCandidate[]>('GET', `/books/${mediaId}/candidates${query}`)
+}
+
+export async function getBookCandidateFiles(mediaId: number, nyaaId: number): Promise<BookCandidateFiles> {
+  return apiRequest<BookCandidateFiles>('GET', `/books/${mediaId}/candidates/${nyaaId}`)
+}
+
+export async function downloadBook(
+  mediaId: number,
+  body: { nyaa_id: number; magnet?: string; name?: string; size_bytes?: number; skip_files?: string[] },
+): Promise<BookDownload> {
+  return apiRequest<BookDownload>('POST', `/books/${mediaId}/download`, body)
+}
+
+/** The title's search now, and the fixed rule over what it finds (decisions/232). */
+export async function getBookNow(mediaId: number): Promise<BookNowResult> {
+  return apiRequest<BookNowResult>('POST', `/books/${mediaId}/get-now`)
+}
+
+/** One Literature upload the daily scan judged (GET /books/daily). */
+export interface BookScanRelease {
+  nyaa_id: number
+  name: string
+  size_bytes: number
+  verdict: 'taken' | 'skipped' | 'failed'
+  reason?: string
+  kind?: string
+  /** The AniList title it matched, 0 or absent for none; title is that one's name or the name's own title. */
+  media_id?: number
+  title?: string
+}
+
+export interface BookScan {
+  sweep_read_at: string
+  at: string
+  releases: BookScanRelease[]
+}
+
+export interface BookScanView {
+  enabled: boolean
+  last: BookScan | null
+  /** The scan judges its sweep again soon: Nyaa or AniList couldn't be read. */
+  waiting?: boolean
+}
+
+/** The daily scan: whether it is on and what the last one made of the sweep (GET /books/daily). */
+export async function getBookDaily(): Promise<BookScanView> {
+  return apiRequest<BookScanView>('GET', '/books/daily')
+}
+
+/** auto_download: "on", "off" or "default"; root: a books folder's name, or "" for the fill order. */
+export async function setBookSettings(mediaId: number, settings: { auto_download?: 'on' | 'off' | 'default'; root?: string }): Promise<BookTitle> {
+  return apiRequest<BookTitle>('PUT', `/books/${mediaId}/settings`, settings)
 }

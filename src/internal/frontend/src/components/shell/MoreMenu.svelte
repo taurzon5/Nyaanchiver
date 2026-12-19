@@ -7,7 +7,8 @@
   //
   // Local and simple implementation (close on backdrop + Escape) because the generic menu
   // primitive is Phase 2 (`components/ui/ActionMenu`) — not this scope.
-  import { isNavItemActive, libraryNavItems, moreMenuItems } from '../../lib/navItems.js'
+  import { isNavItemActive, moreMenuItems, sectionNavItems } from '../../lib/navItems.js'
+  import { section } from '../../lib/stores/section.js'
   import * as m from '../../lib/i18n/messages.js'
   import { appVersion, loadAppVersion } from '../../lib/stores/appVersion.js'
   import { locale } from '../../lib/stores/locale.js'
@@ -32,7 +33,7 @@
     wsReconnecting: m.ws_reconnecting(),
     wsDisconnected: m.ws_disconnected(),
     // On the mobile tab bar the menu also hosts the rail's middle group (libraryNavItems).
-    items: [...(showFooterControls ? libraryNavItems : []), ...moreMenuItems].map((item) => ({ ...item, label: item.label() })),
+    items: [...(showFooterControls ? sectionNavItems($section).library : []), ...moreMenuItems].map((item) => ({ ...item, label: item.label() })),
   }
 
   // Close on navigate — equivalent to the old `$: if (currentPath) mobileMenuOpen = false` from

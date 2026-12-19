@@ -18,6 +18,8 @@
   import NavRail from './NavRail.svelte'
   import NavTabBar from './NavTabBar.svelte'
   import UpdateDialog from './UpdateDialog.svelte'
+  import SectionSwitcher from './SectionSwitcher.svelte'
+  import { section, sectionOfPath } from '../../lib/stores/section.js'
   import { ensureWsConnected } from '../../lib/websocket/shared.js'
 
   const DESKTOP_QUERY = '(min-width: 768px)' // = Tailwind `md:`, as the spec asks
@@ -42,6 +44,11 @@
 
   $: currentPath = $location
   $: wide = currentPath === '/' || currentPath === '/status'
+  // A page of one section selects it: a link to a book opens the Books section's navigation.
+  $: {
+    const own = sectionOfPath(currentPath)
+    if (own && own !== $section) section.set(own)
+  }
 </script>
 
 <div class="flex min-h-screen bg-window text-body">
@@ -54,12 +61,18 @@
          whole page (the daemon is down, AniList is down), not about the current route. -->
     <SystemBanner />
 
+    <!-- The section switcher, top right (the books spec, section 1). Not sticky: the page's own
+         header pins its title and actions. -->
+    <div class="mx-auto flex w-full {wide ? 'max-w-[1440px]' : 'max-w-7xl'} justify-end px-4 pt-3 sm:px-6 lg:px-8">
+      <SectionSwitcher {currentPath} />
+    </div>
+
     <!-- Page Content — no {#key $locale} here; each route handles its own reactivity -->
     <!-- The dashboard is wider than the other screens: its anime toolbar (search, Unwatched, five
          type segments, user filter) needs ~1200px to stay on one line, and its table has the
          columns to use the room. The other screens are forms and lists that read worse wider. -->
     <main
-      class="mx-auto w-full min-w-0 {wide ? 'max-w-[1440px]' : 'max-w-7xl'} flex-1 px-4 pb-24 pt-8 sm:px-6 md:pb-8 lg:px-8"
+      class="mx-auto w-full min-w-0 {wide ? 'max-w-[1440px]' : 'max-w-7xl'} flex-1 px-4 pb-24 pt-3 sm:px-6 md:pb-8 lg:px-8"
     >
       <slot />
     </main>

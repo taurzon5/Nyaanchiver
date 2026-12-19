@@ -8,6 +8,7 @@ import (
 	"github.com/taurzon5/Nyaanchiver/src/internal/daemon"
 	"github.com/taurzon5/Nyaanchiver/src/internal/files"
 	"github.com/taurzon5/Nyaanchiver/src/internal/logger"
+	"github.com/taurzon5/Nyaanchiver/src/internal/nyaa"
 	"github.com/taurzon5/Nyaanchiver/src/internal/torrents"
 	"github.com/taurzon5/Nyaanchiver/src/internal/updates"
 	"io"
@@ -306,6 +307,10 @@ func handleUpdateConfig(server *Server) http.HandlerFunc {
 				return
 			}
 		}
+		if msg := validateBookScan(&config); msg != "" {
+			JSONError(w, http.StatusBadRequest, "VALIDATION_ERROR", msg)
+			return
+		}
 
 		// Saved in the fallback order; a body without them (a tab older than the setting) saves
 		// English-translated, the default (decisions/180).
@@ -596,6 +601,30 @@ func keepBookSettings(config, previous *files.Config, sent map[string]json.RawMe
 	if absent("books_hand_downloads") {
 		config.BooksHandDownloads = previous.BooksHandDownloads
 	}
+	if absent("book_daily_scan") {
+		config.BookDailyScan = previous.BookDailyScan
+	}
+	if absent("book_scan_kinds") {
+		config.BookScanKinds = previous.BookScanKinds
+	}
+	if absent("book_scan_formats") {
+		config.BookScanFormats = previous.BookScanFormats
+	}
+	if absent("book_scan_min_mb") {
+		config.BookScanMinMB = previous.BookScanMinMB
+	}
+	if absent("book_scan_max_mb") {
+		config.BookScanMaxMB = previous.BookScanMaxMB
+	}
+	if absent("book_scan_official_only") {
+		config.BookScanOfficialOnly = previous.BookScanOfficialOnly
+	}
+	if absent("book_scan_exclude") {
+		config.BookScanExclude = previous.BookScanExclude
+	}
+	if absent("book_scan_unmatched") {
+		config.BookScanUnmatched = previous.BookScanUnmatched
+	}
 	// The backup settings (decisions/261): a tab older than them would otherwise turn backups off.
 	if absent("backup_enabled") {
 		config.BackupEnabled = previous.BackupEnabled
@@ -831,5 +860,46 @@ func validateBrowser(c *files.Config) string {
 			return "The browser's LAN port must be between 1024 and 65535"
 		}
 	}
+	return ""
+}
+
+// validateBookScan checks the daily book scan's filters and tidies them: kinds known, formats
+// lower case without a dot, sizes not negative and in order, excluded words trimmed. It returns
+// the message of the first problem, "" when they are fine.
+func validateBookScan(config *files.Config) string {
+	var kinds []string
+	for _, k := range config.BookScanKinds {
+		if k != nyaa.BookFileManga && k != nyaa.BookFileLightNovel {
+			return `book_scan_kinds takes "manga" and "light_novel"`
+		}
+		if !slices.Contains(kinds, k) {
+			kinds = append(kinds, k)
+		}
+	}
+	config.BookScanKinds = kinds
+	var formats []string
+	for _, f := range config.BookScanFormats {
+		f = strings.ToLower(strings.TrimPrefix(strings.TrimSpace(f), "."))
+		if f == "" || strings.ContainsFunc(f, func(r rune) bool { return !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9') }) {
+			return "book_scan_formats takes file extensions such as cbz or epub"
+		}
+		if !slices.Contains(formats, f) {
+			formats = append(formats, f)
+		}
+	}
+	config.BookScanFormats = formats
+	if config.BookScanMinMB < 0 || config.BookScanMaxMB < 0 {
+		return "book_scan_min_mb and book_scan_max_mb must be 0 or more"
+	}
+	if config.BookScanMaxMB > 0 && config.BookScanMinMB > config.BookScanMaxMB {
+		return "book_scan_min_mb must not be above book_scan_max_mb"
+	}
+	var words []string
+	for _, w := range config.BookScanExclude {
+		if w = strings.TrimSpace(w); w != "" && !slices.Contains(words, w) {
+			words = append(words, w)
+		}
+	}
+	config.BookScanExclude = words
 	return ""
 }

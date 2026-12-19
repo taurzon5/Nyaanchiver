@@ -7,11 +7,12 @@
     isNavItemActive,
     moreTriggerIcon,
     moreTriggerLabel,
-    primaryNavItems,
+    sectionNavItems,
     secondaryNavItems,
   } from '../../lib/navItems.js'
   import { activeTorrentCount } from '../../lib/stores/activeTorrents.js'
   import { locale } from '../../lib/stores/locale.js'
+  import { section } from '../../lib/stores/section.js'
   import MoreMenu from './MoreMenu.svelte'
 
   export let currentPath = ''
@@ -21,7 +22,7 @@
   // Top group of the rail (Status, Downloads, Add anime) + the bottom one (Config) = the 4
   // first columns; "More" is the 5th. Same source (lib/navItems.ts) NavRail uses — the tab
   // bar follows the list, never a copy of it.
-  $: tabItems = $locale && [...primaryNavItems, ...secondaryNavItems].map((item) => ({
+  $: tabItems = $locale && [...sectionNavItems($section).primary, ...secondaryNavItems].map((item) => ({
     ...item,
     label: (item.shortLabel ?? item.label)(),
   }))

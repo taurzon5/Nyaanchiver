@@ -7,12 +7,12 @@
   import {
     isMoreMenuActive,
     isNavItemActive,
-    libraryNavItems,
     moreTriggerIcon,
     moreTriggerLabel,
-    primaryNavItems,
     secondaryNavItems,
+    sectionNavItems,
   } from '../../lib/navItems.js'
+  import { section } from '../../lib/stores/section.js'
   import * as m from '../../lib/i18n/messages.js'
   import { activeTorrentCount } from '../../lib/stores/activeTorrents.js'
   import { appVersion, loadAppVersion } from '../../lib/stores/appVersion.js'
@@ -37,8 +37,9 @@
     wsReconnecting: m.ws_reconnecting(),
     wsDisconnected: m.ws_disconnected(),
     more: moreTriggerLabel(),
-    primaryItems: primaryNavItems.map((item) => ({ ...item, label: item.label() })),
-    libraryItems: libraryNavItems.map((item) => ({ ...item, label: item.label() })),
+    // The section's own pages (lib/stores/section.ts).
+    primaryItems: sectionNavItems($section).primary.map((item) => ({ ...item, label: item.label() })),
+    libraryItems: sectionNavItems($section).library.map((item) => ({ ...item, label: item.label() })),
     secondaryItems: secondaryNavItems.map((item) => ({ ...item, label: item.label() })),
   }
 

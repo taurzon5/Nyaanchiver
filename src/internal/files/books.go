@@ -121,6 +121,9 @@ func (c *Config) BookPackCeilingGB(kind string) float64 {
 const (
 	BookOriginHand = "hand"
 	BookOriginAuto = "auto"
+	// BookOriginScan is a release the daily scan took (book_daily_scan). One that matched no
+	// AniList title has MediaID 0 and its name's title as Name.
+	BookOriginScan = "scan"
 )
 
 // BookDownload is one book torrent the app added.
@@ -198,4 +201,73 @@ func (s *BookDownloadStore) loadLocked() (map[string]BookDownload, error) {
 		return nil, fmt.Errorf("parse book downloads: %w", err)
 	}
 	return all, nil
+}
+
+// BookScanFileName names the book_scan table (a table of state.db; no JSON file ever held it): the
+// last daily scan, one row, written once per sweep it judges (decisions/225).
+const BookScanFileName = "book_scan.json"
+
+// The verdicts of a release the daily scan judged.
+const (
+	BookScanTaken   = "taken"
+	BookScanSkipped = "skipped"
+	BookScanFailed  = "failed"
+)
+
+// BookScan is the last daily scan: which sweep it judged and what it made of each release.
+type BookScan struct {
+	// SweepReadAt is the newest sweep it judged: a sweep read at or before it is never judged again,
+	// so a release is taken once even across restarts.
+	SweepReadAt time.Time         `json:"sweep_read_at"`
+	At          time.Time         `json:"at"`
+	Releases    []BookScanRelease `json:"releases"`
+}
+
+// BookScanRelease is one Literature upload the daily scan judged.
+type BookScanRelease struct {
+	NyaaID    int    `json:"nyaa_id"`
+	Name      string `json:"name"`
+	SizeBytes int64  `json:"size_bytes"`
+	// Verdict is BookScanTaken, BookScanSkipped or BookScanFailed; Reason says why it was skipped or
+	// failed.
+	Verdict string `json:"verdict"`
+	Reason  string `json:"reason,omitempty"`
+	// Kind is what its files are, once read.
+	Kind string `json:"kind,omitempty"`
+	// MediaID is the AniList title it matched, 0 for none; Title is that title's name, or the name's
+	// own title when it matched none.
+	MediaID int    `json:"media_id,omitempty"`
+	Title   string `json:"title,omitempty"`
+}
+
+// BookScanStore is the book_scan table: the last BookScan in one row.
+type BookScanStore struct {
+	table *state.Table
+	mu    sync.Mutex
+}
+
+// NewBookScanStore opens the store in the database of path's folder.
+func NewBookScanStore(path string) *BookScanStore {
+	return &BookScanStore{table: state.ForFile(path, state.Doc, state.ParseDoc[BookScan]())}
+}
+
+// Load is the last scan; the zero BookScan before the first one.
+func (s *BookScanStore) Load() (BookScan, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	scan, err := state.LoadDoc[BookScan](s.table)
+	if err != nil {
+		return BookScan{}, fmt.Errorf("read the book scan: %w", err)
+	}
+	return scan, nil
+}
+
+// Save replaces the last scan.
+func (s *BookScanStore) Save(scan BookScan) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := state.SaveDocValue(s.table, scan); err != nil {
+		return fmt.Errorf("write the book scan: %w", err)
+	}
+	return nil
 }

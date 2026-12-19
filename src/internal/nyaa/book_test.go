@@ -147,3 +147,17 @@ func TestNumberRange_JSON(t *testing.T) {
 		}
 	}
 }
+
+// The group: a brace is the group only when nothing else names one (decisions/226).
+func TestParseBookRelease_BraceGroup(t *testing.T) {
+	for _, tc := range []struct{ name, group string }{
+		{"Title v012-023 (Colored) (Digital) (VLT) {Alabasta} {v1.0}", "vlt"},
+		{"[Grp] Title v01 {Arc}", "grp"},
+		{"The Legend of the Northern Blade {2021-2025} {Digital} {Coco}", "coco"},
+	} {
+		got := ParseBookRelease(tc.name).Groups
+		if len(got) != 1 || got[0] != tc.group {
+			t.Errorf("%s: groups %v, want [%s]", tc.name, got, tc.group)
+		}
+	}
+}
