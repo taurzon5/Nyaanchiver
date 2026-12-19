@@ -302,7 +302,7 @@ Key endpoints:
 | `DELETE` | `/api/v1/diagnostics/crash` | `handleDiagnosticsCrash` | `endpoint_diagnostics.go` — moves `crash-pending.log` to `crashes/`. Idempotent; answers the usual 200 envelope, not 204, because `apiRequest` always parses the body |
 | `POST` | `/api/v1/notifications/webhooks/preview` | `handleNotificationWebhookPreview` | `endpoint_notifications.go` — renders the preset in the BODY (the unsaved form) with the test fire's sample values; sends nothing and reads no config |
 | `POST` | `/api/v1/notifications/webhooks/{name}/test` | `handleNotificationWebhookTest` | `endpoint_notifications.go` |
-| `GET` | `/api/v1/torrents` | `handleTorrents` | `endpoint_torrents.go` — `status` is qBittorrent's state mapped by `qbitStatusSlug` (`queued` is qBittorrent's own queue: the app has none). `status: "moving"` with `move_progress` (0–1) is qBittorrent's `moving` state, a finished staged torrent going from the incomplete folder into the library; `withMoveProgress` measures the bytes already at the final paths ([decisions/145](decisions/145-with-qbittorrent-a-staged-torrent-downloads-into.md)). There is no `stopping` slug |
+| `GET` | `/api/v1/torrents` | `handleTorrents` | `endpoint_torrents.go` — `status` is qBittorrent's state mapped by `qbitStatusSlug` (`queued` is qBittorrent's own queue: the app has none). `status: "moving"` with `move_progress` (0–1) is qBittorrent's `moving` state, a finished staged torrent going from the incomplete folder into the library; `withMoveProgress` measures the bytes already at the final paths ([decisions/145](decisions/145-with-qbittorrent-a-staged-torrent-downloads-into.md)). There is no `stopping` slug. Each row's `kind` is `book` (a `book_downloads` record or a book placement, with `book_title` and `book_id`) or `anime`: the Downloads page lists the switcher's section only ([decisions/295](decisions/295-books-folders-are-set-apart-from-anime-each-taking.md)) |
 | `POST` | `/api/v1/torrent-client/test` | `handleTorrentClientTest` | `endpoint_torrent_client.go` — signs in to qBittorrent, reads its versions and writes a probe file in the library to check qBittorrent sees it (`torrents.TestQBittorrent`, through `app/getDirectoryContent`). Optional body: the qBittorrent settings being edited (`qbittorrent_url`, user, password, key, `qbittorrent_path_map`, `completed_anime_path`), so the web UI tests before saving; a secret sent as the placeholder uses the saved one. 502 `TORRENT_CLIENT_UNREACHABLE` when it can't connect or sign in; 200 with `problem` when connected but too old or not seeing the library. Also answers qBittorrent's own download queue (`queueing_enabled`, `max_active_downloads`) and `disk_io_type` (absent when it didn't answer its preferences), `sign_in` (`api_key` or `password`), and with `incomplete_path` a second probe there (`incomplete_checked`, `incomplete_visible`, `incomplete_path`). The body takes `incomplete_path` too. Saves nothing. CLI: `torrents test` |
 | `POST` | `/api/v1/shoko/login` | `handleShokoLogin` | `endpoint_shoko.go` — `{url, username, password}`: signs in to Shoko (`shoko.Login`) and saves only `shoko_url` and the API key Shoko returns, never the password. 400 `SHOKO_LOGIN_REFUSED` on a refused login, 502 `SHOKO_UNREACHABLE`. CLI: `shoko login` (password on stdin) |
 | `GET` | `/api/v1/shoko/status` | `handleShokoStatus` | `endpoint_shoko.go` — on/off, signed in, the last sync and full sync, the last error, how many series and owned episodes of followed anime, and the event watcher (`watching`, `last_event`, `watch_error`); the last import request (`last_import_request`, `import_error`), Shoko's import folders as last read (`import_folders`, each with `app_path` through `shoko_path_map`; `import_folders_error`), and each saved anime download folder (books folders are not Shoko's) and the Shoko folder holding it (`download_roots`: `in_shoko`, `folder_id`, `folder_name`). Never the key. CLI: `shoko status` |
@@ -1711,8 +1711,15 @@ runs), `BookReleases.svelte`
 list is `stores/section.ts` (`sectionNavItems` in `lib/navItems.ts`): a per-browser choice made in
 `components/shell/SectionSwitcher.svelte`, at the top right of `AppShell`, and set by the route
 itself (`sectionOfPath`), so a link to `#/books/12` shows the Books navigation. Downloads, Settings
-and the More menu's own pages belong to neither section and keep the one chosen. The books settings
-are Configuration → Books (`?group=books`); `book_formats` has no field there, only `config set`.
+and the More menu's own pages belong to neither section and keep the one chosen; the first two
+show that section's content
+([decisions/295](decisions/295-books-folders-are-set-apart-from-anime-each-taking.md)):
+`Downloads.svelte` lists its torrents (`sectionTorrents`, by the row's `kind`), and `Config.svelte`
+its groups and the shared ones (`GROUP_SECTIONS`; `goToGroup` moves to the other section for one of
+its groups, as a save's missing field does). The books settings are Configuration → Books
+(`?group=books`), the books folders included, edited there apart from the anime ones in Library
+though `config.json` keeps both in `download_roots`; `book_formats` has no field there, only
+`config set`.
 
 **Negative facts that save a search:**
 

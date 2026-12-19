@@ -274,3 +274,4 @@ do not edit by hand.
 - [**#292** — The past book scan reads English Literature by seeders, at most Nyaa's 100 pages, judges it like the daily scan within a size budget, and takes the check lock only to add](292-the-past-book-scan-reads-english-literature-by.md)
 - [**#293** — Every live test and live debug tool refuses to run unless its traffic to Nyaa, AniList or MyAnimeList leaves through a VPN tunnel](293-every-live-test-and-live-debug-tool-refuses-to-run.md)
 - [**#294** — The book scans file a release by its Kitsu title, volume count and one-shot kind, and AniList is asked only when the user turns it on](294-the-book-scans-file-a-release-by-its-kitsu-title.md)
+- [**#295** — Books folders are set apart from anime, each taking one kind of book or both and laying its series in kind subfolders or flat, and Downloads and Configuration show the switcher's section only](295-books-folders-are-set-apart-from-anime-each-taking.md)

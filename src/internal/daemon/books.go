@@ -504,6 +504,10 @@ func SetBookSettings(configs *files.Config, mediaID int, s BookSettings) (BookVi
 			if *s.Root == "" {
 				t.Root = nil
 			} else {
+				// A folder that doesn't take this title's kind would never be used (decisions/295).
+				if r, _ := configs.RootNamed(*s.Root); !r.TakesBook(t.Kind) {
+					return fmt.Errorf("%w: %s doesn't take %s", ErrNotABooksFolder, *s.Root, bookKindWords(t.Kind))
+				}
 				root := *s.Root
 				t.Root = &root
 			}

@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strconv"
+	"strings"
 )
 
 // TorrentResponse is one row of the downloads screen: a torrent's live progress joined with
@@ -59,7 +60,20 @@ type TorrentResponse struct {
 	// MoveProgress (0–1) is how far the copy from the incomplete folder into the library is; only
 	// present while status is "moving" (decisions/141).
 	MoveProgress *float64 `json:"move_progress,omitempty" example:"0.42"`
+	// Kind is "book" for a manga or light novel torrent (its book_downloads record, or a book
+	// placement) and "anime" for every other: the Downloads page lists each in its own section
+	// (decisions/295). BookTitle and BookID are a book torrent's title and AniList id, 0 for one a
+	// scan filed by name.
+	Kind      string `json:"kind" example:"anime"`
+	BookTitle string `json:"book_title,omitempty" example:"Witch Hat Atelier"`
+	BookID    int    `json:"book_id,omitempty" example:"98263"`
 }
+
+// The kinds of torrent row.
+const (
+	torrentKindAnime = "anime"
+	torrentKindBook  = "book"
+)
 
 // handleTorrents returns a live snapshot of every torrent of the app's category in qBittorrent —
 // progress, speed, ETA, peers and status — joined with the anime/episode it belongs to. Batch
@@ -96,11 +110,18 @@ func handleTorrents(server *Server) http.HandlerFunc {
 		if cfg, err := server.FileManager.LoadConfigs(); err == nil {
 			away = daemon.LibraryAway(cfg, server.Torrents)
 		}
+		books := daemon.BookTorrents()
 		out := make([]TorrentResponse, 0, len(list))
 		for _, t := range list {
 			resp := buildTorrentResponse(t, byHash[t.Hash])
-			if p, placed := server.Torrents.Placement(t.Hash); placed {
+			p, placed := server.Torrents.Placement(t.Hash)
+			if placed {
 				resp.FilesMissing = !daemon.PlacedFolderGone(p, away) && daemon.PlacedFilesMissing(p)
+			}
+			if rec, ok := books[strings.ToLower(t.Hash)]; ok {
+				resp.Kind, resp.BookTitle, resp.BookID = torrentKindBook, rec.Name, rec.MediaID
+			} else if placed && p.Kind == torrents.PlacementBook {
+				resp.Kind, resp.BookTitle = torrentKindBook, p.SeriesName
 			}
 			out = append(out, resp)
 		}
@@ -127,6 +148,7 @@ func buildTorrentResponse(t torrents.TorrentInfo, eps []files.EpisodeStruct) Tor
 	resp := TorrentResponse{
 		Hash:             t.Hash,
 		Name:             t.Name,
+		Kind:             torrentKindAnime,
 		Status:           t.Status,
 		QueuePosition:    t.QueuePosition,
 		Completed:        t.Completed,

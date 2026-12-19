@@ -326,7 +326,8 @@ engineering calls in the plan.
    5. the automatic volumes, by the fixed rule, and the three ways of searching.
 4. **The Books section** in the UI and the section switcher. *(Built 2026-12-19: the list, Add book,
    a title's page, its releases with their files, Configuration → Books, and the Anime | Books
-   switcher. Downloads isn't filtered to the section yet. Section 1's shared pages aren't all
+   switcher. Downloads and Configuration follow the section (decisions/295, the same day), and the
+books folders, set in Books, can each take one kind and lay series out flat. Section 1's shared pages aren't all
    shared yet: To review, Found files, the in-app browser, Gathered and the Blacklist are anime
    pages for now, so the Books navigation leaves them out and opening one switches to Anime; Books
    has no To review of its own yet.)*

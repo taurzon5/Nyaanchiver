@@ -91,3 +91,13 @@ again, since then only AniList may take it. A retry of a
 sweep keeps the verdicts the try before settled (`settled`) and judges only what failed. A release
 named with bare numbers only takes its volumes from its files' marked ones, and a single numberless
 file of a one-shot is volume 1.
+
+**Amendment (see [#295](295-books-folders-are-set-apart-from-anime-each-taking.md)):** "what has to wait" covers each kind: with the manga folder there and the
+light novels' away, the scans judge nothing until it is back (`scanFoldersAway`, for the kinds
+`book_scan_kinds` takes that have a folder set), since the light novels would fail while the manga
+went on and the mark would move past them. A folder that goes away mid-scan stops it and keeps the
+mark for as long as it stays away, past `bookScanRetryWindow` too (a retry, which then waits at the
+gate). A kind with no books folder set is skipped, saying
+so, not waited for. The series folder is `Manga/<title>` or `Light Novels/<title>` in a folder with
+the default layout, `<title>` in a flat one, which takes one kind only, so a same-named manga and
+light novel never share it.

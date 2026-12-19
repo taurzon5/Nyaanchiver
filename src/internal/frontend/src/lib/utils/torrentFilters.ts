@@ -88,7 +88,7 @@ export function filterTorrents(
 
   return list.filter((t) => {
     if (query) {
-      const haystack = foldText(`${t.anime_name ?? ''} ${t.name ?? ''}`)
+      const haystack = foldText(`${t.anime_name ?? ''} ${t.book_title ?? ''} ${t.name ?? ''}`)
       if (!haystack.includes(query)) return false
     }
     if (statuses.length > 0 && !statuses.includes(t.status)) return false
@@ -244,6 +244,8 @@ export function activeFilterPreset(v: Pick<ViewState, 'statuses' | 'problems'>):
  * Prefixed (`a:` / `n:`) so a numeric id and an anime literally named "123" can't collide.
  */
 export function groupKey(t: TorrentInfo): string {
+  // A book torrent groups by its title (decisions/295): by AniList id, else by the name it was filed under.
+  if (t.kind === 'book') return t.book_id ? `b:${t.book_id}` : `bn:${t.book_title || t.name}`
   if (t.anime_id !== undefined && t.anime_id !== null) return `a:${t.anime_id}`
   if (t.anime_name) return `n:${t.anime_name}`
   return 'other'
@@ -283,7 +285,7 @@ export function groupTorrents(list: TorrentInfo[]): TorrentGroup[] {
     if (!group) {
       group = {
         key,
-        name: t.anime_name || t.name || key,
+        name: (t.kind === 'book' ? t.book_title : t.anime_name) || t.name || key,
         animeId: t.anime_id ?? undefined,
         torrents: [],
         progress: 0,

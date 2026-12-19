@@ -1,9 +1,10 @@
 // The Books group (the books spec, section 10): books on, the reading lists, and the daily scan's
 // filters (decisions/291), saved with the rest of the page.
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, within } from '@testing-library/svelte'
 import { tick } from 'svelte'
 import Config from '../../src/routes/Config.svelte'
+import { section } from '../../src/lib/stores/section.js'
 import * as client from '../../src/lib/api/client.js'
 
 vi.mock('../../src/lib/api/client.js', () => ({
@@ -38,18 +39,21 @@ const saved = {
   delete_watched_episodes: true, notifications: { webhooks: [], batch_window_seconds: 60 },
 }
 
+afterEach(() => section.set('anime'))
+
 beforeEach(() => {
   vi.mocked(client.getConfig).mockResolvedValue(structuredClone(saved) as never)
   vi.mocked(client.updateConfig).mockReset().mockResolvedValue({ message: 'ok' } as never)
   vi.mocked(client.getShokoStatus).mockReset().mockResolvedValue({ enabled: false, signed_in: false, series: 0, owned_episodes: 0 } as never)
 })
 
+// The Books group is the Books section's (decisions/295): the section opens on it.
 async function openBooks(overrides: Record<string, unknown> = {}) {
+  section.set('books')
   vi.mocked(client.getConfig).mockResolvedValue({ ...structuredClone(saved), ...overrides } as never)
   render(Config)
   await flush()
-  await fireEvent.click(screen.getByRole('button', { name: /^Books/ }))
-  await flush()
+  expect(screen.getByRole('button', { name: /^Books/ }).getAttribute('aria-current')).toBe('true')
 }
 
 const submit = async () => {
@@ -91,5 +95,33 @@ describe('Config — Books group', () => {
     await flush()
     await submit()
     expect(client.updateConfig).toHaveBeenCalledWith(expect.objectContaining({ book_max_pack_gb: {} }))
+  })
+})
+
+// Each section shows its own groups, and the shared ones in both (decisions/295).
+describe('Config — anime and books settings apart', () => {
+  it('lists anime groups in Anime and book groups in Books', async () => {
+    section.set('anime')
+    vi.mocked(client.getConfig).mockResolvedValue(structuredClone(saved) as never)
+    const { unmount } = render(Config)
+    await flush()
+    expect(screen.getByRole('button', { name: /^Library/ })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /^Books/ })).toBeNull()
+    expect(screen.getByRole('button', { name: /^Torrent Client/ })).toBeTruthy()
+    unmount()
+    section.set('books')
+    render(Config)
+    await flush()
+    expect(screen.getByRole('button', { name: /^Books/ })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /^Library/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /^Shoko/ })).toBeNull()
+    expect(screen.getByRole('button', { name: /^Torrent Client/ })).toBeTruthy()
+    expect(screen.queryByRole('link', { name: /Priorities/ })).toBeNull()
+  })
+  it('Open Lists in Books moves to the Anime section\'s Lists', async () => {
+    await openBooks()
+    await fireEvent.click(screen.getByRole('button', { name: 'Open Lists' }))
+    await flush()
+    expect(screen.getByRole('button', { name: /^Lists/ }).getAttribute('aria-current')).toBe('true')
   })
 })

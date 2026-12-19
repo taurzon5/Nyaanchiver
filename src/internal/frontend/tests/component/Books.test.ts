@@ -110,6 +110,22 @@ describe('Book title page', () => {
     await waitFor(() => expect(client.setBookSettings).toHaveBeenCalledWith(30013, { auto_download: 'off' }))
     expect(screen.getByRole('link', { name: 'Find releases' }).getAttribute('href')).toBe('#/books/30013/releases')
   })
+  it('offers only the books folders that take the title\'s kind (decisions/295)', async () => {
+    vi.mocked(client.getBook).mockResolvedValue(title({}))
+    vi.mocked(client.getConfig).mockResolvedValue({
+      download_roots: [
+        { name: 'anime', path: '/a' },
+        { name: 'all', path: '/b', kind: 'books' },
+        { name: 'manga', path: '/m', kind: 'books', book_kinds: ['manga'] },
+        { name: 'novels', path: '/n', kind: 'books', book_kinds: ['light_novel'] },
+      ],
+    } as client.Config)
+    render(BookDetail, { props: { params: { id: '30013' } } })
+    const settings = await screen.findByTestId('book-settings')
+    await waitFor(() => expect(within(settings).getAllByRole('combobox')[1].querySelectorAll('option').length).toBe(3))
+    const names = [...within(settings).getAllByRole('combobox')[1].querySelectorAll('option')].map((o) => o.getAttribute('value'))
+    expect(names).toEqual(['', 'all', 'manga'])
+  })
 })
 
 describe('Book releases page', () => {

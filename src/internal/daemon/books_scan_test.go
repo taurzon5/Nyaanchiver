@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -344,6 +345,68 @@ func TestScanDailyBooks_WaitsForTheBooksFolder(t *testing.T) {
 	}
 }
 
+// With the manga folder there and the light novels' away, nothing is judged either: the light
+// novels would fail while the manga went on, and the mark would move past them (decisions/295).
+func TestScanDailyBooks_WaitsForEachKindsFolder(t *testing.T) {
+	withBookStores(t)
+	dir := t.TempDir()
+	sweeps := files.NewSweepStore(filepath.Join(dir, "sweeps"))
+	sweepStore.Store(sweeps)
+	scans := files.NewBookScanStore(filepath.Join(dir, files.BookScanFileName))
+	SetBookScanStore(scans)
+	t.Cleanup(func() { sweepStore.Store(nil); SetBookScanStore(nil) })
+	cfg, _ := scanConfig(t)
+	cfg.DownloadRoots[0].BookKinds = []string{nyaa.BookFileManga}
+	cfg.DownloadRoots = append(cfg.DownloadRoots, files.DownloadRoot{Name: "novels", Path: filepath.Join(dir, "unmounted"),
+		Kind: files.RootKindBooks, BookKinds: []string{nyaa.BookFileLightNovel}})
+	cfg.BookScanKinds = []string{nyaa.BookFileManga, nyaa.BookFileLightNovel}
+	searches := 0
+	stubBookScan(t, nil, map[int][]nyaa.TorrentFile{2: volumeFiles("Unknown Title", 1, 3, 150<<20)}, &searches)
+	if err := sweeps.Save(files.SweepRun{ReadAt: time.Now().Add(-time.Hour), Newest: map[string]int64{},
+		Rows: []nyaa.Row{scanRow(2, "Unknown Title v01-03 (Digital) (Ushi)", 450<<20)}}, 7); err != nil {
+		t.Fatal(err)
+	}
+	scanDailyBooks(cfg, torrentsFake(t), nil, time.Now())
+	if saved, _ := scans.Load(); !saved.At.IsZero() {
+		t.Errorf("judged with the light novels' folder away: %+v", saved)
+	}
+	// The scan doesn't take light novels: their folder being away is no wait.
+	cfg.BookScanKinds = []string{nyaa.BookFileManga}
+	scanDailyBooks(cfg, torrentsFake(t), nil, time.Now())
+	if saved, _ := scans.Load(); saved.At.IsZero() {
+		t.Error("waited for the folder of a kind the scan doesn't take")
+	}
+}
+
+// A books folder that goes away mid-scan keeps the mark even past the retry window: the next try
+// waits at the gate, as for a folder away before the scan (decisions/291).
+func TestScanDailyBooks_FolderGoneMidScanKeepsTheMark(t *testing.T) {
+	withBookStores(t)
+	dir := t.TempDir()
+	sweeps := files.NewSweepStore(filepath.Join(dir, "sweeps"))
+	sweepStore.Store(sweeps)
+	scans := files.NewBookScanStore(filepath.Join(dir, files.BookScanFileName))
+	SetBookScanStore(scans)
+	t.Cleanup(func() { sweepStore.Store(nil); SetBookScanStore(nil) })
+	cfg, _ := scanConfig(t)
+	cfg.BookScanKinds = []string{nyaa.BookFileManga}
+	searches := 0
+	stubBookScan(t, nil, nil, &searches)
+	bookFileList = func(id int) ([]nyaa.TorrentFile, error) {
+		// The drive goes while the scan reads Nyaa, after the gate let it through.
+		_ = os.RemoveAll(cfg.DownloadRoots[0].Path)
+		return volumeFiles("Unknown Title", 1, 3, 150<<20), nil
+	}
+	if err := sweeps.Save(files.SweepRun{ReadAt: time.Now().Add(-bookScanRetryWindow - time.Hour), Newest: map[string]int64{},
+		Rows: []nyaa.Row{scanRow(2, "Unknown Title v01-03 (Digital) (Ushi)", 450<<20)}}, 7); err != nil {
+		t.Fatal(err)
+	}
+	scanDailyBooks(cfg, torrentsFake(t), nil, time.Now())
+	if saved, _ := scans.Load(); !saved.At.IsZero() {
+		t.Errorf("the mark moved past a sweep whose books folder went away mid-scan: %+v", saved)
+	}
+}
+
 // A full disk stops the scan: the release it refused and every release after it fail with why, none
 // is left without a verdict, and the sweep isn't judged again for it.
 func TestJudgeBookScan_FullDiskFailsTheRest(t *testing.T) {
@@ -652,5 +715,29 @@ func TestJudgeBookScan_KindsCountsAndSlashes(t *testing.T) {
 				t.Errorf("folder %q, want the slash as a dash", p.SeriesDir)
 			}
 		}
+	}
+}
+
+// With a books folder for manga only, a light novel is skipped and says why; the manga beside it is
+// still taken: no folder for a kind isn't a stop of the scan (decisions/295).
+func TestJudgeBookScan_NoFolderForAKind(t *testing.T) {
+	withBookStores(t)
+	cfg, _ := scanConfig(t)
+	cfg.DownloadRoots[0].BookKinds = []string{nyaa.BookFileManga}
+	searches := 0
+	stubBookScan(t, nil, map[int][]nyaa.TorrentFile{
+		1: {{Name: "Liar Liar v01.epub", SizeBytes: 5 << 20}},
+		2: volumeFiles("Harem Camp", 1, 1, 130<<20),
+	}, &searches)
+	scan, retry := judgeBookScan(cfg, torrentsFake(t), nil, []nyaa.Row{
+		scanRow(1, "Liar Liar v01 [Yen Press]", 5<<20),
+		scanRow(2, "Harem Camp v01 (2026) (Digital) (Ushi)", 130<<20),
+	})
+	got := verdicts(scan)
+	if v := got[1]; v.Verdict != files.BookScanSkipped || !strings.Contains(v.Reason, "no books folder takes light novels") {
+		t.Errorf("the light novel: %+v", v)
+	}
+	if got[2].Verdict != files.BookScanTaken || retry {
+		t.Errorf("the manga: %+v (retry %v), want taken", got[2], retry)
 	}
 }

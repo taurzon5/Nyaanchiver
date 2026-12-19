@@ -102,3 +102,10 @@ so book torrents share the app's category untagged.
 by hand, and a title's search now, download with `books_enabled` off too, unless
 `books_hand_downloads` is off as well: the switch starts the app's own book machinery, not the hand
 actions.
+
+**Amendment (see [#295](295-books-folders-are-set-apart-from-anime-each-taking.md)):** "lands flat" above is the files flat inside the series folder; the
+series folder itself sits in the Komga layout's `Manga/` or `Light Novels/` subfolder, a books
+folder's default, or straight in the folder with that folder's `layout: flat`. The folder comes from
+`BookRootsFor(kind)`, the folders that take the title's kind: the title's own folder counts only if
+it takes the kind, and `PUT /books/:id/settings` refuses one that doesn't. A title's next release
+finds its folder by the placement's record kind (`bookPlacementOf`), since a flat path doesn't say.

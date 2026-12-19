@@ -128,8 +128,8 @@ func StartPastScan(configs *files.Config, backend torrents.TorrentBackend, req P
 	if bookDownloadStore.Load() == nil || backend == nil {
 		return req, ErrNoBookDownloads
 	}
-	if !booksFolderThere(configs) {
-		return req, noBooksFolder(configs)
+	if err := scanFoldersAway(configs); err != nil {
+		return req, err
 	}
 	req.Query = strings.TrimSpace(req.Query)
 	switch {
@@ -181,9 +181,22 @@ func StopPastScan() bool {
 	return true
 }
 
-// booksFolderThere says whether a books folder is set and there (its drive mounted).
-func booksFolderThere(configs *files.Config) bool {
-	return slices.ContainsFunc(configs.BookRoots(), func(r files.DownloadRoot) bool { return dirExists(r.Path) })
+// scanFoldersAway is nil when the scans can add what they take: a books folder is there (its drive
+// mounted), and so is one for each kind the scans take that has folders set. With one kind's
+// folders away its releases would fail while the other kind's went on, and the daily scan's mark
+// would move past them: so nothing is judged until they are back (decisions/291, decisions/295). A
+// kind with no folder set is no wait: its releases are skipped, saying so.
+func scanFoldersAway(configs *files.Config) error {
+	there := func(r files.DownloadRoot) bool { return dirExists(r.Path) }
+	if !slices.ContainsFunc(configs.BookRoots(), there) {
+		return noBooksFolder(configs)
+	}
+	for _, kind := range configs.BookScanKinds {
+		if roots := configs.BookRootsFor(kind); len(roots) > 0 && !slices.ContainsFunc(roots, there) {
+			return noBooksFolderFor(configs, kind)
+		}
+	}
+	return nil
 }
 
 // runPastScan reads and judges the pages, and says how it ended.
@@ -195,8 +208,8 @@ func runPastScan(ctx context.Context, configs *files.Config, backend torrents.To
 		if ctx.Err() != nil {
 			return PastScanEndStopped, nil
 		}
-		if !booksFolderThere(configs) {
-			return PastScanEndError, noBooksFolder(configs)
+		if err := scanFoldersAway(configs); err != nil {
+			return PastScanEndError, err
 		}
 		rows, err := bookLiteraturePage(req.Query, page)
 		if err != nil {

@@ -462,10 +462,22 @@ nyaanchiver config set max_episodes_per_anime 6
 
 ### Books
 
-Manga and light novels, followed apart from anime (`books_enabled`, off by default). Turned on, the
-titles on your reading lists (**Reading Lists Followed**: the AniList and MyAnimeList manga lists'
-statuses, Current and Planning by default) and those you add by hand get their missing volumes,
-into the download folders of kind **Books**, one folder per series as Komga reads them. Also in the
+Manga and light novels, followed apart from anime (`books_enabled`, off by default), with folders
+of their own: **Books folders** at the top of this group (never the Library Folder or inside it).
+Each folder can take **manga and light novels**, **manga only** or **light novels only**, and put
+each series **in a Manga or Light Novels subfolder** (point the reader's library at that
+subfolder) or, in a folder for one kind, **straight in the folder** (point it at the folder). New books go to the first folder
+with room that takes their kind; a kind with no folder isn't downloaded, and the daily and past
+scans say so. In `config.json` they are the `download_roots` of kind `books`, with `book_kinds` and
+`layout`:
+
+```bash
+nyaanchiver config set download_roots '[{"name":"anime","path":"/mnt/anime"},{"name":"manga","path":"/mnt/manga","kind":"books","book_kinds":["manga"],"layout":"flat"},{"name":"novels","path":"/mnt/novels","kind":"books","book_kinds":["light_novel"],"layout":"flat"}]'
+```
+
+Turned on, the titles on your reading lists (**Reading Lists Followed**: the AniList and
+MyAnimeList manga lists' statuses, Current and Planning by default) and those you add by hand get
+their missing volumes, into the books folders, one folder per series as Komga reads them. Also in the
 group: whether volumes already read download too, whether volumes already in a series folder count
 as owned, what happens to a title that leaves your lists, the largest book release per kind (60 GiB
 for manga, 2 GiB for light novels), and how missing volumes are searched (the shared search queue, a
