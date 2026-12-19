@@ -110,6 +110,16 @@ func TestParseBookRelease_Forms(t *testing.T) {
 		{"One Piece 1151.5  P.S. Fan Letter", nil, nil, vol(1151.5, 1151.5), "One Piece"},
 		// A version date isn't volume 2024, a season isn't a number of the release.
 		{"Title - Author [Skeweds][ePub+PDF][v2024.12.08]", nil, nil, nil, "Title - Author"},
+		// A volume list after its marker is every volume in it; a year after a comma isn't one.
+		{"Title (Volumes 1, 2, 3, 76, 77) (Digital)", []NumberRange{{1, 3}, {76, 77}}, nil, nil, "Title"},
+		{"Title Vol. 1, 2015 Edition", vol(1, 1), nil, nil, "Title"},
+		// A range or a word after the comma isn't a list: chapters, an edition.
+		{"Kingdom v01-70, 760-780 (Digital)", vol(1, 70), nil, nil, "Kingdom"},
+		{"Title Vol. 3, 10th Anniversary Edition", vol(3, 3), nil, nil, "Title"},
+		// A version in braces isn't a volume; a decimal in a parenthesis can still be a side volume.
+		{"Title v012-023 (Digital) {v1.0}", vol(12, 23), nil, nil, "Title"},
+		{"Title v01-05 {2.0} {r3}", vol(1, 5), nil, nil, "Title"},
+		{"Title v1.5 (Digital)", vol(1.5, 1.5), nil, nil, "Title"},
 		{"Boys Over Flowers - Season 2 (2015-2020) (Digital) (Rillant)", nil, nil, nil, "Boys Over Flowers - Season 2"},
 		// A bracket holding one number isn't read: only a bracketed range is volumes (decisions/226).
 		{"Bakuman (001) (Colored) (Digital) (PZG)", nil, nil, nil, "Bakuman"},

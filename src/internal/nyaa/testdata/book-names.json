@@ -298,5 +298,7 @@
 {"category":"3_3","name":"隣のお姉さんが好き 第01-04巻 [Tonari no oneesan ga suki vol 01-04]","want":{"title":"隣のお姉さんが好き","alt_titles":["Tonari no oneesan ga suki"],"volumes":["1-4"]}},
 {"category":"3_3","name":"頼くんとヨリを戻すわけには！ 第01-04巻 [Rai-kun to Yori wo Modosu Wake ni wa! vol 01-04]","want":{"title":"頼くんとヨリを戻すわけには！","alt_titles":["Rai-kun to Yori wo Modosu Wake ni wa!"],"volumes":["1-4"]}},
 {"category":"3_3","name":"黒猫と魔女の教室 第01-16巻 [Kuroneko to Majo no kyoshitsu vol 01-16]","want":{"title":"黒猫と魔女の教室","alt_titles":["Kuroneko to Majo no kyoshitsu"],"volumes":["1-16"]}},
-{"category":"3_2","name":"黒白のアヴェスター/Kokubyaku no Avesta","want":{"title":"黒白のアヴェスター/Kokubyaku no Avesta"}}
+{"category":"3_2","name":"黒白のアヴェスター/Kokubyaku no Avesta","want":{"title":"黒白のアヴェスター/Kokubyaku no Avesta"}},
+{"category":"3_1","name":"[ENG] One Piece (Volumes 1, 2, 3, 76, 77, 78, 79, 80, 81, 82) FULL COLOR Digital Colored Comics","note":"A comma-separated volume list: volumes 1-3 and 76-82 (read live 2026-12-19, its file list holds those ten volumes).","want":{"title":"One Piece","volumes":["1-3","76-82"],"edition":"colored","source":"digital"}},
+{"category":"3_1","name":"One Piece Definitive Edition Re-Translation v012-023 (Colored) (Digital) (VLT) {Alabasta} {v1.0}","note":"{v1.0} is the release's version, not volume 1 (read live 2026-12-19). The arc tag {Alabasta} still reads as the group, and (VLT) is not taken: not fixed.","want":{"title":"One Piece","volumes":["12-23"],"edition":"definitive","source":"digital","fan_tl":true,"groups":["alabasta"]}}
 ]

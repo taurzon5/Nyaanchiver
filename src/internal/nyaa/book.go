@@ -108,9 +108,20 @@ var (
 	reBookExtension = regexp.MustCompile(`(?i)\.(?:epub|pdf|mobi|azw3|cbz|cbr|zip|rar|m4b|mp3)\s*$`)
 	// A version date ("[v2024.12.08]"), stripped first: it isn't volume 2024.
 	reBookVersionDate = regexp.MustCompile(`(?i)\bv\d{4}\.\d{1,2}\.\d{1,2}\b`)
+	// A release's version in braces ("{v1.0}", "{2.0}", "{r3}"), stripped first too: "{v1.0}" read
+	// as volume 1 (VLT's One Piece Re-Translation, v012-023 read as 1 and 12-23). Braces hold the
+	// release's own tags, never its volumes; a version in a parenthesis or a bracket is left alone,
+	// where "v1.5" can be a side volume.
+	reBookVersionTag = regexp.MustCompile(`(?i)\{\s*[vr]?\d{1,2}(?:\.\d{1,2})*\s*\}`)
 
 	reBookVolume = regexp.MustCompile(`(?i)\b(?:v|vol\.?|volumes?|band|books?)\s*` + bookNumber +
 		`(?:\s*(?:-|~|&|‐|–)\s*(?:v|vol\.?)?\s*` + bookNumber + `\b)?`)
+	// A list after a volume marker: "(Volumes 1, 2, 3, 76, 77, 78, 79, 80, 81, 82)". reBookVolume
+	// reads only its first number. Only the measured shape: single whole numbers of up to three
+	// digits, the list closing its bracket or ending the name. A range or a word after a comma is
+	// not one: "Kingdom v01-70, 760-780" puts chapters there, "Vol. 3, 10th Anniversary" an
+	// edition, and "v01-13, 99.9" a side volume (reBookCommaExtra).
+	reBookVolumeList     = regexp.MustCompile(`(?i)\b(?:v|vol\.?|volumes?)\s*(\d{1,3}(?:\s*,\s*\d{1,3})+)\s*(?:[)\]}]|$)`)
 	reBookVolumeJapanese = regexp.MustCompile(`第\s*` + bookNumber + `(?:\s*[-‐–~～]\s*` + bookNumber + `)?\s*巻`)
 	reBookChapter        = regexp.MustCompile(`(?i)\b(?:ch(?:apters?)?\.?\s*|c)` + bookNumber +
 		`(?:\s*[-~]\s*(?:ch\.?\s*|c)?` + bookNumber + `\b)?`)
@@ -221,6 +232,7 @@ func ParseBookRelease(name string) BookRelease {
 
 	name = reBookExtension.ReplaceAllString(name, "")
 	name = reBookVersionDate.ReplaceAllString(name, "")
+	name = reBookVersionTag.ReplaceAllString(name, "")
 	tokens := bookTokens(name)
 	bare := maskBookTokens(name, tokens)
 
@@ -450,6 +462,13 @@ func bookNumbers(name string, tokens []bookToken) (volumes, chapters []NumberRan
 			volumes = append(volumes, bookRange(name, m[2:6]))
 			if firstVolume < 0 || m[0] < firstVolume {
 				firstVolume = m[0]
+			}
+		}
+	}
+	for _, m := range reBookVolumeList.FindAllStringSubmatch(name, -1) {
+		for _, item := range strings.Split(m[1], ",") {
+			if n, err := strconv.Atoi(strings.TrimSpace(item)); err == nil {
+				volumes = append(volumes, NumberRange{From: float64(n), To: float64(n)})
 			}
 		}
 	}

@@ -70,3 +70,17 @@ rather than guessed.
 **Amendment (see [#241](241-a-picked-book-pack-takes-its-files-by-volume-a.md)):** the parser still
 reads a file name alone. A pack's file `Title 04.cbz` comes out unmarked, and the fixed rule reads
 it as volume 4 only because the pack's name already gave the span it falls in.
+
+**Amendment (2026-12-19):** two marked forms read live on One Piece's releases, both pinned in the
+golden set and the forms:
+- **A version in braces is stripped before anything is read** (`reBookVersionTag`): `{v1.0}`,
+  `{2.0}`, `{r3}`. `… v012-023 … {v1.0}` read as volumes 1 and 12-23. Only braces: they hold a
+  release's own tags (`{Alabasta}`, `{East Blue}`), never its volumes, while `v1.5` in a name or a
+  parenthesis can be a side volume.
+- **A closed list after a volume marker is every volume in it** (`reBookVolumeList`): `(Volumes 1,
+  2, 3, 76, …, 82)` read as volume 1 only. Only that measured shape: single whole numbers of up to
+  three digits, the list closing its bracket or ending the name. A range or a word after a comma
+  stays out, as the body's third shape wants: `Kingdom v01-70, 760-780` (chapters), `Vol. 3, 10th
+  Anniversary` (an edition), `v01-13, 99.9` (a side volume, `reBookCommaExtra`). A fourth marked
+  shape, then, next to the three above, and as narrow as the one name it was read on.
+
