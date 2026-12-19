@@ -489,7 +489,7 @@
         <div class="min-w-0">
           <p class="text-caption text-subtle" data-testid="picker-caption">{mode === "episode" ? ($locale && m.picker_episode_caption({ number: episode })) : (T && T.title)}</p>
           {#if media?.title}
-            <h1 class="truncate text-screen-title text-heading">{media.title}</h1>
+            <h1 class="text-screen-title text-heading [overflow-wrap:anywhere]">{media.title}</h1>
           {/if}
           {#if mediaMeta}
             <p class="mt-0.5 font-mono text-caption text-subtle">{mediaMeta}</p>

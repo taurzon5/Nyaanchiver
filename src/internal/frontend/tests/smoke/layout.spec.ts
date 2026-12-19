@@ -493,3 +493,42 @@ for (const width of [375, 390, 414] as const) {
   })
 }
 
+
+/**
+ * Add anime shows a long anime name whole. Cut to one line, the two Hell Mode entries both read
+ * "HELL MODE: The Hardcore Gamer Dominate…" and only the episode count told them apart; a phone never
+ * shows the title tooltip. At 375px the name wraps, nothing overflows the card, and the AniList icon
+ * stays after the last word.
+ */
+test('Add anime shows a long anime name whole on a phone', async ({ page }) => {
+  const long = 'HELL MODE: The Hardcore Gamer Dominates in Another World with Garbage Balancing'
+  await setupStatusPageMocks(page)
+  await page.route('**/api/v1/anilist/search**', r =>
+    r.fulfill({
+      json: {
+        success: true,
+        data: [12, 13].map((episodes, i) => ({
+          id: 185262 + i, title: long, format: 'TV', status: 'FINISHED', year: 2026, episodes, block_reason: '',
+        })),
+      },
+    }),
+  )
+  await page.route('**/api/v1/queues', r =>
+    r.fulfill({ json: { success: true, data: [{ id: 'default', name: 'Default', default: true, animes: [] }] } }),
+  )
+  await page.setViewportSize({ width: 375, height: 812 })
+  await page.goto('/#/add')
+  await page.getByPlaceholder('Search on AniList…').fill('hell mode')
+  await page.getByPlaceholder('Search on AniList…').press('Enter')
+  const name = page.getByRole('link', { name: new RegExp(`^${long}`) }).first()
+  await expect(name).toBeVisible()
+  await expect(name).toContainText(long)
+  const box = await name.evaluate(el => ({ scroll: el.scrollWidth, client: el.clientWidth, height: el.getBoundingClientRect().height }))
+  expect(box.scroll, 'the name overflows its card').toBeLessThanOrEqual(box.client)
+  expect(box.height, 'the name stays on one line').toBeGreaterThan(30)
+  const { scrollWidth, clientWidth } = await page.evaluate(() => ({
+    scrollWidth: document.documentElement.scrollWidth,
+    clientWidth: document.documentElement.clientWidth,
+  }))
+  expect(scrollWidth).toBeLessThanOrEqual(clientWidth)
+})

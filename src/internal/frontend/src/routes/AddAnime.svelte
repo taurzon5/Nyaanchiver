@@ -365,10 +365,12 @@
               rel="noopener noreferrer"
               title={card.result.title}
               aria-label="{card.result.title} — {$locale && m.add_link_anilist()}"
-              class="flex items-center gap-1 hover:underline"
+              class="text-copy text-heading hover:underline [overflow-wrap:anywhere]"
             >
-              <span class="truncate text-copy text-heading">{card.result.title}</span>
-              <ExternalLink size={12} strokeWidth={2} class="shrink-0 text-subtle" aria-hidden="true" />
+              <!-- The whole name, wrapped: two Hell Mode entries read the same cut to one line, and
+                   a phone never shows the title tooltip. The word joiner keeps the icon after the
+                   last word instead of alone on a line of its own. -->
+              <span>{card.result.title}</span>&#8288;<ExternalLink size={12} strokeWidth={2} class="ml-1 inline align-[-1px] text-subtle" aria-hidden="true" />
             </a>
             <p class="truncate font-mono text-caption text-subtle">{card.meta}</p>
             {#if card.note}
