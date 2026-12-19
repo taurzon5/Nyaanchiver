@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -12,6 +13,7 @@ import (
 
 	"github.com/taurzon5/Nyaanchiver/src/internal/anilist"
 	"github.com/taurzon5/Nyaanchiver/src/internal/daemon"
+	"github.com/taurzon5/Nyaanchiver/src/internal/files"
 	"github.com/taurzon5/Nyaanchiver/src/internal/nyaa"
 )
 
@@ -97,6 +99,35 @@ func booksCommand() *cli.Command {
 					"title they are: a match on AniList follows the title, and one AniList doesn't know lands in a\n" +
 					"folder named after its name's title (book_scan_unmatched).",
 				Action: handleBooksDaily,
+			},
+			{
+				Name:  "past-scan",
+				Usage: "Show the past scan: older English Literature uploads still seeded, judged like the daily scan",
+				Description: "The past scan reads Nyaa's English Literature sorted by seeders, most first, 75 releases a page\n" +
+					"(Nyaa lists 100 pages at most), and downloads what passes the daily scan's filters (book_scan_*):\n" +
+					"a match on AniList follows its title, one AniList doesn't know goes into a folder named after its\n" +
+					"name's title (book_scan_unmatched). It stops at a release with fewer seeders than asked, at the\n" +
+					"pages asked, once its size budget is spent, or when stopped. Started by hand; it doesn't need\n" +
+					"book_daily_scan. What it judged is kept until the daemon restarts.",
+				Action: handleBooksPastScan,
+				Commands: []*cli.Command{
+					{
+						Name:  "start",
+						Usage: "Start a past scan in the background",
+						Flags: []cli.Flag{
+							&cli.StringFlag{Name: "query", Aliases: []string{"q"}, Usage: "Only Nyaa's search for `WORDS` instead of the whole category"},
+							&cli.IntFlag{Name: "pages", Usage: "Listing pages to read, 75 releases each, 1 to 100 (default 10)"},
+							&cli.IntFlag{Name: "min-seeders", Usage: "Stop at the first release with fewer seeders (default min_seeders, at least 1)"},
+							&cli.FloatFlag{Name: "max-gb", Usage: "What it may download in all, in GiB (default 50)"},
+						},
+						Action: handleBooksPastScanStart,
+					},
+					{
+						Name:   "stop",
+						Usage:  "Stop the running past scan after the release it is on",
+						Action: handleBooksPastScanStop,
+					},
+				},
 			},
 			{
 				Name:  "settings",
@@ -596,5 +627,116 @@ func handleBooksDaily(_ context.Context, c *cli.Command) error {
 		t.AppendRow(table.Row{r.Verdict, r.Name, foundSize(r.SizeBytes), title, r.Reason})
 	}
 	t.Render()
+	return nil
+}
+
+func handleBooksPastScan(_ context.Context, c *cli.Command) error {
+	st, err := getClient().BookPastScan()
+	if err != nil {
+		return mapClientError(err)
+	}
+	if outputJSON {
+		outputJSONResponse(st)
+		return nil
+	}
+	if st.StartedAt == nil {
+		fmt.Println("No past scan since the daemon started. Start one with `books past-scan start`.")
+		return nil
+	}
+	state := "running"
+	if !st.Running {
+		state = pastScanEndText(st.End)
+		if st.Error != "" {
+			state += ": " + st.Error
+		}
+	}
+	query := "the whole category"
+	if st.Request != nil && st.Request.Query != "" {
+		query = fmt.Sprintf("%q", st.Request.Query)
+	}
+	fmt.Printf("Past scan started %s, %s (%s)\n", st.StartedAt.Local().Format("2006-01-02 15:04"), query, state)
+	if st.Request != nil {
+		fmt.Printf("Pages %d of %d, %d judged, %d taken (%s of %s)\n", st.PagesRead, st.Request.Pages, st.Judged, st.Taken,
+			foundSize(st.TakenBytes), gibString(int64(st.Request.MaxGB*(1<<30))))
+	}
+	var shown []files.BookScanRelease
+	for _, r := range st.Releases {
+		if r.Verdict != "skipped" {
+			shown = append(shown, r)
+		}
+	}
+	if len(shown) > 0 {
+		t := table.NewWriter()
+		t.SetOutputMirror(os.Stdout)
+		t.AppendHeader(table.Row{"Verdict", "Release", "Size", "Title", "Why"})
+		for _, r := range shown {
+			title := r.Title
+			if r.MediaID != 0 {
+				title = fmt.Sprintf("%s (%d)", r.Title, r.MediaID)
+			}
+			t.AppendRow(table.Row{r.Verdict, r.Name, foundSize(r.SizeBytes), title, r.Reason})
+		}
+		t.Render()
+	}
+	if len(st.Skipped) > 0 {
+		reasons := make([]string, 0, len(st.Skipped))
+		for reason := range st.Skipped {
+			reasons = append(reasons, reason)
+		}
+		sort.Slice(reasons, func(i, k int) bool { return st.Skipped[reasons[i]] > st.Skipped[reasons[k]] })
+		fmt.Println("Skipped:")
+		for _, reason := range reasons {
+			fmt.Printf("  %5d  %s\n", st.Skipped[reason], reason)
+		}
+	}
+	return nil
+}
+
+// pastScanEndText is how a past scan ended, in words.
+func pastScanEndText(end string) string {
+	switch end {
+	case daemon.PastScanEndFinished:
+		return "finished: no more releases with enough seeders"
+	case daemon.PastScanEndPages:
+		return "finished: read the pages asked"
+	case daemon.PastScanEndBudget:
+		return "finished: its size budget is spent"
+	case daemon.PastScanEndStopped:
+		return "stopped"
+	case daemon.PastScanEndError:
+		return "failed"
+	}
+	return end
+}
+
+func handleBooksPastScanStart(_ context.Context, c *cli.Command) error {
+	req := daemon.PastScanRequest{Query: c.String("query"), Pages: int(c.Int("pages")), MinSeeders: int(c.Int("min-seeders")), MaxGB: c.Float("max-gb")}
+	started, err := getClient().StartBookPastScan(req)
+	if err != nil {
+		return mapClientError(err)
+	}
+	if outputJSON {
+		outputJSONResponse(started)
+		return nil
+	}
+	fmt.Printf("Past scan started: up to %d pages, fewest seeders %d, up to %g GiB. `books past-scan` shows it.\n",
+		started.Pages, started.MinSeeders, started.MaxGB)
+	return nil
+}
+
+func handleBooksPastScanStop(_ context.Context, c *cli.Command) error {
+	stopped, err := getClient().StopBookPastScan()
+	if err != nil {
+		return mapClientError(err)
+	}
+	if outputJSON {
+		outputJSONResponse(map[string]bool{"stopped": stopped})
+		return nil
+	}
+	if stopped {
+		fmt.Println("Stopping the past scan after the release it is on.")
+	} else {
+		fmt.Println("No past scan is running.")
+	}
 	return nil
 }

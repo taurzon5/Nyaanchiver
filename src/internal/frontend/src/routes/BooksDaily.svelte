@@ -47,6 +47,7 @@
 
 <div class="flex min-w-0 flex-col gap-4.5">
   <PageHeader title={($locale && m.books_daily_title()) || ""} {subtitle}>
+    <Button href="#/books/past">{$locale && m.books_past_title()}</Button>
     <Button href="#/config?group=books">{$locale && m.books_daily_settings()}</Button>
   </PageHeader>
 

@@ -36,9 +36,10 @@ the AniList id. And the AniList match it does make is stricter than the followed
   the same sweep is judged again after `bookScanRetry`, and a release it took the first time reads
   as taken again from its record (origin `scan`), with nothing added twice. A try that has to be
   retried isn't saved: the page reads it from memory (`bookScanRetrying`), so a failing sweep
-  doesn't rewrite the row every 30 minutes. After `bookScanRetryWindow` the failures are saved and the scan moves on, so a page
-  that is gone isn't asked for forever. A full disk is saved as failed at once: the next sweep's
-  releases wait for the same disk.
+  doesn't rewrite the row every 30 minutes. After `bookScanRetryWindow` the failures are saved and
+  the scan moves on, so a page that is gone isn't asked for forever. A full disk is saved as failed
+  at once, with every release of the sweep not added yet, each with why: the next sweep's releases
+  wait for the same disk.
 - **AniList is optional, as the user chose (2026-12-19).** The spec had a release with no match
   wait in To review; the user said "anilist match is optional, scrape every day". So one with no
   match is downloaded too (`book_scan_unmatched`, on by default) into `Manga/<its name's title>` or
@@ -72,3 +73,10 @@ the AniList id. And the AniList match it does make is stricter than the followed
 - Matching titles nobody follows with `BookReleaseMatches`: it matches either way round by tokens,
   so a short name matches the longer titles that hold its words, and a wrong match follows a title.
 - Putting unmatched releases in To review by default: the user chose to download them.
+
+**Amendment (see [#292](292-the-past-book-scan-reads-english-literature-by.md)):** the judging is
+`bookJudge` now, in two halves the past scan shares: `judge` reads each row's name, files and title
+without a lock, `take` adds each title's releases by the fixed rule. The daily scan still runs
+both inside the book check, under the check lock, as before. A release recorded with origin `scan`
+reads as taken again only in the daily scan (its retry); the past scan records `past-scan` and
+reads any recorded release as already downloaded.

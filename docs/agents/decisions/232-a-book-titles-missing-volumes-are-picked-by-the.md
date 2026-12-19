@@ -131,3 +131,9 @@ volume-sized.
 doesn't know goes through the same rule with media id 0 and its name's title, so `ownedBookVolumes`
 reads its records and folder by name (`sameBookTitle`). The fixed rule's file lists come through
 `bookFileList`, which the tests swap.
+
+**Amendment (see [#292](292-the-past-book-scan-reads-english-literature-by.md)):** `book_max_pack_gb`
+is no longer the only size gate for every caller: `applyBookRule` takes a `budget`, which the past
+scan passes (a pick whose taken files don't fit what is left is left out, and each add is taken off
+it). The daily scan, `matchSweptBooks` and `searchOneBook` pass none, so for them the pack ceiling
+is still the only one.

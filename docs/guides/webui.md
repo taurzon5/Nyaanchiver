@@ -193,6 +193,12 @@ Configuration and the More menu are shared. Books are off until Configuration �
   matched (a link when it was taken for an AniList title, or "Not on AniList, filed as …"), and why.
   The scan is off by default; its settings are in Configuration → Books
   ([Options Guide](options.md#daily-scan)).
+- **Past scan** (`/books/past`, linked from Books and Daily scan) takes older English Literature
+  uploads that are still seeded, most seeded first, with the daily scan's filters. Set the search
+  words (optional), how many pages to read (75 releases each, up to 100), the fewest seeders and the
+  size budget, then **Start past scan** at the top; **Stop** stops it after the release it is on.
+  While it runs the page shows how far it got, each release it took or couldn't read, and its skips
+  counted by reason. It is kept until the app restarts.
 
 ### Config (`/config`)
 

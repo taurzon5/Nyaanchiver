@@ -48,7 +48,7 @@ var keyClasses = map[string]keyClass{
 
 	"username": pseudonymize, "usernames": pseudonymize, "mal_user": pseudonymize, "mal_usernames": pseudonymize,
 
-	"anime": title, "anime_name": title, "title": title, "term": title, "name": title,
+	"anime": title, "anime_name": title, "title": title, "term": title, "name": title, "query": title,
 	"torrent": title, "torrents": title, "matched_torrents": title, "hash": title, "by": title, "release": title,
 	// Counts of an OP/ED search (decisions/211).
 	"candidates": keep, "checked": keep,
@@ -66,7 +66,7 @@ var keyClasses = map[string]keyClass{
 	"absolute_episode": keep, "addr": keep, "animes_checked": keep, "animes_found": keep,
 	"attempt": keep, "shoko_location": keep, "attempts": keep, "avg_time_per_episode": keep, "body": keep, "body_size": keep,
 	"clients": keep, "category": keep, "webapi": keep, "max_active_downloads": keep, "full": keep, "completed_anime_path": keep, "incomplete_path": keep, "bytes": keep, "direct": keep, "kind": keep, "table": keep, "count": keep, "failed_lists": keep, "origin": keep, "why": keep, "shared": keep, "debug-anime": keep, "paused": keep, "resumed": keep,
-	"categories": keep, "pages": keep, "requests": keep, "uploads": keep, "taken": keep, "retry": keep,
+	"categories": keep, "pages": keep, "requests": keep, "uploads": keep, "taken": keep, "retry": keep, "end": keep, "judged": keep, "max_gb": keep,
 	"field": keep, "priority": keep,
 	"debug_dir": keep, "disable_seeding": keep, "download_path": keep, "downloaded_episodes": keep, "duration": keep,
 	"earlier_episode_missing": keep, "end_episode": keep, "entries_resolved": keep,

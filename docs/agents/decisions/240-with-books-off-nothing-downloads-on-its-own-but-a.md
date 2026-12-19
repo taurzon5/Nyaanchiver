@@ -42,3 +42,9 @@ downloads at all. With books on it changes nothing. Following a title by hand st
 downloads nothing. A body without the key keeps the saved value (`keepBookSettings`). Pinned by
 `TestBooksOff_HandDownloadsOffRefusesEveryDownload`. Don't "fix" by defaulting it off: that is the
 refusal this entry argues against, for every install that never touched the switch.
+
+**Amendment (see [#292](292-the-past-book-scan-reads-english-literature-by.md)):** a third download
+the user starts runs with books off while `books_hand_downloads` is on: the past scan, which picks
+its releases itself within the budget the user gives it, and follows the titles AniList knows. With
+both settings off it is refused with `BOOKS_OFF`, as the other two are. The daily scan is not one of
+these: it runs only with books on.

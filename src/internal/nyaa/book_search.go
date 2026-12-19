@@ -215,3 +215,31 @@ func ResetBookSearchCache() {
 	bookSearchCache = map[string]bookSearchEntry{}
 	bookSearchMu.Unlock()
 }
+
+// LiteratureMaxPages is the deepest page Nyaa lists: page 101 of English Literature sorted by
+// seeders answered 403 while page 1 still answered (measured 2026-12-19), so a listing shows at
+// most 7500 releases.
+const LiteratureMaxPages = 100
+
+// LiteratureBySeeders is one page of English Literature sorted by seeders, most first, optionally
+// narrowed by query: the past book scan's read (decisions/292). A page past LiteratureMaxPages is
+// never asked for.
+func LiteratureBySeeders(query string, page int) ([]Row, error) {
+	if page < 1 || page > LiteratureMaxPages {
+		return nil, fmt.Errorf("page %d is outside Nyaa's 1-%d", page, LiteratureMaxPages)
+	}
+	params := url.Values{}
+	params.Set("f", filterNone)
+	params.Set("c", literatureCodes[LiteratureEnglish])
+	params.Set("q", query)
+	params.Set("s", "seeders")
+	params.Set("o", "desc")
+	if page > 1 {
+		params.Set("p", strconv.Itoa(page))
+	}
+	doc, err := fetchNyaaPage(fmt.Sprintf("%s/?%s", getNyaaBaseURL(), params.Encode()))
+	if err != nil {
+		return nil, fmt.Errorf("reading English Literature by seeders, page %d: %w", page, err)
+	}
+	return listRows(doc, LiteratureEnglish), nil
+}

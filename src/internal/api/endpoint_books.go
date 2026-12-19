@@ -115,6 +115,57 @@ func handleBookDaily(server *Server) http.HandlerFunc {
 	}
 }
 
+// handleBookPastScan is /books/past-scan (decisions/292): GET is the running or last past scan
+// since the daemon started; POST starts one with the body's optional query, pages, min_seeders and
+// max_gb (202, the request with its defaults). 409 PAST_SCAN_RUNNING, BOOKS_OFF, NO_BOOKS_FOLDER;
+// 400 VALIDATION_ERROR.
+func handleBookPastScan(server *Server) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodGet:
+			JSONSuccess(w, http.StatusOK, daemon.GetPastScan())
+		case http.MethodPost:
+			var req daemon.PastScanRequest
+			if r.ContentLength != 0 {
+				if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+					JSONError(w, http.StatusBadRequest, "VALIDATION_ERROR", "Invalid request body")
+					return
+				}
+			}
+			configs, err := server.FileManager.LoadConfigs()
+			if err != nil {
+				JSONInternalError(w, err)
+				return
+			}
+			started, err := daemon.StartPastScan(configs, server.Torrents, req)
+			switch {
+			case errors.Is(err, daemon.ErrPastScanRunning):
+				JSONError(w, http.StatusConflict, "PAST_SCAN_RUNNING", err.Error())
+			case errors.Is(err, daemon.ErrPastScanRequest):
+				JSONError(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
+			case err != nil:
+				writeBookError(w, err)
+			default:
+				JSONSuccess(w, http.StatusAccepted, started)
+			}
+		default:
+			JSONError(w, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "Only GET and POST methods are allowed")
+		}
+	}
+}
+
+// handleBookPastScanStop is POST /books/past-scan/stop: stops the running past scan after the
+// release it is on. {stopped: false} when none runs.
+func handleBookPastScanStop(server *Server) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			JSONError(w, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "Only POST method is allowed")
+			return
+		}
+		JSONSuccess(w, http.StatusOK, map[string]bool{"stopped": daemon.StopPastScan()})
+	}
+}
+
 // handleBook is /books/{id}: GET is the followed title, DELETE stops following a title added by
 // hand (its downloaded volumes stay). 404 NOT_FOLLOWED for a title not followed.
 func handleBook(server *Server) http.HandlerFunc {

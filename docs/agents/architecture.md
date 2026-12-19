@@ -231,6 +231,8 @@ Key endpoints:
 | `GET/POST` | `/api/v1/books` | `handleBooks` | `endpoint_books.go` — GET: `enabled` (`books_enabled`), the followed `titles` — added by hand or on a reading list, each with its record, its `lists` (account, status, volumes and chapters read) and AniList `media` (nil when AniList can't be read, then `media_error`) — and the last book check's `lists_read_at` and `check_error` ([decisions/230](decisions/230-the-book-check-runs-right-after-each-anime-check.md)). POST `{media_id}`: follows an AniList MANGA media by hand, 201; 409 `ALREADY_FOLLOWED`, 404 `NOT_FOUND`. CLI `books`, `books add` ([decisions/229](decisions/229-book-titles-are-anilist-manga-media-kept-in-tables.md)) |
 | `GET` | `/api/v1/books/search?q=` | `handleBookSearch` | `endpoint_books.go` — AniList's manga, one-shots and light novels, each with its `kind` and `followed`; a term under 3 chars returns an empty list. CLI `books search` |
 | `GET` | `/api/v1/books/daily` | `handleBookDaily` | `endpoint_books.go` — `{enabled, last, waiting}`: whether the daily scan is on (`books_enabled` and `book_daily_scan`), the last scan (`sweep_read_at`, `at`, each release's `verdict` taken/skipped/failed, `reason`, `kind`, `media_id`, `title`), and whether it judges its sweep again soon. CLI `books daily` |
+| `GET`, `POST` | `/api/v1/books/past-scan` | `handleBookPastScan` | `endpoint_books.go` — the past scan ([decisions/292](decisions/292-the-past-book-scan-reads-english-literature-by.md)). GET: the running or last run since start (`running`, `request`, `started_at`, `finished_at`, `end` finished/pages/budget/stopped/error, `error`, `pages_read`, `judged`, `taken`, `taken_bytes`, `releases` taken and failed then the latest 200 skipped, `skipped` counts by reason). POST `{query?, pages?, min_seeders?, max_gb?}` starts one in the background (202, the request with its defaults: 10 pages, `min_seeders` but at least 1, 50 GiB). 409 `PAST_SCAN_RUNNING`, `BOOKS_OFF`, `NO_BOOKS_FOLDER`; 400 `VALIDATION_ERROR` (more than 100 pages). CLI `books past-scan`, `books past-scan start` |
+| `POST` | `/api/v1/books/past-scan/stop` | `handleBookPastScanStop` | `endpoint_books.go` — stops the running past scan after the release it is on; `{stopped}` false when none runs. CLI `books past-scan stop` |
 | `GET/DELETE` | `/api/v1/books/{id}` | `handleBook` | `endpoint_books.go` — a followed title; DELETE stops following a title added by hand (its volumes stay; one also on a reading list stays followed); 404 `NOT_FOLLOWED`, 409 `ON_A_LIST` for a title only on a list. CLI `books show`, `books remove --yes` |
 | `GET` | `/api/v1/books/{id}/candidates?q=` | `handleBookCandidates` | `endpoint_books.go` — the title's releases on Nyaa's Literature (English-translated, sorted by size, 2 pages), matched on the parsed release titles; bundles, video and audiobooks left out. The rows are kept 10 minutes for the download. CLI `books candidates` ([decisions/231-a-book-torrent-follows-the-oped-pattern-and-lands.md](decisions/231-a-book-torrent-follows-the-oped-pattern-and-lands.md)) |
 | `GET` | `/api/v1/books/{id}/candidates/{nyaaId}` | `handleBookCandidateFiles` | `endpoint_books.go` — the release's file list (kept, decisions/163), each file's kind, format, volumes and whether a download takes it (one format per volume, `book_formats`). CLI `books candidate` |
@@ -1300,6 +1302,13 @@ writes a byte under the torrent's own names. What bites:
   id, or the name (case and punctuation left out) when both ids are 0. Comparing ids alone would put
   every unknown series in one folder. Such a title is followed by nothing and has no title page; its
   downloads show on Downloads and in `books daily`.
+- **Two book scans, one judge** ([decisions/292](decisions/292-the-past-book-scan-reads-english-literature-by.md)):
+  `bookJudge` (`books_scan.go`) reads rows (`judge`, no lock) and adds by the fixed rule (`take`).
+  The daily scan runs both in the book check, under the check lock; the past scan
+  (`books_past_scan.go`, started by hand) reads `nyaa.LiteratureBySeeders` page by page, at most
+  `nyaa.LiteratureMaxPages` (Nyaa answers 403 past page 100), judges each page without the lock and
+  takes `holdCheckLock` only for its adds. Its verdicts live in memory (`GetPastScan`); there is no
+  table for them.
 - **Three ways to list the download folders, and `Roots()` is the one that leaves some out**
   ([decisions/228](decisions/228-a-download-folder-has-a-kind-anime-torrents-go-to.md)):
   `Config.Roots()` is anime's (the `kind: books` folders skipped, the library when no anime folder is
@@ -1676,7 +1685,9 @@ written a tracked anime yet, so `GET /animes/{id}` cannot be the source.
 
 **The Books section** (the books spec, section 10) has its own routes, registered before
 `/books/:id` so it can't swallow them: `Books.svelte` (`#/books`), `AddBook.svelte` (`#/books/add`),
-`BooksDaily.svelte` (`#/books/daily`, the daily scan's last verdicts), `BookReleases.svelte`
+`BooksDaily.svelte` (`#/books/daily`, the daily scan's last verdicts), `BooksPastScan.svelte`
+(`#/books/past`, the past scan: its form, Start/Stop in the header, polled every 2 s while it
+runs), `BookReleases.svelte`
 (`#/books/:id/releases`: a release's files, ticked or not, sent as `skip_files`) and
 `BookDetail.svelte` (`#/books/:id`). Which section's pages the rail, the tab bar and the More menu
 list is `stores/section.ts` (`sectionNavItems` in `lib/navItems.ts`): a per-browser choice made in

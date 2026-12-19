@@ -347,3 +347,32 @@ func TestUpdateConfig_BookScanFilters(t *testing.T) {
 		t.Fatalf("a bad format = %d, want 400", w.Code)
 	}
 }
+
+// The past scan's endpoints: nothing run yet, a bad request is 400, no books folder 409, and stop
+// with nothing running says so (decisions/292).
+func TestBooks_PastScanEndpoints(t *testing.T) {
+	cfg := files.DefaultConfig()
+	cfg.BooksEnabled = true
+	server := booksServer(t, cfg)
+	daemon.SetBookDownloadStore(files.NewBookDownloadStore(filepath.Join(t.TempDir(), files.BookDownloadsFileName)))
+	t.Cleanup(func() { daemon.SetBookDownloadStore(nil) })
+	server.Torrents = torrents.NewFakeBackend()
+
+	rec := booksRequest(t, handleBookPastScan(server), http.MethodGet, "/api/v1/books/past-scan", "", "")
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"running":false`) {
+		t.Fatalf("GET = %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := booksRequest(t, handleBookPastScan(server), http.MethodPost, "/api/v1/books/past-scan", `{"pages":101}`, ""); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "NO_BOOKS_FOLDER") {
+		t.Fatalf("no books folder = %d %s, want 409 NO_BOOKS_FOLDER", rec.Code, rec.Body.String())
+	}
+	cfg.DownloadRoots = []files.DownloadRoot{{Name: "books", Path: t.TempDir(), Kind: files.RootKindBooks}}
+	if rec := booksRequest(t, handleBookPastScan(server), http.MethodPost, "/api/v1/books/past-scan", `{"pages":101}`, ""); rec.Code != http.StatusBadRequest {
+		t.Fatalf("101 pages = %d %s, want 400", rec.Code, rec.Body.String())
+	}
+	if rec := booksRequest(t, handleBookPastScan(server), http.MethodPost, "/api/v1/books/past-scan", `{bad`, ""); rec.Code != http.StatusBadRequest {
+		t.Fatalf("bad body = %d, want 400", rec.Code)
+	}
+	if rec := booksRequest(t, handleBookPastScanStop(server), http.MethodPost, "/api/v1/books/past-scan/stop", "", ""); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"stopped":false`) {
+		t.Fatalf("stop = %d %s", rec.Code, rec.Body.String())
+	}
+}

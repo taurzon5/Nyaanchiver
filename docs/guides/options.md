@@ -490,6 +490,11 @@ The filters: **Kinds It Takes** (manga, light novels, read from the files), **Fo
 of chapters only are always left out. The Books section's **Daily scan** page and `books daily`
 show the last verdicts.
 
+The **Past scan** (Books → Past scan, or `books past-scan start`) uses the same filters for older
+uploads still seeded: started by hand, it reads Nyaa's English Literature most seeded first (up to
+7500 releases, Nyaa's limit), stops at a release with fewer seeders than asked, and never takes more
+than its size budget (50 GiB by default). It works with the daily scan off.
+
 ```bash
 nyaanchiver config set books_enabled true
 nyaanchiver config set book_daily_scan true
