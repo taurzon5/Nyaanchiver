@@ -6,12 +6,14 @@
   // incomplete, which the user would otherwise conclude on their own (wrongly) as "animes vanished".
   //
   // Its /status poll also watches `pending_crash_at`: the shell's only status poller, and the first
-  // answer after mount is what tells a fresh page load from a tab that was already open.
+  // answer after mount is what tells a fresh page load from a tab that was already open. It keeps
+  // the rail's version and update badge current too (lib/stores/appVersion.ts).
   import { onDestroy, onMount } from 'svelte'
   import { push } from 'svelte-spa-router'
   import { AlertTriangle } from '@lucide/svelte'
   import { getStatus, type AnilistHealth } from '../../lib/api/client.js'
   import { backendHealth } from '../../lib/stores/backendHealth.js'
+  import { noteAppVersion } from '../../lib/stores/appVersion.js'
   import { pickBanner, secondsUntil } from '../../lib/domain/systemBanner.js'
   import { crashReaction, lastSeenCrash, rememberSeenCrash, reportHref } from '../../lib/report.js'
   import { toast } from '../../lib/stores/toast.js'
@@ -36,6 +38,8 @@
       // A toast every 30s with the daemon down would be just noise.
       const status = await getStatus({ silent: true })
       anilist = status.anilist ?? null
+      // The rail's version and update badge follow an update made outside this tab.
+      noteAppVersion(status.version, status.latest_version)
       reactToCrash(status.pending_crash_at)
     } catch {
       // The AniList state keeps its last known value; the banner's precedence guarantees it isn't

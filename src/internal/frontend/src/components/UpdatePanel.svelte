@@ -21,6 +21,7 @@
   import { locale } from '../lib/stores/locale.js'
   import { hasUnsavedChanges } from '../lib/stores/unsavedChanges.js'
   import { savedUpdateSettings } from '../lib/stores/updates.js'
+  import { noteAppVersion } from '../lib/stores/appVersion.js'
   import { toast } from '../lib/stores/toast.js'
 
   /** When set, Update now is off and this says why (Configuration with unsaved changes). */
@@ -75,6 +76,8 @@
       const st = await getUpdate({ silent: true })
       status = st
       loadError = false
+      // The rail's badge follows a channel changed here, or an update installed meanwhile.
+      noteAppVersion(st.current, st.latest)
       follow(st, first)
     } catch {
       if (target && isActive(phase)) phase = 'restarting'
