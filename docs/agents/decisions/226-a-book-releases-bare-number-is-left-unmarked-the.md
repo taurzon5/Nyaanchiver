@@ -91,3 +91,16 @@ golden set and the forms:
   its group there: `{2021-2025} {Digital} {Coco}` reads `coco`. Don't drop braces from the group
   reading altogether: that name would have none.
 
+**Amendment (2026-12-19, a live dry run of the book scans):** three more readings, pinned in the
+golden set:
+- **A chapter number must end its word** (`reBookChapter`): `(c2c)`, cover to cover, read as
+  chapter 2, so `Akira (35th Anniversary Edition) (2017) (c2c)` was skipped as a chapter release.
+- **An author's collection that lists its titles, and the many-series light novel packs, are
+  bundles** (`reBookBundle`): `Akira Toriyama Complete Collection … [Dr. Slump, Dragon Ball, …]`
+  was taken as one title into `Manga/Akira Toriyama`, 17 GiB; `Officially Translated Light Novels
+  (LNs) v24.02` read its version as volume 24. Only a "complete collection" with a bracketed list,
+  so `Berserk Complete Collection` stays one title.
+- **What follows " + " in a title is side books** (`Extras`): `Ascendance of a Bookworm + Fanbooks
+  + Royal Academy Stories + Short Stories` kept them all in its title and missed its AniList match.
+  `Jujutsu Kaisen + Modulo scanlations` now reads `Jujutsu Kaisen` (Modulo is its own one-shot). A
+  `+` before a number is still the chapters past the volumes (`v001-111 + 1134-1176`).
