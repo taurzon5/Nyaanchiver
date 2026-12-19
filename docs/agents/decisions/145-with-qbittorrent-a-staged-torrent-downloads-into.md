@@ -83,7 +83,7 @@ Three other things look odd:
     still fetching its metadata writes nothing and stops by itself, so it's left alone.
   - A torrent that fails gets `ErrIncompleteFolderUnavailable` from `stopError`, so
     `HandleTorrentFailure` waits instead of dropping and re-adding it.
-  - Once the folder is back, `guardStaging` rechecks and starts the torrents it stopped, held back
+  - Once the folder is back, `guardStaging` starts and then rechecks ([#289](289-a-stopped-torrent-is-started-before-qbittorrent.md)) the torrents it stopped, held back
     or saw fail; nothing else would (qBittorrent never restarts a stopped torrent, and the app has
     no queue of its own, [#41](041-the-download-queue-holds-every-incomplete-torrent.md)). A
     torrent the user stopped stays stopped.

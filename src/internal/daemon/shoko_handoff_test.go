@@ -147,7 +147,7 @@ func TestReleaseMovedByShoko(t *testing.T) {
 		if imported {
 			inShoko[3][5] = shoko.File{ID: 9, Path: "Show/Show - 05.mkv"}
 		}
-		releaseMovedByShoko(backend, fm, fm.saved, inShoko)
+		releaseMovedByShoko(backend, fm, fm.saved, inShoko, false)
 
 		_, inClient := backend.Get(directHash)
 		_, placed := backend.Placement(directHash)
@@ -161,6 +161,36 @@ func TestReleaseMovedByShoko(t *testing.T) {
 		} else if !inClient || fm.saved[0].TorrentReleased || !placed {
 			t.Errorf("Shoko doesn't have it: inClient=%v placed=%v record=%+v; want it left as it is", inClient, placed, fm.saved[0])
 		}
+	}
+}
+
+// A handed-off torrent whose library's drive is away is not one Shoko moved, even with Shoko holding
+// its episode: its files are out of reach, not gone, and it stays in the client with its records
+// (decisions/154, decisions/284).
+func TestReleaseMovedByShoko_LeavesATorrentWhoseFolderIsAway(t *testing.T) {
+	lib := filepath.Join(t.TempDir(), "library")
+	if err := os.Mkdir(lib, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	configs := shokoOnConfig(lib, "http://shoko:8111")
+	backend := torrents.NewFakeBackend()
+	backend.LibraryRoot = lib
+	final := placedCompleted(t, configs, backend)
+	if err := backend.FinalizePlacement(directHash); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(lib, lib+".unmounted"); err != nil { // the drive went away
+		t.Fatal(err)
+	}
+	fm := &orchestrationFM{saved: []files.EpisodeStruct{{AnimeID: 3, EpisodeHash: directHash, EpisodeNumber: 5, LibraryPaths: []string{final}, HandedToShoko: true}}, configs: configs}
+	inShoko := map[int]map[int]shoko.File{3: {5: shoko.File{ID: 9, Path: "Show/Show - 05.mkv"}}}
+
+	releaseMovedByShoko(backend, fm, fm.saved, inShoko, LibraryAway(configs, backend))
+
+	_, inClient := backend.Get(directHash)
+	_, placed := backend.Placement(directHash)
+	if !inClient || !placed || fm.saved[0].TorrentReleased {
+		t.Errorf("inClient=%v placed=%v record=%+v; want the torrent left as it is while its drive is away", inClient, placed, fm.saved[0])
 	}
 }
 

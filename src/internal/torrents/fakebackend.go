@@ -31,6 +31,10 @@ type FakeBackend struct {
 	RootSwapped bool
 	// LibraryRecorded is what LibraryOnRecord answers: false, a first run, unless a test sets it.
 	LibraryRecorded bool
+	// LibraryHeld is what LibraryForeign answers: the folder isn't the library on record. AdoptLibrary
+	// clears it, latches RootSwapped and records the path in Adopted.
+	LibraryHeld bool
+	Adopted     []string
 	// RemovedKeepData records the keepData argument passed to Remove, keyed by hash, so tests
 	// can assert what the caller actually asked for even though the fake itself ignores it.
 	RemovedKeepData map[string]bool
@@ -94,6 +98,26 @@ func (f *FakeBackend) ConsumeRootSwap() bool {
 	swapped := f.RootSwapped
 	f.RootSwapped = false
 	return swapped
+}
+
+// LibraryForeign answers LibraryHeld, whatever the path.
+func (f *FakeBackend) LibraryForeign(string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.LibraryHeld
+}
+
+// AdoptLibrary mirrors the real adoption: refused unless the library is held, then the swap latched.
+func (f *FakeBackend) AdoptLibrary(library string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if !f.LibraryHeld {
+		return ErrLibraryNotHeld
+	}
+	f.LibraryHeld = false
+	f.RootSwapped = true
+	f.Adopted = append(f.Adopted, library)
+	return nil
 }
 
 func (f *FakeBackend) LibraryOnRecord() bool {

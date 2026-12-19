@@ -93,3 +93,7 @@ land on the system disk. The setting's hint asks for a folder inside the drive.
 - Re-reading `incomplete_path` for a registered placement instead of its frozen root.
 - Sweeping an unfinished or Kept torrent's staging folder.
 - Copying the staged files into the library in the app: qBittorrent moves them (#145).
+
+**Amendment (see [#285](285-a-config-save-creates-the-library-only-when-it.md)):** a config save
+that leaves `incomplete_path` as it is no longer refuses it while it is missing; one that sets a new
+path still needs an existing folder. Its place outside the download folders is checked either way.

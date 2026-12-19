@@ -141,3 +141,7 @@ runs again on media ids ([#263](263-the-anime-id-migration-is-marked-done-in-sta
 
 **Amendment (see [#271](271-an-animes-found-file-candidates-live-in-the-found.md)):** the found
 files' candidates (`found_candidates`) are a cache too, and among `volatileTables`.
+
+**Amendment (see [#290](290-a-library-folder-that-isnt-the-library-on-record.md)):** "connecting with it marks a library swap" now reads: connecting with a library folder
+that isn't the one on record holds it (the check stops) until the user adopts it; nothing is
+cleared on its own. The rule here (no connection with default paths) still holds.

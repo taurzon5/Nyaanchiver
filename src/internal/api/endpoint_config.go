@@ -11,6 +11,7 @@ import (
 	"github.com/taurzon5/Nyaanchiver/src/internal/torrents"
 	"github.com/taurzon5/Nyaanchiver/src/internal/updates"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/url"
 	"os"
@@ -145,7 +146,8 @@ func handleUpdateConfig(server *Server) http.HandlerFunc {
 		// no library on record yet. One on record that the save leaves as it is gets the check's own
 		// test, which never creates it, and a missing one doesn't refuse the save: changing any other
 		// setting while its drive is away must neither create it on the system disk (the next check
-		// would read that as a swap and clear the records) nor be refused (decisions/285).
+		// would read that as a swap and clear the records) nor be refused. A download folder or the
+		// incomplete folder the save leaves as it is may be missing too (decisions/285).
 		libraryKept := !settingLibrary(previous, &config, server.Torrents)
 		if !libraryKept {
 			if err := files.ProbeWritable(config.CompletedAnimePath); err != nil {
@@ -156,13 +158,15 @@ func handleUpdateConfig(server *Server) http.HandlerFunc {
 			JSONError(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
 			return
 		}
-		if msg := validateDownloadRoots(config.DownloadRoots, config.CompletedAnimePath, libraryKept); msg != "" {
+		if msg := validateDownloadRoots(config.DownloadRoots, config.CompletedAnimePath, libraryKept, previous.DownloadRoots); msg != "" {
 			JSONError(w, http.StatusBadRequest, "VALIDATION_ERROR", msg)
 			return
 		}
 		if config.IncompletePath != "" {
+			incompleteKept := filepath.Clean(previous.IncompletePath) == filepath.Clean(config.IncompletePath)
 			for _, root := range config.AllRoots() {
-				if err := files.ProbeIncompleteFolder(config.IncompletePath, root.Path); err != nil {
+				err := files.ProbeIncompleteFolder(config.IncompletePath, root.Path)
+				if err != nil && !(incompleteKept && errors.Is(err, fs.ErrNotExist)) {
 					JSONError(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
 					return
 				}
@@ -343,6 +347,15 @@ func handleUpdateConfig(server *Server) http.HandlerFunc {
 		}
 		server.State.Shoko().ConfigChanged()
 		recheckUpdatesIfChanged(previous, &config)
+		// A new library path is the user picking that folder: one that isn't the library on record is
+		// adopted, as a folder on a new path always replaced the library (decisions/290). Left as it
+		// is, the path the user just chose would be held as not theirs.
+		if server.Torrents != nil && !libraryKept && filepath.Clean(previous.CompletedAnimePath) != filepath.Clean(config.CompletedAnimePath) &&
+			server.Torrents.LibraryForeign(config.CompletedAnimePath) {
+			if err := server.Torrents.AdoptLibrary(config.CompletedAnimePath); err != nil && !errors.Is(err, torrents.ErrLibraryNotHeld) {
+				logger.Logger.Warn().Err(err).Str("path", config.CompletedAnimePath).Msg("Failed to make the new library folder the library on record")
+			}
+		}
 
 		// Apply the limit immediately: without this, lowering concurrent downloads would
 		// only take effect on the next check pass (10 min by default), which reads as
@@ -636,8 +649,15 @@ func settingLibrary(previous, config *files.Config, backend torrents.TorrentBack
 //
 // libraryKept says the save leaves an on-record library as it is: the library's own row then gets
 // the library's rule, not this one's, or a save with its drive away would still be refused when the
-// library is one of the folders (decisions/285).
-func validateDownloadRoots(roots []files.DownloadRoot, library string, libraryKept bool) string {
+// library is one of the folders. saved are the download folders on record: one the save leaves at
+// its path may be missing, its drive away, and is neither created nor refused (decisions/285).
+func validateDownloadRoots(roots []files.DownloadRoot, library string, libraryKept bool, saved []files.DownloadRoot) string {
+	kept := make(map[string]bool, len(saved))
+	for _, r := range saved {
+		if filepath.IsAbs(r.Path) {
+			kept[filepath.Clean(r.Path)] = true
+		}
+	}
 	names := map[string]bool{}
 	for i, r := range roots {
 		name := strings.TrimSpace(r.Name)
@@ -693,8 +713,13 @@ func validateDownloadRoots(roots []files.DownloadRoot, library string, libraryKe
 			continue
 		}
 		// Never created: a drive that isn't mounted would otherwise fill the disk its mount point
-		// sits on, as for the incomplete folder (decisions/141).
-		if info, err := os.Stat(r.Path); err != nil || !info.IsDir() {
+		// sits on, as for the incomplete folder (decisions/141). One on record left at its path may
+		// be missing: the poll holds its torrents until it is back (decisions/154, decisions/285).
+		info, err := os.Stat(r.Path)
+		if kept[clean] && errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil || !info.IsDir() {
 			return fmt.Sprintf("Download folder %q (%s) must be an existing folder", name, r.Path)
 		}
 		if err := files.ProbeWritable(r.Path); err != nil {

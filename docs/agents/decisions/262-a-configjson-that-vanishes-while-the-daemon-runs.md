@@ -49,3 +49,6 @@ recovery page instead of writing the defaults.
 - Copying the file before it parsed: the copy would be the broken file #254 refuses.
 - Recreating the data folder to write it back: a folder that vanished may be an unmounted share,
   and a config.json there would hide the real one when it comes back.
+
+**Amendment (see [#290](290-a-library-folder-that-isnt-the-library-on-record.md)):** the next connection no longer reads such a folder as a swapped library: it is held until
+the user adopts it, and nothing is cleared on its own. The rule here still holds.

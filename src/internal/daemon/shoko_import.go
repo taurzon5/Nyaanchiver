@@ -167,7 +167,11 @@ func (s *ShokoService) ImportState() ImportStatus {
 // left kept, its records stay, released, and its placement is forgotten: the files are Shoko's.
 // A file missing while Shoko has none of the torrent's episodes was deleted by the user: decisions/139
 // as for any torrent (decisions/152).
-func releaseMovedByShoko(backend torrents.TorrentBackend, fm FileManagerInterface, saved []files.EpisodeStruct, inShoko map[int]map[int]shoko.File) {
+//
+// A torrent whose download folder is gone (its drive away; libraryAway for the library, LibraryAway)
+// is not one Shoko moved: its files are out of reach, and releasing it would drop a torrent whose
+// files are still on that drive (decisions/152, decisions/284).
+func releaseMovedByShoko(backend torrents.TorrentBackend, fm FileManagerInterface, saved []files.EpisodeStruct, inShoko map[int]map[int]shoko.File, libraryAway bool) {
 	if backend == nil || len(inShoko) == 0 {
 		return
 	}
@@ -179,7 +183,7 @@ func releaseMovedByShoko(backend torrents.TorrentBackend, fm FileManagerInterfac
 	}
 	for hash := range handed {
 		p, placed := backend.Placement(hash)
-		if !placed || !PlacedFilesMissing(p) {
+		if !placed || PlacedFolderGone(p, libraryAway) || !PlacedFilesMissing(p) {
 			continue
 		}
 		if _, inSession := backend.Get(hash); !inSession {

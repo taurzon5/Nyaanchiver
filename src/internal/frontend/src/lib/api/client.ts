@@ -1310,6 +1310,14 @@ export async function triggerCheck(): Promise<void> {
   return apiRequest<void>('POST', '/check')
 }
 
+/**
+ * Makes the folder at the library's path the library on record, when the check holds it because its
+ * marker is gone (POST /library/adopt, decisions/290). The daemon starts a check.
+ */
+export async function adoptLibrary(): Promise<{ path: string }> {
+  return apiRequest<{ path: string }>('POST', '/library/adopt')
+}
+
 export async function startDaemon(): Promise<void> {
   return apiRequest<void>('POST', '/daemon/start')
 }

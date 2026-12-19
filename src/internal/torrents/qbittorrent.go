@@ -245,10 +245,15 @@ func (b *QBitBackend) Ensure(savePath string) (bool, error) {
 		return false, err
 	}
 
-	swapped, id, rootErr := checkRootMarkers(b.idPath, savePath)
+	markers, id, rootErr := readMarkers(b.idPath, savePath)
 	if rootErr != nil {
 		logger.Logger.Warn().Err(rootErr).Str("save_path", savePath).
-			Msg("Could not read the download root markers; skipping the swap check for this pass")
+			Msg("Could not read the download root markers; skipping the library check for this pass")
+	}
+	if markers == markersForeign {
+		// Not the library on record: held until the user adopts it, never marked or swapped here
+		// (decisions/290).
+		id = ""
 	}
 
 	b.mu.Lock()
@@ -266,9 +271,6 @@ func (b *QBitBackend) Ensure(savePath string) (bool, error) {
 	for hash, t := range b.ownTorrentsLocked() {
 		b.complete[hash] = qbitIsComplete(t)
 		b.failed[hash] = qbitIsFailed(t)
-	}
-	if swapped {
-		b.pendingSwap = true
 	}
 	if b.stopLoop == nil {
 		b.stopLoop = make(chan struct{})
@@ -338,47 +340,60 @@ func qbitWantedQueue(maxActive int) qbitQueuePrefs {
 	return qbitQueuePrefs{QueueingEnabled: true, MaxActiveDownloads: downloads, MaxActiveUploads: -1, MaxActiveTorrents: -1}
 }
 
-// checkRootMarkers compares the pair of download root markers (decisions/034) on every Ensure, so a
-// library the user moved, trashed or replaced is reported. The marker in the library is
+// markerState is what the pair of library markers says (decisions/034).
+type markerState int
+
+const (
+	// markersNoFolder: nothing at the library's path, a drive not mounted or a first run's folder
+	// the check creates later. Nothing to mark, and no swap: latched there, it would outlive the
+	// drive's return and clear the records of a library that came back whole (decisions/276).
+	markersNoFolder markerState = iota
+	// markersFirstRun: no id recorded yet. The folder is adopted with a fresh id.
+	markersFirstRun
+	// markersMatch: the folder carries the recorded id.
+	markersMatch
+	// markersForeign: an id is recorded and the folder at the path doesn't carry it (no marker, or
+	// another library's): a library the user replaced, or a folder qBittorrent recreated on an
+	// unmounted drive's mount point. Held until the user adopts it (decisions/290).
+	markersForeign
+)
+
+// readMarkers compares the pair of library markers (decisions/034). The marker in the library is
 // <library>/.aad_root; one with none reads the one hardlink mode kept in <library>/.torrents, so the
-// first start after that mode went is not read as a swap (and the marker is then written at the
-// new place).
-//
-// A library folder that isn't there is no swap and has nothing to mark: a drive not mounted, or a
-// first run's folder the check creates later. Latched there, the swap would outlive the drive's
-// return and clear the records of a library that came back whole; the folder found later without
-// its marker is the swap (decisions/276).
-func checkRootMarkers(idPath, library string) (swapped bool, id string, err error) {
+// first start after that mode went is not read as foreign (and the marker is then written at the
+// new place). id is the id the folder should carry: the recorded one, or a fresh one on a first
+// run. It reads only: nothing is written or latched.
+func readMarkers(idPath, library string) (state markerState, id string, err error) {
 	if _, err := os.Stat(library); errors.Is(err, os.ErrNotExist) {
-		return false, "", nil
+		return markersNoFolder, "", nil
 	}
 	expected, err := readRootID(idPath)
 	if err != nil {
-		return false, "", err
+		return markersNoFolder, "", err
 	}
 	actual, present, err := readRootMarker(filepath.Join(library, RootMarkerName))
 	if err != nil {
-		return false, "", err
+		return markersNoFolder, "", err
 	}
 	if !present {
 		if actual, present, err = readRootMarker(filepath.Join(library, legacyMarkerDir, RootMarkerName)); err != nil {
-			return false, "", err
+			return markersNoFolder, "", err
 		}
 	}
 	if expected == "" {
 		fresh, err := newRootID()
 		if err != nil {
-			return false, "", err
+			return markersNoFolder, "", err
 		}
-		return false, fresh, nil
+		return markersFirstRun, fresh, nil
 	}
 	// A marker that is there but empty is a write cut short (versions before 2026-12-07 wrote it
-	// in place on every connect), not a folder that lost its marker: no swap, and the connect
+	// in place on every connect), not a folder that lost its marker: it matches, and the connect
 	// writes it whole (decisions/034).
-	if present && actual == "" {
-		return false, expected, nil
+	if (present && actual == "") || actual == expected {
+		return markersMatch, expected, nil
 	}
-	return actual != expected, expected, nil
+	return markersForeign, expected, nil
 }
 
 // legacyMarkerDir is the folder the library's root marker lived in while torrents downloaded to
@@ -402,22 +417,81 @@ func writeRootMarkers(idPath, savePath, id string) {
 	}
 }
 
-// checkSwap latches a download-root swap, and writes the markers when they differ from what they
-// should hold: the expected id into a swapped folder, so the swap is reported once, and a first id
-// into a library the connect couldn't mark because it wasn't there yet.
+// checkSwap writes the markers when they differ from what they should hold: a first id into a
+// library the connect couldn't mark because it wasn't there yet. A folder that isn't the library on
+// record is left as it is, unmarked: the gate holds it until the user adopts it (AdoptLibrary,
+// decisions/290). Only an adoption latches the swap now.
 func (b *QBitBackend) checkSwap(savePath string) {
-	swapped, id, err := checkRootMarkers(b.idPath, savePath)
+	state, id, err := readMarkers(b.idPath, savePath)
 	if err != nil {
 		logger.Logger.Warn().Err(err).Str("save_path", savePath).
-			Msg("Could not read the download root markers; skipping the swap check for this pass")
+			Msg("Could not read the download root markers; skipping the library check for this pass")
 		return
 	}
-	if swapped {
-		b.mu.Lock()
-		b.pendingSwap = true
-		b.mu.Unlock()
+	if state == markersForeign {
+		return
 	}
 	writeRootMarkers(b.idPath, savePath, id)
+}
+
+// ErrLibraryNotOnRecord is the gate's error for a library folder that is there but doesn't carry the
+// recorded marker: held like a missing library until the user adopts it (decisions/290).
+var ErrLibraryNotOnRecord = errors.New("the folder at the library's path is not the library on record")
+
+// ErrLibraryNotHeld is AdoptLibrary's answer for a folder that is already the library on record, or
+// a first run with nothing recorded: there is nothing to confirm.
+var ErrLibraryNotHeld = errors.New("the library folder is not held: it is already the library on record")
+
+// LibraryForeign reports whether the folder at library is there and isn't the library on record
+// (no marker, or another library's). A marker it can't read counts as not foreign: reading it as
+// foreign would hold a library for a permissions glitch (decisions/290). It reads only.
+func (b *QBitBackend) LibraryForeign(library string) bool {
+	state, _, err := readMarkers(b.idPath, library)
+	return err == nil && state == markersForeign
+}
+
+// AdoptLibrary makes the folder at library the library on record, on the user's word: the folder
+// is marked with the recorded id and the swap is latched, so the next check clears the records'
+// library paths as a replaced library's (decisions/034, decisions/290). A folder that isn't held
+// is ErrLibraryNotHeld; one that isn't there is an error.
+func (b *QBitBackend) AdoptLibrary(library string) error {
+	state, id, err := readMarkers(b.idPath, library)
+	if err != nil {
+		return err
+	}
+	switch state {
+	case markersNoFolder:
+		return fmt.Errorf("the library folder %s is not there", library)
+	case markersFirstRun, markersMatch:
+		return ErrLibraryNotHeld
+	}
+	if err := writeRootID(filepath.Join(library, RootMarkerName), id); err != nil {
+		return fmt.Errorf("could not mark %s as the library: %w", library, err)
+	}
+	b.mu.Lock()
+	b.pendingSwap = true
+	// The finished torrents the poll stopped while the folder was held had their files in the old
+	// library: restarted here they would download everything again. They stay stopped with their
+	// files missing, as a replaced library's always did, until the user picks Redownload missing
+	// files (decisions/034, decisions/139). Unfinished ones go on downloading into the new library.
+	for hash := range b.stagingGone {
+		if p, ok := b.placements.get(hash); ok && p.RootPath == "" && p.Completed {
+			delete(b.stagingGone, hash)
+		}
+	}
+	b.mu.Unlock()
+	logger.Logger.Warn().Str("path", library).Msg("The user made this folder the new library; the next check clears the old library's paths")
+	return nil
+}
+
+// libraryAway reports the library as away: not there, or not the library on record (a folder
+// qBittorrent recreated on an unmounted drive's mount point). The poll holds the torrents in it
+// either way (decisions/284, decisions/290). It reads files: never under b.mu.
+func (b *QBitBackend) libraryAway(library string) bool {
+	if library == "" {
+		return false
+	}
+	return !isDir(library) || b.LibraryForeign(library)
 }
 
 func (b *QBitBackend) ConsumeRootSwap() bool {
@@ -498,13 +572,15 @@ func (b *QBitBackend) poll() {
 			failing = append(failing, t)
 		}
 	}
+	library := b.libraryRoot
 	b.mu.Unlock()
 
 	// The stop errors look at the torrents' folders, so they are worked out without the lock: a
 	// folder on a network share that hangs must not freeze List and Get, which read them from here.
 	stopErrs := make(map[string]error, len(failing))
+	away := len(failing) > 0 && b.libraryAway(library)
 	for _, t := range failing {
-		stopErrs[t.Hash] = b.stopError(t)
+		stopErrs[t.Hash] = b.stopError(t, library, away)
 	}
 	b.mu.Lock()
 	b.stopErrs = stopErrs
@@ -529,12 +605,14 @@ func (b *QBitBackend) poll() {
 	b.applyPlacements(ctx)
 }
 
-// guardStaging keeps staged torrents off a missing incomplete folder (an unmounted drive). Measured
-// on 5.3.0: qBittorrent creates a missing download folder when its user can write the parent, so a
-// running torrent would recreate <incomplete_path> on the system disk, which the app never creates
-// (decisions/141). The poll stops a running staged torrent whose folder is gone, and once the
-// folder is back it rechecks and starts the ones it stopped, held back (applyPlacement) or saw fail:
-// nothing else restarts them. A torrent the user had stopped stays stopped (decisions/145).
+// guardStaging keeps torrents off a missing folder (an unmounted drive): a staged torrent's
+// incomplete folder, a torrent's download root, or the library it lives in. Measured on 5.3.0:
+// qBittorrent creates a missing download folder when its user can write the parent, so a running
+// torrent would recreate <incomplete_path> or the library on the system disk, which the app never
+// creates (decisions/141, decisions/284). The poll stops a running staged torrent whose folder is gone, and once the
+// folder is back it starts and rechecks (decisions/289) the ones it stopped, held back (applyPlacement) or saw fail
+// unfinished: nothing else restarts them. A finished one it finds already failed stays stopped
+// (decisions/139). A torrent the user had stopped stays stopped (decisions/145).
 func (b *QBitBackend) guardStaging(ctx context.Context, client *qbitClient) {
 	b.mu.Lock()
 	placed := map[string]Placement{}
@@ -545,11 +623,13 @@ func (b *QBitBackend) guardStaging(ctx context.Context, client *qbitClient) {
 			delete(b.stagingGone, hash)
 		}
 	}
+	library := b.libraryRoot
 	b.mu.Unlock()
 	// The folders are looked at without the lock: one on a network share can hang.
+	away := b.libraryAway(library)
 	missing := make(map[string]bool, len(placed))
 	for hash, p := range placed {
-		missing[hash] = p.missingFolder() != ""
+		missing[hash] = p.missingFolder(library, away) != ""
 	}
 
 	b.mu.Lock()
@@ -558,11 +638,16 @@ func (b *QBitBackend) guardStaging(ctx context.Context, client *qbitClient) {
 		if _, ok := placed[hash]; !ok {
 			continue
 		}
-		// Its incomplete folder, or its download root, is gone (decisions/141, decisions/154).
+		// Its incomplete folder, its download root or the library it lives in is gone (decisions/141,
+		// decisions/154, decisions/284).
 		if missing[hash] {
 			switch {
-			case qbitIsFailed(t):
+			case qbitIsFailed(t) && !placed[hash].Completed:
 				b.stagingGone[hash] = true
+			case qbitIsFailed(t):
+				// A finished one qBittorrent had already stopped may be one whose file the user deleted:
+				// restarting it once the folder is back would download that file again. It waits to be
+				// started by hand, as any finished torrent that failed (decisions/139, decisions/247).
 			case !qbitIsStopped(t.State) && t.metadataKnown() && !b.stagingGone[hash]:
 				// Still fetching its metadata it writes nothing, and it stops there by itself
 				// (stopCondition): its renames can happen while the folder is away.
@@ -587,10 +672,8 @@ func (b *QBitBackend) guardStaging(ctx context.Context, client *qbitClient) {
 	}
 	sort.Strings(back)
 	for _, hash := range back {
-		err := client.recheck(ctx, hash)
-		if err == nil {
-			err = client.start(ctx, hash)
-		}
+		// Started, then rechecked: see startThenRecheck.
+		err := startThenRecheck(ctx, client, hash)
 		if err != nil {
 			logger.Logger.Warn().Err(err).Str("hash", hash).Msg("Failed to restart a qBittorrent download whose folder is back")
 			continue
@@ -798,13 +881,19 @@ func qbitIsChecking(state string) bool {
 // stopError is the error a failed torrent reports. Missing files of a finished placement are files
 // deleted outside the app: ErrPlacedFileMissing, so the daemon flags the row
 // instead of downloading them again (decisions/139). It stats the torrent's folders: never under
-// b.mu (the poll works it out and keeps it in stopErrs for List and Get).
-func (b *QBitBackend) stopError(t qbitTorrent) error {
-	// Its download root is gone (an unmounted drive): it waits, as for the incomplete folder
-	// (decisions/154).
+// b.mu (the poll works it out and keeps it in stopErrs for List and Get). library is the library's
+// path, libraryAway whether it is away (libraryAway).
+func (b *QBitBackend) stopError(t qbitTorrent, library string, libraryAway bool) error {
+	// Its download root, or the library it lives in, is gone (an unmounted drive): it waits, as for
+	// the incomplete folder, and its files are not flagged deleted (decisions/154, decisions/284).
 	if qbitIsFailed(t) || t.State == "missingFiles" {
-		if p, ok := b.placements.get(t.Hash); ok && p.RootPath != "" && !isDir(p.RootPath) {
-			return fmt.Errorf("%w: %s", ErrDownloadRootUnavailable, p.RootPath)
+		if p, ok := b.placements.get(t.Hash); ok {
+			if p.RootPath == "" && library != "" && libraryAway {
+				return fmt.Errorf("%w: %s", ErrDownloadRootUnavailable, library)
+			}
+			if p.RootPath != "" && !isDir(p.RootPath) {
+				return fmt.Errorf("%w: %s", ErrDownloadRootUnavailable, p.RootPath)
+			}
 		}
 	}
 	if qbitIsFailed(t) {
@@ -1230,7 +1319,7 @@ func (b *QBitBackend) applyPlacements(ctx context.Context) {
 }
 
 // applyPlacement freezes the torrent's file map the first time (planFiles over qBittorrent's file
-// list), renames every file whose name differs from its planned path, then rechecks and starts the
+// list), renames every file whose name differs from its planned path, then starts (and rechecks) the
 // torrent when the backend was the one holding it.
 func (b *QBitBackend) applyPlacement(ctx context.Context, client *qbitClient, settings QBitSettings, root, hash string) error {
 	b.mu.Lock()
@@ -1334,7 +1423,7 @@ func (b *QBitBackend) applyPlacement(ctx context.Context, client *qbitClient, se
 		}
 	}
 
-	folderGone := p.missingFolder() != "" // stats: before the lock
+	folderGone := p.missingFolder(root, b.libraryAway(root)) != "" // stats: before the lock
 	b.mu.Lock()
 	start := b.awaitingStart[hash]
 	recheck := b.recheckFirst[hash] || (start && onDisk)
@@ -1343,22 +1432,34 @@ func (b *QBitBackend) applyPlacement(ctx context.Context, client *qbitClient, se
 	delete(b.retryApplyAt, hash)
 	b.applied[hash] = true
 	if (start || recheck) && folderGone {
-		// Started now, qBittorrent would create the missing incomplete folder or download root;
-		// guardStaging starts it once the folder is back.
+		// Started now, qBittorrent would create the missing incomplete folder, download root or
+		// library; guardStaging starts it once the folder is back.
 		b.stagingGone[hash] = true
 		start, recheck = false, false
 	}
 	b.mu.Unlock()
 
 	if recheck {
-		if err := client.recheck(ctx, hash); err != nil {
-			return err
-		}
+		return startThenRecheck(ctx, client, hash)
 	}
-	if start || recheck {
+	if start {
 		return client.start(ctx, hash)
 	}
 	return nil
+}
+
+// startThenRecheck starts a stopped torrent and has qBittorrent check its files, in that order
+// (decisions/289).
+// Measured on 5.3.0 (2026-12-10): a recheck of a stopped torrent stops it again once the check
+// ends, so a start sent right after the recheck is lost and the torrent stays stopped (stoppedDL,
+// stoppedUP). Started first, the torrent is running when the recheck comes, and it runs on after
+// the check: a complete one seeds, a damaged one downloads what the check found missing. A
+// missingFiles torrent runs on after either order.
+func startThenRecheck(ctx context.Context, client *qbitClient, hash string) error {
+	if err := client.start(ctx, hash); err != nil {
+		return err
+	}
+	return client.recheck(ctx, hash)
 }
 
 func (b *QBitBackend) Files(hash string) ([]FileInfo, error) {
@@ -1641,6 +1742,15 @@ func (b *QBitBackend) MovePlacementStaging(hash, root string) error {
 	defer cancel()
 	if err := client.setDownloadPath(ctx, hash, qbitMapPath(p.StagingDir(), settings.PathMap, true)); err != nil {
 		return err
+	}
+	// One the poll stopped while its folder was gone: the poll starts and rechecks it now that its
+	// folder is there. A recheck here would come first, and the poll's start, sent while it checks,
+	// would be lost: it would stay stopped (decisions/289).
+	b.mu.Lock()
+	waiting := b.stagingGone[hash]
+	b.mu.Unlock()
+	if waiting {
+		return nil
 	}
 	return client.recheck(ctx, hash)
 }

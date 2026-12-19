@@ -49,7 +49,7 @@ func ensureLibrary(dir string, create bool) error {
 		if _, err := os.Stat(dir); errors.Is(err, fs.ErrNotExist) {
 			// Not "save the setting again": a save that leaves the path as it is doesn't create a
 			// library on record (decisions/285).
-			return fmt.Errorf("%w: %s (is its drive mounted?); creating the folder starts a new, empty library there", ErrLibraryMissing, dir)
+			return fmt.Errorf("%w: %s (is its drive mounted?); for a new, empty library there, create the folder, then use Use as new library on the Status page", ErrLibraryMissing, dir)
 		}
 		return nil
 	}
@@ -86,17 +86,19 @@ func incompleteFolder(dir, library string, probe func(string) error) error {
 	if !filepath.IsAbs(dir) {
 		return fmt.Errorf("the incomplete downloads folder must be an absolute path: %q", dir)
 	}
+	// The paths first: a config save that leaves a missing folder as it is skips only the folder's
+	// own checks (errors.Is fs.ErrNotExist), never this one (decisions/285).
+	if library != "" {
+		if inside(dir, library) || inside(library, dir) {
+			return fmt.Errorf("the incomplete downloads folder %s must be outside the library %s, and the library outside it", dir, library)
+		}
+	}
 	info, err := os.Stat(dir)
 	if err != nil {
 		return fmt.Errorf("the incomplete downloads folder %s does not exist or is not reachable (is its drive mounted?): %w", dir, err)
 	}
 	if !info.IsDir() {
 		return fmt.Errorf("the incomplete downloads folder %s is not a folder", dir)
-	}
-	if library != "" {
-		if inside(dir, library) || inside(library, dir) {
-			return fmt.Errorf("the incomplete downloads folder %s must be outside the library %s, and the library outside it", dir, library)
-		}
 	}
 	if err := probe(dir); err != nil {
 		return fmt.Errorf("the incomplete downloads folder %s is not writable: %w", dir, err)

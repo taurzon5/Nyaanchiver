@@ -56,3 +56,8 @@ does the job); keeping the incomplete folder for a redownload (moves the whole t
 library and back); dropping the `reopened` mark or the settled check in `FinalizePlacement`;
 letting the bulk action run on its own (a pass, the swap check). It is the user's click, and
 #139's "nothing else" still holds otherwise.
+
+**Amendment (see [#289](289-a-stopped-torrent-is-started-before-qbittorrent.md)):** "a recheck and a start" is sent as a start, then a recheck: a
+recheck of a stopped torrent stops it again once the check ends on qBittorrent 5.3.0, and a start
+sent after it is lost. The `missingFiles` torrent this entry redownloads ran on after either order
+(measured 2026-12-10).

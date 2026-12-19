@@ -15,6 +15,8 @@ export function passErrorMessage(code: string): string {
       return m.passerror_setup()
     case 'library_unwritable':
       return m.passerror_library_unwritable()
+    case 'library_not_on_record':
+      return m.passerror_library_not_on_record()
     case 'incomplete_folder':
       return m.passerror_incomplete_folder()
     case 'torrent_backend':

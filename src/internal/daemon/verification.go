@@ -139,18 +139,24 @@ func AnimeVerification(ctx context.Context, fileManager FileManagerInterface, st
 	// mounted, and creating it would fill the system disk under the mount point. The check stops
 	// before anything connects, clears or downloads, and the user is told once (decisions/276). The
 	// same gate stands in front of every other path that adds a torrent (decisions/284).
+	// A folder there that isn't the library on record is held the same way, until the user adopts
+	// it (decisions/290).
 	err = LibraryReady(configs, backend)
 	libraryGone := errors.Is(err, files.ErrLibraryMissing)
-	trackLibraryGone(configs, libraryGone)
+	notOnRecord := errors.Is(err, torrents.ErrLibraryNotOnRecord)
+	trackLibraryGone(configs, libraryGone || notOnRecord, notOnRecord)
 	if err != nil {
-		msg := "Completed anime path is not writable; skipping verification"
-		if libraryGone {
+		msg, cause := "Completed anime path is not writable; skipping verification", errCauseLibraryUnwritable
+		switch {
+		case libraryGone:
 			msg = "Library folder is missing (is its drive mounted?); skipping verification until it is back"
+		case notOnRecord:
+			msg, cause = "Library folder is not the library on record (its marker is gone); skipping verification until the library is back or adopted", errCauseLibraryNotOnRecord
 		}
 		logger.Logger.Error().Err(err).
 			Str("completed_anime_path", configs.CompletedAnimePath).
 			Msg(msg)
-		state.SetLastCheckError(fmt.Errorf("%w: %w", errCauseLibraryUnwritable, err))
+		state.SetLastCheckError(fmt.Errorf("%w: %w", cause, err))
 		return
 	}
 	// The incomplete folder's drive unmounted: every new download would stop at its first file, and
@@ -194,16 +200,16 @@ func AnimeVerification(ctx context.Context, fileManager FileManagerInterface, st
 		state.SetLastCheckError(fmt.Errorf("%w: %w", errCauseTorrent, err))
 		return
 	}
-	// Latched by Ensure, here or in an earlier manual-download call: the folder the backend
-	// was bound to is gone, so the records pointing into it must go too.
+	// Latched only by the user's word (AdoptLibrary: Use as new library, or a settings save with a
+	// new library path): the library on record was replaced, so the records pointing into it must
+	// go too. A folder that lost its marker never gets here on its own: the gate above holds it, as
+	// it holds a missing one (decisions/276, decisions/290).
 	if backend.ConsumeRootSwap() {
 		refetched := clearLibraryPathsAfterRootSwap(fileManager, configs.CompletedAnimePath, untouchedRoots(configs))
 		// A released OP/ED torrent's files were in that library too (decisions/211).
 		forgetReleasedOPED(backend)
 		// Even with nothing cleared: an empty library that was replaced is still a folder that went,
-		// and a library that is an unmounted drive's mount point is worth knowing about before the
-		// redownloads fill the disk under it. A library folder that is just missing never gets here:
-		// the check stops at the gate above (decisions/276).
+		// worth knowing about before the redownloads fill it.
 		notifications.Notify(configs, notifications.LibraryMissing, libraryMissingItem(configs.CompletedAnimePath, refetched))
 	}
 	// After Ensure: following a moved folder re-points the torrent in qBittorrent.
@@ -334,7 +340,7 @@ func AnimeVerification(ctx context.Context, fileManager FileManagerInterface, st
 	inShoko := state.Shoko().ForPass(ctx, configs, animes, animeSettings, time.Now())
 	// A torrent handed to Shoko whose files Shoko moved can't seed them: it leaves the client, and
 	// its records stay (decisions/152).
-	releaseMovedByShoko(backend, fileManager, savedEpisodes, inShoko)
+	releaseMovedByShoko(backend, fileManager, savedEpisodes, inShoko, LibraryAway(configs, backend))
 	// The anime set to remove the episodes in Shoko a pack brings: their files are skipped, or
 	// deleted once downloaded (decisions/153).
 	dropShokoPackFiles(configs, backend, fileManager, state.Shoko(), savedEpisodes, inShoko, animeSettings)

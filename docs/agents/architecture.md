@@ -154,7 +154,8 @@ Windows uses `%APPDATA%\.nyaanchiver\` for **all** the config/state files above 
   its probe file once a day and asks `access(2)` in between, [decisions/225](decisions/225-the-app-writes-to-disk-only-what-it-needs-to-run.md)).
   `PUT /config` sets the library only with a new path or none on record (`settingLibrary`); a save
   that leaves one on record as it is runs `CheckWritable` without creation and lets a missing one
-  through ([decisions/285](decisions/285-a-config-save-creates-the-library-only-when-it.md)).
+  through, and so for a download folder or the incomplete folder left at its saved path
+  ([decisions/285](decisions/285-a-config-save-creates-the-library-only-when-it.md)).
   `ProbeWritable` creates a missing library whenever it runs; `CheckWritable` only while none is on
   record: `AnimeVerification` asks the backend (`TorrentBackend.LibraryOnRecord`,
   `download_root.id`) and passes `create` down: the
@@ -164,7 +165,9 @@ Windows uses `%APPDATA%\.nyaanchiver\` for **all** the config/state files above 
   ([decisions/276](decisions/276-a-library-on-record-that-is-missing-stops-the.md)). The check's
   gate is `daemon.LibraryReady`, and every other path that adds a torrent into the library runs it
   too: a library it refuses gets nothing added, by hand or by the search queue
-  ([decisions/284](decisions/284-every-path-that-adds-a-torrent-into-the-library.md)).
+  ([decisions/284](decisions/284-every-path-that-adds-a-torrent-into-the-library.md)). A torrent
+  already in it is held by qBittorrent's poll (`guardStaging`, below), as for a missing download
+  root.
 - **Hardlink-era leftovers.** An install from the built-in client's hardlink mode may still have
   `<completed_anime_path>/.torrents` (`files.LegacyDownloadDirName`). The app never creates or
   writes it; `daemon.RetireRain` removes, once, the copies there that are a second name of a
@@ -195,7 +198,8 @@ Replace (an episode, the anime), the batch redownload, Find again (an episode, t
 `POST /torrents/redownload-missing`. The message is the gate's own (which folder, "is its drive
 mounted?"); no torrent was added and nothing deleted
 ([decisions/284](decisions/284-every-path-that-adds-a-torrent-into-the-library.md)). The book
-endpoints answer 409 `NO_BOOKS_FOLDER` for a books folder that isn't there instead.
+endpoints answer 409 `NO_BOOKS_FOLDER` for a books folder that isn't there instead: "add one" when
+none is set, the missing folders named when they are set but away (`booksFoldersGone`).
 
 Key endpoints:
 
@@ -213,7 +217,7 @@ Key endpoints:
 | `PUT` | `/api/v1/auth/password` | `handleAuthPassword` | `endpoint_auth.go` — `{current_password, new_password}`; the current one is needed with a session only. Signs every session out and sends the caller a new cookie. CLI `auth password` |
 | `GET/PUT` | `/api/v1/auth/settings` | `handleAuthSettings` | `endpoint_auth.go` — `mode` (`enabled`, `disabled_for_local`) and `username`. CLI `auth mode` |
 | `GET/POST` | `/api/v1/auth/api-key` | `handleAuthAPIKey` | `endpoint_auth.go` — GET reads the key, POST makes a new one. CLI `auth api-key [--regenerate]` |
-| `GET` | `/api/v1/status` | `handleStatus` | `endpoint_status.go` — there is no `torrent_client` or `torrent_client_restart` field: qBittorrent is the only client and a change to its settings applies on the next `Ensure`, with no restart. The `disk_low` threshold lives **only** on the server. It is the add-gate for a torrent of size 0: `free - reserved` against each download root's `min_free_gb` (else `min_free_disk_gb`), low when no root takes it (`daemon.DiskLow`), so the Status banner cannot disagree with what the daemon will refuse ([decisions/093](decisions/093-the-disk-guard-has-two-triggers-and-the-size-one.md)). The AniList state is written by **any** call (a pass or a frontend poll), because they all go through `sendAnilistRequest` — decisions/065 and decisions/066. `anilist.cache_saved_at` is filled in on **read**, not when the state is written: it's not a fact about AniList, it's what the banner uses to say how old the cache on screen is. `pending_crash_at` (mtime of `crash-pending.log`, `null` when there is none) is what makes the web UI offer the report screen after a crash. `latest_version`/`latest_version_url` come from `updates.Latest()` (memory, no request on read); `latest_version` drives the update badge (the CLI's `status` prints both; the badge's dialog reads the release notes link from `GET /update`) next to the version in `NavRail`/`MoreMenu` (`UpdateBadge.svelte`). Both show `stores/appVersion.ts`, one read for the two (when the rail mounts or the mobile More menu opens), kept once it succeeds: an update made outside this tab (auto-update, the CLI) shows only after a reload; `SystemBanner`'s 30 s poll of `/status` feeds only the banner. The badge opens `UpdateDialog.svelte`, mounted once in `AppShell` (not in the rail, whose sticky z-30 is a stacking context): `UpdatePanel.svelte`, the same panel Configuration → General shows, reads `GET /update` itself and polls it through the restart. `incomplete_disk_total`/`incomplete_disk_free` describe the `incomplete_path` drive, only when it is set and not the library's filesystem; `disk_low` covers both drives ([decisions/145](decisions/145-with-qbittorrent-a-staged-torrent-downloads-into.md)); `disks` lists every download folder's drive (`daemon.RootDisks`, decisions/154) Each `disks` entry carries `drive`, the index of the first root on the same filesystem: the Status page shows one line per drive, each folder colored by its own `low` |
+| `GET` | `/api/v1/status` | `handleStatus` | `endpoint_status.go` — there is no `torrent_client` or `torrent_client_restart` field: qBittorrent is the only client and a change to its settings applies on the next `Ensure`, with no restart. The `disk_low` threshold lives **only** on the server. It is the add-gate for a torrent of size 0: `free - reserved` against each download root's `min_free_gb` (else `min_free_disk_gb`), low when no root takes it (`daemon.DiskLow`), so the Status banner cannot disagree with what the daemon will refuse ([decisions/093](decisions/093-the-disk-guard-has-two-triggers-and-the-size-one.md)). The AniList state is written by **any** call (a pass or a frontend poll), because they all go through `sendAnilistRequest` — decisions/065 and decisions/066. `anilist.cache_saved_at` is filled in on **read**, not when the state is written: it's not a fact about AniList, it's what the banner uses to say how old the cache on screen is. `pending_crash_at` (mtime of `crash-pending.log`, `null` when there is none) is what makes the web UI offer the report screen after a crash. `latest_version`/`latest_version_url` come from `updates.Latest()` (memory, no request on read); `latest_version` drives the update badge (the CLI's `status` prints both; the badge's dialog reads the release notes link from `GET /update`) next to the version in `NavRail`/`MoreMenu` (`UpdateBadge.svelte`). Both show `stores/appVersion.ts`, one read for the two when the rail mounts or the mobile More menu opens, then kept current by `noteAppVersion` from `SystemBanner`'s 30 s poll of `/status` and from `UpdatePanel`'s `GET /update`: an update made outside this tab (auto-update, the CLI) or a channel changed in the update dialog shows within a poll, without a reload. The badge opens `UpdateDialog.svelte`, mounted once in `AppShell` (not in the rail, whose sticky z-30 is a stacking context): `UpdatePanel.svelte`, the same panel Configuration → General shows, reads `GET /update` itself and polls it through the restart. `incomplete_disk_total`/`incomplete_disk_free` describe the `incomplete_path` drive, only when it is set and not the library's filesystem; `disk_low` covers both drives ([decisions/145](decisions/145-with-qbittorrent-a-staged-torrent-downloads-into.md)); `disks` lists every download folder's drive (`daemon.RootDisks`, decisions/154) Each `disks` entry carries `drive`, the index of the first root on the same filesystem: the Status page shows one line per drive, each folder colored by its own `low` |
 | `GET/POST` | `/api/v1/update` | `handleUpdate` | `endpoint_update.go` — the built-in updater ([decisions/280](decisions/280-the-daemon-never-replaces-its-own-binary-it-writes.md)). GET: `current`, `latest`/`latest_url` on `channel` (the effective one; `channel_setting` is `update_channel` as saved), `auto_update`, `check_for_updates`, `can_update` and `mode` (`system`, `user`), or `why_not` (what to do instead) and `why_not_code` (`dev_build`, `docker`, `windows`, `unsupported_os`, `no_updater`), `state` (`idle`, `requested`, `running`, `done`, `failed`, from the request file and the runner's result, never memory: the daemon restarts mid-update), `requested`, `last_result` (tag, status, times, exit code, message, the output's tail). POST `{"version"}` (optional, default the newest on the channel) writes `<data folder>/update-request` and answers 202 `{state, tag, release_url}`; 409 `UPDATE_UNSUPPORTED` (with `why_not`), `NO_UPDATE_KNOWN`, `NOT_NEWER` (never a downgrade), `UPDATE_RUNNING`; 400 `INVALID_VERSION` (not `vX.Y.Z[-rc.N]`), `INVALID_JSON`; 503 `UPDATER_UNAVAILABLE` without a `Server.Updater`. CLI `update`, `update install` |
 | `PUT` | `/api/v1/config/updates` | `handleUpdateSettings` | `endpoint_update.go` — `update_channel` and `auto_update`, merged over the saved config through `savePart`, without the full save's checks ([decisions/161](decisions/161-priorities-and-notifications-save-only-their-part.md)); a changed channel checks again at once. The update dialog saves here. CLI `update settings` |
 | `GET` | `/api/v1/last-check` | `handleLastCheck` | `endpoint_last_check.go` — memory only. `problems` (should have downloaded and did not) and `limits` (the config doing what it was configured to do), and `waiting` (an offline check's `awaiting_sweep`/`awaiting_search_queue`: episodes the stored sweeps lack that nothing searched Nyaa for yet, [decisions/210](decisions/210-an-episode-the-stored-sweeps-lack-is-waiting-not.md)). When `pass_error` is set all three lists come empty, because `SetLastCheckError` clears the report (decisions/082). A manual download stays out: that path returns the error on its own HTTP response |
@@ -283,6 +287,7 @@ Key endpoints:
 | `POST` | `/api/v1/animes/{id}/find-again` | `handleFindAgainAnime` | `endpoint_find_again.go` — `daemon.FindAgainAnimeNow`: one anime search, each aired episode's best release (pack or single), missing ones added; same answer. CLI `animes find-again <id>` |
 | `POST` | `/api/v1/animes/{id}/replace` | `handleReplaceAnimeWithMagnet` | `endpoint_episode_actions.go` — `{magnet}`, plus the torrent picker's `name`, `nyaa_id`, `size_bytes` and `category` (as `POST /standalone-animes`): with a Nyaa id the release is recorded as a pick with its Nyaa page, without one as a pasted magnet ([decisions/150](decisions/150-what-a-torrent-was-is-recorded-once-per-info-hash.md)). `skip_files` as on `POST /standalone-animes`, checked before the anime's episodes are deleted (CLI `animes replace --skip-file`) |
 | `POST` | `/api/v1/check` | `handleCheck` | `endpoint_check.go` |
+| `POST` | `/api/v1/library/adopt` | `handleLibraryAdopt` | `endpoint_library.go` — the user's word that the folder at `completed_anime_path`, held because it isn't the library on record (its marker gone), is the new library: marked, the swap latched, a check started (200 `{path}`). 409 `LIBRARY_NOT_HELD` when it already is the library, 409 `LIBRARY_UNAVAILABLE` when missing or not writable. CLI `library adopt --yes` ([decisions/290](decisions/290-a-library-folder-that-isnt-the-library-on-record.md)) |
 | `POST` | `/api/v1/daemon/start` | `handleDaemonStart` | `endpoint_daemon_start.go` — 400 `ALREADY_RUNNING` only while the loop is started (`loopStarted`), never on the status alone: a manual check with the loop stopped reads `checking`, and Start then starts the loop ([decisions/274](decisions/274-start-and-stop-decide-on-whether-the-loop-is.md)). CLI `loop start` |
 | `POST` | `/api/v1/daemon/stop` | `handleDaemonStop` | `endpoint_daemon_stop.go` — 400 `ALREADY_STOPPED` whenever the loop is not started (`loopStarted`), never on the status alone: a manual check with the loop stopped reads `checking`, Stop has nothing to stop, and the answer says the running check finishes on its own (the web UI shows it as the error toast, the CLI as its error) ([decisions/274](decisions/274-start-and-stop-decide-on-whether-the-loop-is.md)). CLI `loop stop` |
 | `GET` | `/api/v1/logs?lines=&file=` | `handleLogs` | `endpoint_logs.go` — `{lines}`, oldest first, raw (the user's own viewer; the export is what gets redacted). `file` reads an older, rotated file by its name from `/logs/files` (`diagnostics.TailDaemonLogFile`, decompressed): only a listed name is read, anything else is 404 `LOG_FILE_NOT_FOUND`. CLI `logs [--file NAME]` |
@@ -609,7 +614,8 @@ does not abort.
 **Reconciliation** (`reconcileLibrary`, `verification.go`) — on boot and periodically, enqueues an
 `organize` job for every completed torrent whose episode is not yet in the library. The criterion is
 empty `LibraryPaths`, not a file missing from disk (decisions/029); `clearLibraryPathsAfterRootSwap`
-is the only exception, when `Ensure` reports `RootSwapped` (decisions/034). With `disable_seeding` on,
+is the only exception, when the user adopted a replaced library and the check consumes the swap
+(decisions/034, [decisions/290](decisions/290-a-library-folder-that-isnt-the-library-on-record.md)). With `disable_seeding` on,
 every completed torrent with records is enqueued, organized or not: that is how the setting stops
 the torrents that were seeding before it was turned on. `reconcileUnfinalized` sends back a
 completed placed torrent with **no** episode record while its placement isn't finalized (a
@@ -981,8 +987,8 @@ cut at 1000 results. `ReadFeed` is the RSS feed of the right-away download. The 
 caches each name's tokens (`name_cache.go`): without it a check over a month of rows spends
 seconds per anime in regexes.
 
-**`book.go` reads Literature names and nothing calls it yet**: the books spec's step 2. The titles
-and library step will call it. It is a parser of its own, not `ParseRelease` with more fields: a
+**`book.go` reads Literature names** (the books spec's step 2), for the book check and the book
+endpoints (step 3). It is a parser of its own, not `ParseRelease` with more fields: a
 book name has volumes and chapters, not episodes, and none of the anime readers (`ExtractEpisodeNumber`,
 `IsBatch`, `extractFansub`) are safe on it. A bare number comes out `Unmarked` rather than as a
 volume or a chapter
@@ -1200,7 +1206,13 @@ merged snapshot, filtered to the app's category; a change into complete or into
 `error`/`missingFiles` fires the callbacks (none for a torrent first seen complete). Nothing under
 the backend's lock (`QBitBackend.mu`) touches the disk: a download folder on a network share can
 hang a stat, so the poll works out the stop errors (`stopError`, which stats folders) and the
-missing folders of `guardStaging` without it, and `List`/`Get` read the stop errors it kept. `Ensure`
+missing folders of `guardStaging` without it, and `List`/`Get` read the stop errors it kept. A
+placement's folder is its download root, or the library when it has none (`Placement.RootOr`):
+`missingFolder` and `stopError` take the library's path, so a torrent in a library whose drive went
+away is stopped and waits like one in a missing root ([decisions/284](decisions/284-every-path-that-adds-a-torrent-into-the-library.md)).
+Every restart of a stopped torrent that needs a check is a start, then a recheck (`startThenRecheck`):
+qBittorrent 5.3.0 stops a torrent rechecked while stopped once the check ends, and swallows a start
+sent meanwhile ([decisions/289](decisions/289-a-stopped-torrent-is-started-before-qbittorrent.md)). `Ensure`
 connects (Web API 2.11+, the category) or, when connected with unchanged settings, only pings: a
 qBittorrent that went away fails the pass, with the `torrent_backend` pass error. The same poll
 keeps the app's limits on every torrent of the category (`enforceLimits`): no share limit
@@ -1223,11 +1235,15 @@ the user does not move. The pair is how a moved/deleted/swapped library is detec
 (decisions/034). With no id recorded (first run or upgrade) it is **never** a swap, and a marker
 still in `<library>/.torrents/` (hardlink era) is read when the new one is missing, then written
 anew. The markers never create the library folder, and the id is recorded only once the library
-holds its marker. A library folder that isn't there is **not** a swap either (`checkRootMarkers`):
-the swap is a folder found without its marker, so a connect while the drive is away latches nothing
-that outlives the drive's return ([decisions/276](decisions/276-a-library-on-record-that-is-missing-stops-the.md)).
-The swap is latched by `Ensure` and read by `ConsumeRootSwap`, because the manual-download
-endpoints also call `Ensure`. The `placements` table lives **outside** the library (in `state.db`), so
+holds its marker. A library folder that isn't there is **not** a swap either (`readMarkers`), so a
+connect while the drive is away latches nothing that outlives the drive's return
+([decisions/276](decisions/276-a-library-on-record-that-is-missing-stops-the.md)). A folder that is
+there without the recorded marker is **held**, never swapped on its own: the check's gate refuses
+it (`torrents.ErrLibraryNotOnRecord`, pass error `library_not_on_record`), qBittorrent's poll stops
+the torrents in it (`libraryAway`), and nothing marks it. Only the user's word, `AdoptLibrary` (POST
+`/library/adopt`, or a settings save that sets a new library path), marks it and latches the swap
+([decisions/290](decisions/290-a-library-folder-that-isnt-the-library-on-record.md)). The swap is
+read by `ConsumeRootSwap` in the check, because the manual-download endpoints also call `Ensure`. The `placements` table lives **outside** the library (in `state.db`), so
 it survives a library-path swap.
 
 **Placement** (`placement.go`): every torrent the app adds is placed — its files' library paths

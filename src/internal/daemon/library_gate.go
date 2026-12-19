@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"errors"
+	"fmt"
 	"github.com/taurzon5/Nyaanchiver/src/internal/files"
 	"github.com/taurzon5/Nyaanchiver/src/internal/logger"
 	"github.com/taurzon5/Nyaanchiver/src/internal/torrents"
@@ -26,12 +27,51 @@ func (e *libraryGateError) Unwrap() []error { return []error{ErrLibraryUnavailab
 // and every other path that adds a torrent into the library run it, so none of them downloads into
 // a library the check would stop on (decisions/276, decisions/284). Only a first run (no library on
 // record, or no backend to ask) creates a missing library, as the check does.
+//
+// A folder that is there but isn't the library on record (its marker gone: a library replaced, or a
+// folder qBittorrent recreated on an unmounted drive's mount point) is refused the same way, until
+// the user adopts it (AdoptLibrary, decisions/290).
 func LibraryReady(configs *files.Config, backend torrents.TorrentBackend) error {
 	onRecord := backend != nil && backend.LibraryOnRecord()
 	if err := files.CheckWritable(configs.CompletedAnimePath, !onRecord); err != nil {
 		return &libraryGateError{err: err}
 	}
+	if onRecord && backend.LibraryForeign(configs.CompletedAnimePath) {
+		return &libraryGateError{err: libraryNotOnRecord(configs.CompletedAnimePath)}
+	}
 	return nil
+}
+
+// libraryNotOnRecord is the gate's message for a held library: which folder, the likely cause, and
+// the way out.
+func libraryNotOnRecord(path string) error {
+	return fmt.Errorf("%w: %s has lost its %s marker. Is its drive mounted? (qBittorrent may have recreated the folder on the empty mount point.) If you replaced the library on purpose, make this folder the new library: Use as new library on the Status page, or nyaanchiver library adopt",
+		torrents.ErrLibraryNotOnRecord, path, torrents.RootMarkerName)
+}
+
+// AdoptLibrary makes the folder at completed_anime_path the library on record, on the user's word:
+// POST /library/adopt, CLI library adopt (decisions/290). The folder must be there and writable. The
+// next check clears the old library's paths, as for a replaced library (decisions/034).
+// torrents.ErrLibraryNotHeld when the folder already is the library on record.
+func AdoptLibrary(configs *files.Config, backend torrents.TorrentBackend) error {
+	if backend == nil {
+		return errors.New("the torrent client is not set up")
+	}
+	if err := files.CheckWritable(configs.CompletedAnimePath, false); err != nil {
+		return &libraryGateError{err: err}
+	}
+	return backend.AdoptLibrary(configs.CompletedAnimePath)
+}
+
+// LibraryAway reports the library as out of reach: not there, or not the library on record. Its
+// placements' files read as missing then, and are not (PlacedFolderGone, decisions/284,
+// decisions/290).
+func LibraryAway(configs *files.Config, backend torrents.TorrentBackend) bool {
+	library := configs.CompletedAnimePath
+	if library == "" {
+		return false
+	}
+	return !dirExists(library) || (backend != nil && backend.LibraryForeign(library))
 }
 
 // readyToAdd is what a path that adds a torrent into the library runs instead of a bare Ensure: the

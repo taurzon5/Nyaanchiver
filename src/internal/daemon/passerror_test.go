@@ -23,6 +23,7 @@ func TestPassErrorCode(t *testing.T) {
 		{"mal inside anilist", fmt.Errorf("%w: %w", errCauseAnilist, fmt.Errorf("%w: boom", errCauseMAL)), PassErrMAL},
 		{"incomplete setup", fmt.Errorf("%w: missing folder", errCauseSetup), PassErrSetup},
 		{"direct-mode library not writable", fmt.Errorf("%w: %w", errCauseLibraryUnwritable, errors.New("permission denied")), PassErrLibraryUnwritable},
+		{"library not on record", fmt.Errorf("%w: %w", errCauseLibraryNotOnRecord, errors.New("marker gone")), PassErrLibraryNotOnRecord},
 		{"incomplete folder gone", fmt.Errorf("%w: %w", errCauseIncomplete, errors.New("no such file")), PassErrIncomplete},
 		{"torrent client", fmt.Errorf("%w: not initialized", errCauseTorrent), PassErrTorrent},
 		{"app data", fmt.Errorf("%w: %w", errCauseStorage, errors.New("episodes.json corrupted")), PassErrStorage},

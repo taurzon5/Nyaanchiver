@@ -55,9 +55,10 @@ webhook), because a re-add would undo what the user wants or fail the same way:
 - `ErrIncompleteFolderUnavailable`: its incomplete folder's drive is gone; the torrent waits and is
   started again once the folder is back
   ([#145](145-with-qbittorrent-a-staged-torrent-downloads-into.md));
-- `ErrDownloadRootUnavailable`: the same for a download root's drive
-  ([#154](154-several-download-roots-each-placement-records-its.md); `resumeTorrentsWaitingForStaging`,
-  qBittorrent's `guardStaging`);
+- `ErrDownloadRootUnavailable`: the same for a download root's drive, or the library's for a
+  torrent in the library ([#154](154-several-download-roots-each-placement-records-its.md), [#284](284-every-path-that-adds-a-torrent-into-the-library.md);
+  qBittorrent's `guardStaging`), except that a finished torrent qBittorrent had already stopped is
+  not started again: it may be one whose file the user deleted;
 - a torrent that had finished (qBittorrent's complete, or its placement `Completed`): an error now
   is about seeding, not a failed download, and it keeps its files and every record
   ([#247](247-a-torrent-that-errors-after-it-finished-is-left.md)).
@@ -79,3 +80,7 @@ episode record) is not re-added by the next pass: `HandleTorrentFailure` also ca
 `forgetFailedOPED`, which drops its `op_ed.json` record and makes the anime's OP/ED search wait a
 week. The `keepData` rule above still applies, but nothing re-adds it within the hour, so the
 orphan sweep deletes the partial data then.
+
+**Amendment (see [#290](290-a-library-folder-that-isnt-the-library-on-record.md)):** a replaced library folder (no marker) is held: its finished torrents stop with
+`ErrDownloadRootUnavailable`, not `ErrPlacedFileMissing`, until the user adopts it; after the
+adoption, missing files read as `ErrPlacedFileMissing` again.

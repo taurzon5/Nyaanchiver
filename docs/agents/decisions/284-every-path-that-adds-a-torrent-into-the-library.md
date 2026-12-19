@@ -10,11 +10,23 @@ and `libraryGateError`, `noteQueueLibrary`, `heldForLibrary` (used by `runQueued
 (`oped.go`), `searchOneAnime` and `searchQueueStep` (`searchqueue.go`), `RedownloadMissingFiles`
 (`placement.go`). `internal/api/responses.go` — `JSONDownloadError`'s 409 `LIBRARY_UNAVAILABLE`;
 `internal/api/endpoint_episode_actions.go` — `libraryReadyFor`, run by the Redownload, Replace and
-batch redownload handlers before they delete. Pinned by `TestLibraryReady_IsTheChecksGate`,
+batch redownload handlers before they delete. `internal/torrents/placement.go` —
+`Placement.missingFolder(library, libraryAway)`; `internal/torrents/qbittorrent.go` — `guardStaging`,
+`applyPlacement` and `stopError(t, library, libraryAway)`, which hold a torrent already in the library;
+`internal/daemon/placement.go` — `resumeTorrentsWaitingForStaging`, which restarts only torrents
+waiting on the incomplete folder; `internal/daemon/books_download.go` — `noBooksFolder` and `booksFoldersGone`;
+`internal/daemon/placement.go` — `PlacedFolderGone`, read by `handleTorrents`
+(`internal/api/endpoint_torrents.go`), `RedownloadMissingFiles` and `releaseMovedByShoko`. Pinned by `TestLibraryReady_IsTheChecksGate`,
 `TestDownloadActions_RefuseALibraryThatIsMissing`,
 `TestSearchQueueStep_HoldsBackWhileTheLibraryIsMissing`,
 `TestRunQueuedSearch_LibraryGoneSinceTheLookLeavesTheEntryDue` (`internal/daemon/library_gate_test.go`)
-and `TestDownloadActions_LibraryUnavailableIs409` (`internal/api/library_unavailable_test.go`).
+and `TestDownloadActions_LibraryUnavailableIs409` (`internal/api/library_unavailable_test.go`),
+`TestQBit_TorrentInTheLibraryWaitsForItAndRestarts` and
+`TestQBit_AFinishedTorrentWithDeletedFilesIsNotRestartedWhenTheLibraryIsBack`
+(`internal/torrents/qbittorrent_test.go`),
+`TestResumeTorrentsWaitingForStaging_LeavesAFinishedTorrentOfAFolderThatCameBack`
+(`internal/daemon/staging_test.go`) and
+`TestDownloadBook_BooksFolderGoneSaysSo` (`internal/daemon/books_download_test.go`).
 
 **What it looks like:** every download action checks the library folder before it adds anything,
 though the check already stops on a library that isn't there and qBittorrent would create the
@@ -71,18 +83,58 @@ reaches every path.
   there (an unmounted drive), as `availableRoots` does for the other download roots
   ([#154](154-several-download-roots-each-placement-records-its.md)), and with none left the add is
   `ErrNoBooksFolder` (409 `NO_BOOKS_FOLDER`), so a missing books folder is never created on the
-  system disk. The book entries of the shared search queue keep running while the library is away.
+  system disk. With books folders set but none there, the error still answers
+  `errors.Is(ErrNoBooksFolder)` (same 409) but its message names the folders and asks whether
+  their drive is mounted (`booksFoldersGone`), instead of asking for a books folder to be added. The book entries of the shared search queue keep running while the library is away.
 - **The incomplete folder keeps its own guard.** A staged torrent whose incomplete folder is
   missing is already held back (`guardStaging`,
   [#141](141-staged-downloads-are-copied-into-the-library-while.md)); this gate is the library's.
+- **A torrent already in the library is held by the poll.** The gate stops new torrents; one
+  already added, downloading or queued when the drive goes, would make qBittorrent create the
+  library under the empty mount point. `Placement.missingFolder` counts the library as the folder of
+  a placement without a download root of its own, away when it isn't there or isn't the library on
+  record (`libraryAway`, [#290](290-a-library-folder-that-isnt-the-library-on-record.md)), so `guardStaging` stops it and
+  `applyPlacement` doesn't start it, as for a missing download root (#154), and both start it once
+  the library is back. A finished one that qBittorrent reports with missing files gets
+  `ErrDownloadRootUnavailable` from `stopError`, not `ErrPlacedFileMissing`: the failure handler
+  then logs that it waits for its folder, not that the user deleted its files. Once the folder is
+  back, the poll starts and rechecks ([#289](289-a-stopped-torrent-is-started-before-qbittorrent.md)) the torrents it stopped itself, finished or not (a seeding one
+  is stopped before qBittorrent notices anything), and the unfinished ones it saw fail. A finished
+  one qBittorrent had already stopped is restarted by neither the poll nor the check
+  (`resumeTorrentsWaitingForStaging` restarts only torrents waiting on the incomplete folder): it
+  may be one whose file the user deleted, and a start would download that file again
+  ([#139](139-a-direct-mode-file-deleted-outside-the-app-is.md)), so it stays stopped until it is
+  started by hand, as any finished torrent that failed
+  ([#247](247-a-torrent-that-errors-after-it-finished-is-left.md))
+  (`TestQBit_AFinishedTorrentWithDeletedFilesIsNotRestartedWhenTheLibraryIsBack`). This holds for a
+  download root's finished torrents too: the check used to restart them.
+- **Out of reach is not deleted.** With the drive away every finished file reads as missing.
+  `PlacedFolderGone` (its download root isn't there, or, for a placement without one, the library is
+  away: not there or not the library on record)
+  keeps that from reading as the user's deletion: Downloads sets no `files_missing` (no "File not
+  found", no redownload offer), `RedownloadMissingFiles` skips the torrent (a download root isn't
+  behind this gate), and `releaseMovedByShoko` doesn't take it for one Shoko moved, which would
+  release it from qBittorrent with its files still on that drive
+  (`TestHandleTorrentsDoesNotFlagFilesWhoseLibraryIsAway`,
+  `TestReleaseMovedByShoko_LeavesATorrentWhoseFolderIsAway`). Organize keeps reading the files as
+  missing: it leaves the torrent alone and runs again once the drive is back.
 
 **Limits, accepted:**
 
-- This holds back new torrents only. A torrent already added into the library, downloading or
-  queued in qBittorrent when the drive goes, is not stopped by the app: `guardStaging`
-  ([#141](141-staged-downloads-are-copied-into-the-library-while.md)) holds back a torrent whose
-  incomplete folder or download root is missing, never one whose folder is the library, and
-  qBittorrent creates a missing download folder when it can write the parent. Not fixed here.
+- **A qBittorrent that can write the mount point.** Measured on 5.3.0 (2026-12-10, the live test's
+  containers): a qBittorrent whose user can write the folder above the library (a mount point it
+  owns, root in a container) recreates the library at the next write of a downloading torrent,
+  within a second, before any poll sees it gone. That folder has no marker: it is held
+  ([#290](290-a-library-folder-that-isnt-the-library-on-record.md)), so the poll stops the torrents in it and the check stops instead of reading it
+  as a swap. What the torrents wrote in that second stays in the stray folder on the system disk
+  until the drive is mounted over it (`TestQBitLiveLibraryDriveAway`, phase 3).
+- A library that is the mount point itself (it exists, empty, with the drive away) is not seen as
+  missing, as in #276.
+- A finished torrent that qBittorrent stopped because its drive went, before the poll stopped it
+  (one poll), is not restarted either: it stays stopped until started by hand.
+- A file the user deletes from a seeding torrent that qBittorrent hasn't noticed yet, just before
+  the drive goes, is downloaded again: the poll stopped a running torrent, and its start and recheck
+  once the folder is back fetch what is missing. The same was already true of a download root.
 - A refused action may have taken its first, harmless steps, as for any other failed download:
   Download lifts the episode's block, and an add with "Download now" tracks the anime first.
 - A books folder, or another download root, that is there but not writable is not checked; nor is

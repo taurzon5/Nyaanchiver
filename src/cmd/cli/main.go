@@ -108,6 +108,7 @@ func newApp() *cli.Command {
 			prioritiesCommand(),
 			logsCommand(),
 			foldersCommand(),
+			libraryCommand(),
 			reportCommand(),
 			animesCommand(),
 			booksCommand(),

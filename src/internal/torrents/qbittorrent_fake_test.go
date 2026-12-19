@@ -58,6 +58,9 @@ type fakeTorrent struct {
 	qbitTorrent
 	stopAtMeta bool
 	files      []qbitFile
+	// stopAfterCheck: a recheck came while the torrent was stopped. qBittorrent 5.3.0 stops such a
+	// torrent again once the check ends, so the next start is lost (measured 2026-12-10).
+	stopAfterCheck bool
 }
 
 func newFakeQBit(t *testing.T) *fakeQBit {
@@ -307,6 +310,10 @@ func (f *fakeQBit) handle(w http.ResponseWriter, r *http.Request) {
 	case "torrents/start":
 		for _, h := range hashes {
 			if t := f.torrents[h]; t != nil {
+				if t.stopAfterCheck {
+					t.stopAfterCheck = false
+					continue
+				}
 				t.State = "downloading"
 				if t.Progress >= 1 {
 					t.State = "stalledUP"
@@ -324,6 +331,11 @@ func (f *fakeQBit) handle(w http.ResponseWriter, r *http.Request) {
 		f.record("stop %s", strings.Join(hashes, ","))
 		f.noContent(w)
 	case "torrents/recheck":
+		for _, h := range hashes {
+			if t := f.torrents[h]; t != nil && qbitIsStopped(t.State) {
+				t.stopAfterCheck = true
+			}
+		}
 		f.record("recheck %s", strings.Join(hashes, ","))
 		f.noContent(w)
 	case "torrents/filePrio":

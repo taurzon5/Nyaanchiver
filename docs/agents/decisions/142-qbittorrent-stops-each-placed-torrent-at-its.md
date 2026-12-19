@@ -2,7 +2,7 @@
 
 **Location:** `internal/torrents/qbittorrent.go` — `QBitBackend.Add` (`StopAtMetadata`, the library
 root as `savepath`, `awaitingStart`), `applyPlacement` (`planFiles` over qBittorrent's file list,
-`renameFile`, recheck and start), `Remove` (`deleteFiles=false` for a placed torrent, then
+`renameFile`, start and recheck), `Remove` (`deleteFiles=false` for a placed torrent, then
 `RemovePlacedFiles`), `eventsLocked` (completion and failure by polling `sync/maindata`),
 `FinalizePlacement`; `internal/torrents/qbit_client.go`. Pinned by
 `TestQBit_PlacedTorrentIsRenamedBeforeItStarts`, `TestQBit_PauseWhileAwaitingRenamesStaysStopped`,
@@ -51,7 +51,7 @@ markers are checked on every `Ensure`, not only on reconnect
 ([#34](034-a-download-folder-swap-is-detected-by-a-dual.md)). A redownload waits for qBittorrent's
 recheck before a completion counts ([#140](140-redownloading-missing-files-adds-the-same-torrent.md)).
 Pinned by `TestQBit_ProgressStandsInForPieces`, `TestQBit_RemoveKeptBeforeMetadataKeepsFiles`,
-`TestQBit_LibrarySwapIsReportedOnTheNextPass`.
+`TestQBit_ReplacedLibraryIsHeldOnTheNextPass`.
 
 **What a real qBittorrent changed.** The first run against qBittorrent 5.3.0 (Web API 2.16.2,
 `TestQBitLive`, [testing.md](../testing.md#qbittorrent-live-test)) failed in four places that the
@@ -85,3 +85,7 @@ mapping `missingFiles` to a generic error; dropping `useDownloadPath=false` "bec
 off"; requiring 200 `Ok.` from a login or 200 from an add; giving the probe a hidden name.
 
 **Amendment (see [#154](154-several-download-roots-each-placement-records-its.md)):** a placed torrent is added with its own download root as save path (`Placement.RootOr`), the library for one from before; `applyPlacement` checks the save path against that root. A root the user moves must be moved in qBittorrent too: the backend only re-points the placement.
+
+**Amendment (see [#289](289-a-stopped-torrent-is-started-before-qbittorrent.md)):** a placed torrent that must be checked first (files already on
+disk, a redownload) is started, then rechecked: on qBittorrent 5.3.0 a recheck of a stopped torrent
+stops it again once the check ends, and a start sent after it is lost.

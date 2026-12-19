@@ -88,3 +88,21 @@ without its marker goes through the swap check as described. A library on record
 **missing** (an unmounted drive, a folder moved away) is no swap and clears nothing: the check stops
 before it connects, and `library_missing` goes out once from the check (`trackLibraryGone`), until
 the folder is back.
+
+**Amendment (see [#284](284-every-path-that-adds-a-torrent-into-the-library.md)):** "`stopError` reads `missingFiles` on a placement marked
+`Completed` as `ErrPlacedFileMissing`" holds while the torrent's folder is there. With its download
+root or the library gone (an unmounted drive) it is `ErrDownloadRootUnavailable`, and the torrent
+waits for its folder. The rule here still holds when the folder comes back: neither qBittorrent's
+poll nor the check restarts a finished torrent qBittorrent had already stopped, so a file the user
+deleted is not downloaded again by that road. A seeding torrent the poll stopped itself is
+started and rechecked ([#289](289-a-stopped-torrent-is-started-before-qbittorrent.md)), which fetches a file deleted just before the drive went that qBittorrent
+had not noticed yet (a limit of #284).
+The torrent's row is not flagged "File not found" either while its download folder or the library
+is away, and Redownload missing files skips it (`PlacedFolderGone`): its files are out of reach,
+not deleted.
+
+**Amendment (see [#290](290-a-library-folder-that-isnt-the-library-on-record.md)):** "goes through the swap check as described" now means it is held: a folder at the library's
+path without its marker stops the check, and its torrents stop with `ErrDownloadRootUnavailable`
+(the library counts as away, not only "gone"), until the drive is back or the user adopts the
+folder; only an adoption clears the records' paths. On adoption the finished torrents stay stopped
+with their files missing, as this entry wants, and are not restarted by the poll.

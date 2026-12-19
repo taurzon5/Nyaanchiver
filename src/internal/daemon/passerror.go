@@ -13,12 +13,16 @@ const (
 	// folder it can write to. (The "library" code of hardlink mode, a folder without hardlinks, went
 	// with that mode.)
 	PassErrLibraryUnwritable = "library_unwritable"
-	PassErrIncomplete        = "incomplete_folder" // incomplete_path is gone or not writable (decisions/141)
-	PassErrTorrent           = "torrent_backend"   // the app couldn't connect to qBittorrent
-	PassErrAnilist           = "anilist"           // AniList didn't answer
-	PassErrMAL               = "mal"               // every MyAnimeList account failed and nothing else answered
-	PassErrStorage           = "storage"           // the app's own data (episodes.json, migrations)
-	PassErrUnknown           = "unknown"
+	// PassErrLibraryNotOnRecord is a library folder that is there but isn't the library on record (its
+	// marker is gone): held until the user adopts it (decisions/290). Its own code, so the Status page
+	// can offer "Use as new library".
+	PassErrLibraryNotOnRecord = "library_not_on_record"
+	PassErrIncomplete         = "incomplete_folder" // incomplete_path is gone or not writable (decisions/141)
+	PassErrTorrent            = "torrent_backend"   // the app couldn't connect to qBittorrent
+	PassErrAnilist            = "anilist"           // AniList didn't answer
+	PassErrMAL                = "mal"               // every MyAnimeList account failed and nothing else answered
+	PassErrStorage            = "storage"           // the app's own data (episodes.json, migrations)
+	PassErrUnknown            = "unknown"
 )
 
 // Sentinels wrapped into the error at the abort site. The code travels INSIDE the error instead
@@ -26,14 +30,15 @@ const (
 // clear, and none of them needs to change. A new site that forgets to wrap falls into
 // PassErrUnknown, which has its own sentence — it degrades, it doesn't break.
 var (
-	errCauseConfig            = errors.New("configuration")
-	errCauseSetup             = errors.New("incomplete configuration")
-	errCauseLibraryUnwritable = errors.New("library not writable")
-	errCauseIncomplete        = errors.New("incomplete downloads folder")
-	errCauseTorrent           = errors.New("torrent client")
-	errCauseAnilist           = errors.New("anilist")
-	errCauseMAL               = errors.New("myanimelist")
-	errCauseStorage           = errors.New("app data")
+	errCauseConfig             = errors.New("configuration")
+	errCauseSetup              = errors.New("incomplete configuration")
+	errCauseLibraryUnwritable  = errors.New("library not writable")
+	errCauseLibraryNotOnRecord = errors.New("library not on record")
+	errCauseIncomplete         = errors.New("incomplete downloads folder")
+	errCauseTorrent            = errors.New("torrent client")
+	errCauseAnilist            = errors.New("anilist")
+	errCauseMAL                = errors.New("myanimelist")
+	errCauseStorage            = errors.New("app data")
 )
 
 // passErrorCode translates an aborted pass's error into the code the frontend understands.
@@ -45,6 +50,8 @@ func passErrorCode(err error) string {
 		return PassErrConfig
 	case errors.Is(err, errCauseSetup):
 		return PassErrSetup
+	case errors.Is(err, errCauseLibraryNotOnRecord):
+		return PassErrLibraryNotOnRecord
 	case errors.Is(err, errCauseLibraryUnwritable):
 		return PassErrLibraryUnwritable
 	case errors.Is(err, errCauseIncomplete):

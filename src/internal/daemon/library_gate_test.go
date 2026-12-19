@@ -61,6 +61,26 @@ func TestLibraryReady_IsTheChecksGate(t *testing.T) {
 			t.Fatalf("a first run must create the library: %v", err)
 		}
 	})
+	t.Run("there but not the library on record", func(t *testing.T) {
+		cfg, backend := goneLibrary(t)
+		if err := os.Mkdir(cfg.CompletedAnimePath, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		backend.LibraryHeld = true
+		err := LibraryReady(cfg, backend)
+		if !errors.Is(err, ErrLibraryUnavailable) || !errors.Is(err, torrents.ErrLibraryNotOnRecord) {
+			t.Fatalf("err = %v; want ErrLibraryUnavailable over torrents.ErrLibraryNotOnRecord (decisions/290)", err)
+		}
+		for _, want := range []string{cfg.CompletedAnimePath, "Is its drive mounted?", "Use as new library", "nyaanchiver library adopt"} {
+			if !strings.Contains(err.Error(), want) {
+				t.Errorf("message %q does not say %q", err, want)
+			}
+		}
+		backend.LibraryHeld = false
+		if err := LibraryReady(cfg, backend); err != nil {
+			t.Fatalf("the library on record: %v", err)
+		}
+	})
 	t.Run("not writable", func(t *testing.T) {
 		if os.Geteuid() == 0 {
 			t.Skip("root writes anywhere")
@@ -243,5 +263,30 @@ func TestRunQueuedSearch_LibraryGoneSinceTheLookLeavesTheEntryDue(t *testing.T) 
 	}
 	if fm.passRan() || len(backend.EnsureCalls()) != 0 {
 		t.Error("searched with the library gone")
+	}
+}
+
+// AdoptLibrary is the user's word that the held folder is the new library: it is refused for one that
+// isn't held or isn't there, and otherwise latches the swap the next check consumes (decisions/290).
+func TestAdoptLibrary(t *testing.T) {
+	cfg, backend := goneLibrary(t)
+	if err := AdoptLibrary(cfg, backend); !errors.Is(err, ErrLibraryUnavailable) || !errors.Is(err, files.ErrLibraryMissing) {
+		t.Fatalf("adopting a missing folder = %v; want the gate's missing-library refusal", err)
+	}
+	if err := os.Mkdir(cfg.CompletedAnimePath, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := AdoptLibrary(cfg, backend); !errors.Is(err, torrents.ErrLibraryNotHeld) {
+		t.Fatalf("adopting the library on record = %v; want ErrLibraryNotHeld", err)
+	}
+	backend.LibraryHeld = true
+	if err := AdoptLibrary(cfg, backend); err != nil {
+		t.Fatalf("AdoptLibrary: %v", err)
+	}
+	if len(backend.Adopted) != 1 || backend.Adopted[0] != cfg.CompletedAnimePath || !backend.ConsumeRootSwap() {
+		t.Fatalf("adopted %v, swap latched: want the library path adopted and the swap latched", backend.Adopted)
+	}
+	if err := LibraryReady(cfg, backend); err != nil {
+		t.Fatalf("the gate after the adoption: %v", err)
 	}
 }

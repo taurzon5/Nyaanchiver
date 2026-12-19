@@ -870,7 +870,7 @@ func TestHandleTorrentsFlagsADeletedLibraryFile(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	server := &Server{Torrents: backend, FileManager: &mockFileManager{}}
+	server := &Server{Torrents: backend, FileManager: &mockFileManager{configs: &files.Config{CompletedAnimePath: lib}}}
 	w := httptest.NewRecorder()
 	handleTorrents(server)(w, httptest.NewRequest(http.MethodGet, "/api/v1/torrents", nil))
 
@@ -881,6 +881,44 @@ func TestHandleTorrentsFlagsADeletedLibraryFile(t *testing.T) {
 	}
 	if !flags[gone] || flags[there] {
 		t.Fatalf("only the torrent with the deleted file is flagged, got %v", flags)
+	}
+}
+
+// With the library's drive away every finished file reads as missing, but none was deleted: no row
+// is flagged, so Downloads offers no redownload (decisions/284).
+func TestHandleTorrentsDoesNotFlagFilesWhoseLibraryIsAway(t *testing.T) {
+	lib := filepath.Join(t.TempDir(), "library")
+	backend := torrents.NewFakeBackend()
+	backend.LibraryRoot = lib
+	const h = "3333333333333333333333333333333333333333"
+	if err := backend.SetPlacement(torrents.PlacementRequest{Hash: h, SeriesDir: "Show", Kind: torrents.PlacementEpisode, Season: 1}); err != nil {
+		t.Fatal(err)
+	}
+	p, err := backend.PlaceFiles(h, []string{"ep.mkv"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(p.Files[0].Path), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p.Files[0].Path, []byte("v"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	backend.AddCompleted(h, p.SeriesDir)
+	if err := backend.FinalizePlacement(h); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(lib, lib+".unmounted"); err != nil {
+		t.Fatal(err)
+	}
+
+	server := &Server{Torrents: backend, FileManager: &mockFileManager{configs: &files.Config{CompletedAnimePath: lib}}}
+	w := httptest.NewRecorder()
+	handleTorrents(server)(w, httptest.NewRequest(http.MethodGet, "/api/v1/torrents", nil))
+	for _, item := range decodeTorrentList(t, w) {
+		if missing, _ := item["files_missing"].(bool); missing {
+			t.Fatalf("%v flagged files_missing while its library is away", item["hash"])
+		}
 	}
 }
 

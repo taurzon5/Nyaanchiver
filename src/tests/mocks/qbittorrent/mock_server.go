@@ -348,8 +348,8 @@ func (s *server) handle(w http.ResponseWriter, r *http.Request) {
 			switch {
 			case t == nil:
 			case strings.HasPrefix(t.State, "checking"):
-				// Like qBittorrent: the check goes on, and the torrent starts once it ends.
-				t.wasStopped = false
+				// Like qBittorrent 5.3.0: a start sent while a stopped torrent checks is lost, and the
+				// torrent is stopped again once the check ends (measured, decisions/289).
 			case t.Progress >= 1:
 				t.State = "stalledUP"
 			default:

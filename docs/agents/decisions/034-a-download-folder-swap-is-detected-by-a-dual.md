@@ -1,14 +1,14 @@
 # 34. A library swap is detected by a dual marker, `<library>/.aad_root` with a fallback read of `<library>/.torrents/.aad_root`
 
 **Location:** `internal/torrents/rootmarker.go` (`RootMarkerName`, `readRootID`, `writeRootID`);
-`internal/torrents/qbittorrent.go` (`checkRootMarkers`, `legacyMarkerDir`, `writeRootMarkers`,
+`internal/torrents/qbittorrent.go` (`readMarkers`, `legacyMarkerDir`, `writeRootMarkers`,
 `checkSwap`, `Ensure`, `ConsumeRootSwap`); `internal/daemon/verification.go`
 (`clearLibraryPathsAfterRootSwap`, `libraryMissingItem`). Pinned by
-`TestRootSwapIsDetectedAndReportedOnce`, `TestRootMovedAndRepointedIsNotASwap`,
-`TestRootFirstRunAdoptsExistingFolder`, `TestRootSwapSurvivesAnotherEnsure`,
+`TestRootSwapIsHeldUntilTheUserAdoptsIt`, `TestRootMovedAndRepointedIsNotASwap`,
+`TestRootFirstRunAdoptsExistingFolder`,
 `TestRootMarkerInTheOldTorrentsFolderIsNotASwap`, `TestRootMarkersNeverCreateTheLibraryFolder`,
 `TestMissingLibraryIsMarkedOnceItAppearsWithoutASwap`, `TestVanishedLibraryComesBackWithoutASwap`,
-`TestVanishedLibraryRecreatedEmptyIsASwap` (`internal/torrents/rootmarker_test.go`),
+`TestVanishedLibraryRecreatedEmptyIsHeld` (`internal/torrents/rootmarker_test.go`),
 `TestClearLibraryPathsAfterRootSwap` (`internal/daemon/orchestration_test.go`) and
 `TestClearLibraryPathsAfterRootSwap_ClearsReleased` (`internal/daemon/disable_seeding_test.go`).
 
@@ -62,7 +62,7 @@ drive, is worth knowing about before the redownloads fill the disk under it.
 rewritten in place on every connect, so a crash between the truncate and the write left an empty
 `.aad_root`, which read as a folder with no marker: a false swap, every record's paths cleared.
 `writeRootID` now writes only when the content differs, through a temp file and a rename, and
-`checkRootMarkers` reads a marker that is there but empty (`readRootMarker`'s `present`) as no swap;
+`readMarkers` reads a marker that is there but empty (`readRootMarker`'s `present`) as no swap;
 the connect then writes it whole. A missing marker is still the swap signal. Pinned by
 `TestEmptyRootMarkerIsNotASwap` and `TestRootMarkersAreWrittenOnlyWhenTheyChange`.
 
@@ -133,14 +133,14 @@ folder is no swap, and the check never creates a library on record.** A library 
 (`download_root.id` in the data folder) whose folder is missing stops the check before it connects
 (`files.CheckWritable` with `create` false, `files.ErrLibraryMissing`): it is no longer created
 under an empty mount point, and `library_missing` goes out once from the check
-(`trackLibraryGone`), not from a swap. `checkRootMarkers` reads a library folder that isn't there
+(`trackLibraryGone`), not from a swap. `readMarkers` reads a library folder that isn't there
 as no swap, with nothing to write. Before, a connect while the drive was away (at start, a download
 by hand) latched a swap that waited, the check stopping, until the first check after the drive came
 back consumed it and cleared the records of a library that came back whole. What still holds: a
 folder at the path **without** the marker is a swap, reported once. That is the user creating the
 folder or saving the Library Folder setting (`ProbeWritable` creates it), another folder taking the
 library's place, or a library that is the mount point itself, left as an empty folder. Pinned by
-`TestVanishedLibraryComesBackWithoutASwap` and `TestVanishedLibraryRecreatedEmptyIsASwap`.
+`TestVanishedLibraryComesBackWithoutASwap` and `TestVanishedLibraryRecreatedEmptyIsHeld`.
 
 **Amendment (see [#284](284-every-path-that-adds-a-torrent-into-the-library.md)): no other path
 adds a torrent into a missing library either.** The search queue's worker and the download actions (the manual
@@ -148,8 +148,10 @@ downloads, Find again, Get now, Download now, the review accept, OP/ED, Redownlo
 used to connect and add torrents while the library on record was missing, so qBittorrent created
 the folder under the empty mount point and the next check read it as this swap. They now run the
 check's gate first (`daemon.LibraryReady`) and add nothing, and so connect to nothing, while it
-refuses. A torrent already in qBittorrent when the drive goes is not held back by this, and can
-still have qBittorrent recreate its folder (a limit of #284). The latch's reason above still holds:
+refuses. A torrent already in qBittorrent when the drive goes is held by qBittorrent's poll
+(`guardStaging`, #284), and a qBittorrent that can write the library's mount point recreates the
+folder at its next write, before the poll sees it gone: that folder, without the marker, is held,
+not read as a swap ([#290](290-a-library-folder-that-isnt-the-library-on-record.md)). The latch's reason above still holds:
 with the library there, those paths still call `Ensure`, and only the check consumes the swap.
 
 **Amendment (see [#285](285-a-config-save-creates-the-library-only-when-it.md)):** "saving the
@@ -157,3 +159,13 @@ Library Folder setting (`ProbeWritable` creates it)" above is now a save that **
 a new path, or none on record. A save of any other setting with the drive away no longer creates the
 library on the system disk, so it no longer causes this swap; creating the folder by hand, or with
 the picker's New folder, still does, once.
+
+**Amendment (see [#290](290-a-library-folder-that-isnt-the-library-on-record.md)):** a swap is no longer acted on by itself. A folder at the library's
+path without the recorded marker (or with another library's) is **held**: the check's gate refuses
+it, the poll stops the torrents in it, and `Ensure` neither latches the swap nor writes the recorded
+id into it. Measured on qBittorrent 5.3.0, a qBittorrent that can write the mount point recreates
+the library within a second of the drive going, and that folder read as a swap cleared every
+record's paths. The swap is latched only by the user's word: **Use as new library** (POST
+`/library/adopt`, `library adopt --yes`), or a settings save that sets a new library path; then
+"What a swap does" above holds as written. The detection (the pair, the legacy fallback, the empty
+marker) is unchanged.

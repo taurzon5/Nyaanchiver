@@ -90,7 +90,7 @@ func TestFakeRemove_KeepsFoundFiles(t *testing.T) {
 }
 
 // A torrent adopted from disk is added from its .torrent file (no swarm needed for its file list),
-// renamed onto the files where they are, rechecked and started; the file not on disk is never
+// renamed onto the files where they are, started and rechecked (decisions/289); the file not on disk is never
 // downloaded, and the placement is complete from the start (decisions/215).
 func TestQBit_FoundTorrentIsAddedOverTheFilesOnDisk(t *testing.T) {
 	q := newQBitTest(t)
@@ -123,8 +123,8 @@ func TestQBit_FoundTorrentIsAddedOverTheFilesOnDisk(t *testing.T) {
 		"add " + meta.InfoHash + " savepath=" + elsewhere,
 		"rename " + meta.InfoHash + " Pack/Show - 01.mkv -> my rips/renamed 01.mkv",
 		"filePrio " + meta.InfoHash + " ids=1 priority=0",
-		"recheck " + meta.InfoHash,
 		"start " + meta.InfoHash,
+		"recheck " + meta.InfoHash,
 	} {
 		if !strings.Contains(calls, want) {
 			t.Errorf("calls lack %q:\n%s", want, calls)

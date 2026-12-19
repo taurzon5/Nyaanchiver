@@ -25,6 +25,7 @@ func TestDestructiveCommandsRequireYes(t *testing.T) {
 		{[]string{"recovery", "restore", "nyaanchiver-20261207-120000-manual.zip"}, "pass --yes"},
 		{[]string{"recovery", "fresh"}, "pass --yes"},
 		{[]string{"update", "install"}, "pass --yes (optional: --version)"},
+		{[]string{"library", "adopt"}, "pass --yes"},
 	}
 
 	for _, tt := range commands {

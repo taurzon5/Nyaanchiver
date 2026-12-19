@@ -4,10 +4,14 @@
 `internal/daemon/verification.go` — the `backend.Ensure(configs.CompletedAnimePath)` call inside
 the verification pass.
 
-**What it looks like:** `Ensure` is called from **two** places — once at startup and once on every
-verification pass — which reads like a redundant call that could be dropped from one side.
+**What it looks like:** `Ensure` is called once at startup and again on every verification pass,
+which reads like a redundant call that could be dropped from one side. (It is called elsewhere too,
+each time just before the backend is used: before every add (`readyToAdd`,
+[#284](284-every-path-that-adds-a-torrent-into-the-library.md)), by the books check, and by a config
+save that changes the seeding settings. Those are not what this entry is about.)
 
-**Why it's right:** The two calls serve different purposes and both are needed.
+**Why it's right:** The startup call and the pass's call serve different purposes and both are
+needed.
 
 - **Startup call:** qBittorrent seeds on its own, whatever the app does, but the app's side of
   the connection is what turns qBittorrent's state into the app's events: completions (organize,

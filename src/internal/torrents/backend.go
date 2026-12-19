@@ -94,6 +94,13 @@ type TorrentBackend interface {
 	// recorded once the library held its marker: a library folder missing then is a drive that
 	// isn't mounted or a folder moved away, which the check never creates (decisions/276).
 	LibraryOnRecord() bool
+	// LibraryForeign reports whether the folder at library is there and isn't the library on record
+	// (no marker, or another library's): held like a missing library until AdoptLibrary
+	// (decisions/290).
+	LibraryForeign(library string) bool
+	// AdoptLibrary makes the folder at library the library on record, on the user's word, and latches
+	// the swap the next check consumes (decisions/290). ErrLibraryNotHeld when it already is one.
+	AdoptLibrary(library string) error
 	// Add starts downloading/seeding a magnet and returns its info hash. Adding a magnet
 	// that is already present is not an error — it returns the existing info hash.
 	Add(magnet string) (string, error)

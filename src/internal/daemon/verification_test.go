@@ -44,7 +44,7 @@ func TestSearchAnilist_FiltersByMediaStatus(t *testing.T) {
 
 	config := &files.Config{
 		AnilistUsernames:      []string{"user1"},
-		CompletedAnimePath:    "/tmp/completed",
+		CompletedAnimePath:    testLibrary,
 		DownloadStatuses:      []string{"CURRENT"},
 		DownloadMediaStatuses: []string{"RELEASING", "FINISHED"},
 	}
@@ -79,7 +79,7 @@ func TestSearchAnilist_EmptyMediaStatusesAllowsNothing(t *testing.T) {
 
 	config := &files.Config{
 		AnilistUsernames:      []string{"user1"},
-		CompletedAnimePath:    "/tmp/completed",
+		CompletedAnimePath:    testLibrary,
 		DownloadStatuses:      []string{"CURRENT"},
 		DownloadMediaStatuses: []string{},
 	}
@@ -592,6 +592,57 @@ func TestAnimeVerification_FirstRunCreatesTheLibrary(t *testing.T) {
 	}
 }
 
+// A library folder that is there but isn't the library on record (its marker gone: replaced, or
+// recreated by qBittorrent on an unmounted drive's mount point) stops the check like a missing one,
+// with its own code and alert, and swaps nothing on its own. Once the user adopts it, the next
+// check runs and consumes the swap (decisions/290).
+func TestAnimeVerification_LibraryNotOnRecordIsHeldUntilAdopted(t *testing.T) {
+	notifications.ResetState()
+	t.Cleanup(notifications.ResetState)
+	reportPassAniList(t)
+	emptyNyaa(t)
+	hook, bodies := alertHook(t, "library_missing")
+	configs := reportPassConfig(t)
+	configs.Notifications = hook.Notifications
+	library := configs.CompletedAnimePath
+	if err := os.MkdirAll(library, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	fm := &lifecycleFM{configs: configs}
+	backend := torrents.NewFakeBackend()
+	backend.LibraryRecorded = true
+	backend.LibraryHeld = true
+	state := NewState()
+	check := func() {
+		AnimeVerification(context.Background(), fm, state, nil, backend, files.NewLibrarian(files.NewOSFileSystem()))
+	}
+
+	check()
+	if code := state.GetLastCheckErrorCode(); code != PassErrLibraryNotOnRecord {
+		t.Fatalf("pass error code = %q (%v); want %q", code, state.GetLastCheckError(), PassErrLibraryNotOnRecord)
+	}
+	if got := received(bodies); !strings.HasPrefix(got, "Library folder is gone|"+library+" is not your library") {
+		t.Errorf("library_missing = %q; want the folder named as not the library", got)
+	}
+	if calls := backend.EnsureCalls(); len(calls) != 0 || fm.passRan() {
+		t.Fatalf("the check went on with a held library: Ensure %v, pass ran %v", calls, fm.passRan())
+	}
+	if backend.RootSwapped {
+		t.Fatal("a held library was swapped on its own")
+	}
+
+	if err := AdoptLibrary(configs, backend); err != nil {
+		t.Fatalf("AdoptLibrary: %v", err)
+	}
+	check()
+	if err := state.GetLastCheckError(); err != nil {
+		t.Fatalf("the check stopped after the adoption: %v", err)
+	}
+	if !fm.passRan() || backend.RootSwapped {
+		t.Fatalf("after the adoption: pass ran %v, swap still pending %v; want the check to run and consume it", fm.passRan(), backend.RootSwapped)
+	}
+}
+
 // A library on record that is missing (its drive unmounted) stops the check before it connects,
 // reads the records or downloads: nothing is created under the mount point and nothing is cleared.
 // The user is told once, not on every check; the library back in place lets the check run with no
@@ -621,7 +672,7 @@ func TestAnimeVerification_MissingLibraryOnRecordStopsTheCheck(t *testing.T) {
 	if code := state.GetLastCheckErrorCode(); code != PassErrLibraryUnwritable {
 		t.Fatalf("pass error code = %q (%v); want %q", code, err, PassErrLibraryUnwritable)
 	}
-	for _, want := range []string{"is missing", "is its drive mounted?", "creating the folder starts a new, empty library there"} {
+	for _, want := range []string{"is missing", "is its drive mounted?", "create the folder, then use Use as new library"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("the pass error %q does not say %q", err, want)
 		}

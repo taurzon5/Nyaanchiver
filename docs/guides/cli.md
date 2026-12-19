@@ -639,6 +639,21 @@ container's), as the Config page's **Browse…** does, and says whether the daem
 Hidden folders are left out; with no path it lists `/` (the drives on Windows). `create` makes a
 folder in an existing one.
 
+## Library
+
+```bash
+nyaanchiver library adopt --yes
+```
+
+When the library folder has lost its `.aad_root` marker, the check stops, nothing downloads and the
+Status page says the folder is not your library: its drive may not be mounted (a qBittorrent that
+can write the mount point recreates the folder there), or you replaced the library. **Only if you
+replaced it on purpose**, `library adopt` makes the folder at the library's path your library, as
+**Use as new library** on the Status page does: a check starts, the episode records lose the old
+library's paths, and finished downloads that were in it show as File not found until you
+redownload them. If its drive just isn't mounted, mount it instead. Picking a new library path in
+Settings does this for you. 409 `LIBRARY_NOT_HELD` when the folder already is your library.
+
 ## Backups
 
 ```bash
@@ -793,6 +808,7 @@ These require `--yes`. Optional flags map 1:1 onto API query params (the param n
 | `recovery fresh` | |
 | `torrents delete` | `--keep-data` `--block` |
 | `update install` | `--version` (in the body; default the newest on the channel) |
+| `library adopt` | |
 
 ## Examples
 

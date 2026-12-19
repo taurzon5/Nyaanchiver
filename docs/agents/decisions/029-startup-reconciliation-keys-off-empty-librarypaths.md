@@ -46,3 +46,7 @@ after a move or the trash; a folder that is just missing is no swap,
 [#276](276-a-library-on-record-that-is-missing-stops-the.md)), `clearLibraryPathsAfterRootSwap`
 wipes the records once. That is a different event from a per-file deletion and is edge-triggered,
 so it cannot become the loop this decision guards against.
+
+**Amendment (see [#290](290-a-library-folder-that-isnt-the-library-on-record.md)):** a library folder without its marker is no longer "detected as swapped" and wiped on its
+own: it is held (the check stops, downloads are refused) until the user makes it the new library;
+only then are the records' library paths cleared, as described here.

@@ -14,6 +14,7 @@
     getAnimes,
     getConfig,
     triggerCheck,
+    adoptLibrary,
     startDaemon,
     stopDaemon,
     getTorrents,
@@ -29,6 +30,7 @@
   import { ensureWsConnected, onDaemonStatus } from "../lib/websocket/shared.js";
   import { wsConnectionState } from "../lib/stores/wsState.js";
   import Loading from "../components/Loading.svelte";
+  import ConfirmDialog from "../components/ConfirmDialog.svelte";
   import ProcurementCard from "../components/ProcurementCard.svelte";
   import ActionMenu from "../components/ui/ActionMenu.svelte";
   import Button from "../components/ui/Button.svelte";
@@ -682,6 +684,22 @@
     }
   }
 
+  // The check holds a library folder whose marker is gone (decisions/290): the user's word makes it
+  // the new library.
+  let adoptOpen = false;
+  async function handleAdoptLibrary() {
+    try {
+      actionLoading = true;
+      await adoptLibrary();
+      toast.success(m.status_adopt_library_done());
+      await loadAnimes();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : m.status_toast_check_failed());
+    } finally {
+      actionLoading = false;
+    }
+  }
+
   async function handleCheck() {
     try {
       actionLoading = true;
@@ -869,6 +887,13 @@
         class="rounded-field border border-warn-tint/32 bg-warn-tint/12 px-3.5 py-2.5 text-copy text-warn"
       >
         <p>{passErrorText}</p>
+        {#if lastCheck?.pass_error_code === "library_not_on_record"}
+          <div class="mt-2">
+            <Button variant="warn" disabled={actionLoading} on:click={() => (adoptOpen = true)}>
+              {$locale && m.status_adopt_library()}
+            </Button>
+          </div>
+        {/if}
         {#if passErrorRaw}
           <!-- Collapsed, not hidden: the raw text is the only thing pasteable into an issue, but it
                can't be the first thing the user reads. -->
@@ -1519,3 +1544,12 @@
     </section>
   {/if}
 </div>
+
+<ConfirmDialog
+  bind:open={adoptOpen}
+  title={($locale && m.status_adopt_library_title()) || ""}
+  message={($locale && m.status_adopt_library_message()) || ""}
+  confirmLabel={($locale && m.status_adopt_library()) || ""}
+  cancelLabel={($locale && m.common_cancel()) || ""}
+  on:confirm={handleAdoptLibrary}
+/>

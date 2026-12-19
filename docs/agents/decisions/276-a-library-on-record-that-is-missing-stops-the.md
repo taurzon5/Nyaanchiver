@@ -7,13 +7,13 @@ every path that adds a torrent since [#284](284-every-path-that-adds-a-torrent-i
 `internal/files/probe.go` — `CheckWritable`'s `create`, `ensureLibrary`, `ErrLibraryMissing`;
 `internal/torrents/backend.go` — `TorrentBackend.LibraryOnRecord` (`QBitBackend.LibraryOnRecord`
 in `qbittorrent.go`, `FakeBackend.LibraryRecorded`); `internal/torrents/qbittorrent.go` —
-`checkRootMarkers`' first lines; `internal/daemon/health.go` — `trackLibraryGone`,
+`readMarkers`' first lines; `internal/daemon/health.go` — `trackLibraryGone`,
 `libraryGoneItem`; `internal/notifications/state.go` — `AlertState.LibraryGone`. Pinned by
 `TestCheckWritable_NeverCreatesALibraryOnRecord`, `TestCheckWritable_CreatesTheLibraryOnTheFirstRun`
 (`internal/files/checkwritable_test.go`), `TestAnimeVerification_FirstRunCreatesTheLibrary`,
 `TestAnimeVerification_MissingLibraryOnRecordStopsTheCheck` (`internal/daemon/verification_test.go`),
 `TestTrackLibraryGone_OncePerAbsence` (`internal/daemon/health_test.go`),
-`TestVanishedLibraryComesBackWithoutASwap`, `TestVanishedLibraryRecreatedEmptyIsASwap`,
+`TestVanishedLibraryComesBackWithoutASwap`, `TestVanishedLibraryRecreatedEmptyIsHeld`,
 `TestMissingLibraryIsMarkedOnceItAppearsWithoutASwap`, `TestUnreadableRecordedIdCountsAsOnRecord`
 (`internal/torrents/rootmarker_test.go`).
 
@@ -51,7 +51,7 @@ creating the folder on 2026-12-07 (#34); the check still did.
   folder without the marker: that is the swap of #34, and the records of the old library go once.
 - **An id it can't read counts as on record.** Wrongly creating the library is the harm this
   guards against; wrongly stopping costs a check and a log line.
-- **A missing library folder is no swap.** `checkRootMarkers` returns "no swap, nothing to write"
+- **A missing library folder is no swap.** `readMarkers` returns "no swap, nothing to write"
   when the library folder isn't there. Without that, a connect while the drive is away (at start,
   which often runs before the drive mounts, or for a download by hand) latched a swap. The latch
   waited, since the check stops, and the first check after the drive came back consumed it and
@@ -92,7 +92,11 @@ files. A user action is refused with 409 `LIBRARY_UNAVAILABLE` and the gate's me
 deletes anything; the worker leaves its entries due, charged nothing, and logs once. What still
 holds: only the check sends `library_missing`; through the gate only a first run creates the
 library, and an explicit user action (a config save that sets it, the folder picker) still does. A torrent
-already in qBittorrent when the drive goes is not held back (a limit of #284).
+already in qBittorrent when the drive goes is stopped by qBittorrent's poll and started again once
+the library is back, except a finished one qBittorrent had already stopped (#284). A qBittorrent
+that can write the library's mount point recreates the library before the poll sees it gone
+(measured, #284); that folder, without the marker, is held as well
+([#290](290-a-library-folder-that-isnt-the-library-on-record.md)).
 
 **Amendment (see [#285](285-a-config-save-creates-the-library-only-when-it.md)):** the limit
 "`PUT /config` probes the library on every full save" no longer holds. A full save creates the
@@ -100,3 +104,12 @@ library only when it sets it (a new path, or no library on record); otherwise it
 as the check does, never creating it, and a missing one doesn't refuse the save, so a setting
 changed while the drive is away neither creates the library on the system disk nor fails. Saving the
 same Library Folder again is no longer a way back: creating the folder is.
+
+**Amendment (see [#290](290-a-library-folder-that-isnt-the-library-on-record.md)):** "the folder found later without its marker is the swap" no
+longer clears anything on its own: such a folder is held like a missing library (the check stops,
+downloads are refused, the poll stops its torrents) until the user makes it the new library. The way
+back for a library gone for good is creating the folder **and** confirming it (**Use as new
+library**), or setting another path in Settings.
+
+**Amendment (see [#290](290-a-library-folder-that-isnt-the-library-on-record.md)):** a library that is the mount point itself, found empty, is no longer "read as a swap": with
+no marker it is held until the user adopts it.

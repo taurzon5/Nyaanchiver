@@ -72,10 +72,10 @@ const rainMovingSuffix = ".aad-moving"
 // the backend starts it again once the folder is back (QBitBackend.guardStaging).
 var ErrIncompleteFolderUnavailable = errors.New("the incomplete downloads folder is unavailable")
 
-// ErrDownloadRootUnavailable is the stop error of a torrent whose download root (not the library) is
-// gone, an unmounted drive: the root is never created, or the torrent would fill the
+// ErrDownloadRootUnavailable is the stop error of a torrent whose download root, or the library it
+// lives in, is gone, an unmounted drive: the folder is never created, or the torrent would fill the
 // disk its mount point sits on. The torrent waits for it, as for the incomplete folder
-// (decisions/154).
+// (decisions/154, decisions/284).
 var ErrDownloadRootUnavailable = errors.New("the download folder is unavailable")
 
 // ErrFilesNotPlanned is what choosing a torrent's files returns before the torrent's file map
@@ -547,10 +547,16 @@ func (s *placementStore) setRoot(hash, root string) error {
 }
 
 // missingFolder is the folder this placement writes into that isn't there, "" when none: its
-// download root (decisions/154), or, while it stages, its incomplete folder (decisions/141). A
-// backend never starts a torrent into one, as it would be created on the disk under its mount point.
-func (p Placement) missingFolder() string {
-	if p.RootPath != "" && !isDir(p.RootPath) {
+// download root, the library for a placement without one (decisions/154, decisions/284), or, while
+// it stages, its incomplete folder (decisions/141). A backend never starts a torrent into one, as it
+// would be created on the disk under its mount point. library is the library's path, "" before the
+// backend knows it; libraryAway says it is not there or not the library on record (decisions/290).
+func (p Placement) missingFolder(library string, libraryAway bool) string {
+	if p.RootPath == "" {
+		if library != "" && libraryAway {
+			return library
+		}
+	} else if !isDir(p.RootPath) {
 		return p.RootPath
 	}
 	if p.IncompleteRoot != "" && !p.Completed && !isDir(p.IncompleteRoot) {

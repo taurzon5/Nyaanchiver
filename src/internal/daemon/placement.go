@@ -128,7 +128,7 @@ func standaloneTarget(configs *files.Config, mediaID int) (torrentTarget, error)
 	ml, err := anilist.GetMediaByID(mediaID, anilist.PriorityCritical)
 	if ml == nil {
 		if err == nil {
-			err = fmt.Errorf("anime %d does not exist on AniList", mediaID)
+			err = notOnAniList(mediaID)
 		}
 		return torrentTarget{}, fmt.Errorf("cannot place the torrent without the anime's details: %w", err)
 	}
@@ -403,18 +403,16 @@ func pruneOrphanPlacements(backend torrents.TorrentBackend, saved []files.Episod
 // resumeTorrentsWaitingForStaging starts again the FINISHED torrents that stopped because their
 // incomplete folder was gone (decisions/141), once it is back. Unfinished ones need nothing: the
 // backend restarts those itself once the folder is back (QBitBackend.guardStaging, decisions/145).
+// A finished torrent waiting on its download root or the library is not restarted here: once the
+// folder is back it may be one whose file the user deleted, and a start would download that file
+// again (decisions/139, decisions/284).
 func resumeTorrentsWaitingForStaging(backend torrents.TorrentBackend) {
 	for _, t := range backend.List() {
-		if !t.Completed || t.Status != torrents.StatusStopped {
-			continue
-		}
-		staging := errors.Is(t.StopError, torrents.ErrIncompleteFolderUnavailable)
-		root := errors.Is(t.StopError, torrents.ErrDownloadRootUnavailable)
-		if !staging && !root {
+		if !t.Completed || t.Status != torrents.StatusStopped || !errors.Is(t.StopError, torrents.ErrIncompleteFolderUnavailable) {
 			continue
 		}
 		p, ok := backend.Placement(t.Hash)
-		if !ok || (staging && (p.IncompleteRoot == "" || !dirExists(p.IncompleteRoot))) || (root && (p.RootPath == "" || !dirExists(p.RootPath))) {
+		if !ok || p.IncompleteRoot == "" || !dirExists(p.IncompleteRoot) {
 			continue
 		}
 		if err := backend.Resume(t.Hash); err != nil {
@@ -591,6 +589,18 @@ func isInfoHash(name string) bool {
 // statFile is os.Stat, swappable in tests.
 var statFile = os.Stat
 
+// PlacedFolderGone reports whether the folder a placement lives in is out of reach: its download
+// root isn't there, or, for one without a root, the library is away (LibraryAway: not there, or not
+// the library on record). A drive that is away, an unmounted share (decisions/154, decisions/284,
+// decisions/290). Its files are then out of reach, not deleted: the "File not found" flag, the
+// redownload of missing files and Shoko's release read nothing into them until the folder is back.
+func PlacedFolderGone(p torrents.Placement, libraryAway bool) bool {
+	if p.RootPath == "" {
+		return libraryAway
+	}
+	return !dirExists(p.RootPath)
+}
+
 // PlacedFilesMissing reports whether a finished placement is missing any of its files — video,
 // subtitle, anything: the files qBittorrent reports missing (decisions/139).
 // The torrents list flags its torrent with it, and the failure handler and organize leave such a
@@ -644,11 +654,14 @@ func RedownloadMissingFiles(configs *files.Config, backend torrents.TorrentBacke
 	for _, h := range only {
 		wanted[strings.ToLower(h)] = true
 	}
+	away := LibraryAway(configs, backend)
 	for _, p := range backend.Placements() {
 		if len(wanted) > 0 && !wanted[p.Hash] {
 			continue
 		}
-		if _, inSession := backend.Get(p.Hash); !inSession || !PlacedFilesMissing(p) {
+		// A download root whose drive is away isn't the library the gate looked at: its files read as
+		// missing too, and are not (decisions/284).
+		if _, inSession := backend.Get(p.Hash); !inSession || PlacedFolderGone(p, away) || !PlacedFilesMissing(p) {
 			continue
 		}
 		missing := missingBytes(backend, p)

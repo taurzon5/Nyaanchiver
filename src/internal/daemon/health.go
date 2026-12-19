@@ -110,7 +110,7 @@ func checkRecoveredItem(since, now time.Time) notifications.Episode {
 // library on record that is missing: library_missing goes out on the first such check, and a check
 // that finds the library again re-arms it. The check stops on it every pass, so firing on the
 // condition would repeat it each check_interval (decisions/276, decisions/127).
-func trackLibraryGone(cfg *files.Config, gone bool) {
+func trackLibraryGone(cfg *files.Config, gone, notOnRecord bool) {
 	announce := false
 	notifications.UpdateState(func(s *notifications.AlertState) bool {
 		if s.LibraryGone == gone {
@@ -121,12 +121,17 @@ func trackLibraryGone(cfg *files.Config, gone bool) {
 		return true
 	})
 	if announce {
-		notifications.Notify(cfg, notifications.LibraryMissing, libraryGoneItem(cfg.CompletedAnimePath))
+		notifications.Notify(cfg, notifications.LibraryMissing, libraryGoneItem(cfg.CompletedAnimePath, notOnRecord))
 	}
 }
 
-func libraryGoneItem(completedPath string) notifications.Episode {
-	return notifications.Episode{Text: fmt.Sprintf("%s is missing: is its drive mounted? Checks and anime downloads stop until it is back. Creating the folder starts a new, empty library there.", completedPath)}
+// libraryGoneItem is the library_missing alert: a library on record that is missing, or a folder at
+// its path that isn't it (notOnRecord, decisions/290).
+func libraryGoneItem(completedPath string, notOnRecord bool) notifications.Episode {
+	if notOnRecord {
+		return notifications.Episode{Text: fmt.Sprintf("%s is not your library: its marker is gone. Is its drive mounted? (qBittorrent may have recreated the folder on the empty mount point.) Checks and anime downloads stop until the library is back. If you replaced it on purpose, use Use as new library on the Status page.", completedPath)}
+	}
+	return notifications.Episode{Text: fmt.Sprintf("%s is missing: is its drive mounted? Checks and anime downloads stop until it is back. For a new, empty library there, create the folder, then use Use as new library on the Status page.", completedPath)}
 }
 
 // passErrorSentence is the cause in plain English — the same thing the frontend's passError.ts says
@@ -137,6 +142,8 @@ func passErrorSentence(code string) string {
 		return "AniList is not responding."
 	case PassErrMAL:
 		return "MyAnimeList is not responding, or the list is private or empty."
+	case PassErrLibraryNotOnRecord:
+		return "the folder at the library's path is not your library: its marker is gone. Check that its drive is mounted; if you replaced the library on purpose, use Use as new library on the Status page."
 	case PassErrLibraryUnwritable:
 		// Missing (a library on record whose drive isn't mounted, decisions/276) or not writable: the
 		// check stops on both with this code.

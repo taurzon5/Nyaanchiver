@@ -155,3 +155,14 @@ the placement's root path hold as written, per kind.
 own folder, wherever the user scanned, with no `RootName`: `followMovedRoots` never re-points it.
 When that folder is the library itself the root stays implicit (`RootPath` empty), like every
 library placement.
+
+**Amendment (see [#284](284-every-path-that-adds-a-torrent-into-the-library.md) and
+[#285](285-a-config-save-creates-the-library-only-when-it.md)):** the poll's hold covers the library
+too: `Placement.missingFolder(library, libraryAway)` and `stopError` read the folder of a placement
+without a root of its own as the library, away when it isn't there or isn't the library on record
+([#290](290-a-library-folder-that-isnt-the-library-on-record.md)), so a torrent in a library whose drive went away waits like one in a missing root. "Started again once the folder is back" now holds for the torrents
+the poll stopped and the unfinished ones it saw fail; a finished one qBittorrent had already
+stopped stays stopped, as it may be one whose file the user deleted
+([#139](139-a-direct-mode-file-deleted-outside-the-app-is.md)). And "validation requires it" now
+holds for a root the save adds or moves: a row left at a path on record may be missing, and the
+save neither creates nor refuses it.

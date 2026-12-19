@@ -54,8 +54,9 @@ answers in both the pre-5.0 format (200 `Ok.`) and the 5.x one (empty 204, 401, 
 torrent (`addBreak`) or without taking it (`addDrop`), or refuse one (`addRefuse`); a test that lets `Add`'s wait run out shortens it
 with `shortListWait`
 ([decisions/272](decisions/272-a-torrent-qbittorrent-took-is-added-even-when-it.md)). What only a real qBittorrent proves (the Host header check, its real answers,
-whether a placed torrent lands renamed in the library) `TestQBitLive` checks against two
-throwaway containers, under the same kind of gate as the live AniList and Nyaa tests:
+whether a placed torrent lands renamed in the library, what it does when the library's drive goes)
+`TestQBitLive` and `TestQBitLiveLibraryDriveAway` check against two throwaway containers, under the
+same kind of gate as the live AniList and Nyaa tests (`-run TestQBitLive` runs both):
 
 ```bash
 bash scripts/qbittorrent-live.sh up      # seeder + downloader, writes runtime/qbt-test/env.sh
@@ -89,6 +90,22 @@ bash scripts/qbittorrent-live.sh down    # removes the containers, the network a
   a second path-map entry. The test checks qBittorrent holds it as the torrent's download path
   after the add, and that after the move the file is in `Season 01/` and the download path is
   cleared.
+- **The library's drive going away ([decisions/284](decisions/284-every-path-that-adds-a-torrent-into-the-library.md)):**
+  `TestQBitLiveLibraryDriveAway` keeps its library at `runtime/qbt-test/drive/library`, under a
+  folder the downloader mounts whole (`/drive`, the mount point), so moving the library away moves
+  it inside qBittorrent too. `drive/` is read-only while the test runs, as a mount point owned by
+  root is to qBittorrent's user: one qBittorrent can write gets the library recreated at its next
+  write, before any poll sees it gone (measured 2026-12-10). A seeding torrent must stop, leave the
+  library unrecreated, and seed again with the same bytes once it is back; a torrent half
+  downloaded (slowed with a per-torrent limit to be caught) must be held and running again. These
+  two containers don't always find each other again after a torrent restarts (no tracker), so the
+  test doesn't wait for the second one to complete. Phase 3 opens `drive/` to qBittorrent while the
+  episode receives data: qBittorrent recreates the library, which must read as not the library on
+  record and keep the torrent stopped ([decisions/290](decisions/290-a-library-folder-that-isnt-the-library-on-record.md));
+  with no data arriving it is skipped, with a log line.
+- **Start before recheck ([decisions/289](decisions/289-a-stopped-torrent-is-started-before-qbittorrent.md)):**
+  this is the test that showed a stopped torrent rechecked, then started, stays stopped on 5.3.0.
+  The fake now does the same (`fakeTorrent.stopAfterCheck`).
 - **What only the fake covers:** the API key, redownload and recheck, Kept, the library swap,
   pause and priority, a moved or unmounted incomplete folder, and the pre-5.0 answers.
 
@@ -412,8 +429,8 @@ testdata/golden` is the review.
 
 ## The Book Name Golden Set
 
-`src/internal/nyaa/testdata/book-names.json` holds 300 real names from Nyaa's Literature
-categories, read on 2026-12-04 for the books spec, each with what `ParseBookRelease` must read from
+`src/internal/nyaa/testdata/book-names.json` holds 302 real names from Nyaa's Literature
+categories, 300 read on 2026-12-04 for the books spec and two on 2026-12-19, each with what `ParseBookRelease` must read from
 it. It is one entry per line, so `git diff` names the entries that moved. A `note` says why an
 entry reads what it reads when the reading isn't the obvious one. Most notes check the name
 against its file list.
@@ -444,6 +461,15 @@ A leaked goroutine keeps running `AnimeVerification` for the rest of the package
 Pass `daemon.LoopControl.Done` read **before** any `UpdateInterval` call: the field is a snapshot taken at construction, and `UpdateInterval` starts a fresh goroutine with a fresh channel while the field still points at the original.
 
 Any test that lets `AnimeVerification` run to completion must also stub AniList — `t.Cleanup(anilist.MockAniListDo(...))`, registered **before** the goroutine's own cleanup so it is undone last — and point `CompletedAnimePath` at `t.TempDir()` (the download path is derived from it). Otherwise the pass hits the live API and creates the configured folders on the developer's real disk.
+
+## Tests Never Write Outside Their Temp Folders
+
+A test's folders come from `t.TempDir()`, never a fixed path: no `/tmp/completed`, no `~/Animes`.
+The `api` and `daemon` packages have a `TestMain` (`testmain_test.go`) that points `HOME` (and
+`USERPROFILE`) at a scratch folder removed when the package ends: `files.DefaultConfig` puts the
+library at `~/Animes`, and a test that reaches the library gate or a config save would create it in
+the developer's real home (it happened once, 2026-12-10). Helpers with no `*testing.T` use the
+package's `testLibrary`, a path under that scratch folder.
 
 ## Seeing the Real App
 

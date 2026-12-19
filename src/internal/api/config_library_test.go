@@ -99,3 +99,102 @@ func TestUpdateConfig_CreatesTheLibraryOnlyWhenSettingIt(t *testing.T) {
 		}
 	})
 }
+
+// A download folder or the incomplete folder on record that the save leaves at its path may be
+// missing, its drive away: the save goes through and creates neither. A new or moved one must still
+// exist, and the incomplete folder's place outside the folders is still checked (decisions/285).
+func TestUpdateConfig_AKeptFolderMayBeMissing(t *testing.T) {
+	put := func(t *testing.T, previous, sent *files.Config) *httptest.ResponseRecorder {
+		t.Helper()
+		backend := torrents.NewFakeBackend()
+		backend.LibraryRecorded = true
+		server := &Server{State: daemon.NewState(), FileManager: &mockFileManager{configs: previous}, Torrents: backend}
+		body, _ := json.Marshal(sent)
+		w := httptest.NewRecorder()
+		handleUpdateConfig(server)(w, httptest.NewRequest(http.MethodPut, "/api/v1/config", bytes.NewReader(body)))
+		return w
+	}
+	config := func(library string, roots []files.DownloadRoot, incomplete string) *files.Config {
+		return &files.Config{CompletedAnimePath: library, CheckInterval: 10, MaxEpisodesPerAnime: 12, EpisodeRetryLimit: 3,
+			DownloadRoots: roots, IncompletePath: incomplete}
+	}
+
+	t.Run("a download folder left at its path", func(t *testing.T) {
+		library, usb := t.TempDir(), filepath.Join(t.TempDir(), "usb")
+		roots := []files.DownloadRoot{{Name: "library", Path: library}, {Name: "usb", Path: usb}}
+		sent := config(library, roots, "")
+		sent.CheckInterval = 20
+		if w := put(t, config(library, roots, ""), sent); w.Code != http.StatusOK {
+			t.Fatalf("want 200 (an unrelated setting saves with the drive away), got %d: %s", w.Code, w.Body.String())
+		}
+		if _, err := os.Stat(usb); !os.IsNotExist(err) {
+			t.Fatalf("the save created the missing download folder: %v", err)
+		}
+	})
+	t.Run("a new download folder must exist", func(t *testing.T) {
+		library, usb := t.TempDir(), filepath.Join(t.TempDir(), "usb")
+		previous := config(library, []files.DownloadRoot{{Name: "library", Path: library}}, "")
+		sent := config(library, []files.DownloadRoot{{Name: "library", Path: library}, {Name: "usb", Path: usb}}, "")
+		if w := put(t, previous, sent); w.Code != http.StatusBadRequest {
+			t.Fatalf("want 400 for a new download folder that isn't there, got %d: %s", w.Code, w.Body.String())
+		}
+	})
+	t.Run("the incomplete folder left at its path", func(t *testing.T) {
+		library, incomplete := t.TempDir(), filepath.Join(t.TempDir(), "incomplete")
+		sent := config(library, nil, incomplete)
+		sent.CheckInterval = 20
+		if w := put(t, config(library, nil, incomplete), sent); w.Code != http.StatusOK {
+			t.Fatalf("want 200 (an unrelated setting saves with the drive away), got %d: %s", w.Code, w.Body.String())
+		}
+		if _, err := os.Stat(incomplete); !os.IsNotExist(err) {
+			t.Fatalf("the save created the missing incomplete folder: %v", err)
+		}
+	})
+	t.Run("a new incomplete folder must exist", func(t *testing.T) {
+		library := t.TempDir()
+		sent := config(library, nil, filepath.Join(t.TempDir(), "incomplete"))
+		if w := put(t, config(library, nil, ""), sent); w.Code != http.StatusBadRequest {
+			t.Fatalf("want 400 for a new incomplete folder that isn't there, got %d: %s", w.Code, w.Body.String())
+		}
+	})
+	t.Run("a missing incomplete folder inside the library is still refused", func(t *testing.T) {
+		library := t.TempDir()
+		incomplete := filepath.Join(library, "incomplete")
+		if w := put(t, config(library, nil, incomplete), config(library, nil, incomplete)); w.Code != http.StatusBadRequest {
+			t.Fatalf("want 400 for an incomplete folder inside the library, got %d: %s", w.Code, w.Body.String())
+		}
+	})
+}
+
+// A settings save that sets a new library path is the user picking that folder: one that isn't the
+// library on record is adopted there, so the path just chosen isn't held as not theirs. One that
+// leaves the path as it is adopts nothing (decisions/290).
+func TestUpdateConfig_ANewLibraryPathIsAdopted(t *testing.T) {
+	save := func(t *testing.T, previous, sent string) *torrents.FakeBackend {
+		t.Helper()
+		backend := torrents.NewFakeBackend()
+		backend.LibraryRecorded = true
+		backend.LibraryHeld = true
+		server := &Server{State: daemon.NewState(), FileManager: &mockFileManager{configs: &files.Config{CompletedAnimePath: previous,
+			CheckInterval: 10, MaxEpisodesPerAnime: 12, EpisodeRetryLimit: 3}}, Torrents: backend}
+		body, _ := json.Marshal(files.Config{CompletedAnimePath: sent, CheckInterval: 20, MaxEpisodesPerAnime: 12, EpisodeRetryLimit: 3})
+		w := httptest.NewRecorder()
+		handleUpdateConfig(server)(w, httptest.NewRequest(http.MethodPut, "/api/v1/config", bytes.NewReader(body)))
+		if w.Code != http.StatusOK {
+			t.Fatalf("save = %d: %s", w.Code, w.Body.String())
+		}
+		return backend
+	}
+	t.Run("new path", func(t *testing.T) {
+		library := t.TempDir()
+		if b := save(t, t.TempDir(), library); len(b.Adopted) != 1 || b.Adopted[0] != library || !b.RootSwapped {
+			t.Fatalf("adopted %v, swap %v; want the new path adopted", b.Adopted, b.RootSwapped)
+		}
+	})
+	t.Run("same path", func(t *testing.T) {
+		library := t.TempDir()
+		if b := save(t, library, library); len(b.Adopted) != 0 {
+			t.Fatalf("adopted %v on a save that leaves the path as it is", b.Adopted)
+		}
+	})
+}

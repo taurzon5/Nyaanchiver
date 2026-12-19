@@ -489,8 +489,8 @@ func TestQBit_RedownloadRechecksAndStarts(t *testing.T) {
 	got := q.fake.callLog()[before:]
 	want := []string{
 		"rename " + qbHashA + " Show/Pack/02.mkv -> Show/Pack/02.mkv.part",
-		"recheck " + qbHashA,
 		"start " + qbHashA,
+		"recheck " + qbHashA,
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("redownload calls = %v, want %v (the whole file keeps its name)", got, want)
@@ -681,8 +681,9 @@ func TestQBit_RemoveKeptBeforeMetadataKeepsFiles(t *testing.T) {
 	}
 }
 
-// A library replaced while the app runs is reported on the next pass, once (decisions/034).
-func TestQBit_LibrarySwapIsReportedOnTheNextPass(t *testing.T) {
+// A library replaced while the app runs is held on the next pass, never swapped on its own: the
+// pass's Ensure reads it as foreign without marking it (decisions/034, decisions/290).
+func TestQBit_ReplacedLibraryIsHeldOnTheNextPass(t *testing.T) {
 	q := newQBitTest(t)
 	if q.backend.ConsumeRootSwap() {
 		t.Fatal("swap reported on the first connect")
@@ -693,14 +694,109 @@ func TestQBit_LibrarySwapIsReportedOnTheNextPass(t *testing.T) {
 	if _, err := q.backend.Ensure(q.savePath); err != nil {
 		t.Fatal(err)
 	}
-	if !q.backend.ConsumeRootSwap() {
-		t.Fatal("the replaced library was not reported while connected")
+	if q.backend.ConsumeRootSwap() {
+		t.Fatal("the replaced library was swapped on its own")
 	}
-	if _, err := q.backend.Ensure(q.savePath); err != nil {
+	if !q.backend.LibraryForeign(q.savePath) {
+		t.Fatal("the replaced library must read as foreign while connected")
+	}
+	if pathExists(filepath.Join(q.savePath, RootMarkerName)) {
+		t.Fatal("the pass marked the replaced library: it would take it as the library on record")
+	}
+}
+
+// Adopting a held library leaves the finished torrents the poll stopped stopped: their files were in
+// the old library, and restarting them would download them all again into the new one, which only
+// Redownload missing files may do. An unfinished one goes on downloading (decisions/034,
+// decisions/139, decisions/290).
+func TestQBit_AdoptingAHeldLibraryLeavesItsFinishedTorrentsStopped(t *testing.T) {
+	q := newQBitTest(t)
+	b := q.backend
+	for _, h := range []string{qbHashA, qbHashB} {
+		if err := b.SetPlacement(PlacementRequest{Hash: h, SeriesDir: "Show " + h[:1], Kind: PlacementEpisode, Season: 1}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := b.Add(qbMagnet(h)); err != nil {
+			t.Fatal(err)
+		}
+		q.fake.deliverMetadata(h, qbitFile{Index: 0, Name: h[:1] + ".mkv", Size: 4})
+	}
+	b.poll()
+	q.fake.finish(qbHashA) // A finished and seeds; B still downloads
+	b.poll()
+	if err := b.FinalizePlacement(qbHashA); err != nil {
 		t.Fatal(err)
 	}
-	if q.backend.ConsumeRootSwap() {
-		t.Fatal("the same swap was reported twice")
+	q.fake.setState(qbHashA, "stalledUP")
+
+	// The library is replaced: a folder without the marker. The poll stops both.
+	if err := os.Rename(q.root, q.root+".old"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(q.root, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	b.poll()
+	for _, h := range []string{qbHashA, qbHashB} {
+		if st := q.fake.torrent(h).State; !qbitIsStopped(st) {
+			t.Fatalf("%s state with the library held = %s, want stopped", h[:1], st)
+		}
+	}
+
+	if err := b.AdoptLibrary(q.root); err != nil {
+		t.Fatalf("AdoptLibrary: %v", err)
+	}
+	n := len(q.fake.callLog())
+	b.poll()
+	got := strings.Join(q.callsSince(n), "\n")
+	if strings.Contains(got, qbHashA) {
+		t.Fatalf("calls after the adoption = %q; the finished torrent must stay stopped", got)
+	}
+	if !strings.Contains(got, "start "+qbHashB) {
+		t.Fatalf("calls after the adoption = %q; the unfinished torrent must go on downloading", got)
+	}
+}
+
+// A torrent in a library folder that lost its marker (qBittorrent recreated it on an unmounted
+// drive's mount point) is held as in a missing library: the poll stops it, and starts it again
+// once the library on record is back (decisions/290).
+func TestQBit_TorrentInAForeignLibraryIsHeld(t *testing.T) {
+	q := newQBitTest(t)
+	b := q.backend
+	if err := b.SetPlacement(PlacementRequest{Hash: qbHashA, SeriesDir: "Show", Kind: PlacementEpisode, Season: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Add(qbMagnet(qbHashA)); err != nil {
+		t.Fatal(err)
+	}
+	q.fake.deliverMetadata(qbHashA, qbitFile{Index: 0, Name: "a.mkv", Size: 4})
+	b.poll()
+
+	// The drive goes, and qBittorrent recreates the folder: there, but without the marker.
+	hidden := q.root + ".unmounted"
+	if err := os.Rename(q.root, hidden); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(q.root, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	n := len(q.fake.callLog())
+	b.poll()
+	if got := q.callsSince(n); !reflect.DeepEqual(got, []string{"stop " + qbHashA}) {
+		t.Fatalf("calls with a foreign library = %v, want the download stopped", got)
+	}
+
+	// The drive is back over the stray folder.
+	if err := os.Remove(q.root); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(hidden, q.root); err != nil {
+		t.Fatal(err)
+	}
+	n = len(q.fake.callLog())
+	b.poll()
+	if got := q.callsSince(n); !reflect.DeepEqual(got, []string{"start " + qbHashA, "recheck " + qbHashA}) {
+		t.Fatalf("calls once the library is back = %v, want a start, then a recheck", got)
 	}
 }
 
@@ -1141,11 +1237,45 @@ func TestQBit_MovedIncompleteFolderIsFollowed(t *testing.T) {
 	}
 }
 
+// A staged torrent the poll stopped while its incomplete folder was gone, then followed to the
+// folder's new place, is not rechecked by the move: the poll starts and rechecks it on its next
+// look, and a recheck from the move would come first and swallow that start (decisions/289).
+func TestQBit_MovedIncompleteFolderOfAStoppedTorrentRestartsIt(t *testing.T) {
+	q := newQBitTest(t)
+	b := q.backend
+	staging := q.stagedPlacement(t, qbHashA)
+	if _, err := b.Add(qbMagnet(qbHashA)); err != nil {
+		t.Fatal(err)
+	}
+	q.fake.deliverMetadata(qbHashA, qbitFile{Index: 0, Name: "a.mkv", Size: 4})
+	b.poll()
+	if err := os.Rename(staging, staging+".gone"); err != nil {
+		t.Fatal(err)
+	}
+	b.poll() // stops it: its folder is gone
+	moved := t.TempDir()
+	n := len(q.fake.callLog())
+	if err := b.MovePlacementStaging(qbHashA, moved); err != nil {
+		t.Fatal(err)
+	}
+	if got := q.callsSince(n); !reflect.DeepEqual(got, []string{"setDownloadPath " + qbHashA + " " + filepath.Join(moved, qbHashA)}) {
+		t.Fatalf("calls of the move = %v, want only the new download path", got)
+	}
+	n = len(q.fake.callLog())
+	b.poll()
+	if got := q.callsSince(n); !reflect.DeepEqual(got, []string{"start " + qbHashA, "recheck " + qbHashA}) {
+		t.Fatalf("calls of the next poll = %v, want a start, then a recheck", got)
+	}
+	if st := q.fake.torrent(qbHashA).State; qbitIsStopped(st) {
+		t.Fatalf("state after the next poll = %s, want it running", st)
+	}
+}
+
 // A staged torrent never runs while its incomplete folder is gone (a drive unmounted): qBittorrent
 // would create the folder on the system disk (measured). A running one is stopped, one whose
 // metadata arrives then is renamed but not started, one qBittorrent fails reports
 // ErrIncompleteFolderUnavailable (the daemon waits instead of dropping it), and one the user had
-// stopped stays stopped. Once the folder is back, the others are rechecked and started
+// stopped stays stopped. Once the folder is back, the others are started and rechecked
 // (decisions/141, decisions/145).
 func TestQBit_StagedTorrentWaitsForItsFolderAndRestarts(t *testing.T) {
 	q := newQBitTest(t)
@@ -1197,7 +1327,7 @@ func TestQBit_StagedTorrentWaitsForItsFolderAndRestarts(t *testing.T) {
 	}
 	n = len(q.fake.callLog())
 	b.poll()
-	want := []string{"recheck " + qbHashA, "start " + qbHashA, "recheck " + qbHashB, "start " + qbHashB}
+	want := []string{"start " + qbHashA, "recheck " + qbHashA, "start " + qbHashB, "recheck " + qbHashB}
 	if got := q.callsSince(n); !reflect.DeepEqual(got, want) {
 		t.Fatalf("calls once the folder is back = %v, want %v (C, paused by the user, stays stopped)", got, want)
 	}
@@ -1247,8 +1377,8 @@ func TestQBit_SkipPlacedFilesSetsPriorityZero(t *testing.T) {
 
 // A torrent in a download root whose drive is gone never runs there: qBittorrent would create the
 // folder on the system disk. A running one is stopped, one qBittorrent fails reports
-// ErrDownloadRootUnavailable (the daemon waits), and once the folder is back it is rechecked and
-// started (decisions/154).
+// ErrDownloadRootUnavailable (the daemon waits), and once the folder is back it is started and
+// rechecked (decisions/154, decisions/289).
 func TestQBit_TorrentWaitsForItsDownloadRootAndRestarts(t *testing.T) {
 	q := newQBitTest(t)
 	b := q.backend
@@ -1293,8 +1423,97 @@ func TestQBit_TorrentWaitsForItsDownloadRootAndRestarts(t *testing.T) {
 	}
 	n = len(q.fake.callLog())
 	b.poll()
-	if got := q.callsSince(n); !reflect.DeepEqual(got, []string{"recheck " + qbHashA, "start " + qbHashA}) {
-		t.Fatalf("calls once the root is back = %v, want a recheck and a start", got)
+	if got := q.callsSince(n); !reflect.DeepEqual(got, []string{"start " + qbHashA, "recheck " + qbHashA}) {
+		t.Fatalf("calls once the root is back = %v, want a start, then a recheck", got)
+	}
+}
+
+// A torrent in the library whose drive goes away is held the same way: qBittorrent would create the
+// library on the system disk under the empty mount point, and the next check would read it as a
+// swap. A running one is stopped, a finished one whose files read as missing reports
+// ErrDownloadRootUnavailable (it waits) instead of ErrPlacedFileMissing (deleted by the user), and
+// once the library is back it is started and rechecked (decisions/284, decisions/289).
+func TestQBit_TorrentInTheLibraryWaitsForItAndRestarts(t *testing.T) {
+	q := newQBitTest(t)
+	b := q.backend
+	var failures []error
+	b.SetCallbacks(nil, func(_ string, err error) { failures = append(failures, err) })
+	if err := b.SetPlacement(PlacementRequest{Hash: qbHashA, SeriesDir: "Show", Kind: PlacementEpisode, Season: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Add(qbMagnet(qbHashA)); err != nil {
+		t.Fatal(err)
+	}
+	q.fake.deliverMetadata(qbHashA, qbitFile{Index: 0, Name: "a.mkv", Size: 4})
+	b.poll()
+
+	hidden := q.root + ".unmounted"
+	if err := os.Rename(q.root, hidden); err != nil {
+		t.Fatal(err)
+	}
+	n := len(q.fake.callLog())
+	b.poll()
+	if got := q.callsSince(n); !reflect.DeepEqual(got, []string{"stop " + qbHashA}) {
+		t.Fatalf("calls with the library gone = %v, want the download stopped", got)
+	}
+	q.fake.setState(qbHashA, "missingFiles")
+	b.poll()
+	if len(failures) != 1 || !errors.Is(failures[0], ErrDownloadRootUnavailable) {
+		t.Fatalf("failures = %v, want ErrDownloadRootUnavailable, not files deleted", failures)
+	}
+	if _, err := os.Stat(q.root); !os.IsNotExist(err) {
+		t.Fatal("the missing library must not be created")
+	}
+
+	if err := os.Rename(hidden, q.root); err != nil {
+		t.Fatal(err)
+	}
+	q.fake.setState(qbHashA, "stoppedDL")
+	n = len(q.fake.callLog())
+	b.poll()
+	if got := q.callsSince(n); !reflect.DeepEqual(got, []string{"start " + qbHashA, "recheck " + qbHashA}) {
+		t.Fatalf("calls once the library is back = %v, want a start, then a recheck", got)
+	}
+	// Started before the recheck: qBittorrent would stop it again after the check otherwise.
+	if st := q.fake.torrent(qbHashA).State; qbitIsStopped(st) {
+		t.Fatalf("state once the library is back = %s, want it running", st)
+	}
+}
+
+// A finished torrent qBittorrent had already stopped with missing files (the user deleted an
+// episode) is not restarted when the library comes back from a drive that went away: the recheck
+// and start would download the deleted file again (decisions/139).
+func TestQBit_AFinishedTorrentWithDeletedFilesIsNotRestartedWhenTheLibraryIsBack(t *testing.T) {
+	q := newQBitTest(t)
+	b := q.backend
+	b.SetCallbacks(nil, func(string, error) {})
+	_ = b.SetPlacement(PlacementRequest{Hash: qbHashA, SeriesDir: "Frieren", Kind: PlacementEpisode, Season: 1})
+	_, _ = b.Add(qbMagnet(qbHashA))
+	q.fake.deliverMetadata(qbHashA, qbitFile{Index: 0, Name: "ep.mkv", Size: 4})
+	b.poll()
+	q.fake.finish(qbHashA)
+	b.poll()
+	if err := b.FinalizePlacement(qbHashA); err != nil {
+		t.Fatal(err)
+	}
+	q.fake.setState(qbHashA, "missingFiles")
+	b.poll()
+
+	hidden := q.root + ".unmounted"
+	if err := os.Rename(q.root, hidden); err != nil {
+		t.Fatal(err)
+	}
+	b.poll()
+	if err := os.Rename(hidden, q.root); err != nil {
+		t.Fatal(err)
+	}
+	n := len(q.fake.callLog())
+	b.poll()
+	b.poll()
+	for _, c := range q.callsSince(n) {
+		if strings.HasPrefix(c, "recheck") || strings.HasPrefix(c, "start") {
+			t.Fatalf("calls once the library is back = %v, want the finished torrent left stopped", q.callsSince(n))
+		}
 	}
 }
 

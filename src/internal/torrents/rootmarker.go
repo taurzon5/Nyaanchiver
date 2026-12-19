@@ -35,7 +35,7 @@ func readRootID(path string) (string, error) {
 }
 
 // readRootMarker is readRootID plus whether the file is there at all: an empty marker that is
-// there is a write cut short, not a folder that lost its marker (checkRootMarkers).
+// there is a write cut short, not a folder that lost its marker (readMarkers).
 func readRootMarker(path string) (id string, present bool, err error) {
 	data, err := os.ReadFile(path)
 	if err != nil {

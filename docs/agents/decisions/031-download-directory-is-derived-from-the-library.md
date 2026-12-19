@@ -2,7 +2,7 @@
 
 **Location:** `internal/files/filemanager.go` — `LegacyDownloadDirName`, the skip in
 `deleteEmptyFolders` (`DeleteEmptyFolders`); `internal/daemon/retire_rain.go` —
-`removeLinkedSeedingCopies`; `internal/torrents/qbittorrent.go` — `checkRootMarkers`'s read of the
+`removeLinkedSeedingCopies`; `internal/torrents/qbittorrent.go` — `readMarkers`'s read of the
 old marker (`legacyMarkerDir`, [#34](034-a-download-folder-swap-is-detected-by-a-dual.md)). The
 backend is `Ensure`d with the library itself (`completed_anime_path`). Pinned by
 `TestDeleteEmptyFolders` (its `.torrents` case), `TestRemoveLinkedSeedingCopies`,

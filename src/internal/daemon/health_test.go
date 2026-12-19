@@ -161,7 +161,7 @@ func TestTrackCheckFailing_SurvivesRestart(t *testing.T) {
 func TestPassErrorSentence_EveryFailingCauseHasItsOwn(t *testing.T) {
 	vague := passErrorSentence(PassErrUnknown)
 	seen := map[string]string{}
-	for _, code := range []string{PassErrConfig, PassErrLibraryUnwritable, PassErrIncomplete, PassErrTorrent,
+	for _, code := range []string{PassErrConfig, PassErrLibraryUnwritable, PassErrLibraryNotOnRecord, PassErrIncomplete, PassErrTorrent,
 		PassErrAnilist, PassErrMAL, PassErrStorage} {
 		s := passErrorSentence(code)
 		if s == vague {
@@ -192,24 +192,24 @@ func TestTrackLibraryGone_OncePerAbsence(t *testing.T) {
 	cfg.CompletedAnimePath = "/mnt/drive/Animes"
 	notifications.OpenState(path)
 
-	trackLibraryGone(cfg, false)
+	trackLibraryGone(cfg, false, false)
 	noneReceived(t, bodies)
 
-	trackLibraryGone(cfg, true)
-	want := "Library folder is gone|/mnt/drive/Animes is missing: is its drive mounted? Checks and anime downloads stop until it is back. Creating the folder starts a new, empty library there."
+	trackLibraryGone(cfg, true, false)
+	want := "Library folder is gone|/mnt/drive/Animes is missing: is its drive mounted? Checks and anime downloads stop until it is back. For a new, empty library there, create the folder, then use Use as new library on the Status page."
 	if got := received(bodies); got != want {
 		t.Fatalf("got %q, want %q", got, want)
 	}
-	trackLibraryGone(cfg, true)
+	trackLibraryGone(cfg, true, false)
 	noneReceived(t, bodies)
 
 	notifications.OpenState(path) // restart
-	trackLibraryGone(cfg, true)
+	trackLibraryGone(cfg, true, false)
 	noneReceived(t, bodies)
 
-	trackLibraryGone(cfg, false)
+	trackLibraryGone(cfg, false, false)
 	noneReceived(t, bodies)
-	trackLibraryGone(cfg, true)
+	trackLibraryGone(cfg, true, false)
 	if got := received(bodies); got != want {
 		t.Errorf("the library lost again: got %q, want %q", got, want)
 	}

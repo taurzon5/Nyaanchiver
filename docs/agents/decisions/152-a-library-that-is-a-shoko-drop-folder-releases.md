@@ -168,3 +168,8 @@ handed over like an episode's: the job queue asks Shoko to import it and `organi
 deletes its files: one still seeding is marked Kept and removed with `keepData`, a released one has
 its placement forgotten. One whose files Shoko moved is not released by `releaseMovedByShoko`,
 which reads episode records: it stays stopped with its files missing, the #139 warning.
+
+**Amendment (see [#284](284-every-path-that-adds-a-torrent-into-the-library.md)):** `releaseMovedByShoko` reads a handed-off torrent's missing files
+as "Shoko moved them" only while its download folder is there (`PlacedFolderGone`). With that
+folder's drive away every file reads as missing, and the torrent would have been released from
+qBittorrent with its files still on that drive; it now stays until the folder is back.

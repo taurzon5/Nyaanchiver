@@ -87,3 +87,8 @@ still probes for real" holds only when the save sets the library (a new path, or
 record): then `ProbeWritable` creates it and writes its probe. A save that leaves a library on
 record as it is runs `CheckWritable(…, false)`, the check's own test without creation, and a
 missing library doesn't refuse it; one that can't be written to still does.
+
+**Amendment (see [#285](285-a-config-save-creates-the-library-only-when-it.md)):** "`PUT /config` probes each download root" now holds for a root
+the save adds or moves, and for one on record that is there. A download folder or the incomplete
+folder left at its saved path that is missing (its drive away) is neither probed nor refused, and
+not created.

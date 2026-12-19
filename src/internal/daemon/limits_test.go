@@ -351,23 +351,29 @@ func TestFilterSearchResults_DropStats(t *testing.T) {
 
 // --- Disk space guard ---
 
-func TestCheckDiskSpace(t *testing.T) {
-	dir := t.TempDir()
-	_, free, err := files.DiskSpace(dir)
-	if err != nil || free == 0 {
-		t.Skipf("no free-space reading for the temp dir: %v", err)
-	}
+// withFreeSpace makes every free-space read of the guard answer free bytes on a 1 TiB volume, for
+// this test: the real temp folder's reading changes whenever another process writes to that disk,
+// and a test that read it, then asked the guard, failed when the two disagreed by a few KB.
+func withFreeSpace(t *testing.T, free uint64) {
+	t.Helper()
+	prev := diskSpace
+	diskSpace = func(string) (uint64, uint64, error) { return 1 << 40, free, nil }
+	t.Cleanup(func() { diskSpace = prev })
+}
 
-	if free >= uint64(giB) {
-		if err := checkLibrarySpace(&files.Config{CompletedAnimePath: dir, MinFreeDiskGB: 1}, 0, 0); err != nil {
-			t.Errorf("with 1 GiB required want nil, got %v", err)
-		}
-		if err := checkLibrarySpace(&files.Config{CompletedAnimePath: dir, MinFreeDiskGB: 1}, 1, 0); err != nil {
-			t.Errorf("a 1-byte torrent must fit, got %v", err)
-		}
+func TestCheckDiskSpace(t *testing.T) {
+	const free = 50 * uint64(giB)
+	withFreeSpace(t, free)
+	dir := t.TempDir()
+
+	if err := checkLibrarySpace(&files.Config{CompletedAnimePath: dir, MinFreeDiskGB: 1}, 0, 0); err != nil {
+		t.Errorf("with 1 GiB required want nil, got %v", err)
+	}
+	if err := checkLibrarySpace(&files.Config{CompletedAnimePath: dir, MinFreeDiskGB: 1}, 1, 0); err != nil {
+		t.Errorf("a 1-byte torrent must fit, got %v", err)
 	}
 	// A floor larger than what's free always trips the policy.
-	err = checkLibrarySpace(&files.Config{CompletedAnimePath: dir, MinFreeDiskGB: int(free>>30) + 1}, 0, 0)
+	err := checkLibrarySpace(&files.Config{CompletedAnimePath: dir, MinFreeDiskGB: int(free>>30) + 1}, 0, 0)
 	if !errors.Is(err, ErrInsufficientDiskSpace) {
 		t.Errorf("want ErrInsufficientDiskSpace, got %v", err)
 	}
@@ -380,24 +386,17 @@ func TestCheckDiskSpace(t *testing.T) {
 		t.Errorf("a torrent larger than the disk must be blocked even with the guard off, got %v", err)
 	}
 	// A statfs error doesn't block.
-	missing := filepath.Join(dir, "does-not-exist")
-	if err := checkLibrarySpace(&files.Config{CompletedAnimePath: missing, MinFreeDiskGB: 100}, 0, 0); err != nil {
+	diskSpace = func(string) (uint64, uint64, error) { return 0, 0, errors.New("statfs failed") }
+	if err := checkLibrarySpace(&files.Config{CompletedAnimePath: filepath.Join(dir, "does-not-exist"), MinFreeDiskGB: 100}, 0, 0); err != nil {
 		t.Errorf("a statfs failure must not block, got %v", err)
 	}
 }
 
 func TestCheckDiskSpace_ReservedAloneTripsTheGiBFloor(t *testing.T) {
-	dir := t.TempDir()
-	_, free, err := files.DiskSpace(dir)
-	if err != nil || free < 3*uint64(giB) {
-		t.Skipf("need a few GiB free to split between reserved and leftover: %v", err)
-	}
-	minGB := 10
-	if free < uint64(minGB)*uint64(giB)+2*uint64(giB) {
-		minGB = max(1, int(free>>30)/2)
-	}
+	const free, minGB = 20 * uint64(giB), 10
+	withFreeSpace(t, free)
 	reserved := int64(free) - int64(minGB-1)*giB
-	cfg := &files.Config{CompletedAnimePath: dir, MinFreeDiskGB: minGB}
+	cfg := &files.Config{CompletedAnimePath: t.TempDir(), MinFreeDiskGB: minGB}
 	if err := checkLibrarySpace(cfg, 0, 0); err != nil {
 		t.Fatalf("without reserved the floor must pass, got %v", err)
 	}
@@ -407,32 +406,24 @@ func TestCheckDiskSpace_ReservedAloneTripsTheGiBFloor(t *testing.T) {
 }
 
 func TestCheckDiskSpace_PolicyOffStillRefusesBiggerThanFreeMinusReserved(t *testing.T) {
-	dir := t.TempDir()
-	_, free, err := files.DiskSpace(dir)
-	if err != nil || free < 4 {
-		t.Skipf("no free-space reading for the temp dir: %v", err)
-	}
-	cfg := &files.Config{CompletedAnimePath: dir, MinFreeDiskGB: 0}
+	const free = 20 * uint64(giB)
+	withFreeSpace(t, free)
+	cfg := &files.Config{CompletedAnimePath: t.TempDir(), MinFreeDiskGB: 0}
 	reserved := int64(free) / 2
 	if err := checkLibrarySpace(cfg, int64(free)-reserved+1, reserved); !errors.Is(err, ErrInsufficientDiskSpace) {
 		t.Errorf("want refuse when size+reserved > free with policy off, got %v", err)
 	}
-	if reserved > 0 {
-		if err := checkLibrarySpace(cfg, reserved-1, reserved); err != nil {
-			t.Errorf("size+reserved still under free must pass with policy off, got %v", err)
-		}
+	if err := checkLibrarySpace(cfg, reserved-1, reserved); err != nil {
+		t.Errorf("size+reserved still under free must pass with policy off, got %v", err)
 	}
 }
 
 // With the disk check off (decisions/198) the floor and the reservations stop counting; a torrent
 // bigger than all the free space is still refused.
 func TestCheckDiskSpace_CheckOffKeepsOnlyTheWontFitRule(t *testing.T) {
-	dir := t.TempDir()
-	_, free, err := files.DiskSpace(dir)
-	if err != nil || free < 4 {
-		t.Skipf("no free-space reading for the temp dir: %v", err)
-	}
-	cfg := &files.Config{CompletedAnimePath: dir, MinFreeDiskGB: int(free>>30) + 1, DiskCheck: new(false)}
+	const free = 20 * uint64(giB)
+	withFreeSpace(t, free)
+	cfg := &files.Config{CompletedAnimePath: t.TempDir(), MinFreeDiskGB: int(free>>30) + 1, DiskCheck: new(false)}
 	if err := checkLibrarySpace(cfg, 1, int64(free)); err != nil {
 		t.Errorf("with the check off a floor over the free space and a full reservation must not refuse, got %v", err)
 	}

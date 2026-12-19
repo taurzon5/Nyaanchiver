@@ -200,6 +200,7 @@ func (s *Server) SetupRoutes() *http.ServeMux {
 	apiMux.HandleFunc("/api/v1/standalone-animes", handleStandaloneAnimeAdd(s))
 	apiMux.HandleFunc("/api/v1/standalone-animes/{id}", handleStandaloneAnimeRemove(s))
 	apiMux.HandleFunc("/api/v1/check", handleCheck(s))
+	apiMux.HandleFunc("/api/v1/library/adopt", handleLibraryAdopt(s))
 	apiMux.HandleFunc("/api/v1/daemon/start", handleDaemonStart(s))
 	apiMux.HandleFunc("/api/v1/daemon/stop", handleDaemonStop(s))
 	apiMux.HandleFunc("/api/v1/logs", handleLogs(s))

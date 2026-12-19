@@ -1,6 +1,7 @@
 package torrents
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -48,9 +49,11 @@ func readMarker(t *testing.T, path string) string {
 	return id
 }
 
-// A folder the user moved, trashed or replaced loses its marker: Ensure reports it, and re-marks
-// the new folder with the recorded id so it is reported once.
-func TestRootSwapIsDetectedAndReportedOnce(t *testing.T) {
+// A folder the user moved, trashed or replaced loses its marker: it is held, never swapped on its
+// own. Ensure neither latches the swap nor marks the folder, and LibraryForeign says so until the
+// user adopts it; the adoption marks it with the recorded id and latches the swap once, through
+// other Ensure calls (decisions/034, decisions/290).
+func TestRootSwapIsHeldUntilTheUserAdoptsIt(t *testing.T) {
 	b, downloadPath, _ := newSwapTest(t)
 	if _, err := b.Ensure(downloadPath); err != nil {
 		t.Fatalf("first Ensure: %v", err)
@@ -65,22 +68,66 @@ func TestRootSwapIsDetectedAndReportedOnce(t *testing.T) {
 	if got := readMarker(t, b.idPath); got != id {
 		t.Errorf("recorded id = %q, want the marker's %q", got, id)
 	}
+	if b.LibraryForeign(downloadPath) {
+		t.Fatal("the library on record must not read as foreign")
+	}
+	if err := b.AdoptLibrary(downloadPath); !errors.Is(err, ErrLibraryNotHeld) {
+		t.Fatalf("adopting the library on record = %v, want ErrLibraryNotHeld", err)
+	}
 
 	moveAway(t, downloadPath)
-	if _, err := b.Ensure(downloadPath); err != nil {
-		t.Fatalf("Ensure after the move: %v", err)
-	}
-	if !b.ConsumeRootSwap() {
-		t.Fatal("a download folder that lost its marker must be reported as swapped")
-	}
-	if readMarker(t, filepath.Join(downloadPath, RootMarkerName)) != id {
-		t.Error("the recreated folder must be re-marked with the recorded id")
-	}
-	if _, err := b.Ensure(downloadPath); err != nil {
-		t.Fatalf("Ensure after recovery: %v", err)
+	for i := 0; i < 2; i++ {
+		if _, err := b.Ensure(downloadPath); err != nil {
+			t.Fatalf("Ensure %d after the move: %v", i+1, err)
+		}
 	}
 	if b.ConsumeRootSwap() {
-		t.Error("the swap must not be reported again once the folder has been re-marked")
+		t.Fatal("a folder that lost its marker must be held, not swapped on its own")
+	}
+	if got := readMarker(t, filepath.Join(downloadPath, RootMarkerName)); got != "" {
+		t.Fatalf("the held folder was marked (%q): the next check would take it as the library", got)
+	}
+	if !b.LibraryForeign(downloadPath) {
+		t.Fatal("the folder without the marker must read as foreign")
+	}
+
+	if err := b.AdoptLibrary(downloadPath); err != nil {
+		t.Fatalf("AdoptLibrary: %v", err)
+	}
+	if readMarker(t, filepath.Join(downloadPath, RootMarkerName)) != id {
+		t.Error("the adopted folder must carry the recorded id")
+	}
+	if b.LibraryForeign(downloadPath) {
+		t.Error("the adopted folder must no longer read as foreign")
+	}
+	for i := 0; i < 2; i++ {
+		if _, err := b.Ensure(downloadPath); err != nil {
+			t.Fatalf("Ensure %d after the adoption: %v", i+1, err)
+		}
+	}
+	if !b.ConsumeRootSwap() {
+		t.Fatal("the adoption must latch the swap for the next check, through other Ensure calls")
+	}
+	if b.ConsumeRootSwap() {
+		t.Error("consuming the swap must clear it")
+	}
+}
+
+// A folder carrying another library's marker is held the same way: the app never takes a folder as
+// its library on its own (decisions/290).
+func TestAnotherLibrarysMarkerIsHeld(t *testing.T) {
+	b, library, _ := newSwapTest(t)
+	if _, err := b.Ensure(library); err != nil {
+		t.Fatalf("first Ensure: %v", err)
+	}
+	if err := writeRootID(filepath.Join(library, RootMarkerName), "ffffffffffffffffffffffffffffffff"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Ensure(library); err != nil {
+		t.Fatalf("Ensure: %v", err)
+	}
+	if b.ConsumeRootSwap() || !b.LibraryForeign(library) {
+		t.Fatal("a folder with another library's marker must be held, not swapped")
 	}
 }
 
@@ -124,28 +171,6 @@ func TestRootFirstRunAdoptsExistingFolder(t *testing.T) {
 	}
 }
 
-// The manual-download endpoints call Ensure too. If the flag were returned by Ensure, one of
-// those calls would swallow the swap and the daemon would never clear the stale library
-// records. Latching it means only an explicit Consume clears it.
-func TestRootSwapSurvivesAnotherEnsure(t *testing.T) {
-	b, downloadPath, _ := newSwapTest(t)
-	if _, err := b.Ensure(downloadPath); err != nil {
-		t.Fatalf("first Ensure: %v", err)
-	}
-	moveAway(t, downloadPath)
-	for i := 0; i < 2; i++ {
-		if _, err := b.Ensure(downloadPath); err != nil {
-			t.Fatalf("Ensure %d after the move: %v", i+1, err)
-		}
-	}
-	if !b.ConsumeRootSwap() {
-		t.Error("the swap must stay latched until something explicitly consumes it")
-	}
-	if b.ConsumeRootSwap() {
-		t.Error("consuming the swap must clear it")
-	}
-}
-
 // Hardlink mode kept the library's marker in <library>/.torrents. The first start after that mode
 // went finds it there: not a swap, and the marker is written at its new place, the library itself.
 func TestRootMarkerInTheOldTorrentsFolderIsNotASwap(t *testing.T) {
@@ -183,9 +208,9 @@ func TestEmptyRootMarkerIsNotASwap(t *testing.T) {
 	if err := os.WriteFile(marker, nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	swapped, id, err := checkRootMarkers(idPath, library)
-	if err != nil || swapped || id != "abc" {
-		t.Fatalf("checkRootMarkers = (%v, %q, %v); want no swap, id abc", swapped, id, err)
+	state, id, err := readMarkers(idPath, library)
+	if err != nil || state != markersMatch || id != "abc" {
+		t.Fatalf("readMarkers = (%v, %q, %v); want a match, id abc", state, id, err)
 	}
 	writeRootMarkers(idPath, library, id)
 	if got := readMarker(t, marker); got != "abc" {
@@ -315,10 +340,10 @@ func TestVanishedLibraryComesBackWithoutASwap(t *testing.T) {
 	}
 }
 
-// A library on record whose path comes back as an empty folder (created by hand, or with the folder
-// picker; a settings save no longer creates it, decisions/285) is the swap, reported once the folder
-// is there (decisions/034).
-func TestVanishedLibraryRecreatedEmptyIsASwap(t *testing.T) {
+// A library on record whose path comes back as an empty folder (created by hand, by the folder
+// picker, or by qBittorrent writing on an unmounted drive's mount point) is held, never swapped on
+// its own, until the user adopts it (decisions/290).
+func TestVanishedLibraryRecreatedEmptyIsHeld(t *testing.T) {
 	b, library, _ := newSwapTest(t)
 	if _, err := b.Ensure(library); err != nil {
 		t.Fatalf("first Ensure: %v", err)
@@ -329,8 +354,8 @@ func TestVanishedLibraryRecreatedEmptyIsASwap(t *testing.T) {
 	if _, err := b.Ensure(library); err != nil {
 		t.Fatalf("Ensure after the library vanished: %v", err)
 	}
-	if b.ConsumeRootSwap() {
-		t.Fatal("a missing library was reported as swapped before anything was at its path")
+	if b.ConsumeRootSwap() || b.LibraryForeign(library) {
+		t.Fatal("a missing library is neither swapped nor foreign: it is missing")
 	}
 	if err := os.Mkdir(library, 0o755); err != nil {
 		t.Fatal(err)
@@ -338,8 +363,11 @@ func TestVanishedLibraryRecreatedEmptyIsASwap(t *testing.T) {
 	if _, err := b.Ensure(library); err != nil {
 		t.Fatalf("Ensure once an empty folder is there: %v", err)
 	}
-	if !b.ConsumeRootSwap() {
-		t.Error("an empty folder in place of a library on record must be reported as swapped")
+	if b.ConsumeRootSwap() {
+		t.Error("an empty folder in place of a library on record must be held, not swapped")
+	}
+	if !b.LibraryForeign(library) {
+		t.Error("an empty folder in place of a library on record must read as foreign")
 	}
 }
 

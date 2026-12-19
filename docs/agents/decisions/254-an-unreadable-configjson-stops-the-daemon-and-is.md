@@ -49,3 +49,7 @@ config.json no longer stops the daemon: it opens the recovery page (`runRecovery
 restores a backup of the settings or starts fresh. What still holds: nothing runs on the defaults
 in its place, and the file is never written over, it is set aside as `config.json.broken-<time>`.
 The error is now `files.UnreadableConfigError`, which carries the line and column for the page.
+
+**Amendment (see [#290](290-a-library-folder-that-isnt-the-library-on-record.md)):** such a folder is no longer read as a swapped library on the next connection: it is held
+(the check stops, nothing is cleared) until the user adopts it. Keeping the folder away from the
+library still matters: an adoption by mistake would clear the records.

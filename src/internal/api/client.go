@@ -1080,6 +1080,16 @@ func (c *Client) ListFolders(path string) (*FolderListing, error) {
 	return &out, nil
 }
 
+// AdoptLibrary makes the folder at completed_anime_path the library on record (POST /library/adopt,
+// decisions/290).
+func (c *Client) AdoptLibrary() (*LibraryAdoptResponse, error) {
+	var out LibraryAdoptResponse
+	if err := c.send(http.MethodPost, "/api/v1/library/adopt", nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 // CreateFolder creates a folder on the daemon's machine in an existing parent (POST /folders).
 func (c *Client) CreateFolder(path string) (*FolderEntry, error) {
 	var out FolderEntry

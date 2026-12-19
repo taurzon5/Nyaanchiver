@@ -89,11 +89,18 @@ func handleTorrents(server *Server) http.HandlerFunc {
 			}
 		}
 
+		// A torrent whose download folder or library is away (an unmounted drive, or a library folder
+		// that isn't the one on record) has its files out of reach, not deleted: no "File not found"
+		// and no redownload offer for it (decisions/284, decisions/290).
+		away := false
+		if cfg, err := server.FileManager.LoadConfigs(); err == nil {
+			away = daemon.LibraryAway(cfg, server.Torrents)
+		}
 		out := make([]TorrentResponse, 0, len(list))
 		for _, t := range list {
 			resp := buildTorrentResponse(t, byHash[t.Hash])
 			if p, placed := server.Torrents.Placement(t.Hash); placed {
-				resp.FilesMissing = daemon.PlacedFilesMissing(p)
+				resp.FilesMissing = !daemon.PlacedFolderGone(p, away) && daemon.PlacedFilesMissing(p)
 			}
 			out = append(out, resp)
 		}

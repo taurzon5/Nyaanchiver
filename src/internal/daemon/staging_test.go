@@ -144,6 +144,36 @@ func TestResumeTorrentsWaitingForStaging(t *testing.T) {
 	}
 }
 
+// A finished torrent that stopped while its download root or the library was away is not restarted
+// by the check once the folder is back: it may be one whose file the user deleted, and a start
+// would download that file again (decisions/139, decisions/284).
+func TestResumeTorrentsWaitingForStaging_LeavesAFinishedTorrentOfAFolderThatCameBack(t *testing.T) {
+	root := t.TempDir()
+	backend := torrents.NewFakeBackend()
+	backend.LibraryRoot = t.TempDir()
+	const inRoot, inLibrary = "d000000000000000000000000000000000000004", "e000000000000000000000000000000000000005"
+	for _, h := range []string{inRoot, inLibrary} {
+		req := torrents.PlacementRequest{Hash: h, SeriesDir: "Show", Kind: torrents.PlacementEpisode, Season: 1}
+		folder := backend.LibraryRoot
+		if h == inRoot {
+			req.RootPath, req.RootName, folder = root, "hdd", root
+		}
+		if err := backend.SetPlacement(req); err != nil {
+			t.Fatal(err)
+		}
+		backend.AddPaused(h, h, 4, 4, true)
+		backend.SetStopError(h, fmt.Errorf("%w: %s", torrents.ErrDownloadRootUnavailable, folder))
+	}
+
+	resumeTorrentsWaitingForStaging(backend)
+
+	for _, h := range []string{inRoot, inLibrary} {
+		if ti, _ := backend.Get(h); ti.Status != "stopped" {
+			t.Errorf("%s: a finished torrent whose folder came back must stay stopped, got %q", h, ti.Status)
+		}
+	}
+}
+
 func TestPruneStagingLeftovers(t *testing.T) {
 	configs, staging := stagingConfig(t)
 	backend := torrents.NewFakeBackend()

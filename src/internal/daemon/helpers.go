@@ -169,7 +169,7 @@ func checkVolumeSpace(path string, minFreeGB int, torrentSizeBytes, reservedByte
 	if path == "" || (minFreeGB <= 0 && needed <= 0) {
 		return nil
 	}
-	total, free, err := files.DiskSpace(path)
+	total, free, err := diskSpace(path)
 	if err != nil {
 		logger.Logger.Debug().Err(err).Msg("Disk space guard: statfs failed, not blocking downloads")
 		return nil
@@ -213,7 +213,9 @@ func HandleTorrentFailure(hash string, cause error, backend torrents.TorrentBack
 		logger.Logger.Warn().Str("hash", hash).Msg("The incomplete downloads folder is unavailable; the torrent waits for it")
 		return
 	}
-	// The same for a download root whose drive is gone (decisions/154).
+	// The same for a download root or the library whose drive is gone (decisions/154,
+	// decisions/284). Once it is back the backend restarts an unfinished torrent; a finished one
+	// stays stopped, as it may be one whose file the user deleted (decisions/139).
 	if errors.Is(cause, torrents.ErrDownloadRootUnavailable) {
 		logger.Logger.Warn().Str("hash", hash).Msg("The torrent's download folder is unavailable; the torrent waits for it")
 		return
