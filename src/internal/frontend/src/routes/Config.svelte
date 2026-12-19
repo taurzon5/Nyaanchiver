@@ -336,6 +336,8 @@
     book_scan_official_only: false,
     book_scan_exclude: [],
     book_scan_unmatched: true,
+    book_scan_anilist: false,
+    book_scan_details: true,
     log_max_size_mb: 20,
     log_max_files: 10,
     log_max_age_days: 90,
@@ -1902,7 +1904,16 @@
                 value={(config.book_scan_exclude ?? []).join(", ")} on:change={(e) => (config.book_scan_exclude = splitWords(e.currentTarget.value))} />
             </div>
             <div class="space-y-1.5 p-4.5">
-              <Toggle id="book_scan_unmatched" describedBy="book_scan_unmatched-hint" bind:checked={config.book_scan_unmatched} label={($locale && m.config_label_book_scan_unmatched()) || ""} inline={true} />
+              <Toggle id="book_scan_details" describedBy="book_scan_details-hint" bind:checked={config.book_scan_details} label={($locale && m.config_label_book_scan_details()) || ""} inline={true} />
+              <p id="book_scan_details-hint" class="text-caption text-subtle">{$locale && m.config_hint_book_scan_details()}</p>
+            </div>
+            <div class="space-y-1.5 p-4.5">
+              <Toggle id="book_scan_anilist" describedBy="book_scan_anilist-hint" bind:checked={config.book_scan_anilist} label={($locale && m.config_label_book_scan_anilist()) || ""} inline={true} />
+              <p id="book_scan_anilist-hint" class="text-caption text-subtle">{$locale && m.config_hint_book_scan_anilist()}</p>
+            </div>
+            <!-- Only with AniList matching on: with it off, every release is filed by its title anyway. -->
+            <div class="space-y-1.5 p-4.5 {config.book_scan_anilist ? '' : 'opacity-50'}">
+              <Toggle id="book_scan_unmatched" describedBy="book_scan_unmatched-hint" bind:checked={config.book_scan_unmatched} disabled={!config.book_scan_anilist} label={($locale && m.config_label_book_scan_unmatched()) || ""} inline={true} />
               <p id="book_scan_unmatched-hint" class="text-caption text-subtle">{$locale && m.config_hint_book_scan_unmatched()}</p>
             </div>
           {/if}

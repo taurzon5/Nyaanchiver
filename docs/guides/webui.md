@@ -190,7 +190,7 @@ Configuration and the More menu are shared. Books are off until Configuration �
   don't want, then **Download**.
 - **Daily scan** (`/books/daily`, linked from Books) shows what the last daily scan made of the
   sweep's English Literature uploads: each one **Taken**, **Skipped** or **Failed**, the title it
-  matched (a link when it was taken for an AniList title, or "Not on AniList, filed as …"), and why.
+  went to (a link for a title you follow or an AniList match, else "Filed as …"), and why.
   The scan is off by default; its settings are in Configuration → Books
   ([Options Guide](options.md#daily-scan)).
 - **Past scan** (`/books/past`, linked from Books and Daily scan) takes older English Literature

@@ -12,6 +12,7 @@ import (
 
 	"github.com/taurzon5/Nyaanchiver/src/internal/anilist"
 	"github.com/taurzon5/Nyaanchiver/src/internal/files"
+	"github.com/taurzon5/Nyaanchiver/src/internal/kitsu"
 	"github.com/taurzon5/Nyaanchiver/src/internal/logger"
 	"github.com/taurzon5/Nyaanchiver/src/internal/nyaa"
 	"github.com/taurzon5/Nyaanchiver/src/internal/torrents"
@@ -91,7 +92,17 @@ func scanDailyBooks(configs *files.Config, backend torrents.TorrentBackend, titl
 			lit = append(lit, r)
 		}
 	}
-	scan, retry := judgeBookScan(configs, backend, titles, lit)
+	// A retry of the same sweep keeps what the try before settled and judges only what failed.
+	var settled map[int]files.BookScanRelease
+	if try := bookScanRetrying.Load(); try != nil && try.SweepReadAt.Equal(last.ReadAt) {
+		settled = map[int]files.BookScanRelease{}
+		for _, r := range try.Releases {
+			if r.Verdict != files.BookScanFailed {
+				settled[r.NyaaID] = r
+			}
+		}
+	}
+	scan, retry := judgeBookScanKeeping(configs, backend, titles, lit, settled)
 	scan.At = now
 	scan.SweepReadAt = last.ReadAt
 	if retry && now.Sub(last.ReadAt) < bookScanRetryWindow {
@@ -131,7 +142,13 @@ type scanGroup struct {
 // judgeBookScan judges rows, newest sweep's included, and adds what passes. retry says a release
 // couldn't be judged for now (Nyaa's file list or AniList couldn't be read).
 func judgeBookScan(configs *files.Config, backend torrents.TorrentBackend, titles []bookTitleState, rows []nyaa.Row) (files.BookScan, bool) {
+	return judgeBookScanKeeping(configs, backend, titles, rows, nil)
+}
+
+// judgeBookScanKeeping is judgeBookScan keeping the settled verdicts of a try before.
+func judgeBookScanKeeping(configs *files.Config, backend torrents.TorrentBackend, titles []bookTitleState, rows []nyaa.Row, settled map[int]files.BookScanRelease) (files.BookScan, bool) {
 	j := newBookJudge(context.Background(), configs, titles, bookScanSearch, files.BookOriginScan)
+	j.settled = settled
 	items, groups := j.judge(rows)
 	j.take(backend, groups, nil)
 	scan := files.BookScan{Releases: make([]files.BookScanRelease, 0, len(items))}
@@ -150,6 +167,12 @@ type bookJudge struct {
 	configs *files.Config
 	titles  []bookTitleState
 	search  func(string) ([]anilist.BookMedia, error)
+	// files reads a release's file list: bookFileList, or the past scan's, which waits out Nyaa.
+	files func(int) ([]nyaa.TorrentFile, error)
+	// settled are the verdicts a retry keeps from the try before: only what failed is judged again.
+	settled map[int]files.BookScanRelease
+	// details are the Kitsu searches of this judge, by title.
+	details map[string][]kitsu.Manga
 	// origin is what the adds record: BookOriginScan for the daily scan, BookOriginPastScan.
 	origin       string
 	searched     map[string][]anilist.BookMedia
@@ -162,8 +185,9 @@ type bookJudge struct {
 }
 
 func newBookJudge(ctx context.Context, configs *files.Config, titles []bookTitleState, search func(string) ([]anilist.BookMedia, error), origin string) *bookJudge {
-	return &bookJudge{ctx: ctx, configs: configs, titles: titles, search: search, origin: origin,
-		searched: map[string][]anilist.BookMedia{}, searchFailed: map[string]bool{}, seen: map[int]bool{}}
+	return &bookJudge{ctx: ctx, configs: configs, titles: titles, search: search, origin: origin, files: bookFileList,
+		searched: map[string][]anilist.BookMedia{}, searchFailed: map[string]bool{}, seen: map[int]bool{},
+		details: map[string][]kitsu.Manga{}}
 }
 
 func (j *bookJudge) skip(it *scanItem, reason string) {
@@ -178,6 +202,9 @@ func (j *bookJudge) fail(it *scanItem, reason string) {
 // judge gives each new row its verdict or its title's group. A row seen by an earlier call is left
 // out; when ctx ends, the rows not judged yet are left out too.
 func (j *bookJudge) judge(rows []nyaa.Row) ([]*scanItem, []*scanGroup) {
+	// A search that failed is tried again on the next page: one refusal mustn't fail a title for a
+	// whole past scan.
+	clear(j.searchFailed)
 	recorded := map[int]files.BookDownload{}
 	if all, ok := loadBookDownloads(); ok {
 		for _, rec := range all {
@@ -207,6 +234,10 @@ func (j *bookJudge) judge(rows []nyaa.Row) ([]*scanItem, []*scanGroup) {
 		j.seen[c.NyaaID] = true
 		it := &scanItem{cand: c, out: files.BookScanRelease{NyaaID: c.NyaaID, Name: r.Name, SizeBytes: r.Size}}
 		items = append(items, it)
+		if prev, ok := j.settled[c.NyaaID]; ok {
+			it.out = prev
+			continue
+		}
 		if c.NyaaID == 0 {
 			j.skip(it, "no Nyaa page")
 			continue
@@ -224,7 +255,7 @@ func (j *bookJudge) judge(rows []nyaa.Row) ([]*scanItem, []*scanGroup) {
 			j.skip(it, reason)
 			continue
 		}
-		list, err := bookFileList(c.NyaaID)
+		list, err := j.files(c.NyaaID)
 		if err != nil {
 			j.fail(it, fmt.Sprintf("couldn't read its files from Nyaa: %v", err))
 			continue
@@ -235,19 +266,37 @@ func (j *bookJudge) judge(rows []nyaa.Row) ([]*scanItem, []*scanGroup) {
 			j.skip(it, reason)
 			continue
 		}
-		if len(it.cand.Release.Volumes) == 0 && len(it.cand.Release.Unmarked) == 0 {
-			// A whole series named without its volumes: the files number them.
+		if len(it.cand.Release.Volumes) == 0 {
+			// A whole series named without its volumes ("BLAME! Master Edition"), or with bare
+			// numbers only ("The Apothecary Diaries 01-16"): the files' marked volumes number it.
 			var vols []nyaa.NumberRange
 			for _, f := range bookFiles {
 				if f.Ticked {
 					vols = append(vols, f.Volumes...)
 				}
 			}
-			it.cand.Release.Volumes = nyaa.MergeNumberRanges(vols)
+			if len(vols) > 0 {
+				it.cand.Release.Volumes, it.cand.Release.Unmarked = nyaa.MergeNumberRanges(vols), nil
+			}
 		}
-		if len(it.cand.Release.Volumes) == 0 && len(it.cand.Release.Unmarked) == 0 {
+		// A release with no number at all: a one-shot when it is a single file and its title is one
+		// (AniList's ONE_SHOT, or a count of one; Kitsu's oneshot) — "Goodbye, Eri". Decided once its
+		// title is known; any other is skipped.
+		noNumber := len(it.cand.Release.Volumes) == 0 && len(it.cand.Release.Unmarked) == 0
+		if noNumber && tickedFiles(bookFiles) != 1 {
 			j.skip(it, "neither its name nor its files number a volume")
 			continue
+		}
+		volumeOne := func(oneShot bool) bool {
+			if !noNumber {
+				return true
+			}
+			if !oneShot {
+				j.skip(it, "neither its name nor its files number a volume")
+				return false
+			}
+			it.cand.Release.Volumes = []nyaa.NumberRange{{From: 1, To: 1}}
+			return true
 		}
 		if t, ok := followedScanTitle(j.titles, it.cand.Release, kind); ok {
 			it.out.MediaID, it.out.Title = t.media.Id, t.media.Name()
@@ -255,30 +304,58 @@ func (j *bookJudge) judge(rows []nyaa.Row) ([]*scanItem, []*scanGroup) {
 				j.skip(it, "a followed title whose auto-download is off")
 				continue
 			}
+			if !volumeOne(oneShotMedia(t.media)) {
+				continue
+			}
 			join("id:"+strconv.Itoa(t.media.Id), scanGroup{state: t}, it)
 			continue
 		}
-		m, err := anilistScanTitle(it.cand.Release, kind, j.search, j.searched, j.searchFailed)
-		if err != nil {
-			j.fail(it, fmt.Sprintf("couldn't search AniList: %v", err))
-			continue
+		// AniList only when asked (book_scan_anilist, off by default), and it decides nothing: a
+		// search it refuses files the release as one it doesn't know (decisions/291).
+		if j.configs.BookScanAniList {
+			m, err := anilistScanTitle(it.cand.Release, kind, j.search, j.searched, j.searchFailed)
+			switch {
+			case err != nil && !j.configs.BookScanUnmatched:
+				j.fail(it, fmt.Sprintf("couldn't search AniList: %v", err))
+				continue
+			case m != nil:
+				it.out.MediaID, it.out.Title = m.Id, m.Name()
+				if !volumeOne(oneShotMedia(*m)) {
+					continue
+				}
+				join("id:"+strconv.Itoa(m.Id), scanGroup{state: bookTitleState{media: *m, title: files.BookTitle{MediaID: m.Id, Name: m.Name(), Kind: m.Kind()}}, follow: true}, it)
+				continue
+			case err == nil && !j.configs.BookScanUnmatched:
+				j.skip(it, "no AniList title matches it")
+				continue
+			}
 		}
-		if m != nil {
-			it.out.MediaID, it.out.Title = m.Id, m.Name()
-			join("id:"+strconv.Itoa(m.Id), scanGroup{state: bookTitleState{media: *m, title: files.BookTitle{MediaID: m.Id, Name: m.Name(), Kind: m.Kind()}}, follow: true}, it)
-			continue
-		}
+		// Filed by title: Kitsu's (book_scan_details, decisions/294), so every group's release of a
+		// series lands in one folder, else the name's own. Kitsu decides nothing either: a failed or
+		// empty lookup leaves the name's title.
 		title := strings.TrimSpace(it.cand.Release.Title)
-		it.out.Title = title
-		if !j.configs.BookScanUnmatched {
-			j.skip(it, "no AniList title matches it")
-			continue
+		media := unmatchedBookMedia(title, kind)
+		if j.configs.BookScanDetails {
+			if d := j.detail(it.cand.Release, kind); d != nil {
+				title = d.Name()
+				media = unmatchedBookMedia(title, kind)
+				if count := d.FinishedVolumes(); count > 0 {
+					media.Volumes = &count
+				}
+				if d.Subtype == "oneshot" {
+					media.Format = anilist.MediaFormatOneShot
+				}
+			}
 		}
+		it.out.Title = title
 		if bookTitleKey(title) == "" {
 			j.skip(it, "its name has no title")
 			continue
 		}
-		join("name:"+kind+":"+bookTitleKey(title), scanGroup{state: bookTitleState{media: unmatchedBookMedia(title, kind)}}, it)
+		if !volumeOne(oneShotMedia(media)) {
+			continue
+		}
+		join("name:"+kind+":"+bookTitleKey(title), scanGroup{state: bookTitleState{media: media}}, it)
 	}
 	return items, order
 }
@@ -313,8 +390,9 @@ func (j *bookJudge) take(backend torrents.TorrentBackend, groups []*scanGroup, b
 			continue
 		}
 		_, added, err := applyBookRule(j.configs, backend, g.state, cands, j.origin, budget)
-		if len(added) > 0 && g.follow {
-			if _, ferr := FollowBook(g.state.media.Id); ferr != nil && !errors.Is(ferr, ErrBookFollowed) {
+		if store := bookStore.Load(); len(added) > 0 && g.follow && store != nil {
+			// The media is the search's: following it costs AniList nothing more.
+			if _, ferr := followBookMedia(store, g.state.media); ferr != nil && !errors.Is(ferr, ErrBookFollowed) {
 				logger.Logger.Warn().Err(ferr).Str("title", g.state.media.Name()).Msg("Book scan: added a release but couldn't follow its title")
 			}
 		}
@@ -333,6 +411,8 @@ func (j *bookJudge) take(backend torrents.TorrentBackend, groups []*scanGroup, b
 				j.fail(it, err.Error())
 			case budget != nil && it.cand.Size > *budget:
 				j.skip(it, pastScanBudgetReason)
+			case len(candidateVolumes(g.state.media, it.cand)) == 0:
+				j.skip(it, "its number isn't one of the title's volumes (a chapter, or no volume count to tell)")
 			default:
 				j.skip(it, "its volumes are owned already, or another release had them")
 			}
@@ -537,6 +617,64 @@ func anilistScanTitle(rel nyaa.BookRelease, kind string, search func(string) ([]
 		}
 	}
 	return nil, nil
+}
+
+// tickedFiles counts the files a download of the release would take.
+func tickedFiles(bookFiles []nyaa.BookFile) int {
+	n := 0
+	for _, f := range bookFiles {
+		if f.Ticked {
+			n++
+		}
+	}
+	return n
+}
+
+// oneShotMedia says a title is a single book: AniList's (or Kitsu's) one-shot, or a count of one.
+func oneShotMedia(m anilist.BookMedia) bool {
+	return m.Format == anilist.MediaFormatOneShot || (m.Volumes != nil && *m.Volumes == 1)
+}
+
+// bookDetailsSearch is the details site's search (Kitsu); the tests swap it.
+var bookDetailsSearch = kitsu.Search
+
+// detail is the Kitsu entry of the release's kind with one of the release's titles as one of its
+// names, case and punctuation left out, as strict as the AniList match (anilistScanTitle); nil when
+// none has, or when Kitsu can't be read. Each title is searched once per judge.
+func (j *bookJudge) detail(rel nyaa.BookRelease, kind string) *kitsu.Manga {
+	names := append([]string{rel.Title}, rel.AltTitles...)
+	want := map[string]bool{}
+	for _, n := range names {
+		if k := bookTitleKey(n); k != "" {
+			want[k] = true
+		}
+	}
+	for _, n := range names {
+		key := bookTitleKey(n)
+		if key == "" {
+			continue
+		}
+		found, ok := j.details[key]
+		if !ok {
+			var err error
+			if found, err = bookDetailsSearch(n); err != nil {
+				logger.Logger.Debug().Err(err).Str("title", n).Msg("Book scan: Kitsu couldn't be read; filing by the name's title")
+			}
+			j.details[key] = found
+		}
+		for i := range found {
+			m := found[i]
+			if (m.Subtype == "novel") != (kind == nyaa.BookFileLightNovel) {
+				continue
+			}
+			for _, mn := range m.Names {
+				if want[bookTitleKey(mn)] {
+					return &m
+				}
+			}
+		}
+	}
+	return nil
 }
 
 // unmatchedBookMedia stands for a title AniList doesn't know, by the name's title: id 0, no volume

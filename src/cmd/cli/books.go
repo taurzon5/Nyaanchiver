@@ -96,17 +96,16 @@ func booksCommand() *cli.Command {
 				Usage: "Show what the daily scan made of the last sweep's Literature uploads",
 				Description: "The daily scan (`config set book_daily_scan true`, off by default) judges each daily sweep's new\n" +
 					"English Literature uploads and downloads those that pass its filters (book_scan_*), whatever\n" +
-					"title they are: a match on AniList follows the title, and one AniList doesn't know lands in a\n" +
-					"folder named after its name's title (book_scan_unmatched).",
+					"title they are, each into a folder named after its title; a release of a followed title goes to\n" +
+					"that title. AniList is asked only with book_scan_anilist on (off by default).",
 				Action: handleBooksDaily,
 			},
 			{
 				Name:  "past-scan",
 				Usage: "Show the past scan: older English Literature uploads still seeded, judged like the daily scan",
 				Description: "The past scan reads Nyaa's English Literature sorted by seeders, most first, 75 releases a page\n" +
-					"(Nyaa lists 100 pages at most), and downloads what passes the daily scan's filters (book_scan_*):\n" +
-					"a match on AniList follows its title, one AniList doesn't know goes into a folder named after its\n" +
-					"name's title (book_scan_unmatched). It stops at a release with fewer seeders than asked, at the\n" +
+					"(Nyaa lists 100 pages at most), and downloads what passes the daily scan's filters (book_scan_*),\n" +
+					"each into a folder named after its title. It stops at a release with fewer seeders than asked, at the\n" +
 					"pages asked, once its size budget is spent, or when stopped. Started by hand; it doesn't need\n" +
 					"book_daily_scan. What it judged is kept until the daemon restarts.",
 				Action: handleBooksPastScan,

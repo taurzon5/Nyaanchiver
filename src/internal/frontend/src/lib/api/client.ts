@@ -317,7 +317,11 @@ export interface Config {
   book_scan_max_mb?: number
   book_scan_official_only?: boolean
   book_scan_exclude?: string[]
-  /** Download a release no AniList title matches, into a folder named after its title. */
+  /** The scans look each new title up on Kitsu for its name, kind and volume count; on by default. */
+  book_scan_details?: boolean
+  /** The scans search AniList for each new title and follow a match; off by default. */
+  book_scan_anilist?: boolean
+  /** With AniList matching on, take a release AniList doesn't know too, filed by its title. */
   book_scan_unmatched?: boolean
   /** Local hour of the daily sweep of Nyaa's uploads (decisions/190). */
   sweep_hour?: number

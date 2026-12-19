@@ -350,7 +350,7 @@ func GetBook(backend torrents.TorrentBackend, mediaID int) (BookView, error) {
 		return BookView{}, ErrBookNotFollowed
 	}
 	views, _ := bookViews([]files.BookTitle{t}, listed, anilist.PriorityCritical)
-	views[0].Downloads, views[0].OwnedVolumes = bookDownloadsOf(backend, mediaID, "")
+	views[0].Downloads, views[0].OwnedVolumes = bookDownloadsOf(backend, mediaID, "", "")
 	withSearches(views)
 	return views[0], nil
 }
@@ -388,6 +388,13 @@ func FollowBook(mediaID int) (BookView, error) {
 	case m == nil:
 		return BookView{}, ErrBookNotFound
 	}
+	return followBookMedia(store, *m)
+}
+
+// followBookMedia follows a title already read from AniList (a scan's match), with no request of
+// its own: FollowBook's second half.
+func followBookMedia(store *files.BookStore, media anilist.BookMedia) (BookView, error) {
+	m, mediaID := &media, media.Id
 	all, err := store.Update(func(all map[int]files.BookTitle) error {
 		t, ok := all[mediaID]
 		if ok && t.ByHand {

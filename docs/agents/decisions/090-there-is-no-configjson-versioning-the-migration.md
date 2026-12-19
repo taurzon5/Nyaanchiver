@@ -99,3 +99,8 @@ connection test applies it too. The other migrations still live only in `LoadCon
 (`nyaa.UpgradeLanguage`, called from `LoadConfigs`, saved once). It is still told by shape: the
 list's absence, with no version field. It does not run on `PUT`. The queues' rankings live
 outside `config.json` and get the same upgrade in `QueueStore.loadLocked`.
+
+**Amendment (see [#294](294-the-book-scans-file-a-release-by-its-kitsu-title.md)):** a fourth migration in 2026, by shape and saved once: a config with
+`book_scan_unmatched: false` and no `book_scan_anilist` key (rc.4's daily scan, "only AniList's
+matches") gets `book_scan_anilist: true`, since AniList matching became its own setting, off by
+default (`TestLoadConfigsKeepsAniListOnlyScans`).

@@ -476,10 +476,13 @@ books worker's own searches per day, and English Literature in the daily sweep).
 
 **Daily Scan On** (`book_daily_scan`, off by default) takes each day's new English Literature
 uploads that pass the filters below, whatever title they are. It runs once per daily sweep, with
-books on, and reads each new upload's file list (about ten a day). A release whose title AniList
-knows is downloaded under that title, which is followed from then on; one AniList doesn't know is
-downloaded into a folder named after its title (**Download Releases AniList Doesn't Know**, on by
-default). The same volumes are never taken twice, and a sweep is never judged twice, restarts
+books on, and reads each new upload's file list (about ten a day). Each release goes into a folder
+named after its title: **Look Titles Up on Kitsu** (on by default) takes the series' name from
+Kitsu, so every group's release of a series lands in one folder, and Kitsu also says how many
+volumes it has and whether it is a one-shot (a single file with no number is then volume 1). A
+release of a title you follow goes to that title. **Match Releases on AniList** (off by default)
+searches AniList for each new title and follows a match; with it on, **Also Download Releases
+AniList Doesn't Know** decides whether the others are taken. The same volumes are never taken twice, and a sweep is never judged twice, restarts
 included. Its first run judges the newest sweep only. With no books folder there (an unmounted
 drive), the day's uploads wait for it.
 

@@ -388,8 +388,16 @@ type Config struct {
 	BookScanOfficialOnly bool `json:"book_scan_official_only"`
 	// BookScanExclude are words that keep a release out when its name holds one, case ignored.
 	BookScanExclude []string `json:"book_scan_exclude"`
-	// BookScanUnmatched downloads a release that matches no AniList title too, into a folder named
-	// after its name's title; off, only the releases AniList knows are taken.
+	// BookScanAniList makes the daily and past scans search AniList for each new title: a match is
+	// filed under AniList's title and followed. Off by default: the scans make no AniList request,
+	// and a release is filed by its details site's title or its own (decisions/291).
+	BookScanAniList bool `json:"book_scan_anilist"`
+	// BookScanDetails looks each new title up on Kitsu (decisions/294) for the name to file it under,
+	// its volume count and whether it is a one-shot, so every group's release of a series lands in
+	// one folder. On by default; a failed lookup files by the release's own title.
+	BookScanDetails bool `json:"book_scan_details"`
+	// BookScanUnmatched, with BookScanAniList on, takes a release AniList doesn't know too, filed as
+	// with AniList off; off, only AniList's matches are taken. It changes nothing with AniList off.
 	BookScanUnmatched bool `json:"book_scan_unmatched"`
 	// IncompleteMinFreeDiskGB is MinFreeDiskGB for the IncompletePath volume, in GiB. Only checked
 	// when that folder is on another filesystem than the library.
@@ -1030,6 +1038,7 @@ func DefaultConfig() *Config {
 		BookScanFormats:         []string{},
 		BookScanExclude:         []string{},
 		BookScanUnmatched:       true,
+		BookScanDetails:         true,
 		DownloadMediaStatuses:   []string{"RELEASING", "FINISHED"},
 		DeleteStatuses:          []string{},
 		Notifications:           NotificationsConfig{Webhooks: []WebhookPreset{}, BatchWindowSeconds: 60},
@@ -1258,6 +1267,18 @@ func (m *FileManager) LoadConfigs() (*Config, error) {
 	}
 	if json.Unmarshal(file, &legacy) == nil && legacy.LibraryMode == "hardlink" {
 		config.AutoDeleteDownloads = true
+		m.saveMigratedLocked(config)
+	}
+	// rc.4's daily scan matched on AniList always, and book_scan_unmatched false meant "only AniList's
+	// matches". AniList matching is its own setting now, off by default (decisions/294): a config
+	// from before it, with unmatched off, turns it on so it keeps meaning that. Detected by shape and
+	// saved once, which writes book_scan_anilist (decisions/090).
+	var scanShape struct {
+		AniList   *bool `json:"book_scan_anilist"`
+		Unmatched *bool `json:"book_scan_unmatched"`
+	}
+	if json.Unmarshal(file, &scanShape) == nil && scanShape.AniList == nil && scanShape.Unmatched != nil && !*scanShape.Unmatched {
+		config.BookScanAniList = true
 		m.saveMigratedLocked(config)
 	}
 	// A ranking saved before the audio-language criterion gets it at the front of each family, once:

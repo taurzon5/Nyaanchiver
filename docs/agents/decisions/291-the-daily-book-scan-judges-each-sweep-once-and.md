@@ -52,7 +52,8 @@ the AniList id. And the AniList match it does make is stricter than the followed
   followed one, one AniList knows, or one known by name) and hands each group to `applyBookRule`
   with origin `scan`. Of `Saint 001-013 as v01-03 (Oak)` and its `(Oak-AVIF)` twin, the rule takes
   one; a release of volumes the title owns is skipped. A matched title AniList knows is followed
-  once something of it is taken, as the spec says, through `FollowBook`: it is followed **by hand**
+  once something of it is taken, as the spec says, through `followBookMedia` (FollowBook's second
+half, with the media the search read): it is followed **by hand**
   from then on, so it shows Stop following and `book_left_list` never applies to it (it is on no
   list). Stopping it keeps its files, as for any title added by hand.
 - **A strict match for titles nobody followed.** Following the wrong title would make the search
@@ -80,3 +81,13 @@ without a lock, `take` adds each title's releases by the fixed rule. The daily s
 both inside the book check, under the check lock, as before. A release recorded with origin `scan`
 reads as taken again only in the daily scan (its retry); the past scan records `past-scan` and
 reads any recorded release as already downloaded.
+
+**Amendment (see [#294](294-the-book-scans-file-a-release-by-its-kitsu-title.md), the live dry run of 2026-12-19):** AniList is no longer the scan's
+default: `book_scan_anilist` is off, so a release that isn't a followed title's is filed by its Kitsu
+title (`book_scan_details`, on) or its own, and `book_scan_unmatched` only matters with AniList on.
+With it on and `book_scan_unmatched` on, a search AniList refuses files the release by title
+instead of failing it; with `book_scan_unmatched` off it still fails it, and the sweep is judged
+again, since then only AniList may take it. A retry of a
+sweep keeps the verdicts the try before settled (`settled`) and judges only what failed. A release
+named with bare numbers only takes its volumes from its files' marked ones, and a single numberless
+file of a one-shot is volume 1.

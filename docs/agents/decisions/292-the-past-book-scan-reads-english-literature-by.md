@@ -78,3 +78,10 @@ hand, that keeps what it judged only in memory and stops halfway through Nyaa's 
 - Saving each run's verdicts: decision 225; nothing reads them after a restart.
 - Running it on a schedule: it is a backfill the user starts with a budget, not a daily job; the
   daily scan takes what is new.
+
+**Amendment (the live dry run of 2026-12-19):** 7 of 150 release pages failed in a row with Nyaa
+not answering, and one failed AniList search failed every later release of that title for the rest
+of the run. Now the past scan waits 20 s and asks Nyaa again, three times at most
+(`pastScanFiles`), the error keeps Nyaa's own reason, and a failed search is tried again on the next
+page (`judge` clears `searchFailed`). AniList is asked only with `book_scan_anilist` on
+([#294](294-the-book-scans-file-a-release-by-its-kitsu-title.md)); the budget wait applies only then.
