@@ -25,7 +25,8 @@ const flush = async () => {
   }
 }
 
-// A config as GET /config sends it: every field present, so nothing reads as unsaved on load.
+// A config as GET /config sends it. A field it leaves out would not read as unsaved either: Config
+// fills it with its default before the snapshot (Config.missingKeys.test.ts).
 // Downloads are deleted by the usual rules (auto delete on), so the limit applies.
 const saved = {
   anilist_usernames: [], mal_usernames: [], completed_anime_path: '/mnt/anime', check_interval: 10,

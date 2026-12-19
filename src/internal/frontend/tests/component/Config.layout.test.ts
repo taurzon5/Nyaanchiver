@@ -26,7 +26,8 @@ const flush = async () => {
   }
 }
 
-// A config as GET /config sends it: every field present, so nothing reads as unsaved on load.
+// A config as GET /config sends it. A field it leaves out would not read as unsaved either: Config
+// fills it with its default before the snapshot (Config.missingKeys.test.ts).
 const saved = {
   anilist_usernames: [], mal_usernames: [], completed_anime_path: '/mnt/anime', check_interval: 10,
   max_episodes_per_anime: 0, max_batch_torrent_size_gb: 100, max_episode_torrent_size_gb: 5, min_seeders: 3,
