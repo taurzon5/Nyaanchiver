@@ -245,6 +245,14 @@ which gains the Literature categories, so the firehose costs no extra Nyaa reque
   its title **followed** from then on (auto-download on). One with no match waits in To review
   (Follow by name, or Ignore).
 
+**Built 2026-12-19, for books (decisions/291), with the user's changes:** the setting is
+`book_daily_scan` (shown as "Daily scan"), off by default, and the AniList match is optional: a
+release with no match is downloaded into a folder named after its name's title
+(`book_scan_unmatched`, on) instead of waiting in To review. The simple switches are the
+`book_scan_*` settings; the Filters page's book fields are not built. Each sweep is judged once; the
+first scan judges the newest sweep only. A **past scan** for older Literature uploads still seeded
+comes later, on its own. Audiobooks' firehose waits for step 9.
+
 ### 10. Web UI and CLI
 
 - **Books** and **Audiobooks** each get, through the switcher: a list of titles with their volumes
@@ -313,12 +321,18 @@ engineering calls in the plan.
    3. the reading lists and the book check;
    4. downloading a chosen release into the Komga layout;
    5. the automatic volumes, by the fixed rule, and the three ways of searching.
-4. **The Books section** in the UI and the section switcher.
+4. **The Books section** in the UI and the section switcher. *(Built 2026-12-19: the list, Add book,
+   a title's page, its releases with their files, Configuration → Books, and the Anime | Books
+   switcher. Downloads isn't filtered to the section yet. Section 1's shared pages aren't all
+   shared yet: To review, Found files, the in-app browser, Gathered and the Blacklist are anime
+   pages for now, so the Books navigation leaves them out and opening one switches to Anime; Books
+   has no To review of its own yet.)*
 5. **Chapters**, and the covered-chapters setting.
 6. **Ranking lists** on Priorities, and the ranking mode.
 7. **Languages**, and the per-title categories.
 8. **The firehose**: the sweep's Literature categories, the simple switches, the Filters page's
-   book fields.
+   book fields. *(Books' daily scan built 2026-12-19, English Literature only, simple
+   switches only; see section 9.)*
 9. **Audiobooks**: the section, its folder, the audiobook switch per title, its firehose.
 
 Each step ships on its own; decisions are recorded as they are built.

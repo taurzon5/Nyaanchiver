@@ -12,8 +12,9 @@
  * then does a language switch trigger a new render. Whoever consumes this array should map
  * `item.label()` inside that reactive block, not straight in the template.
  */
-import { Activity, Archive, Ban, Bell, Bug, Download, Ellipsis, FileSearch, Filter, Globe, KeyRound, Link, List, ListChecks, ListOrdered, Plus, ScrollText, Settings } from '@lucide/svelte'
+import { Activity, Archive, Ban, Bell, BookOpen, BookPlus, Bug, Download, Ellipsis, FileSearch, Filter, Globe, KeyRound, Link, List, ListChecks, ListOrdered, Plus, ScrollText, Settings } from '@lucide/svelte'
 import * as m from './i18n/messages.js'
+import type { Section } from './stores/section.js'
 
 /** Every Lucide icon used here has this same component signature. */
 type IconComponent = typeof Activity
@@ -66,6 +67,22 @@ export const libraryNavItems: NavItem[] = [
   { id: 'gathered', path: '/gathered', icon: Link, label: m.nav_gathered },
   { id: 'blacklist', path: '/blacklist', icon: Ban, label: m.nav_blacklist },
 ]
+
+/**
+ * The Books section's top group (the books spec, section 1): its title list, Downloads (shared) and
+ * Add book, in the same three places the anime ones take, so the tab bar keeps its five columns.
+ */
+export const bookPrimaryNavItems: NavItem[] = [
+  { id: 'books', path: '/books', icon: BookOpen, label: m.nav_books },
+  { id: 'downloads', path: '/downloads', icon: Download, label: m.nav_downloads },
+  { id: 'add-book', path: '/books/add', icon: BookPlus, label: m.nav_add_book, shortLabel: m.nav_add_book_short },
+]
+
+/** The section's top and middle groups: the Books section has no middle group (review, found files,
+ * the in-app browser and the blacklist are anime's). */
+export function sectionNavItems(s: Section): { primary: NavItem[]; library: NavItem[] } {
+  return s === 'books' ? { primary: bookPrimaryNavItems, library: [] } : { primary: primaryNavItems, library: libraryNavItems }
+}
 
 /** Bottom group of the rail (after the divider) / third column of the tab bar: Configuration. */
 export const secondaryNavItems: NavItem[] = [

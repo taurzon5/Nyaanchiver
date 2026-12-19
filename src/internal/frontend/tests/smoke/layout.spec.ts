@@ -133,10 +133,34 @@ test.describe('no screen scrolls horizontally', () => {
     },
   }
 
-  for (const route of ['/#/status', '/#/downloads', '/#/config', '/#/logs', '/#/status/1']) {
+  // The Books section's pages, with a long title and a long release name (the books spec, section 10).
+  const longName = 'Tensei Shitara Dragon no Tamago Datta | Reincarnated as a Dragon Hatchling v01-09 (2021-2026) (Digital) (1r0n, Ushi)'
+  const bookTitle = {
+    media_id: 30013, name: 'Kobayashi-san Chi no Maid Dragon - Elma OL Nikki', kind: 'manga', added_at: '2026-12-01T00:00:00Z',
+    auto_downloads: true, queued: true, by_hand: true, owned_volumes: ['1-9'], missing: [10, 11, 12],
+    media: { id: 30013, status: 'RELEASING', format: 'MANGA', title: { english: "Miss Kobayashi's Dragon Maid - Elma's Office Lady Diary" }, synonyms: [], volumes: 12, coverImage: {} },
+    lists: [{ account: 'anilist:testuser', status: 'CURRENT', progress_volumes: 3, progress: 20 }],
+    downloads: [{ hash: 'a'.repeat(40), media_id: 30013, name: 'x', kind: 'manga', release: longName, files: ['a.cbz'], volumes: ['1-9'], size_bytes: 2040109465, origin: 'scan', added_at: '2026-12-19T00:00:00Z', state: 'downloading', progress: 0.4 }],
+  }
+  const bookRoutes = async (page: import('@playwright/test').Page) => {
+    await page.route('**/api/v1/books', r => r.fulfill({ json: { success: true, data: { enabled: true, titles: [bookTitle] } } }))
+    await page.route('**/api/v1/books/30013', r => r.fulfill({ json: { success: true, data: bookTitle } }))
+    await page.route('**/api/v1/books/30013/candidates**', r =>
+      r.fulfill({ json: { success: true, data: [{ id: 1, nyaa_id: 7, name: longName, magnet: 'magnet:?xt=urn:btih:aa', size: 2040109465, seeders: '25', date: '2026-12-19T00:00:00Z', release: { title: 'Tensei', volumes: ['1-9'], source: 'digital' } }] } }),
+    )
+    await page.route('**/api/v1/books/daily', r =>
+      r.fulfill({ json: { success: true, data: { enabled: true, last: { at: '2026-12-19T06:00:00Z', sweep_read_at: '2026-12-19T05:59:00Z', releases: [
+        { nyaa_id: 7, name: longName, size_bytes: 2040109465, verdict: 'taken', kind: 'manga', title: 'Tensei Shitara Dragon no Tamago Datta' },
+        { nyaa_id: 8, name: '(Partial) Weekly K Manga Chapter Updates - Week 51 2026 (Digital) (The K-Team)', size_bytes: 845000000, verdict: 'skipped', reason: 'a bundle of several titles' },
+      ] } } } }),
+    )
+  }
+
+  for (const route of ['/#/status', '/#/downloads', '/#/config', '/#/logs', '/#/status/1', '/#/books', '/#/books/30013', '/#/books/30013/releases', '/#/books/daily', '/#/config?group=books']) {
     for (const width of [768, 1024, 1280, 1440]) {
       test(`${route} at ${width}px`, async ({ page }) => {
         await setupBusyStatusPage(page)
+        await bookRoutes(page)
         await page.route('**/api/v1/animes/1', r => r.fulfill({ json: detail }))
         await page.route('**/api/v1/logs**', r =>
           r.fulfill({
@@ -161,6 +185,25 @@ test.describe('no screen scrolls horizontally', () => {
         expect(scrollWidth, `${route} scrolls horizontally at ${width}px`).toBeLessThanOrEqual(
           clientWidth,
         )
+      })
+    }
+  }
+
+  // On a phone too, the Books pages and the section switcher above them.
+  for (const route of ['/#/books', '/#/books/30013', '/#/books/30013/releases', '/#/books/daily', '/#/books/add']) {
+    for (const width of [375, 414]) {
+      test(`${route} at ${width}px`, async ({ page }) => {
+        await setupBusyStatusPage(page)
+        await bookRoutes(page)
+        await page.setViewportSize({ width, height: 844 })
+        await page.goto(route)
+        await page.waitForTimeout(400)
+        await expect(page.getByTestId('section-switcher')).toBeInViewport({ ratio: 1 })
+        const { scrollWidth, clientWidth } = await page.evaluate(() => ({
+          scrollWidth: document.documentElement.scrollWidth,
+          clientWidth: document.documentElement.clientWidth,
+        }))
+        expect(scrollWidth, `${route} scrolls horizontally at ${width}px`).toBeLessThanOrEqual(clientWidth)
       })
     }
   }
@@ -381,6 +424,7 @@ for (const width of [375, 390, 414]) {
       index.getByRole('button', { name: /^library$/i }),
       index.getByRole('button', { name: /^lists$/i }),
       index.getByRole('button', { name: /^downloads$/i }),
+      index.getByRole('button', { name: /^books$/i }),
       index.getByRole('button', { name: /^torrent client$/i }),
       index.getByRole('button', { name: /^shoko$/i }),
       index.getByRole('button', { name: /^browser$/i }),

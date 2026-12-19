@@ -178,6 +178,7 @@ func (s *Server) SetupRoutes() *http.ServeMux {
 	apiMux.HandleFunc("/api/v1/anilist/search", handleAniListSearch(s))
 	apiMux.HandleFunc("/api/v1/books", handleBooks(s))
 	apiMux.HandleFunc("/api/v1/books/search", handleBookSearch(s))
+	apiMux.HandleFunc("/api/v1/books/daily", handleBookDaily(s))
 	apiMux.HandleFunc("/api/v1/books/{id}", handleBook(s))
 	apiMux.HandleFunc("/api/v1/books/{id}/settings", handleBookSettings(s))
 	apiMux.HandleFunc("/api/v1/books/{id}/candidates", handleBookCandidates(s))

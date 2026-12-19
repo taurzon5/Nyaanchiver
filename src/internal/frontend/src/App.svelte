@@ -11,6 +11,11 @@
   import Notifications from "./routes/Notifications.svelte";
   import Downloads from "./routes/Downloads.svelte";
   import AddAnime from "./routes/AddAnime.svelte";
+  import Books from "./routes/Books.svelte";
+  import AddBook from "./routes/AddBook.svelte";
+  import BookDetail from "./routes/BookDetail.svelte";
+  import BookReleases from "./routes/BookReleases.svelte";
+  import BooksDaily from "./routes/BooksDaily.svelte";
   import TorrentPicker from "./routes/TorrentPicker.svelte";
   import Report from "./routes/Report.svelte";
   import Blacklist from "./routes/Blacklist.svelte";
@@ -65,6 +70,12 @@
     "/status": Status,
     "/add/:id/torrents": TorrentPicker,
     "/add": AddAnime,
+    // The Books section (the books spec, section 10); /books/add before /books/:id.
+    "/books/add": AddBook,
+    "/books/daily": BooksDaily,
+    "/books/:id/releases": BookReleases,
+    "/books/:id": BookDetail,
+    "/books": Books,
     "/downloads": Downloads,
     "/config": Config,
     "/priorities": Priorities,

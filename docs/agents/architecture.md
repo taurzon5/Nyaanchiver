@@ -119,6 +119,7 @@ and keep their order in `pos`, and a store that was one object is one row under 
 | `search_queue` | `files.NewSearchQueueStore` | `""` (one row) | The **search queue**: the anime waiting for an online search, oldest first, each with its misses and wait, the anime a check has seen (`known`) and the budget used this period. **Not `queues`**: those are the download queues the user makes, which order and rank the searches ([decisions/191](decisions/191-the-search-queue-runs-the-online-searches-on-its.md)) |
 | `book_titles` | `files.NewBookStore` | AniList MANGA media id | The book titles followed (set in `main.go` with `daemon.SetBookStore`): added by hand, or holding a title's own settings (auto-download, books folder). Kept apart from every anime table: an anime cleanup deletes what the anime check didn't see ([decisions/229](decisions/229-book-titles-are-anilist-manga-media-kept-in-tables.md)) |
 | `book_downloads` | `files.NewBookDownloadStore` | info hash (lower case) | One record per book torrent the app added (set in `main.go` with `daemon.SetBookDownloadStore`): its title, kind, release, the files taken and the volumes they hold. Written **before** the add, as `op_ed`: a book torrent has no episode record, so organize, `pruneOrphanPlacements`, `HandleTorrentFailure`, the removal and the disk budget read this instead ([decisions/231-a-book-torrent-follows-the-oped-pattern-and-lands.md](decisions/231-a-book-torrent-follows-the-oped-pattern-and-lands.md)) |
+| `book_scan` | `files.NewBookScanStore` | one row (`state.Doc`) | The last daily book scan (set in `main.go` with `daemon.SetBookScanStore`): the newest sweep it judged and its verdict on each Literature upload. Written once per sweep it judges; the mark keeps a sweep from being judged twice, restarts included ([decisions/291](decisions/291-the-daily-book-scan-judges-each-sweep-once-and.md)) |
 | `op_ed` | `files.NewOPEDStore` | `""` (one row) | The creditless openings and endings taken (set in `main.go` with `daemon.SetOPEDStore`): one record per anime with the torrent's hash, release and the files of it downloaded. Written **before** the add. It keeps an anime from being searched twice, makes the torrent referenced for `pruneOrphanPlacements` (it has no episode record), sends it to organize, and says which torrent `pruneOPED` removes when the anime's last episode goes ([decisions/211](decisions/211-a-finished-animes-creditless-openings-and-endings.md)) |
 | `replacements` | `files.NewReplacementStore` | the new torrent's hash (list) | **Find again**'s pending replacements: a new torrent and the records it replaced. `organizeTorrent` removes the replaced torrents (with their files, handed to Shoko too: then `forgetInShoko` deletes them where Shoko moved them and drops only those locations from Shoko; not one another record still uses) once the new one is organized; `HandleTorrentFailure` writes the old records back ([decisions/208](decisions/208-find-again-keeps-the-old-release-until-the-new-one.md)). Until then the old torrent has no record, and `pruneOrphanPlacements` counts its hash as referenced |
 | `queues` | `files.NewQueueStore` | queue id (list) | The **download queues** the user made: their order, each one's ranking and the anime it lists (set in `main.go` with `daemon.SetQueueStore`). The default queue is always in it, lists no anime (it holds every other) and ranks with `config.json`'s `priorities`. Not in `config.json`, because `PUT /config` writes the whole config a Settings tab loaded ([decisions/164](decisions/164-download-queues-search-in-their-order-and-rank.md)). They order the **search**, not the downloads: the download order is qBittorrent's own queue |
@@ -229,6 +230,7 @@ Key endpoints:
 | `GET` | `/api/v1/anilist/search?q=&include_unreleased=` | `handleAniListSearch` | `endpoint_anilist_search.go` — a term shorter than 3 chars returns an empty list, **not** 400. `block_reason` per result (`""` = addable); `blacklisted` marks one on the app's blacklist, which is not a block: the add asks first |
 | `GET/POST` | `/api/v1/books` | `handleBooks` | `endpoint_books.go` — GET: `enabled` (`books_enabled`), the followed `titles` — added by hand or on a reading list, each with its record, its `lists` (account, status, volumes and chapters read) and AniList `media` (nil when AniList can't be read, then `media_error`) — and the last book check's `lists_read_at` and `check_error` ([decisions/230](decisions/230-the-book-check-runs-right-after-each-anime-check.md)). POST `{media_id}`: follows an AniList MANGA media by hand, 201; 409 `ALREADY_FOLLOWED`, 404 `NOT_FOUND`. CLI `books`, `books add` ([decisions/229](decisions/229-book-titles-are-anilist-manga-media-kept-in-tables.md)) |
 | `GET` | `/api/v1/books/search?q=` | `handleBookSearch` | `endpoint_books.go` — AniList's manga, one-shots and light novels, each with its `kind` and `followed`; a term under 3 chars returns an empty list. CLI `books search` |
+| `GET` | `/api/v1/books/daily` | `handleBookDaily` | `endpoint_books.go` — `{enabled, last, waiting}`: whether the daily scan is on (`books_enabled` and `book_daily_scan`), the last scan (`sweep_read_at`, `at`, each release's `verdict` taken/skipped/failed, `reason`, `kind`, `media_id`, `title`), and whether it judges its sweep again soon. CLI `books daily` |
 | `GET/DELETE` | `/api/v1/books/{id}` | `handleBook` | `endpoint_books.go` — a followed title; DELETE stops following a title added by hand (its volumes stay; one also on a reading list stays followed); 404 `NOT_FOLLOWED`, 409 `ON_A_LIST` for a title only on a list. CLI `books show`, `books remove --yes` |
 | `GET` | `/api/v1/books/{id}/candidates?q=` | `handleBookCandidates` | `endpoint_books.go` — the title's releases on Nyaa's Literature (English-translated, sorted by size, 2 pages), matched on the parsed release titles; bundles, video and audiobooks left out. The rows are kept 10 minutes for the download. CLI `books candidates` ([decisions/231-a-book-torrent-follows-the-oped-pattern-and-lands.md](decisions/231-a-book-torrent-follows-the-oped-pattern-and-lands.md)) |
 | `GET` | `/api/v1/books/{id}/candidates/{nyaaId}` | `handleBookCandidateFiles` | `endpoint_books.go` — the release's file list (kept, decisions/163), each file's kind, format, volumes and whether a download takes it (one format per volume, `book_formats`). CLI `books candidate` |
@@ -1291,6 +1293,13 @@ writes a byte under the torrent's own names. What bites:
   records in organize (`organizeBook`, never Shoko), `reconcileBooks`, the orphan sweep, the failure
   path, the removal and the disk budget. A title's next release joins its folder through
   `bookPlacementOf`, not `pinSeriesDir` (which keeps the base name only).
+- **A book title without an AniList id is its name** ([decisions/291](decisions/291-the-daily-book-scan-judges-each-sweep-once-and.md)):
+  the daily scan (`books_scan.go`, run by `BookVerification` before `matchSweptBooks`, once per
+  sweep) takes a release no AniList title matches with media id 0 and its name's title as `Name`.
+  `sameBookTitle` is what `bookPlacementOf`, `bookRootOrder` and `bookDownloadsOf` compare with: the
+  id, or the name (case and punctuation left out) when both ids are 0. Comparing ids alone would put
+  every unknown series in one folder. Such a title is followed by nothing and has no title page; its
+  downloads show on Downloads and in `books daily`.
 - **Three ways to list the download folders, and `Roots()` is the one that leaves some out**
   ([decisions/228](decisions/228-a-download-folder-has-a-kind-anime-torrents-go-to.md)):
   `Config.Roots()` is anime's (the `kind: books` folders skipped, the library when no anime folder is
@@ -1664,6 +1673,17 @@ magnet strip below the grid; a paste does not override the list button
 ([decisions/114](decisions/114-two-picker-confirms-a-paste-does-not-override.md)).
 A reload of the picker URL reads identity from `media` on the candidates payload — Add has not
 written a tracked anime yet, so `GET /animes/{id}` cannot be the source.
+
+**The Books section** (the books spec, section 10) has its own routes, registered before
+`/books/:id` so it can't swallow them: `Books.svelte` (`#/books`), `AddBook.svelte` (`#/books/add`),
+`BooksDaily.svelte` (`#/books/daily`, the daily scan's last verdicts), `BookReleases.svelte`
+(`#/books/:id/releases`: a release's files, ticked or not, sent as `skip_files`) and
+`BookDetail.svelte` (`#/books/:id`). Which section's pages the rail, the tab bar and the More menu
+list is `stores/section.ts` (`sectionNavItems` in `lib/navItems.ts`): a per-browser choice made in
+`components/shell/SectionSwitcher.svelte`, at the top right of `AppShell`, and set by the route
+itself (`sectionOfPath`), so a link to `#/books/12` shows the Books navigation. Downloads, Settings
+and the More menu's own pages belong to neither section and keep the one chosen. The books settings
+are Configuration → Books (`?group=books`); `book_formats` has no field there, only `config set`.
 
 **Negative facts that save a search:**
 

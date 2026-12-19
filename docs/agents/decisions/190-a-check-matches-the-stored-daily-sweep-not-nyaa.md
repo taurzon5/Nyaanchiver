@@ -101,3 +101,10 @@ Its rows are stored with that category. The anime side never reads them: `sweepR
 `allSweepRows` and the found files' `sweepCandidates` keep the anime categories only (`animeRows`),
 so they neither match nor move a pool's `from`. The book check matches them for the followed
 titles, through the same `nyaa.ParseBookRows`/`MatchBookCandidates` as the online search.
+
+**Amendment (see [#291](291-the-daily-book-scan-judges-each-sweep-once-and.md)):** the sweep reads English Literature also when `book_daily_scan` is on,
+with `book_sweep_literature` off. The daily scan judges those stored rows once per sweep, in the
+book check, for titles nobody follows too: it reads each row's name with `nyaa.ParseBookRelease`
+(its own skip reasons for bundles, videos and audiobooks, so the page can say why) and matches an
+unfollowed title strictly. The followed titles' offline match still goes through
+`ParseBookRows`/`MatchBookCandidates`.

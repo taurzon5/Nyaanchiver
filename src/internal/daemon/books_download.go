@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
+	"unicode"
 
 	"github.com/taurzon5/Nyaanchiver/src/internal/anilist"
 	"github.com/taurzon5/Nyaanchiver/src/internal/files"
@@ -139,16 +140,16 @@ func bookSeriesDir(kind, name string) string {
 	return filepath.Join(bookKindFolder(kind), files.SanitizeName(name))
 }
 
-// bookPlacementOf is a placement of the title's already, of the same kind: its series keeps that
+// bookPlacementOf is a placement of the title's already (sameBookTitle), of the same kind: its series keeps that
 // folder, in that download folder, as pinSeriesDir does for anime. Not pinSeriesDir: it keeps only the
 // folder's base name, which would drop the Manga/ part. seriesDir is the placement's folder relative
 // to its download folder (Placements may hand it resolved).
-func bookPlacementOf(backend torrents.TorrentBackend, mediaID int, kind string) (p torrents.Placement, seriesDir string, ok bool) {
+func bookPlacementOf(backend torrents.TorrentBackend, mediaID int, name, kind string) (p torrents.Placement, seriesDir string, ok bool) {
 	if backend == nil {
 		return torrents.Placement{}, "", false
 	}
 	for _, p := range backend.Placements() {
-		if p.Kind != torrents.PlacementBook || p.SeriesID != mediaID {
+		if p.Kind != torrents.PlacementBook || !sameBookTitle(mediaID, name, p.SeriesID, p.SeriesName) {
 			continue
 		}
 		rel := p.SeriesDir
@@ -167,7 +168,7 @@ func bookPlacementOf(backend torrents.TorrentBackend, mediaID int, kind string) 
 // bookRootOrder is where a title's torrent may go, in the order tried: its own books folder, the one
 // already holding its series, then the books folders in order. A folder that isn't there (an
 // unmounted drive) is left out, as availableRoots does for anime.
-func bookRootOrder(configs *files.Config, backend torrents.TorrentBackend, mediaID int, kind string, own *string) []files.DownloadRoot {
+func bookRootOrder(configs *files.Config, backend torrents.TorrentBackend, mediaID int, name, kind string, own *string) []files.DownloadRoot {
 	var out []files.DownloadRoot
 	seen := map[string]bool{}
 	add := func(r files.DownloadRoot) {
@@ -181,7 +182,7 @@ func bookRootOrder(configs *files.Config, backend torrents.TorrentBackend, media
 			add(r)
 		}
 	}
-	if p, _, ok := bookPlacementOf(backend, mediaID, kind); ok {
+	if p, _, ok := bookPlacementOf(backend, mediaID, name, kind); ok {
 		for _, r := range configs.BookRoots() {
 			if r.Path == p.RootPath {
 				add(r)
@@ -378,7 +379,7 @@ func addBook(configs *files.Config, backend torrents.TorrentBackend, rec files.B
 		return err
 	}
 	rec.Hash = strings.ToLower(hash)
-	order := bookRootOrder(configs, backend, rec.MediaID, rec.Kind, own)
+	order := bookRootOrder(configs, backend, rec.MediaID, rec.Name, rec.Kind, own)
 	if len(order) == 0 {
 		return noBooksFolder(configs)
 	}
@@ -417,7 +418,7 @@ func addBook(configs *files.Config, backend torrents.TorrentBackend, rec files.B
 		RootName:       root.Name,
 		RootPath:       root.Path,
 	}
-	if p, dir, ok := bookPlacementOf(backend, rec.MediaID, rec.Kind); ok && p.RootPath == root.Path {
+	if p, dir, ok := bookPlacementOf(backend, rec.MediaID, rec.Name, rec.Kind); ok && p.RootPath == root.Path {
 		req.SeriesDir = dir
 	}
 	if err := backend.SetPlacement(req); err != nil {
@@ -512,8 +513,9 @@ type BookDownloadView struct {
 	Progress float64 `json:"progress"`
 }
 
-// bookDownloadsOf is a title's book torrents, newest first, and the volumes they hold.
-func bookDownloadsOf(backend torrents.TorrentBackend, mediaID int) ([]BookDownloadView, []nyaa.NumberRange) {
+// bookDownloadsOf is a title's book torrents (sameBookTitle), newest first, and the volumes they
+// hold.
+func bookDownloadsOf(backend torrents.TorrentBackend, mediaID int, name string) ([]BookDownloadView, []nyaa.NumberRange) {
 	all, ok := loadBookDownloads()
 	if !ok {
 		return nil, nil
@@ -521,7 +523,7 @@ func bookDownloadsOf(backend torrents.TorrentBackend, mediaID int) ([]BookDownlo
 	var out []BookDownloadView
 	var owned []nyaa.NumberRange
 	for _, rec := range all {
-		if rec.MediaID != mediaID {
+		if !sameBookTitle(mediaID, name, rec.MediaID, rec.Name) {
 			continue
 		}
 		v := BookDownloadView{BookDownload: rec, State: "gone"}
@@ -543,4 +545,23 @@ func bookDownloadsOf(backend torrents.TorrentBackend, mediaID int) ([]BookDownlo
 	}
 	slices.SortFunc(out, func(a, b BookDownloadView) int { return b.AddedAt.Compare(a.AddedAt) })
 	return out, nyaa.MergeNumberRanges(owned)
+}
+
+// sameBookTitle says whether a book record or placement (recID, recName) belongs to the title
+// (mediaID, name): by AniList id, or, for a release the daily scan took with no AniList match
+// (id 0), by its name with case and punctuation left out (decisions/291).
+func sameBookTitle(mediaID int, name string, recID int, recName string) bool {
+	if mediaID != 0 || recID != 0 {
+		return mediaID == recID
+	}
+	key := bookTitleKey(name)
+	return key != "" && key == bookTitleKey(recName)
+}
+
+// bookTitleKey is a title's name as sameBookTitle compares it: lower case, letters and digits only,
+// one space between words.
+func bookTitleKey(name string) string {
+	return strings.Join(strings.FieldsFunc(strings.ToLower(name), func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsNumber(r)
+	}), " ")
 }

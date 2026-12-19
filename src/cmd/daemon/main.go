@@ -475,6 +475,7 @@ func main() {
 	daemon.SetOPEDStore(files.NewOPEDStore(filepath.Join(dataDir, files.OPEDFileName)))
 	daemon.SetBookStore(files.NewBookStore(filepath.Join(dataDir, files.BookTitlesFileName)))
 	daemon.SetBookDownloadStore(files.NewBookDownloadStore(filepath.Join(dataDir, files.BookDownloadsFileName)))
+	daemon.SetBookScanStore(files.NewBookScanStore(filepath.Join(dataDir, files.BookScanFileName)))
 	// Find again's pending replacements: an old release stays until the new one is in the library
 	// (decisions/208).
 	daemon.SetReplacementStore(files.NewReplacementStore(filepath.Join(dataDir, files.ReplacementsFileName)))

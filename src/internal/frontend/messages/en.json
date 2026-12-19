@@ -2027,5 +2027,225 @@
   "config_update_channel_stable": "Stable releases only",
   "config_update_channel_pre_release": "Pre-releases too (release candidates)",
   "config_label_auto_update": "Update Automatically",
-  "config_hint_auto_update": "Installs the newest release on the channel as soon as the daily check finds it, never during a check, where Update now is offered. The app restarts; qBittorrent keeps downloading (it restarts too only if the update upgrades the qBittorrent the installer set up). A release whose install failed is not tried again on its own."
+  "config_hint_auto_update": "Installs the newest release on the channel as soon as the daily check finds it, never during a check, where Update now is offered. The app restarts; qBittorrent keeps downloading (it restarts too only if the update upgrades the qBittorrent the installer set up). A release whose install failed is not tried again on its own.",
+  "nav_books": "Books",
+  "nav_add_book": "Add book",
+  "nav_add_book_short": "Add",
+  "section_anime": "Anime",
+  "section_books": "Books",
+  "section_switcher_label": "Section",
+  "books_title": "Books",
+  "books_subtitle": "The manga and light novels you follow: from your reading lists and added by hand.",
+  "books_lists_read": "Reading lists read {when}.",
+  "books_kind_manga": "Manga",
+  "books_kind_light_novel": "Light novel",
+  "books_volumes_total": [
+    {
+      "declarations": [
+        "input count"
+      ],
+      "selectors": [
+        "count"
+      ],
+      "match": {
+        "count=1": "{count} volume",
+        "count=*": "{count} volumes"
+      }
+    }
+  ],
+  "books_nothing_missing": "nothing missing",
+  "books_missing_count": [
+    {
+      "declarations": [
+        "input count"
+      ],
+      "selectors": [
+        "count"
+      ],
+      "match": {
+        "count=1": "{count} volume missing",
+        "count=*": "{count} volumes missing"
+      }
+    }
+  ],
+  "books_search_failed": "last search failed",
+  "books_filter_all": "All",
+  "books_filter_kind": "Kind",
+  "books_off_notice": "Books are off: your reading lists aren't read and nothing downloads on its own. A release you pick by hand still downloads.",
+  "books_open_settings": "Settings, Books",
+  "books_check_error": "The last book check failed: {error}",
+  "books_media_error": "AniList couldn't be read for some titles: they show the name saved when they were followed.",
+  "books_load_failed": "Couldn't load the books.",
+  "books_retry": "Retry",
+  "books_loading": "Loading books…",
+  "books_empty": "No books followed yet. Add one with Add book, or turn books on in Settings to follow your reading lists.",
+  "books_search_placeholder": "Search your books…",
+  "books_no_match": "No book matches.",
+  "books_auto_off": "Auto-download off",
+  "books_queued": "Search queued",
+  "books_by_hand": "Added by hand",
+  "books_followed": "Following {title}",
+  "books_follow_failed": "Couldn't follow the title.",
+  "books_add_subtitle": "Search AniList's manga and light novels and follow one: its missing volumes download like a reading-list title's.",
+  "books_add_placeholder": "Search manga and light novels on AniList…",
+  "books_add_hint": "Type at least 3 characters.",
+  "books_following": "Following",
+  "books_open": "Open",
+  "books_following_now": "Following…",
+  "books_follow": "Follow",
+  "books_back": "‹ Books",
+  "books_title_load_failed": "Couldn't load this title.",
+  "books_find_releases": "Find releases",
+  "books_get_now": "Get now",
+  "books_get_now_added": [
+    {
+      "declarations": [
+        "input count"
+      ],
+      "selectors": [
+        "count"
+      ],
+      "match": {
+        "count=1": "{count} release added",
+        "count=*": "{count} releases added"
+      }
+    }
+  ],
+  "books_get_now_nothing": "Nothing to add: no release brings a missing volume.",
+  "books_get_now_failed": "The search failed.",
+  "books_unfollow": "Stop following",
+  "books_unfollow_title": "Stop following this title?",
+  "books_unfollow_message": "Its downloaded volumes stay in the books folder. A title also on one of your reading lists stays followed.",
+  "books_unfollowed": "No longer following the title.",
+  "books_unfollow_failed": "Couldn't stop following the title.",
+  "books_volumes": "Volumes",
+  "books_owned": "Owned",
+  "books_none": "none",
+  "books_missing": "Missing",
+  "books_not_searched": "not searched yet",
+  "books_last_search": "Last search",
+  "books_next_search": "Next search",
+  "books_settings": "This title's settings",
+  "books_auto_download": "Auto-download",
+  "books_auto_default": "Default (on)",
+  "books_auto_on": "On",
+  "books_auto_off_option": "Off",
+  "books_folder": "Books folder",
+  "books_folder_fill_order": "Fill order (the first with room)",
+  "books_no_folder": "No download folder takes books yet: add one of kind Books in Settings, Download folders.",
+  "books_settings_saved": "Saved.",
+  "books_settings_failed": "Couldn't save the setting.",
+  "books_reading_lists": "Reading lists",
+  "books_progress": "read {volumes} volumes, {chapters} chapters",
+  "books_downloads": "Downloads",
+  "books_no_downloads": "Nothing downloaded for this title yet.",
+  "books_download_volumes": "vol. {volumes}",
+  "books_releases_title": "Releases on Nyaa",
+  "books_releases_query": "Search Nyaa's Literature (empty: the title's names)…",
+  "books_releases_failed": "Couldn't read Nyaa's releases.",
+  "books_releases_loading": "Searching Nyaa…",
+  "books_releases_none": "No release found. Try another search.",
+  "books_chapters": "ch. {chapters}",
+  "books_digital": "Digital",
+  "books_fan_tl": "Fan translation",
+  "books_seeders": "{count} seeders",
+  "books_files_loading": "Reading the release's files…",
+  "books_files_failed": "Couldn't read the release's files.",
+  "books_release_kind": "Its files make it: {kind}",
+  "books_wrong_kind": "This release isn't the title's kind: its files are for another kind of book.",
+  "books_download_files": [
+    {
+      "declarations": [
+        "input count"
+      ],
+      "selectors": [
+        "count"
+      ],
+      "match": {
+        "count=1": "Download {count} file ({size})",
+        "count=*": "Download {count} files ({size})"
+      }
+    }
+  ],
+  "books_download_started": "Download started.",
+  "books_download_failed": "Couldn't start the download.",
+  "config_section_books": "Books",
+  "config_label_books_enabled": "Books on",
+  "config_hint_books_enabled": "Follow the manga and light novels on your reading lists and download their volumes into the books folders (Download folders of kind Books). Off, titles can still be added by hand, and nothing downloads on its own.",
+  "config_label_books_hand_downloads": "Downloads by hand while books are off",
+  "config_hint_books_hand_downloads": "With books off, a release you pick and a title's Get now still download. Turn this off too for no book downloads at all.",
+  "config_label_book_statuses": "Reading lists followed",
+  "config_hint_book_statuses": "The statuses whose titles are followed, on the AniList manga list and the MyAnimeList manga list of your accounts. None: only the titles you add by hand.",
+  "config_book_status_current": "Reading",
+  "config_book_status_repeating": "Re-reading",
+  "config_label_book_read_volumes": "Download volumes already read",
+  "config_hint_book_read_volumes": "On, a title gets every volume (it's a library). Off, only the volumes past your reading progress.",
+  "config_label_book_count_existing": "Count volumes already in the folder",
+  "config_hint_book_count_existing": "Volumes whose files are in a title's series folder already count as owned, read from the file names, so an existing Komga library isn't downloaded again.",
+  "config_label_book_left_list": "A title that leaves the reading lists",
+  "config_hint_book_left_list": "What happens when a followed title leaves your lists, or turns Completed or Dropped while those aren't followed.",
+  "config_book_left_keep": "Keep its files, stop following it",
+  "config_book_left_delete": "Delete its downloads and files",
+  "config_book_left_follow": "Keep following it",
+  "config_label_book_max_pack": "Largest book release",
+  "config_hint_book_max_pack": "Releases above this size are never downloaded, picked automatically or by the daily scan. Empty takes the default.",
+  "config_book_search_title": "Searching for volumes",
+  "config_book_search_hint": "How the followed titles' missing volumes are found. The three can be used together.",
+  "config_label_book_search_queue": "Search in the shared search queue",
+  "config_hint_book_search_queue": "Book titles take their turn after the anime, from the search queue's budget.",
+  "config_label_book_search_budget": "Books' own searches",
+  "config_hint_book_search_budget": "Searches a separate books worker runs each day, apart from the shared queue. 0 runs none.",
+  "config_unit_per_day": "per day",
+  "config_label_book_sweep_literature": "Read English Literature in the daily sweep",
+  "config_hint_book_sweep_literature": "The daily sweep also reads the day's English Literature uploads, and each check matches them to the followed titles with no search.",
+  "config_book_scan_title": "Daily scan",
+  "config_book_scan_hint": "Downloads each day's new English Literature uploads that pass these filters, whatever title they are. A release AniList knows follows its title from then on; one it doesn't know goes into a folder named after its title. Off by default.",
+  "config_book_scan_open": "See the last scan",
+  "config_label_book_daily_scan": "Daily scan on",
+  "config_hint_book_daily_scan": "Runs once per daily sweep, with books on. It reads the file list of each new upload, about ten a day.",
+  "config_label_book_scan_kinds": "Kinds it takes",
+  "config_hint_book_scan_kinds": "Read from each release's files, not its name.",
+  "config_label_book_scan_formats": "Formats it takes",
+  "config_hint_book_scan_formats": "File extensions, separated by commas. Empty takes any format.",
+  "config_label_book_scan_min_mb": "Smallest release",
+  "config_label_book_scan_max_mb": "Largest release",
+  "config_hint_book_scan_sizes": "0 is no bound. The largest book release above still applies.",
+  "config_label_book_scan_official_only": "Official releases only",
+  "config_hint_book_scan_official_only": "Only names that say (Digital) or a publisher, and aren't a fan translation or a scan.",
+  "config_label_book_scan_exclude": "Leave out names with",
+  "config_hint_book_scan_exclude": "Words separated by commas; a release whose name holds one is skipped. Case doesn't matter.",
+  "config_label_book_scan_unmatched": "Download releases AniList doesn't know",
+  "config_hint_book_scan_unmatched": "On, a release no AniList title matches is downloaded into a folder named after its title. Off, only releases AniList knows are taken.",
+  "books_daily_title": "Daily scan",
+  "books_daily_subtitle": "Each day's new English Literature uploads, judged once per daily sweep.",
+  "books_daily_last": [
+    {
+      "declarations": [
+        "input when",
+        "input count",
+        "input taken"
+      ],
+      "selectors": [
+        "count"
+      ],
+      "match": {
+        "count=1": "Last scan {when}: {count} upload, {taken} taken",
+        "count=*": "Last scan {when}: {count} uploads, {taken} taken"
+      }
+    }
+  ],
+  "books_daily_settings": "Scan settings",
+  "books_daily_off": "The daily scan is off: nothing new is taken on its own.",
+  "books_daily_waiting": "Nyaa or AniList couldn't be read for some uploads: the scan judges this sweep again soon.",
+  "books_daily_load_failed": "Couldn't load the daily scan.",
+  "books_daily_none": "No scan yet. The first one runs after the next daily sweep, once the scan is on.",
+  "books_daily_empty": "The last sweep had no new English Literature upload.",
+  "books_daily_taken": "Taken",
+  "books_daily_skipped": "Skipped",
+  "books_daily_failed": "Failed",
+  "books_daily_anilist": "AniList: {title}",
+  "books_daily_unmatched": "Not on AniList, filed as {title}",
+  "books_origin_hand": "picked by hand",
+  "books_origin_auto": "found automatically",
+  "books_origin_scan": "from the daily scan"
 }
