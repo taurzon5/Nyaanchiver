@@ -82,7 +82,9 @@ The API and CLI hit the same daemon: `curl -s localhost:8092/api/v1/status`,
 ## 3. Know what the data can't show
 
 The AniList mock answers every query with one anime ("Test Anime", no media id, no released
-episodes) and the Nyaa mock is never searched. Good for layout, navigation, config, priorities,
+episodes) and the Nyaa mock is never searched for it. Its English Literature listing holds three
+uploads with file lists, enough for the books' daily scan: turn on `books_enabled` and
+`book_daily_scan`, add a download folder of kind `books`, then Sweep now. Good for layout, navigation, config, priorities,
 the add-anime flow, the qBittorrent settings and connection test, logs and the WebSocket. **Not**
 good for anything that needs the pass to download, episode rows or a real anime detail page — say
 so in the report instead of claiming the flow was checked. The torrent client is the mock
