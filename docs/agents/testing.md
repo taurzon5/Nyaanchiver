@@ -429,8 +429,8 @@ testdata/golden` is the review.
 
 ## The Book Name Golden Set
 
-`src/internal/nyaa/testdata/book-names.json` holds 302 real names from Nyaa's Literature
-categories, 300 read on 2026-12-04 for the books spec and two on 2026-12-19, each with what `ParseBookRelease` must read from
+`src/internal/nyaa/testdata/book-names.json` holds 303 real names from Nyaa's Literature
+categories, 300 read on 2026-12-04 for the books spec and three on 2026-12-19, each with what `ParseBookRelease` must read from
 it. It is one entry per line, so `git diff` names the entries that moved. A `note` says why an
 entry reads what it reads when the reading isn't the obvious one. Most notes check the name
 against its file list.

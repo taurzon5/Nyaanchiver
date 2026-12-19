@@ -83,4 +83,11 @@ golden set and the forms:
   stays out, as the body's third shape wants: `Kingdom v01-70, 760-780` (chapters), `Vol. 3, 10th
   Anniversary` (an edition), `v01-13, 99.9` (a side volume, `reBookCommaExtra`). A fourth marked
   shape, then, next to the three above, and as narrow as the one name it was read on.
+- **A brace is the group only when nothing else names one** (`bookToken.brace`, `braceGroups` in
+  `ParseBookRelease`, `TestParseBookRelease_BraceGroup`): `… (Digital) (VLT) {Alabasta} {v1.0}` read
+  the arc tag `{Alabasta}` as the group, the last group-like token, and lost `(VLT)`. A parenthesis,
+  a bracket after the title or a trailing tag wins, then a leading bracket (`[Grp] Title v01 {Arc}`
+  reads `grp`), and only then the last brace. A release that writes everything in braces still has
+  its group there: `{2021-2025} {Digital} {Coco}` reads `coco`. Don't drop braces from the group
+  reading altogether: that name would have none.
 

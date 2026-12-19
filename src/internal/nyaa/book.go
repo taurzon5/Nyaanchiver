@@ -218,6 +218,7 @@ type bookToken struct {
 	open       byte // '(' for a parenthesis, '[' for a bracket, 【 and a brace included
 	content    string
 	leading    bool // at the start of the name, before the title
+	brace      bool // written in braces: a tag (an arc, a version) more often than the group
 
 	marker    bool   // holds only markers: a format, a kind, a year, a range, an edition…
 	publisher string // the whole bracket names a publisher
@@ -291,7 +292,10 @@ func ParseBookRelease(name string) BookRelease {
 		r.Title, r.AltTitles = titles[0], titles[1:]
 	}
 
-	var groups [][]string
+	// braceGroups are the groups read from braces: an arc tag ("{Alabasta}") sits after the group's
+	// parenthesis, so a brace is the group only when nothing else names one, a leading bracket
+	// included ("{Digital} {Coco}").
+	var groups, braceGroups [][]string
 	for i, t := range tokens {
 		switch {
 		case t.publisher != "":
@@ -312,6 +316,8 @@ func ParseBookRelease(name string) BookRelease {
 			}
 		case t.start >= titleEnd && len(strings.Fields(t.content)) >= 3 && !strings.ContainsAny(t.content, ",&"):
 			r.AltTitles = append(r.AltTitles, strings.TrimSpace(t.content))
+		case t.brace:
+			braceGroups = append(braceGroups, bookGroupNames(t.content))
 		default:
 			groups = append(groups, bookGroupNames(t.content))
 		}
@@ -324,10 +330,13 @@ func ParseBookRelease(name string) BookRelease {
 		r.Groups = groups[len(groups)-1]
 	} else {
 		for _, t := range tokens {
-			if t.leading && !t.marker && t.open == '[' && !strings.ContainsFunc(t.content, unicode.IsSpace) {
+			if t.leading && !t.marker && !t.brace && t.open == '[' && !strings.ContainsFunc(t.content, unicode.IsSpace) {
 				r.Groups = []string{strings.ToLower(t.content)}
 				break
 			}
+		}
+		if r.Groups == nil && len(braceGroups) > 0 {
+			r.Groups = braceGroups[len(braceGroups)-1]
 		}
 	}
 	if r.Publisher == "" {
@@ -358,7 +367,7 @@ func bookTokens(name string) []bookToken {
 		}
 		prev = loc[1]
 		raw := name[loc[0]:loc[1]]
-		t := bookToken{start: loc[0], end: loc[1], open: '[', leading: leading}
+		t := bookToken{start: loc[0], end: loc[1], open: '[', leading: leading, brace: raw[0] == '{'}
 		switch {
 		case raw[0] == '(':
 			t.open = '('
