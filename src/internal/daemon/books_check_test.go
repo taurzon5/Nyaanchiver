@@ -197,7 +197,7 @@ func TestOwnedBookVolumes_SideVolumesFromTheRecordsFiles(t *testing.T) {
 // seriesFolderWith puts sparse files of size bytes in the title's series folder under books.
 func seriesFolderWith(t *testing.T, books, name string, size int64, fileNames ...string) {
 	t.Helper()
-	dir := filepath.Join(books, bookSeriesDir(nyaa.BookFileManga, name))
+	dir := filepath.Join(books, bookSeriesDir(files.DownloadRoot{Kind: files.RootKindBooks}, nyaa.BookFileManga, name))
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}

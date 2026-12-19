@@ -227,3 +227,78 @@ func TestBooksOff_HandDownloadsOffRefusesEveryDownload(t *testing.T) {
 		t.Error("books on still refused as off")
 	}
 }
+
+// A books folder can hold one kind and put its series straight in it: manga go to the manga folder,
+// flat; light novels to the novels folder, in Light Novels/; a title's next release joins its flat
+// folder; with no folder for a kind, the add says which kind (decisions/295).
+func TestDownloadBook_KindFoldersAndLayout(t *testing.T) {
+	withBookStores(t)
+	fakeOnePieceManga(t)
+	cfg := directConfig(t.TempDir())
+	manga, novels := t.TempDir(), t.TempDir()
+	cfg.DownloadRoots = []files.DownloadRoot{
+		{Name: "manga", Path: manga, Kind: files.RootKindBooks, BookKinds: []string{nyaa.BookFileManga}, Layout: files.RootLayoutFlat},
+		{Name: "novels", Path: novels, Kind: files.RootKindBooks, BookKinds: []string{nyaa.BookFileLightNovel}},
+	}
+	backend := torrents.NewFakeBackend()
+	backend.LibraryRoot = cfg.CompletedAnimePath
+
+	cacheFileList(t, 601, []nyaa.TorrentFile{{Name: "One Piece v01 (Digital).cbz", SizeBytes: 150 << 20}})
+	rec, err := DownloadBook(cfg, backend, 30013, BookDownloadRequest{NyaaID: 601, Magnet: "magnet:?xt=urn:btih:" + strings.Repeat("1", 40), Name: "One Piece v01 (Digital)", SizeBytes: 150 << 20})
+	if err != nil {
+		t.Fatalf("manga: %v", err)
+	}
+	p, _ := backend.Placement(rec.Hash)
+	if p.RootPath != manga || p.SeriesDir != filepath.Join(manga, "One Piece") {
+		t.Errorf("manga went to %q in %q, want %q flat", p.SeriesDir, p.RootPath, filepath.Join(manga, "One Piece"))
+	}
+	cacheFileList(t, 602, []nyaa.TorrentFile{{Name: "One Piece v02 (Digital).cbz", SizeBytes: 150 << 20}})
+	rec2, err := DownloadBook(cfg, backend, 30013, BookDownloadRequest{NyaaID: 602, Magnet: "magnet:?xt=urn:btih:" + strings.Repeat("2", 40), Name: "One Piece v02 (Digital)", SizeBytes: 150 << 20})
+	if err != nil {
+		t.Fatalf("next manga: %v", err)
+	}
+	if p2, _ := backend.Placement(rec2.Hash); p2.SeriesDir != p.SeriesDir {
+		t.Errorf("the next release went to %q, not the series' flat %q", p2.SeriesDir, p.SeriesDir)
+	}
+	cacheFileList(t, 603, []nyaa.TorrentFile{{Name: "One Piece Novel v01.epub", SizeBytes: 5 << 20}})
+	rec3, err := DownloadBook(cfg, backend, 30013, BookDownloadRequest{NyaaID: 603, Magnet: "magnet:?xt=urn:btih:" + strings.Repeat("3", 40), Name: "One Piece Novel v01", SizeBytes: 5 << 20})
+	if err != nil {
+		t.Fatalf("novel: %v", err)
+	}
+	if p3, _ := backend.Placement(rec3.Hash); p3.RootPath != novels || p3.SeriesDir != filepath.Join(novels, "Light Novels", "One Piece") {
+		t.Errorf("the novel went to %q in %q", p3.SeriesDir, p3.RootPath)
+	}
+
+	cfg.DownloadRoots = cfg.DownloadRoots[:1]
+	cacheFileList(t, 604, []nyaa.TorrentFile{{Name: "One Piece Novel v02.epub", SizeBytes: 5 << 20}})
+	_, err = DownloadBook(cfg, backend, 30013, BookDownloadRequest{NyaaID: 604, Magnet: "magnet:?xt=urn:btih:" + strings.Repeat("4", 40), Name: "One Piece Novel v02", SizeBytes: 5 << 20})
+	if !errors.Is(err, ErrNoBooksFolder) || !strings.Contains(err.Error(), "light novels") {
+		t.Errorf("a novel with a manga folder only = %v, want ErrNoBooksFolder naming light novels", err)
+	}
+	// Get now is a hand action too: with no folder for the manga, it says so instead of adding
+	// nothing in silence.
+	cfg.DownloadRoots = []files.DownloadRoot{{Name: "novels", Path: novels, Kind: files.RootKindBooks, BookKinds: []string{nyaa.BookFileLightNovel}}}
+	if _, err := GetBookNow(context.Background(), cfg, backend, 30013); !errors.Is(err, ErrNoBooksFolder) || !strings.Contains(err.Error(), "takes manga") {
+		t.Errorf("get now with a light-novel folder only = %v, want ErrNoBooksFolder naming manga", err)
+	}
+}
+
+// A flat folder's series files count as owned, read from that folder.
+func TestOwnedBookVolumes_FlatFolder(t *testing.T) {
+	withBookStores(t)
+	cfg := directConfig(t.TempDir())
+	books := t.TempDir()
+	cfg.DownloadRoots = []files.DownloadRoot{{Name: "manga", Path: books, Kind: files.RootKindBooks, BookKinds: []string{nyaa.BookFileManga}, Layout: files.RootLayoutFlat}}
+	cfg.BookCountExisting = true
+	dir := filepath.Join(books, "Drops of God")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "Drops of God v01 (Digital).cbz"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	owned, _ := ownedBookVolumes(cfg, torrentsFake(t), finishedManga(10), nyaa.BookFileManga)
+	if !owned[1] || len(owned) != 1 {
+		t.Errorf("owned = %v, want volume 1 from the flat folder", owned)
+	}
+}

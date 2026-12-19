@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"errors"
+	"github.com/taurzon5/Nyaanchiver/src/internal/daemon"
 	"github.com/taurzon5/Nyaanchiver/src/internal/files"
 	"github.com/taurzon5/Nyaanchiver/src/internal/torrents"
 	"net/http"
@@ -1025,5 +1026,39 @@ func TestBuildTorrentResponse_MoveProgressOnlyWhileMoving(t *testing.T) {
 	data, _ := json.Marshal(seeding)
 	if strings.Contains(string(data), "move_progress") {
 		t.Fatalf("move_progress must be omitted from the JSON, got %s", data)
+	}
+}
+
+// A torrent with a book_downloads record is a book's: its row says so, with the title it went to,
+// and the Downloads page lists it in the Books section; the others are anime (decisions/295).
+func TestHandleTorrentsMarksBookTorrents(t *testing.T) {
+	backend := torrents.NewFakeBackend()
+	for _, m := range []string{magnetA, magnetB} {
+		if _, err := backend.Add(m); err != nil {
+			t.Fatalf("Add failed: %v", err)
+		}
+	}
+	store := files.NewBookDownloadStore(filepath.Join(t.TempDir(), files.BookDownloadsFileName))
+	if err := store.Update(func(all map[string]files.BookDownload) error {
+		all[hashB] = files.BookDownload{Hash: hashB, MediaID: 30013, Name: "One Piece", Kind: "manga"}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	daemon.SetBookDownloadStore(store)
+	t.Cleanup(func() { daemon.SetBookDownloadStore(nil) })
+	server := &Server{Torrents: backend, FileManager: &mockFileManager{}}
+
+	w := httptest.NewRecorder()
+	handleTorrents(server)(w, httptest.NewRequest(http.MethodGet, "/api/v1/torrents", nil))
+	kinds := map[string]map[string]interface{}{}
+	for _, item := range decodeTorrentList(t, w) {
+		kinds[item["hash"].(string)] = item
+	}
+	if got := kinds[hashA]["kind"]; got != "anime" {
+		t.Errorf("anime torrent kind = %v, want anime", got)
+	}
+	if got := kinds[hashB]; got["kind"] != "book" || got["book_title"] != "One Piece" || got["book_id"] != float64(30013) {
+		t.Errorf("book torrent = kind %v title %v id %v, want book One Piece 30013", got["kind"], got["book_title"], got["book_id"])
 	}
 }

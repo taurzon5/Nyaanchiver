@@ -12,6 +12,7 @@ import (
 	"github.com/taurzon5/Nyaanchiver/src/internal/anilist"
 	"github.com/taurzon5/Nyaanchiver/src/internal/daemon"
 	"github.com/taurzon5/Nyaanchiver/src/internal/files"
+	"github.com/taurzon5/Nyaanchiver/src/internal/nyaa"
 	"github.com/taurzon5/Nyaanchiver/src/internal/torrents"
 )
 
@@ -130,7 +131,8 @@ func TestBooks_Settings(t *testing.T) {
 	var sent []string
 	fakeBooksAniList(t, &sent)
 	cfg := files.DefaultConfig()
-	cfg.DownloadRoots = []files.DownloadRoot{{Name: "ssd", Path: "/mnt/ssd"}, {Name: "manga", Path: "/mnt/manga", Kind: files.RootKindBooks}}
+	cfg.DownloadRoots = []files.DownloadRoot{{Name: "ssd", Path: "/mnt/ssd"}, {Name: "manga", Path: "/mnt/manga", Kind: files.RootKindBooks},
+		{Name: "novels", Path: "/mnt/novels", Kind: files.RootKindBooks, BookKinds: []string{nyaa.BookFileLightNovel}}}
 	server := booksServer(t, cfg)
 	h := handleBookSettings(server)
 
@@ -151,6 +153,10 @@ func TestBooks_Settings(t *testing.T) {
 	}
 	if rec := booksRequest(t, h, http.MethodPut, "/api/v1/books/30013/settings", `{"root":"ssd"}`, "30013"); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "NOT_A_BOOKS_FOLDER") {
 		t.Fatalf("an anime folder = %d %s, want 400 NOT_A_BOOKS_FOLDER", rec.Code, rec.Body.String())
+	}
+	// A books folder that takes only light novels is no folder for a manga (decisions/295).
+	if rec := booksRequest(t, h, http.MethodPut, "/api/v1/books/30013/settings", `{"root":"novels"}`, "30013"); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "doesn't take manga") {
+		t.Fatalf("a light-novel folder for a manga = %d %s, want 400", rec.Code, rec.Body.String())
 	}
 	if rec := booksRequest(t, h, http.MethodPut, "/api/v1/books/30013/settings", `{"auto_download":"maybe"}`, "30013"); rec.Code != http.StatusBadRequest {
 		t.Fatalf("a bad value = %d, want 400", rec.Code)
@@ -374,5 +380,50 @@ func TestBooks_PastScanEndpoints(t *testing.T) {
 	}
 	if rec := booksRequest(t, handleBookPastScanStop(server), http.MethodPost, "/api/v1/books/past-scan/stop", "", ""); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"stopped":false`) {
 		t.Fatalf("stop = %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+// A books folder's book_kinds and layout: known values only, on books folders only; both kinds saves
+// as none listed (decisions/295).
+func TestUpdateConfig_BookFolderKindsAndLayout(t *testing.T) {
+	saved := files.DefaultConfig()
+	saved.CompletedAnimePath = t.TempDir()
+	fm := &mockFileManager{configs: saved}
+	server := &Server{State: daemon.NewState(), FileManager: fm}
+	books := t.TempDir()
+
+	c := *saved
+	c.DownloadRoots = []files.DownloadRoot{{Name: "books", Path: books, Kind: files.RootKindBooks, BookKinds: []string{"comics"}}}
+	if w := putConfig(t, server, &c); w.Code != http.StatusBadRequest {
+		t.Fatalf("an unknown book kind = %d, want 400", w.Code)
+	}
+	c.DownloadRoots = []files.DownloadRoot{{Name: "books", Path: books, Kind: files.RootKindBooks, Layout: "nested"}}
+	if w := putConfig(t, server, &c); w.Code != http.StatusBadRequest {
+		t.Fatalf("an unknown layout = %d, want 400", w.Code)
+	}
+	c.DownloadRoots = []files.DownloadRoot{{Name: "anime", Path: t.TempDir(), Layout: files.RootLayoutFlat}}
+	if w := putConfig(t, server, &c); w.Code != http.StatusBadRequest {
+		t.Fatalf("a layout on an anime folder = %d, want 400", w.Code)
+	}
+	// Flat takes one kind: a manga and a light novel of one name would share a series folder.
+	for _, kinds := range [][]string{nil, {"light_novel", "manga"}} {
+		c.DownloadRoots = []files.DownloadRoot{{Name: "books", Path: books, Kind: files.RootKindBooks, Layout: files.RootLayoutFlat, BookKinds: kinds}}
+		if w := putConfig(t, server, &c); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "takes one kind") {
+			t.Fatalf("a flat folder taking %v = %d %s, want 400", kinds, w.Code, w.Body.String())
+		}
+	}
+	c.DownloadRoots = []files.DownloadRoot{{Name: "books", Path: books, Kind: files.RootKindBooks, BookKinds: []string{"light_novel", "manga"}}}
+	if w := putConfig(t, server, &c); w.Code != http.StatusOK {
+		t.Fatalf("PUT = %d %s", w.Code, w.Body.String())
+	}
+	if r := fm.configs.DownloadRoots[0]; r.BookKinds != nil || r.Layout != files.RootLayoutKindFolders {
+		t.Errorf("saved %+v, want both kinds as none listed", r)
+	}
+	c.DownloadRoots = []files.DownloadRoot{{Name: "books", Path: books, Kind: files.RootKindBooks, Layout: files.RootLayoutFlat, BookKinds: []string{"manga"}}}
+	if w := putConfig(t, server, &c); w.Code != http.StatusOK {
+		t.Fatalf("PUT = %d %s", w.Code, w.Body.String())
+	}
+	if r := fm.configs.DownloadRoots[0]; len(r.BookKinds) != 1 || r.Layout != files.RootLayoutFlat {
+		t.Errorf("saved %+v, want manga only and the flat layout", r)
 	}
 }

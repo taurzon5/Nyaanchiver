@@ -58,6 +58,7 @@
   import * as m from "../lib/i18n/messages.js";
   import { locale } from "../lib/stores/locale.js";
   import { wsConnectionState } from "../lib/stores/wsState.js";
+  import { section as currentSection } from "../lib/stores/section.js";
 
   const POLL_MS = 2000;
 
@@ -66,6 +67,8 @@
   $: T = $locale && {
     title: m.downloads_title(),
     subtitle: m.downloads_subtitle(),
+    bookTitle: m.downloads_book_title(),
+    bookSubtitle: m.downloads_book_subtitle(),
     emptyTitle: m.downloads_empty_title(),
     emptyDesc: m.downloads_empty_desc(),
     emptyFilteredTitle: m.downloads_empty_filtered_title(),
@@ -138,7 +141,10 @@
   // Pill counts: derived from the list with only the SEARCH applied, never the current filter. If
   // they honored the filter, picking "Seeding" would zero the other three and the user would lose
   // exactly the information the pill exists to give ("is there anything there?").
-  $: searchedTorrents = filterTorrents(torrents, { query: viewState.query, statuses: [] });
+  // Book and anime downloads are listed apart (decisions/295): the section the switcher is on
+  // decides which torrents the page shows, its counts and its problems included.
+  $: sectionTorrents = torrents.filter((t) => ($currentSection === "books") === (t.kind === "book"));
+  $: searchedTorrents = filterTorrents(sectionTorrents, { query: viewState.query, statuses: [] });
   $: counts = {
     all: searchedTorrents.length,
     downloading: searchedTorrents.filter((t) => DOWNLOADING_SLUGS.includes(t.status)).length,
@@ -147,7 +153,7 @@
   };
 
   // Sorts only when the user clicks a header; 'default' keeps the backend's order.
-  $: visibleTorrents = sortTorrents(filterTorrents(torrents, viewState), viewState.sort, viewState.dir);
+  $: visibleTorrents = sortTorrents(filterTorrents(sectionTorrents, viewState), viewState.sort, viewState.dir);
   // The order OF THE GROUPS is fixed (problems → downloading → the rest, see groupTorrents); the
   // sort the user picks applies WITHIN each group. That way whoever sorts by "peers" still has the
   // broken groups at the top, where they can see them.
@@ -403,7 +409,7 @@
   // Direct mode: torrents whose library files are gone (deleted outside the app, or the library
   // folder was replaced). Nothing re-fetches them on its own; this is the user's one way to,
   // all at once (decisions/139).
-  $: missingTorrents = torrents.filter((t) => t.files_missing);
+  $: missingTorrents = sectionTorrents.filter((t) => t.files_missing);
   $: missingCount = missingTorrents.length;
   let redownloadBusy = false;
   let redownloadDialogOpen = false;
@@ -436,7 +442,7 @@
   // one): then deleting it is deleting the anime, and the dialog needs the anime text/untrack.
   function handleDeleteRow(t: TorrentInfo, animeId?: number) {
     pendingDeleteHashes = [t.hash];
-    pendingDeleteName = t.anime_name || t.name;
+    pendingDeleteName = (t.kind === "book" ? t.book_title : t.anime_name) || t.name;
     pendingDeleteAnimeId = animeId;
     deleteDialogOpen = true;
   }
@@ -541,7 +547,10 @@
 
 <div class="space-y-4.5">
   <!-- Header: title + bandwidth summary bar. The title's width floor is PageHeader's (decisions/038). -->
-  <PageHeader title={(T && T.title) || ""} subtitle={(T && T.subtitle) || ""}>
+  <PageHeader
+    title={(T && ($currentSection === "books" ? T.bookTitle : T.title)) || ""}
+    subtitle={(T && ($currentSection === "books" ? T.bookSubtitle : T.subtitle)) || ""}
+  >
     <!-- `flex-wrap` in here too: at 375px the box's content measures ~337px against ~343px
          available, so a wider speed value would overflow the line. -->
     <div class="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-[10px] border border-default bg-control px-3 py-2">
@@ -578,7 +587,7 @@
 
   {#if loading}
     <Loading message={$locale && m.downloads_loading()} />
-  {:else if torrents.length === 0}
+  {:else if sectionTorrents.length === 0}
     <div class="rounded-card border border-default bg-card py-12 text-center">
       <h2 class="text-card-title text-body">{T && T.emptyTitle}</h2>
       <p class="mt-1 text-caption text-subtle">{T && T.emptyDesc}</p>
@@ -794,7 +803,7 @@
                     class="flex h-8 w-8 items-center justify-center rounded-control border border-danger-tint/32 text-danger transition-colors hover:bg-danger-tint/12"
                     aria-label="{T && T.delete} — {group.name}"
                     disabled={bulkBusy}
-                    on:click={() => handleBulkDeleteRequest(group.torrents, group.name, wholeAnimeId(group, torrents))}
+                    on:click={() => handleBulkDeleteRequest(group.torrents, group.name, wholeAnimeId(group, sectionTorrents))}
                   >
                     <Trash2 size={15} strokeWidth={2} />
                   </button>
@@ -813,7 +822,7 @@
                 >
                   <Checkbox
                     checked={selected.has(t.hash)}
-                    label={$locale ? m.downloads_select_row({ name: t.anime_name || t.name }) : ""}
+                    label={$locale ? m.downloads_select_row({ name: (t.kind === "book" ? t.book_title : t.anime_name) || t.name }) : ""}
                     labelHidden
                     on:change={() => toggleSelect(t.hash)}
                   />
@@ -967,7 +976,7 @@
                         class="flex h-7 w-7 items-center justify-center rounded-control border border-danger-tint/32 text-danger transition-colors hover:bg-danger-tint/12 disabled:opacity-50"
                         aria-label="{T && T.delete} — {t.name}"
                         disabled={busy.has(t.hash)}
-                        on:click={() => handleDeleteRow(t, group.torrents.length === 1 ? wholeAnimeId(group, torrents) : undefined)}
+                        on:click={() => handleDeleteRow(t, group.torrents.length === 1 ? wholeAnimeId(group, sectionTorrents) : undefined)}
                       >
                         <Trash2 size={14} strokeWidth={2} />
                       </button>

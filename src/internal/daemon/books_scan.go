@@ -75,8 +75,8 @@ func scanDailyBooks(configs *files.Config, backend torrents.TorrentBackend, titl
 	if !last.ReadAt.After(prev.SweepReadAt) || now.UnixNano() < bookScanWaitUntil.Load() {
 		return
 	}
-	if !booksFolderThere(configs) {
-		return // nothing is judged until a books folder is there
+	if scanFoldersAway(configs) != nil {
+		return // nothing is judged until the books folders are there
 	}
 	since := last.ReadAt
 	if !prev.SweepReadAt.IsZero() {
@@ -102,10 +102,12 @@ func scanDailyBooks(configs *files.Config, backend torrents.TorrentBackend, titl
 			}
 		}
 	}
-	scan, retry := judgeBookScanKeeping(configs, backend, titles, lit, settled)
+	scan, retry, folderGone := judgeBookScanKeeping(configs, backend, titles, lit, settled)
 	scan.At = now
 	scan.SweepReadAt = last.ReadAt
-	if retry && now.Sub(last.ReadAt) < bookScanRetryWindow {
+	// A books folder that went away mid-scan keeps the mark however long it stays away: the gate
+	// waits for it, as for one away before the scan (decisions/291).
+	if retry && (folderGone || now.Sub(last.ReadAt) < bookScanRetryWindow) {
 		// Not saved: the mark stays and the same sweep is judged again. The page shows this try.
 		bookScanRetrying.Store(&scan)
 		bookScanWaitUntil.Store(now.Add(bookScanRetry).UnixNano())
@@ -142,20 +144,22 @@ type scanGroup struct {
 // judgeBookScan judges rows, newest sweep's included, and adds what passes. retry says a release
 // couldn't be judged for now (Nyaa's file list or AniList couldn't be read).
 func judgeBookScan(configs *files.Config, backend torrents.TorrentBackend, titles []bookTitleState, rows []nyaa.Row) (files.BookScan, bool) {
-	return judgeBookScanKeeping(configs, backend, titles, rows, nil)
+	scan, retry, _ := judgeBookScanKeeping(configs, backend, titles, rows, nil)
+	return scan, retry
 }
 
-// judgeBookScanKeeping is judgeBookScan keeping the settled verdicts of a try before.
-func judgeBookScanKeeping(configs *files.Config, backend torrents.TorrentBackend, titles []bookTitleState, rows []nyaa.Row, settled map[int]files.BookScanRelease) (files.BookScan, bool) {
+// judgeBookScanKeeping is judgeBookScan keeping the settled verdicts of a try before. folderGone
+// says the scan stopped because a books folder went away.
+func judgeBookScanKeeping(configs *files.Config, backend torrents.TorrentBackend, titles []bookTitleState, rows []nyaa.Row, settled map[int]files.BookScanRelease) (scan files.BookScan, retry, folderGone bool) {
 	j := newBookJudge(context.Background(), configs, titles, bookScanSearch, files.BookOriginScan)
 	j.settled = settled
 	items, groups := j.judge(rows)
 	j.take(backend, groups, nil)
-	scan := files.BookScan{Releases: make([]files.BookScanRelease, 0, len(items))}
+	scan = files.BookScan{Releases: make([]files.BookScanRelease, 0, len(items))}
 	for _, it := range items {
 		scan.Releases = append(scan.Releases, it.out)
 	}
-	return scan, j.retry
+	return scan, j.retry, errors.Is(j.stop, ErrNoBooksFolder)
 }
 
 // bookJudge judges Literature rows for the daily and the past scan, in two halves: judge reads
@@ -407,6 +411,11 @@ func (j *bookJudge) take(backend torrents.TorrentBackend, groups []*scanGroup, b
 				// Not retried: the next releases wait for the same disk.
 				it.out.Verdict, it.out.Reason = files.BookScanFailed, err.Error()
 				j.stop = err
+				// A folder that went away mid-scan (a kind with none set is skipped before take):
+				// the mark stays, and the next try waits for it at the gate (decisions/291).
+				if errors.Is(err, ErrNoBooksFolder) {
+					j.retry = true
+				}
 			case err != nil:
 				j.fail(it, err.Error())
 			case budget != nil && it.cand.Size > *budget:
@@ -528,6 +537,10 @@ func scanNameReason(configs *files.Config, c nyaa.BookCandidate) string {
 func scanFilesReason(configs *files.Config, c nyaa.BookCandidate, bookFiles []nyaa.BookFile, kind string) string {
 	if kind != nyaa.BookFileManga && kind != nyaa.BookFileLightNovel {
 		return "its files aren't a book"
+	}
+	if len(configs.BookRootsFor(kind)) == 0 {
+		// A books folder for the other kind only: skipped, not a stop of the scan (decisions/295).
+		return "no books folder takes " + bookKindWords(kind)
 	}
 	if !slices.Contains(configs.BookScanKinds, kind) {
 		if kind == nyaa.BookFileLightNovel {

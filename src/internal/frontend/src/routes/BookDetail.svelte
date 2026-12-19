@@ -39,7 +39,10 @@
       loadFailed = false;
       const [b, config] = await Promise.all([getBook(mediaId), getConfig().catch(() => null)]);
       book = b;
-      roots = (config?.download_roots ?? []).filter((r) => r.kind === "books");
+      // Only the books folders that take this title's kind (decisions/295): no book_kinds takes both.
+      roots = (config?.download_roots ?? []).filter(
+        (r) => r.kind === "books" && (!r.book_kinds?.length || r.book_kinds.includes(b.kind)),
+      );
     } catch {
       loadFailed = true;
     }

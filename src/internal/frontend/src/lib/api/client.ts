@@ -468,6 +468,10 @@ export interface DownloadRoot {
   min_free_gb?: number
   /** What the folder takes: anime (absent on every folder from before the field) or books (decisions/228). */
   kind?: "anime" | "books"
+  /** A books folder's kinds of book: absent takes both (decisions/295). */
+  book_kinds?: ("manga" | "light_novel")[]
+  /** A books folder's layout: absent puts a series in Manga/ or Light Novels/, "flat" straight in the folder. */
+  layout?: "flat"
 }
 
 /** One download folder's drive in GET /status; low = it can't take a new torrent now. */
@@ -616,6 +620,11 @@ export interface TorrentInfo {
   files_missing?: boolean
   /** 0–1, only while status is "moving": the copy from the incomplete folder into the library. */
   move_progress?: number
+  /** "book" for a manga or light novel torrent, "anime" otherwise: each lists in its section (decisions/295). */
+  kind?: 'anime' | 'book'
+  /** A book torrent's title and AniList id (absent for one a scan filed by name). */
+  book_title?: string
+  book_id?: number
 }
 
 /** A file inside a torrent. */

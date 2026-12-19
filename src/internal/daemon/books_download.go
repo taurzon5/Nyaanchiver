@@ -62,6 +62,30 @@ func noBooksFolder(configs *files.Config) error {
 	return booksFoldersGone(paths)
 }
 
+// noBooksFolderFor is noBooksFolder for one kind of book: books folders that don't take it don't
+// count (decisions/295).
+func noBooksFolderFor(configs *files.Config, kind string) error {
+	if len(configs.BookRoots()) > 0 && len(configs.BookRootsFor(kind)) == 0 {
+		return fmt.Errorf("%w: no books folder takes %s", ErrNoBooksFolder, bookKindWords(kind))
+	}
+	var paths []string
+	for _, r := range configs.BookRootsFor(kind) {
+		paths = append(paths, r.Path)
+	}
+	if len(paths) == 0 {
+		return ErrNoBooksFolder
+	}
+	return booksFoldersGone(paths)
+}
+
+// bookKindWords is a kind of book in words, for messages.
+func bookKindWords(kind string) string {
+	if kind == nyaa.BookFileLightNovel {
+		return "light novels"
+	}
+	return "manga"
+}
+
 // handDownloadsAllowed says whether a book may download by hand: always with books on; with books
 // off only while books_hand_downloads is on (decisions/240).
 func handDownloadsAllowed(configs *files.Config) bool {
@@ -80,6 +104,14 @@ func loadBookDownloads() (map[string]files.BookDownload, bool) {
 		return nil, false
 	}
 	return all, true
+}
+
+// BookTorrents is the book_downloads records by torrent hash (lowercase): a torrent with one is a
+// book's, which tells the Downloads page's two sections apart (decisions/295). Read once per list,
+// not once per torrent. Nil when the table can't be read.
+func BookTorrents() map[string]files.BookDownload {
+	all, _ := loadBookDownloads()
+	return all
 }
 
 // bookDownloadByHash is the book record of a torrent, if it is one.
@@ -135,22 +167,29 @@ func bookKindFolder(kind string) string {
 	return "Manga"
 }
 
-// bookSeriesDir is a title's folder in the Komga layout: Manga/<Series> or Light Novels/<Series>. A
-// slash becomes a dash first: SanitizeName drops it, which glued "Killing me/Killing you" and
+// bookSeriesDir is a title's folder in a books folder, relative to it: Manga/<Series> or Light
+// Novels/<Series> (the Komga layout), or <Series> in a folder whose layout is flat (decisions/295).
+// A slash becomes a dash first: SanitizeName drops it, which glued "Killing me/Killing you" and
 // "Ranma 1/2" into one word (books only; the anime folders keep their names).
-func bookSeriesDir(kind, name string) string {
-	name = strings.ReplaceAll(strings.ReplaceAll(name, " / ", " - "), "/", "-")
-	return filepath.Join(bookKindFolder(kind), files.SanitizeName(name))
+func bookSeriesDir(root files.DownloadRoot, kind, name string) string {
+	name = files.SanitizeName(strings.ReplaceAll(strings.ReplaceAll(name, " / ", " - "), "/", "-"))
+	if root.Layout == files.RootLayoutFlat {
+		return name
+	}
+	return filepath.Join(bookKindFolder(kind), name)
 }
 
 // bookPlacementOf is a placement of the title's already (sameBookTitle), of the same kind: its series keeps that
 // folder, in that download folder, as pinSeriesDir does for anime. Not pinSeriesDir: it keeps only the
 // folder's base name, which would drop the Manga/ part. seriesDir is the placement's folder relative
-// to its download folder (Placements may hand it resolved).
+// to its download folder (Placements may hand it resolved). The kind is its record's: a flat folder's
+// series has no Manga/ or Light Novels/ part to tell (decisions/295); a placement with no record
+// falls back to that part.
 func bookPlacementOf(backend torrents.TorrentBackend, mediaID int, name, kind string) (p torrents.Placement, seriesDir string, ok bool) {
 	if backend == nil {
 		return torrents.Placement{}, "", false
 	}
+	records, _ := loadBookDownloads() // read once, not once per placement
 	for _, p := range backend.Placements() {
 		if p.Kind != torrents.PlacementBook || !sameBookTitle(mediaID, name, p.SeriesID, p.SeriesName) {
 			continue
@@ -160,6 +199,12 @@ func bookPlacementOf(backend torrents.TorrentBackend, mediaID int, name, kind st
 			if r, err := filepath.Rel(p.RootPath, rel); err == nil {
 				rel = r
 			}
+		}
+		if rec, ok := records[strings.ToLower(p.Hash)]; ok {
+			if rec.Kind == kind {
+				return p, rel, true
+			}
+			continue
 		}
 		if strings.HasPrefix(rel, bookKindFolder(kind)+string(filepath.Separator)) {
 			return p, rel, true
@@ -175,7 +220,7 @@ func bookRootOrder(configs *files.Config, backend torrents.TorrentBackend, media
 	var out []files.DownloadRoot
 	seen := map[string]bool{}
 	add := func(r files.DownloadRoot) {
-		if !seen[r.Path] && r.IsBooks() && dirExists(r.Path) {
+		if !seen[r.Path] && r.TakesBook(kind) && dirExists(r.Path) {
 			seen[r.Path] = true
 			out = append(out, r)
 		}
@@ -186,13 +231,13 @@ func bookRootOrder(configs *files.Config, backend torrents.TorrentBackend, media
 		}
 	}
 	if p, _, ok := bookPlacementOf(backend, mediaID, name, kind); ok {
-		for _, r := range configs.BookRoots() {
+		for _, r := range configs.BookRootsFor(kind) {
 			if r.Path == p.RootPath {
 				add(r)
 			}
 		}
 	}
-	for _, r := range configs.BookRoots() {
+	for _, r := range configs.BookRootsFor(kind) {
 		add(r)
 	}
 	return out
@@ -384,7 +429,7 @@ func addBook(configs *files.Config, backend torrents.TorrentBackend, rec files.B
 	rec.Hash = strings.ToLower(hash)
 	order := bookRootOrder(configs, backend, rec.MediaID, rec.Name, rec.Kind, own)
 	if len(order) == 0 {
-		return noBooksFolder(configs)
+		return noBooksFolderFor(configs, rec.Kind)
 	}
 	// Only the taken files count against the disk (decisions/165).
 	root, _, err := (*diskBudget)(nil).reserve(configs, nyaa.TorrentResult{MagnetLink: magnet, Size: rec.SizeBytes},
@@ -411,7 +456,7 @@ func addBook(configs *files.Config, backend torrents.TorrentBackend, rec files.B
 	}
 	req := torrents.PlacementRequest{
 		Hash:           rec.Hash,
-		SeriesDir:      bookSeriesDir(rec.Kind, rec.Name),
+		SeriesDir:      bookSeriesDir(root, rec.Kind, rec.Name),
 		SeriesName:     rec.Name,
 		SeriesID:       rec.MediaID,
 		Kind:           torrents.PlacementBook,

@@ -63,8 +63,8 @@ func ownedBookVolumes(configs *files.Config, backend torrents.TorrentBackend, me
 		return owned, side
 	}
 	var dirs []string
-	for _, r := range configs.BookRoots() {
-		dirs = append(dirs, filepath.Join(r.Path, bookSeriesDir(kind, media.Name())))
+	for _, r := range configs.BookRootsFor(kind) {
+		dirs = append(dirs, filepath.Join(r.Path, bookSeriesDir(r, kind, media.Name())))
 	}
 	if p, dir, ok := bookPlacementOf(backend, media.Id, media.Name(), kind); ok && p.RootPath != "" {
 		dirs = append(dirs, filepath.Join(p.RootPath, dir))
@@ -513,7 +513,7 @@ func applyBookRule(configs *files.Config, backend torrents.TorrentBackend, t boo
 		}
 	}
 	want := wantedBookVolumes(configs, t.media, t.lists, owned, offered)
-	if !t.title.AutoDownloads() || len(configs.BookRoots()) == 0 {
+	if !t.title.AutoDownloads() || len(configs.BookRootsFor(kind)) == 0 {
 		return sortedKeys(want), nil, nil
 	}
 	var added []string
@@ -971,8 +971,9 @@ func GetBookNow(ctx context.Context, configs *files.Config, backend torrents.Tor
 	if !ok {
 		return BookNowResult{}, ErrBookNotFollowed
 	}
-	if len(configs.BookRoots()) == 0 {
-		return BookNowResult{}, ErrNoBooksFolder
+	// No books folder, or none that takes this title's kind: refused with why (decisions/295).
+	if len(configs.BookRootsFor(t.media.Kind())) == 0 {
+		return BookNowResult{}, noBooksFolderFor(configs, t.media.Kind())
 	}
 	// Waits for a running check or queued search, as long as the request lives.
 	unlock, ok := holdCheckLock(ctx)

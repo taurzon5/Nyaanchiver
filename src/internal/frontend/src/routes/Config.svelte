@@ -43,6 +43,7 @@
   import { locale } from "../lib/stores/locale.js";
   import { setUnsaved, snapshot } from "../lib/stores/unsavedChanges.js";
   import PageHeader from "../components/shell/PageHeader.svelte";
+  import { section as currentSection, type Section } from "../lib/stores/section.js";
   import UpdatePanel from "../components/UpdatePanel.svelte";
   import { savedUpdateSettings } from "../lib/stores/updates.js";
   import {
@@ -179,6 +180,33 @@
   ]) || [];
 
   let activeGroup: GroupId = "library";
+
+  // Anime and books settings are apart (decisions/295): each section of the switcher shows its own
+  // groups, and the ones both use (downloads, the torrent client, general, logs) in both.
+  const GROUP_SECTIONS: Record<GroupId, Section[]> = {
+    library: ["anime"],
+    anilist: ["anime"],
+    downloads: ["anime", "books"],
+    books: ["books"],
+    client: ["anime", "books"],
+    shoko: ["anime"],
+    browser: ["anime"],
+    general: ["anime", "books"],
+    logs: ["anime", "books"],
+    search: ["anime"],
+  };
+  // In Books, the Books group comes first: it's what the section opens on.
+  $: shownGroups = groups
+    .filter((g) => GROUP_SECTIONS[g.id].includes($currentSection))
+    .sort((a, b) => Number(b.id === "books") - Number(a.id === "books"));
+  // A group of the other section (the switcher moved, or nothing asked for one): this section's first.
+  $: if (shownGroups.length && !shownGroups.some((g) => g.id === activeGroup)) activeGroup = shownGroups[0].id;
+  /** Opens a group, moving to its section first when this one doesn't show it (a save's missing
+   * field, a link to another group). */
+  function goToGroup(id: GroupId) {
+    if (!GROUP_SECTIONS[id].includes($currentSection)) currentSection.set(GROUP_SECTIONS[id][0]);
+    activeGroup = id;
+  }
   // How far back the Logs group's download goes: "" is everything still on disk.
   let logsExportSince = "";
 
@@ -200,6 +228,31 @@
     roots.push({ name: "", path: "" });
     config.download_roots = roots;
   }
+  /** A books folder (decisions/295): both kinds, in the Manga/ and Light Novels/ subfolders, until set. */
+  function addBookRoot() {
+    config.download_roots = [...(config.download_roots ?? []), { name: "", path: "", kind: "books" }];
+  }
+  /** One books folder's kinds: "both" (none listed), "manga" or "light_novel". */
+  function setBookKinds(i: number, value: string) {
+    const roots = [...(config.download_roots ?? [])];
+    const { book_kinds: _drop, ...rest } = roots[i];
+    if (value === "manga" || value === "light_novel") {
+      roots[i] = { ...rest, book_kinds: [value] };
+    } else {
+      // Both kinds can't be flat: a manga and a light novel of one name would share a series
+      // folder (decisions/295), so the folder goes back to the kind subfolders.
+      const { layout: _flat, ...both } = rest;
+      roots[i] = both;
+    }
+    config.download_roots = roots;
+  }
+  /** One books folder's layout: "" (kind subfolders) or "flat". */
+  function setBookLayout(i: number, value: string) {
+    const roots = [...(config.download_roots ?? [])];
+    const { layout: _drop, ...rest } = roots[i];
+    roots[i] = value === "flat" ? { ...rest, layout: "flat" } : rest;
+    config.download_roots = roots;
+  }
   function removeDownloadRoot(i: number) {
     config.download_roots = (config.download_roots ?? []).filter((_, k) => k !== i);
     // Removing the library's row leaves completed_anime_path as it is (older downloads still live
@@ -207,11 +260,21 @@
     if (i === libraryRow) libraryRow = -1;
     else if (i < libraryRow) libraryRow -= 1;
   }
-  /** Moves a folder up (-1) or down (+1) in the fill order: the first is the highest priority. */
+  /** The next folder of the same group (anime or books) from i in direction by, -1 when none: the fill
+   * order counts within a group, and the two groups are listed apart (Library, Books). */
+  function nextOfGroup(i: number, by: number): number {
+    const roots = config.download_roots ?? [];
+    const books = roots[i]?.kind === "books";
+    for (let j = i + by; j >= 0 && j < roots.length; j += by) {
+      if ((roots[j].kind === "books") === books) return j;
+    }
+    return -1;
+  }
+  /** Moves a folder up (-1) or down (+1) in its group's fill order: the first is the highest priority. */
   function moveDownloadRoot(i: number, by: number) {
     const roots = [...(config.download_roots ?? [])];
-    const j = i + by;
-    if (j < 0 || j >= roots.length) return;
+    const j = nextOfGroup(i, by);
+    if (j < 0) return;
     [roots[i], roots[j]] = [roots[j], roots[i]];
     config.download_roots = roots;
     if (libraryRow === i) libraryRow = j;
@@ -233,6 +296,8 @@
     if (p !== undefined && p !== config.completed_anime_path) config.completed_anime_path = p;
   }
   $: rootNames = (config.download_roots ?? []).map((r) => r.name.trim());
+  // A folder row Save accepts: a name and a folder, the name used by no other folder of either kind.
+  $: rootRowOk = (r: DownloadRoot) => !!r.name.trim() && !!r.path.trim() && rootNames.filter((n) => n === r.name.trim()).length === 1;
 
   /**
    * One field of a known group (decisions/201). Through a function, not bind: a binding to
@@ -709,7 +774,7 @@
     // No conflict with validation: `firstValidationError()` only touches `activeGroup` on the Save
     // click, and this runs in `onMount`.
     const group = params.get("group");
-    if (group && groups.some((g) => g.id === group)) activeGroup = group as GroupId;
+    if (group && groups.some((g) => g.id === group)) goToGroup(group as GroupId);
   }
 
   async function loadConfig() {
@@ -781,9 +846,15 @@
     },
     {
       group: "library" as GroupId,
-      // As on the server; the server also checks the folders exist.
-      ok: (config.download_roots ?? []).every((r) => r.name.trim() && r.path.trim()) && new Set(rootNames).size === rootNames.length,
+      // As on the server; the server also checks the folders exist. Anime folders here, books
+      // folders below: each is checked in the group that lists it (decisions/295).
+      ok: (config.download_roots ?? []).filter((r) => r.kind !== "books").every(rootRowOk),
       message: m.config_val_download_roots,
+    },
+    {
+      group: "books" as GroupId,
+      ok: (config.download_roots ?? []).filter((r) => r.kind === "books").every(rootRowOk),
+      message: m.config_val_book_roots,
     },
     {
       group: "downloads" as GroupId,
@@ -937,7 +1008,7 @@
 
       const invalid = firstValidationError();
       if (invalid) {
-        activeGroup = invalid.group;
+        goToGroup(invalid.group);
         throw new Error(invalid.message);
       }
 
@@ -965,7 +1036,7 @@
 <div class="space-y-4.5">
   <!-- The actions sit in the pinned header, so Save and Run check stay in reach on a long group.
        `solid` only on Save: it's the screen's only solid accent (§4.1). -->
-  <PageHeader title={(T && T.title) || ""} subtitle={(T && T.subtitle) || ""}>
+  <PageHeader title={(T && T.title) || ""} subtitle={($locale && ($currentSection === "books" ? m.config_subtitle_books() : m.config_subtitle_anime())) || ""}>
     {#if !loading && !loadFailed}
       {#if unsaved}
         <p class="text-caption text-subtle" data-testid="run-check-save-first">{$locale && m.config_run_check_save_first()}</p>
@@ -1036,7 +1107,7 @@
           aria-label={(T && T.navLabel) || ""}
           class="flex flex-wrap gap-1 md:flex-col"
         >
-          {#each groups as group (group.id)}
+          {#each shownGroups as group (group.id)}
             {#if group.advanced}
               <!-- `w-full`: besides separating, it's what pushes "Torrent search" to the next row
                    on mobile. One axis at both widths. -->
@@ -1062,6 +1133,7 @@
           <!-- Divider: what comes below LEAVES the screen instead of switching the visible group. -->
           <div class="my-1 w-full border-t border-divider md:my-1.5" aria-hidden="true"></div>
 
+          {#if $currentSection === "anime"}
           <a
             href="#/priorities"
             class="flex shrink-0 items-center gap-1.5 rounded-field px-3 py-2 text-left text-copy font-semibold text-subtle transition-colors hover:text-body md:w-full"
@@ -1069,6 +1141,7 @@
             {T && T.linkPriorities}
             <ArrowUpRight size={14} strokeWidth={2.5} class="shrink-0 opacity-70" aria-hidden="true" />
           </a>
+          {/if}
           <a
             href="#/notifications"
             class="flex shrink-0 items-center gap-1.5 rounded-field px-3 py-2 text-left text-copy font-semibold text-subtle transition-colors hover:text-body md:w-full"
@@ -1381,7 +1454,8 @@
               <div class="space-y-2.5 p-4.5" data-testid="download-roots">
                 <p class="text-copy font-semibold text-heading">{$locale && m.config_label_download_roots()}</p>
                 <p class="text-caption text-subtle">{$locale && m.config_hint_download_roots()}</p>
-                {#each config.download_roots ?? [] as _, i}
+                {#each config.download_roots ?? [] as root, i}
+                  {#if root.kind !== "books"}
                   <div class="flex flex-col gap-2 sm:flex-row sm:items-end" data-testid="download-root">
                     <div class="sm:w-40">
                       <Input id={`download_root_name_${i}`} label={$locale && m.config_label_root_name()} bind:value={config.download_roots[i].name} />
@@ -1396,24 +1470,6 @@
                           {$locale && m.folder_picker_browse()}
                         </Button>
                       </div>
-                    </div>
-                    <div class="space-y-1.5 sm:w-36">
-                      <label for={`download_root_kind_${i}`} class="text-label text-subtle">{$locale && m.config_label_root_kind()}</label>
-                      <select
-                        id={`download_root_kind_${i}`}
-                        class="w-full rounded-field border border-default bg-control px-3 py-2 text-copy text-body"
-                        data-testid={`download_root_kind_${i}`}
-                        value={config.download_roots[i].kind === "books" ? "books" : "anime"}
-                        on:change={(e) => {
-                          // Absent stays the anime kind, so an untouched folder saves as it was.
-                          const kind = e.currentTarget.value;
-                          const { kind: _drop, ...rest } = config.download_roots[i];
-                          config.download_roots[i] = kind === "books" ? { ...rest, kind: "books" } : rest;
-                        }}
-                      >
-                        <option value="anime">{$locale && m.config_root_kind_anime()}</option>
-                        <option value="books">{$locale && m.config_root_kind_books()}</option>
-                      </select>
                     </div>
                     <div class="sm:w-32">
                       <Input
@@ -1432,15 +1488,16 @@
                       </p>
                     {/if}
                     <div class="flex gap-1.5">
-                      <Button variant="ghost" disabled={i === 0} on:click={() => moveDownloadRoot(i, -1)}>
+                      <Button variant="ghost" disabled={nextOfGroup(i, -1) < 0} on:click={() => moveDownloadRoot(i, -1)}>
                         <span aria-hidden="true">↑</span><span class="sr-only">{$locale && m.config_btn_root_up()}</span>
                       </Button>
-                      <Button variant="ghost" disabled={i === (config.download_roots ?? []).length - 1} on:click={() => moveDownloadRoot(i, 1)}>
+                      <Button variant="ghost" disabled={nextOfGroup(i, 1) < 0} on:click={() => moveDownloadRoot(i, 1)}>
                         <span aria-hidden="true">↓</span><span class="sr-only">{$locale && m.config_btn_root_down()}</span>
                       </Button>
                       <Button variant="ghost" on:click={() => removeDownloadRoot(i)}>{$locale && m.config_btn_remove_root()}</Button>
                     </div>
                   </div>
+                  {/if}
                 {/each}
                 <Button variant="ghost" on:click={addDownloadRoot}>{$locale && m.config_btn_add_root()}</Button>
                 {#if shokoAddable.length}
@@ -1783,13 +1840,72 @@
               <Toggle id="books_enabled" describedBy="books_enabled-hint" bind:checked={config.books_enabled} label={($locale && m.config_label_books_enabled()) || ""} inline={true} />
               <p id="books_enabled-hint" class="text-caption text-subtle">{$locale && m.config_hint_books_enabled()}</p>
             </div>
+            <!-- The books folders (decisions/295): download_roots of kind books, listed here apart from the
+                 anime ones in Library. Each holds both kinds or one, in kind subfolders or flat. -->
+            <div class="space-y-2.5 p-4.5" data-testid="book-roots">
+              <p class="text-copy font-semibold text-heading">{$locale && m.config_label_book_roots()}</p>
+              <p class="text-caption text-subtle">{$locale && m.config_hint_book_roots()}</p>
+              {#each config.download_roots ?? [] as root, i}
+                {#if root.kind === "books"}
+                  <div class="flex flex-col gap-2 rounded-field border border-default p-3" data-testid="book-root">
+                    <div class="flex flex-col gap-2 sm:flex-row sm:items-end">
+                      <div class="sm:w-40">
+                        <Input id={`book_root_name_${i}`} label={$locale && m.config_label_root_name()} bind:value={config.download_roots[i].name} />
+                      </div>
+                      <div class="min-w-0 flex-1">
+                        <Input id={`book_root_path_${i}`} label={$locale && m.config_label_root_path()} bind:value={config.download_roots[i].path} placeholder="/mnt/books" />
+                      </div>
+                      <Button variant="ghost" on:click={() => browse(config.download_roots?.[i]?.path, (p) => { if (config.download_roots?.[i]) config.download_roots[i].path = p; })}>
+                        {$locale && m.folder_picker_browse()}
+                      </Button>
+                    </div>
+                    <div class="flex flex-col gap-2 sm:flex-row sm:items-end">
+                      <div class="space-y-1.5 sm:w-52">
+                        <label for={`book_root_kinds_${i}`} class="text-[14.5px] font-bold text-heading">{$locale && m.config_label_book_root_kinds()}</label>
+                        <select id={`book_root_kinds_${i}`} class="w-full rounded-field border border-default bg-control px-3 py-2 text-copy text-body"
+                          value={root.book_kinds?.length === 1 ? root.book_kinds[0] : "both"} on:change={(e) => setBookKinds(i, e.currentTarget.value)}>
+                          <option value="both">{$locale && m.config_book_root_kinds_both()}</option>
+                          <option value="manga">{$locale && m.config_book_root_kinds_manga()}</option>
+                          <option value="light_novel">{$locale && m.config_book_root_kinds_light_novel()}</option>
+                        </select>
+                      </div>
+                      <div class="min-w-0 flex-1 space-y-1.5">
+                        <label for={`book_root_layout_${i}`} class="text-[14.5px] font-bold text-heading">{$locale && m.config_label_book_root_layout()}</label>
+                        <select id={`book_root_layout_${i}`} class="w-full rounded-field border border-default bg-control px-3 py-2 text-copy text-body"
+                          value={root.layout === "flat" ? "flat" : ""} on:change={(e) => setBookLayout(i, e.currentTarget.value)}>
+                          <option value="">{$locale && m.config_book_root_layout_kind()}</option>
+                          <option value="flat" disabled={root.book_kinds?.length !== 1}>{$locale && m.config_book_root_layout_flat()}</option>
+                        </select>
+                      </div>
+                      <div class="sm:w-32">
+                        <Input id={`book_root_min_free_${i}`} type="number" min="0" label={$locale && m.config_label_root_min_free()}
+                          bind:value={config.download_roots[i].min_free_gb} placeholder={String(config.min_free_disk_gb ?? 0)} />
+                      </div>
+                      <div class="flex gap-1.5">
+                        <Button variant="ghost" disabled={nextOfGroup(i, -1) < 0} on:click={() => moveDownloadRoot(i, -1)}>
+                          <span aria-hidden="true">↑</span><span class="sr-only">{$locale && m.config_btn_root_up()}</span>
+                        </Button>
+                        <Button variant="ghost" disabled={nextOfGroup(i, 1) < 0} on:click={() => moveDownloadRoot(i, 1)}>
+                          <span aria-hidden="true">↓</span><span class="sr-only">{$locale && m.config_btn_root_down()}</span>
+                        </Button>
+                        <Button variant="ghost" on:click={() => removeDownloadRoot(i)}>{$locale && m.config_btn_remove_root()}</Button>
+                      </div>
+                    </div>
+                  </div>
+                {/if}
+              {/each}
+              <Button variant="ghost" on:click={addBookRoot}>{$locale && m.config_btn_add_book_root()}</Button>
+            </div>
             <div class="space-y-1.5 p-4.5">
               <Toggle id="books_hand_downloads" describedBy="books_hand_downloads-hint" bind:checked={config.books_hand_downloads} label={($locale && m.config_label_books_hand_downloads()) || ""} inline={true} />
               <p id="books_hand_downloads-hint" class="text-caption text-subtle">{$locale && m.config_hint_books_hand_downloads()}</p>
             </div>
             <fieldset class="p-4.5" data-testid="book-statuses">
               <legend class="float-left w-full text-[14.5px] font-bold text-heading">{$locale && m.config_label_book_statuses()}</legend>
-              <p class="text-caption text-subtle">{$locale && m.config_hint_book_statuses()}</p>
+              <p class="text-caption text-subtle">
+                {$locale && m.config_hint_book_statuses()}
+                <button type="button" class="font-semibold text-accent hover:underline" on:click={() => goToGroup("anilist")}>{$locale && m.config_book_accounts_open()}</button>
+              </p>
               <div class="mt-2.5 flex flex-wrap gap-2">
                 {#each ALL_STATUSES as status}
                   {@const active = (config.book_statuses ?? []).includes(status)}

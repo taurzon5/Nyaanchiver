@@ -14,7 +14,7 @@ batch redownload handlers before they delete. `internal/torrents/placement.go` �
 `Placement.missingFolder(library, libraryAway)`; `internal/torrents/qbittorrent.go` — `guardStaging`,
 `applyPlacement` and `stopError(t, library, libraryAway)`, which hold a torrent already in the library;
 `internal/daemon/placement.go` — `resumeTorrentsWaitingForStaging`, which restarts only torrents
-waiting on the incomplete folder; `internal/daemon/books_download.go` — `noBooksFolder` and `booksFoldersGone`;
+waiting on the incomplete folder; `internal/daemon/books_download.go` — `noBooksFolder`, `noBooksFolderFor` and `booksFoldersGone`;
 `internal/daemon/placement.go` — `PlacedFolderGone`, read by `handleTorrents`
 (`internal/api/endpoint_torrents.go`), `RedownloadMissingFiles` and `releaseMovedByShoko`. Pinned by `TestLibraryReady_IsTheChecksGate`,
 `TestDownloadActions_RefuseALibraryThatIsMissing`,
@@ -153,3 +153,9 @@ reaches every path.
   gate.
 - Wrapping with `fmt.Errorf("%w: %w", ErrLibraryUnavailable, err)`: the message would say "the
   library folder" twice before it says which one.
+
+**Amendment (see [#295](295-books-folders-are-set-apart-from-anime-each-taking.md)):** a books folder can take one kind of book, so the same 409
+`NO_BOOKS_FOLDER` has a third message: "no books folder takes light novels" (or manga) when books
+folders are set but none takes the release's kind (`noBooksFolderFor`). The other two hold, per
+kind: none set at all asks for one, and the kind's folders all away name them with "is its drive
+mounted?".

@@ -702,6 +702,32 @@ func validateDownloadRoots(roots []files.DownloadRoot, library string, libraryKe
 		if r.Kind != "" && r.Kind != files.RootKindAnime && r.Kind != files.RootKindBooks {
 			return fmt.Sprintf("Download folder %q: the kind must be anime or books", name)
 		}
+		// What a books folder holds and how it lays out its series (decisions/295). Both kinds is
+		// saved as none listed, which means both.
+		if !r.IsBooks() && (len(r.BookKinds) > 0 || r.Layout != "") {
+			return fmt.Sprintf("Download folder %q: book_kinds and layout are for books folders", name)
+		}
+		var bookKinds []string
+		for _, k := range r.BookKinds {
+			if k != nyaa.BookFileManga && k != nyaa.BookFileLightNovel {
+				return fmt.Sprintf("Books folder %q: book_kinds takes \"manga\" and \"light_novel\"", name)
+			}
+			if !slices.Contains(bookKinds, k) {
+				bookKinds = append(bookKinds, k)
+			}
+		}
+		if len(bookKinds) == 2 {
+			bookKinds = nil
+		}
+		roots[i].BookKinds = bookKinds
+		if r.Layout != files.RootLayoutKindFolders && r.Layout != files.RootLayoutFlat {
+			return fmt.Sprintf("Books folder %q: layout must be \"flat\" or left out", name)
+		}
+		// Flat takes one kind: a manga and a light novel of the same name would share a series
+		// folder, and each count the other's files as its volumes (decisions/295).
+		if r.Layout == files.RootLayoutFlat && len(bookKinds) != 1 {
+			return fmt.Sprintf("Books folder %q: a flat folder takes one kind, manga or light_novel, in book_kinds", name)
+		}
 		// While no anime folder is listed, the library is a root of that name, and RootNamed would
 		// find it before the books folder (decisions/228).
 		if r.IsBooks() && name == files.LibraryRootName {

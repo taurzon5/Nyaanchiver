@@ -9,7 +9,7 @@
   `StatusDisk.Kind`; `endpoint_shoko.go` — `setImport` (anime folders only).
 - `internal/daemon/helpers.go` — `RootDisks`; `health.go` — `roomiestRoot` (`HasAnimeRoots`);
   `placement.go` — `availableRoots` (`Roots`).
-- `frontend/src/routes/Config.svelte` — the Takes select and `hasAnimeRows` (the library row, its
+- `frontend/src/routes/Config.svelte` — `hasAnimeRows` (the library row, its
   hint, the Shoko lines); `components/AnimeRootPicker.svelte`.
 
 Tests: `TestRoots_BooksFoldersNeverTakeAnime`, `TestUpdateConfig_BooksFolderStaysOutOfTheLibrary`,
@@ -58,3 +58,11 @@ Every anime caller of `Roots()` (`availableRoots`, so `rootOrder`, the disk budg
 - **Allowing a books folder inside the library** "because it's a separate folder anyway".
 - **Writing `kind: "anime"` on every folder.** Absent means anime, and an older version reads the
   folder the same.
+
+**Amendment (see [#295](295-books-folders-are-set-apart-from-anime-each-taking.md)):** a books folder can narrow itself to one kind of book (`book_kinds`) and
+put its series straight in it (`layout: flat`); books go to the folders that take their kind,
+`Config.BookRootsFor`, a fourth "which folders" function beside the three above. The Takes select
+is gone from Library: the books folders are set in Configuration → Books (a new books folder is
+kind `books` from the start), apart from the anime folders in Library, which lists anime folders
+only; `config.json` keeps both in the one `download_roots` list. Each list's empty or repeated
+name is a save error of the group that lists it.

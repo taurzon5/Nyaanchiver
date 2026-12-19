@@ -568,6 +568,25 @@ type DownloadRoot struct {
 	// RootKindBooks, manga and light novels in the Komga layout. A torrent never goes to a folder of
 	// the other kind (decisions/228).
 	Kind string `json:"kind,omitempty"`
+	// BookKinds narrows a books folder to some kinds of book: "manga", "light_novel". Absent (every
+	// folder from before the field) takes both (decisions/295).
+	BookKinds []string `json:"book_kinds,omitempty"`
+	// Layout is where a books folder puts a series: RootLayoutKindFolders ("", the default) in
+	// Manga/<Series> or Light Novels/<Series>, or RootLayoutFlat straight in the folder,
+	// <folder>/<Series> (decisions/295).
+	Layout string `json:"layout,omitempty"`
+}
+
+// The layouts of a books folder.
+const (
+	RootLayoutKindFolders = ""
+	RootLayoutFlat        = "flat"
+)
+
+// TakesBook says whether a folder takes a book of this kind ("manga", "light_novel"): a books folder
+// with no book_kinds takes both.
+func (r DownloadRoot) TakesBook(kind string) bool {
+	return r.IsBooks() && (len(r.BookKinds) == 0 || slices.Contains(r.BookKinds, kind))
 }
 
 // The kinds of download folder (the books spec, section 8).
@@ -616,6 +635,17 @@ func (c *Config) BookRoots() []DownloadRoot {
 	var out []DownloadRoot
 	for _, r := range c.DownloadRoots {
 		if r.IsBooks() {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// BookRootsFor is the books folders that take this kind of book, in fill order (decisions/295).
+func (c *Config) BookRootsFor(kind string) []DownloadRoot {
+	var out []DownloadRoot
+	for _, r := range c.DownloadRoots {
+		if r.TakesBook(kind) {
 			out = append(out, r)
 		}
 	}
