@@ -39,41 +39,41 @@ else
 endif
 
 help:
-	@echo -e "$(GREEN)Build targets:$(NC)"
-	@echo -e "  $(YELLOW)make build$(NC)                         - Build for all platforms"
-	@echo -e "  $(YELLOW)make build PLATFORM=windows$(NC)        - Build for specific platform"
-	@echo -e "  $(YELLOW)make package$(NC)                       - Package for all platforms"
-	@echo -e "  $(YELLOW)make package PLATFORM=linuxamd64$(NC)   - Package for specific platform"
-	@echo -e "  $(YELLOW)make release$(NC)                       - Build + package for all platforms"
-	@echo -e "  $(YELLOW)make release PLATFORM=linuxarm64$(NC)   - Build + package for specific platform"
-	@echo -e "  $(YELLOW)make clean$(NC)                         - Remove build artifacts"
+	@printf '%b\n' "$(GREEN)Build targets:$(NC)"
+	@printf '%b\n' "  $(YELLOW)make build$(NC)                         - Build for all platforms"
+	@printf '%b\n' "  $(YELLOW)make build PLATFORM=windows$(NC)        - Build for specific platform"
+	@printf '%b\n' "  $(YELLOW)make package$(NC)                       - Package for all platforms"
+	@printf '%b\n' "  $(YELLOW)make package PLATFORM=linuxamd64$(NC)   - Package for specific platform"
+	@printf '%b\n' "  $(YELLOW)make release$(NC)                       - Build + package for all platforms"
+	@printf '%b\n' "  $(YELLOW)make release PLATFORM=linuxarm64$(NC)   - Build + package for specific platform"
+	@printf '%b\n' "  $(YELLOW)make clean$(NC)                         - Remove build artifacts"
 	@echo ""
-	@echo -e "$(GREEN)Test targets:$(NC)"
-	@echo -e "  $(YELLOW)make test$(NC)                          - Run all suites with pass/fail summary"
-	@echo -e "  $(YELLOW)make test-backend$(NC)                  - Run backend unit + integration"
-	@echo -e "  $(YELLOW)make test-backend-unit$(NC)             - Run Go unit tests"
-	@echo -e "  $(YELLOW)make test-backend-integration$(NC)      - Run integration tests (Docker)"
-	@echo -e "  $(YELLOW)make test-frontend$(NC)                 - Run all frontend tests"
-	@echo -e "  $(YELLOW)make test-frontend-unit$(NC)            - Run frontend unit tests (Vitest)"
-	@echo -e "  $(YELLOW)make test-frontend-component$(NC)       - Run component tests (Vitest)"
-	@echo -e "  $(YELLOW)make test-frontend-smoke$(NC)           - Run smoke tests (Playwright)"
+	@printf '%b\n' "$(GREEN)Test targets:$(NC)"
+	@printf '%b\n' "  $(YELLOW)make test$(NC)                          - Run all suites with pass/fail summary"
+	@printf '%b\n' "  $(YELLOW)make test-backend$(NC)                  - Run backend unit + integration"
+	@printf '%b\n' "  $(YELLOW)make test-backend-unit$(NC)             - Run Go unit tests"
+	@printf '%b\n' "  $(YELLOW)make test-backend-integration$(NC)      - Run integration tests (Docker)"
+	@printf '%b\n' "  $(YELLOW)make test-frontend$(NC)                 - Run all frontend tests"
+	@printf '%b\n' "  $(YELLOW)make test-frontend-unit$(NC)            - Run frontend unit tests (Vitest)"
+	@printf '%b\n' "  $(YELLOW)make test-frontend-component$(NC)       - Run component tests (Vitest)"
+	@printf '%b\n' "  $(YELLOW)make test-frontend-smoke$(NC)           - Run smoke tests (Playwright)"
 	@echo ""
-	@echo -e "$(GREEN)Dev targets:$(NC)"
-	@echo -e "  $(YELLOW)make dev$(NC)                           - Run dev server (frontend + backend)"
-	@echo -e "  $(YELLOW)make sandbox$(NC)                       - Throwaway daemon on :8092 with mock AniList/Nyaa/qBittorrent (never touches your real data)"
-	@echo -e "  $(YELLOW)make clear-data$(NC)                    - Clear local daemon data files"
-	@echo -e "  $(YELLOW)make debug-anime ID=123$(NC)            - Debug why an anime isn't downloading"
-	@echo -e "  $(YELLOW)make debug-batch$(NC)                   - Debug the curated list (scripts/robustness-animes.txt) → .debug_batch/report.md"
-	@echo -e "  $(YELLOW)make golden-record ID=<id> NAME=<slug>$(NC) - Record a search/match regression case (live) for TestGoldenSet"
+	@printf '%b\n' "$(GREEN)Dev targets:$(NC)"
+	@printf '%b\n' "  $(YELLOW)make dev$(NC)                           - Run dev server (frontend + backend)"
+	@printf '%b\n' "  $(YELLOW)make sandbox$(NC)                       - Throwaway daemon on :8092 with mock AniList/Nyaa/qBittorrent (never touches your real data)"
+	@printf '%b\n' "  $(YELLOW)make clear-data$(NC)                    - Clear local daemon data files"
+	@printf '%b\n' "  $(YELLOW)make debug-anime ID=123$(NC)            - Debug why an anime isn't downloading"
+	@printf '%b\n' "  $(YELLOW)make debug-batch$(NC)                   - Debug the curated list (scripts/robustness-animes.txt) → .debug_batch/report.md"
+	@printf '%b\n' "  $(YELLOW)make golden-record ID=<id> NAME=<slug>$(NC) - Record a search/match regression case (live) for TestGoldenSet"
 	@echo ""
-	@echo -e "$(GREEN)Supported platforms:$(NC)"
-	@echo -e "  - $(YELLOW)linuxamd64$(NC)  (Linux AMD64)"
-	@echo -e "  - $(YELLOW)linuxarm64$(NC)  (Linux ARM64)"
-	@echo -e "  - $(YELLOW)windows$(NC)    (Windows AMD64)"
+	@printf '%b\n' "$(GREEN)Supported platforms:$(NC)"
+	@printf '%b\n' "  - $(YELLOW)linuxamd64$(NC)  (Linux AMD64)"
+	@printf '%b\n' "  - $(YELLOW)linuxarm64$(NC)  (Linux ARM64)"
+	@printf '%b\n' "  - $(YELLOW)windows$(NC)    (Windows AMD64)"
 	@echo ""
-	@echo -e "$(GREEN)Variables:$(NC)"
-	@echo -e "  $(YELLOW)VERSION=$(VERSION)$(NC)      - Version to embed in binaries"
-	@echo -e "  $(YELLOW)PLATFORM=$(PLATFORM)$(NC)    - Platform to build (empty = all)"
+	@printf '%b\n' "$(GREEN)Variables:$(NC)"
+	@printf '%b\n' "  $(YELLOW)VERSION=$(VERSION)$(NC)      - Version to embed in binaries"
+	@printf '%b\n' "  $(YELLOW)PLATFORM=$(PLATFORM)$(NC)    - Platform to build (empty = all)"
 
 # Test targets
 test:
@@ -102,26 +102,26 @@ test-frontend-smoke:
 # Main targets
 build:
 	@$(foreach p,$(PLATFORMS_TO_PROCESS),$(MAKE) build-$(p);)
-	@echo -e "\n"
-	@echo -e "$(GREEN)════════════════════════════════════════$(NC)\n"
-	@echo -e "$(GREEN)All builds complete!$(NC)\n"
-	@echo -e "$(GREEN)════════════════════════════════════════$(NC)\n"
+	@printf '%b\n' "\n"
+	@printf '%b\n' "$(GREEN)════════════════════════════════════════$(NC)\n"
+	@printf '%b\n' "$(GREEN)All builds complete!$(NC)\n"
+	@printf '%b\n' "$(GREEN)════════════════════════════════════════$(NC)\n"
 
 package:
 	@$(foreach p,$(PLATFORMS_TO_PROCESS),$(MAKE) package-$(p);)
-	@echo -e "\n"
-	@echo -e "$(GREEN)════════════════════════════════════════$(NC)\n"
-	@echo -e "$(GREEN)All packages complete!$(NC)\n"
-	@echo -e "$(GREEN)════════════════════════════════════════$(NC)\n"
-	@echo -e "Packages are in: $(GREEN)$(PACKAGES_DIR)/$(NC)\n"
+	@printf '%b\n' "\n"
+	@printf '%b\n' "$(GREEN)════════════════════════════════════════$(NC)\n"
+	@printf '%b\n' "$(GREEN)All packages complete!$(NC)\n"
+	@printf '%b\n' "$(GREEN)════════════════════════════════════════$(NC)\n"
+	@printf '%b\n' "Packages are in: $(GREEN)$(PACKAGES_DIR)/$(NC)\n"
 
 release:
 	@$(foreach p,$(PLATFORMS_TO_PROCESS),$(MAKE) build-$(p) package-$(p);)
-	@echo -e "\n"
-	@echo -e "$(GREEN)════════════════════════════════════════$(NC)\n"
-	@echo -e "$(GREEN)All releases complete!$(NC)\n"
-	@echo -e "$(GREEN)════════════════════════════════════════$(NC)\n"
-	@echo -e "Packages are in: $(GREEN)$(PACKAGES_DIR)/$(NC)\n"
+	@printf '%b\n' "\n"
+	@printf '%b\n' "$(GREEN)════════════════════════════════════════$(NC)\n"
+	@printf '%b\n' "$(GREEN)All releases complete!$(NC)\n"
+	@printf '%b\n' "$(GREEN)════════════════════════════════════════$(NC)\n"
+	@printf '%b\n' "Packages are in: $(GREEN)$(PACKAGES_DIR)/$(NC)\n"
 
 # Platform-specific build targets
 build-linuxamd64:
@@ -148,7 +148,7 @@ LINUX_ARCH_LABEL_arm64 := ARM64
 # pattern rule (package-linux%:), which would never run: make looks for no implicit rule for a
 # .PHONY target.
 package-linuxamd64 package-linuxarm64: package-linux%:
-	@echo -e "$(YELLOW)Packaging Linux $(LINUX_ARCH_LABEL_$*)...$(NC)\n"
+	@printf '%b\n' "$(YELLOW)Packaging Linux $(LINUX_ARCH_LABEL_$*)...$(NC)\n"
 	@mkdir -p $(PACKAGES_DIR)
 	@bash -c ' \
 		PACKAGE_DIR=$$(mktemp -d); \
@@ -227,13 +227,13 @@ package-linuxamd64 package-linuxarm64: package-linux%:
 		printf "$(GREEN)Created: $(PACKAGES_DIR)/$$PACKAGE_NAME.zip$(NC)\n"'
 
 package-windows:
-	@echo -e "$(YELLOW)Packaging Windows...$(NC)\n"
+	@printf '%b\n' "$(YELLOW)Packaging Windows...$(NC)\n"
 	@mkdir -p $(PACKAGES_DIR)
 	@PACKAGE_NAME=$(PACKAGE_NAME_windows); \
 	cp $(BUILD_DIR_windows)/nyaanchiver-daemon.exe $(PACKAGES_DIR)/$$PACKAGE_NAME.exe; \
 	cd $(PACKAGES_DIR); \
 	sha256sum $$PACKAGE_NAME.exe > $$PACKAGE_NAME.exe.sha256; \
-	echo -e "$(GREEN)Created: $(PACKAGES_DIR)/$$PACKAGE_NAME.exe$(NC)\n"
+	printf '%b\n' "$(GREEN)Created: $(PACKAGES_DIR)/$$PACKAGE_NAME.exe$(NC)\n"
 
 dev:
 	@bash scripts/dev.sh
@@ -262,6 +262,6 @@ clear-data:
 
 # Clean build artifacts
 clean:
-	@echo -e "$(YELLOW)Cleaning build artifacts...$(NC)\n"
+	@printf '%b\n' "$(YELLOW)Cleaning build artifacts...$(NC)\n"
 	rm -rf build/
-	@echo -e "$(GREEN)Clean complete!$(NC)\n"
+	@printf '%b\n' "$(GREEN)Clean complete!$(NC)\n"
