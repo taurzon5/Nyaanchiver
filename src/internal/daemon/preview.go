@@ -90,7 +90,7 @@ func previewWholeTitle(configs *files.Config, mediaID int, query string, queue f
 		return empty, fmt.Errorf("failed to fetch anime %d from AniList: %w", mediaID, err)
 	}
 	if anime == nil {
-		return empty, fmt.Errorf("anime %d does not exist on AniList", mediaID)
+		return empty, notOnAniList(mediaID)
 	}
 	media := pickerMediaFrom(anime)
 	// The anime's filters walk the categories as in the pass: a category whose releases they all
@@ -175,6 +175,19 @@ func packsAboveCeiling(configs *files.Config, anime anilist.MediaList, season *i
 	return out
 }
 
+// ErrNotOnAniList is the error of a media id AniList doesn't know: the API answers 404
+// ANIME_NOT_FOUND on it, by errors.Is, never by its text.
+var ErrNotOnAniList = errors.New("the anime does not exist on AniList")
+
+// notOnAniList is ErrNotOnAniList for one media id, with the id in its message.
+type notOnAniList int
+
+func (e notOnAniList) Error() string {
+	return fmt.Sprintf("anime %d does not exist on AniList", int(e))
+}
+
+func (notOnAniList) Is(target error) bool { return target == ErrNotOnAniList }
+
 // PreviewEpisodeTorrents lists the torrents for one episode, the single-episode picker (v0.2.0):
 // with no query, the pass's own single-episode search (searchNyaaForSingleEpisode, fallbacks
 // included) ranked as the pass ranks; with a query, Nyaa searched for it and filtered to the
@@ -187,7 +200,7 @@ func PreviewEpisodeTorrents(configs *files.Config, mediaID, episode int, query s
 		return empty, fmt.Errorf("failed to fetch anime %d from AniList: %w", mediaID, err)
 	}
 	if anime == nil {
-		return empty, fmt.Errorf("anime %d does not exist on AniList", mediaID)
+		return empty, notOnAniList(mediaID)
 	}
 	media := pickerMediaFrom(anime)
 	total := anilist.LastAiredEpisode(*anime)

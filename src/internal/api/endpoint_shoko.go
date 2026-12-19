@@ -121,7 +121,7 @@ func handleShokoLogin(server *Server) http.HandlerFunc {
 		case errors.Is(err, shoko.ErrUnauthorized):
 			JSONError(w, http.StatusBadRequest, "SHOKO_LOGIN_REFUSED", "Shoko refused the username or password")
 			return
-		case err != nil && strings.Contains(err.Error(), "http(s) address"):
+		case errors.Is(err, shoko.ErrBadURL):
 			JSONError(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
 			return
 		case err != nil:

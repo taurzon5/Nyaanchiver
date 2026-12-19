@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"path"
 	"strconv"
-	"strings"
 
 	"github.com/taurzon5/Nyaanchiver/src/internal/daemon"
 	"github.com/taurzon5/Nyaanchiver/src/internal/logger"
@@ -128,7 +127,7 @@ func handleTorrentCandidates(server *Server) http.HandlerFunc {
 				JSONError(w, http.StatusBadGateway, "NYAA_UNAVAILABLE", "Nyaa is unavailable")
 				return
 			}
-			if strings.Contains(err.Error(), "does not exist on AniList") {
+			if errors.Is(err, daemon.ErrNotOnAniList) {
 				JSONError(w, http.StatusNotFound, "ANIME_NOT_FOUND", "AniList does not know this media id")
 				return
 			}
@@ -180,7 +179,7 @@ func handleEpisodeTorrentCandidates(server *Server) http.HandlerFunc {
 				JSONError(w, http.StatusBadGateway, "NYAA_UNAVAILABLE", "Nyaa is unavailable")
 				return
 			}
-			if strings.Contains(err.Error(), "does not exist on AniList") {
+			if errors.Is(err, daemon.ErrNotOnAniList) {
 				JSONError(w, http.StatusNotFound, "ANIME_NOT_FOUND", "AniList does not know this media id")
 				return
 			}

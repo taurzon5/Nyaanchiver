@@ -23,6 +23,10 @@ var ErrUnauthorized = errors.New("shoko refused the credentials")
 // ErrNotFound is a series (or file) Shoko no longer has.
 var ErrNotFound = errors.New("shoko has no such item")
 
+// ErrBadURL is the error of a Shoko address that isn't an http(s) URL with a host: the API answers
+// 400 on it, by errors.Is, never by its text.
+var ErrBadURL = errors.New("shoko URL must be an http(s) address, like http://127.0.0.1:8111")
+
 // Device is the name Shoko shows for the app's API key.
 const Device = "Nyaanchiver"
 
@@ -42,7 +46,7 @@ type Client struct {
 func parseBase(rawURL string) (*url.URL, error) {
 	base, err := url.Parse(strings.TrimRight(strings.TrimSpace(rawURL), "/"))
 	if err != nil || (base.Scheme != "http" && base.Scheme != "https") || base.Host == "" {
-		return nil, fmt.Errorf("shoko URL must be an http(s) address, like http://127.0.0.1:8111")
+		return nil, ErrBadURL
 	}
 	return base, nil
 }

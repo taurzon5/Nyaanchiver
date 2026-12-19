@@ -142,7 +142,7 @@ func DownloadStandaloneAnime(ctx context.Context, fm FileManagerInterface, backe
 		return 0, fmt.Errorf("failed to fetch anime %d from AniList: %w", mediaID, err)
 	}
 	if anime == nil {
-		return 0, fmt.Errorf("anime %d does not exist on AniList", mediaID)
+		return 0, notOnAniList(mediaID)
 	}
 	anime = withStandaloneProgress(fm, anime)
 
@@ -264,7 +264,7 @@ func standaloneMagnetCoverage(mediaID int, hash, name string, nyaaID int) ([]fil
 		return nil, fmt.Errorf("failed to fetch anime %d from AniList: %w", mediaID, err)
 	}
 	if anime == nil {
-		return nil, fmt.Errorf("anime %d does not exist on AniList", mediaID)
+		return nil, notOnAniList(mediaID)
 	}
 
 	title := getAnimeTitleSafe(*anime)

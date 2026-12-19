@@ -241,6 +241,10 @@ func TestPreviewWholeTitleTorrents_UnknownMedia(t *testing.T) {
 	if !strings.Contains(err.Error(), "anime 999999 does not exist on AniList") {
 		t.Fatalf("want the same error DownloadStandaloneAnime uses, got %v", err)
 	}
+	// The API's 404 ANIME_NOT_FOUND reads the sentinel, not the text.
+	if !errors.Is(err, ErrNotOnAniList) {
+		t.Fatalf("want ErrNotOnAniList, got %v", err)
+	}
 	if preview.Items != nil {
 		t.Fatalf("want no items on unknown media, got %+v", preview.Items)
 	}
