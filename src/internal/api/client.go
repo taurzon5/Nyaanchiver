@@ -812,6 +812,35 @@ func (c *Client) BookDaily() (*daemon.BookScanView, error) {
 	return &out, nil
 }
 
+// BookPastScan is the running or last past book scan.
+func (c *Client) BookPastScan() (*daemon.PastScanStatus, error) {
+	var out daemon.PastScanStatus
+	if err := c.get("/api/v1/books/past-scan", &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// StartBookPastScan starts a past book scan; it answers the request with its defaults filled in.
+func (c *Client) StartBookPastScan(req daemon.PastScanRequest) (*daemon.PastScanRequest, error) {
+	var out daemon.PastScanRequest
+	if err := c.send(http.MethodPost, "/api/v1/books/past-scan", req, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// StopBookPastScan stops the running past book scan; false when none ran.
+func (c *Client) StopBookPastScan() (bool, error) {
+	var out struct {
+		Stopped bool `json:"stopped"`
+	}
+	if err := c.send(http.MethodPost, "/api/v1/books/past-scan/stop", nil, &out); err != nil {
+		return false, err
+	}
+	return out.Stopped, nil
+}
+
 // AddBook follows a title by hand.
 func (c *Client) AddBook(mediaID int) (*daemon.BookView, error) {
 	var out daemon.BookView

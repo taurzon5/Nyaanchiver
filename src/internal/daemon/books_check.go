@@ -490,10 +490,12 @@ func followedBookStates() []bookTitleState {
 // reader, which the tests swap.
 var bookFileList = nyaa.TorrentFileList
 
-// applyBookRule picks a title's releases from cands by the fixed rule and adds them (with origin,
-// auto or scan; not prioritized), unless the title's auto-download is off: then it only says what
-// is missing. It returns the volumes still missing and the releases added.
-func applyBookRule(configs *files.Config, backend torrents.TorrentBackend, t bookTitleState, cands []nyaa.BookCandidate, origin string) ([]int, []string, error) {
+// applyBookRule picks a title's releases from cands by the fixed rule and adds them (with origin:
+// auto, scan or past-scan; not prioritized), unless the title's auto-download is off: then it only
+// says what is missing. budget, when set, is the bytes a scan may still take: a pick whose taken
+// files don't fit is left out and each add is taken off it (decisions/292). It returns the volumes
+// still missing and the releases added.
+func applyBookRule(configs *files.Config, backend torrents.TorrentBackend, t bookTitleState, cands []nyaa.BookCandidate, origin string, budget *int64) ([]int, []string, error) {
 	kind := nyaa.BookFileManga
 	if t.media.Kind() == anilist.BookKindLightNovel {
 		kind = nyaa.BookFileLightNovel
@@ -513,12 +515,21 @@ func applyBookRule(configs *files.Config, backend torrents.TorrentBackend, t boo
 	var failed error
 	picks := pickBookReleases(configs, t.media, cands, want, ownedSide, bookFileList)
 	for _, p := range picks {
+		if budget != nil && p.size > *budget {
+			for _, v := range p.covers {
+				want[v] = true
+			}
+			continue
+		}
 		rec := files.BookDownload{MediaID: t.media.Id, Name: t.media.Name(), Kind: p.kind, Release: p.cand.Name, NyaaID: p.cand.NyaaID,
 			Files: p.taken, Volumes: p.volumes, Format: p.format, SizeBytes: p.size, Origin: origin, AddedAt: time.Now().UTC()}
 		err := addBook(configs, backend, rec, p.cand.Magnet, p.skip, t.title.Root)
 		switch {
 		case err == nil:
 			added = append(added, p.cand.Name)
+			if budget != nil {
+				*budget -= p.size
+			}
 		case errors.Is(err, ErrBookTaken):
 		case errors.Is(err, ErrInsufficientDiskSpace), errors.Is(err, ErrNoBooksFolder):
 			// The rest wouldn't fit either: the volumes stay missing.
@@ -544,7 +555,7 @@ func searchOneBook(configs *files.Config, backend torrents.TorrentBackend, t boo
 	if err != nil {
 		return nil, nil, err
 	}
-	missing, added, err := applyBookRule(configs, backend, t, cands, files.BookOriginAuto)
+	missing, added, err := applyBookRule(configs, backend, t, cands, files.BookOriginAuto, nil)
 	lastBookSearches.Store(t.media.Id, bookSearchResult{At: time.Now(), Missing: missing, Added: added, Err: errText(err)})
 	return missing, added, err
 }
@@ -584,7 +595,7 @@ func matchSweptBooks(configs *files.Config, backend torrents.TorrentBackend, tit
 		if len(cands) == 0 {
 			continue
 		}
-		if _, added, err := applyBookRule(configs, backend, t, cands, files.BookOriginAuto); len(added) > 0 || err != nil {
+		if _, added, err := applyBookRule(configs, backend, t, cands, files.BookOriginAuto, nil); len(added) > 0 || err != nil {
 			logger.Logger.Info().Str("title", t.media.Name()).Int("count", len(added)).Err(err).Msg("Books: matched the daily sweep's Literature uploads")
 		}
 	}

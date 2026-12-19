@@ -250,8 +250,9 @@ which gains the Literature categories, so the firehose costs no extra Nyaa reque
 release with no match is downloaded into a folder named after its name's title
 (`book_scan_unmatched`, on) instead of waiting in To review. The simple switches are the
 `book_scan_*` settings; the Filters page's book fields are not built. Each sweep is judged once; the
-first scan judges the newest sweep only. A **past scan** for older Literature uploads still seeded
-comes later, on its own. Audiobooks' firehose waits for step 9.
+first scan judges the newest sweep only. The **past scan** for older Literature uploads still seeded
+was built the same day (decisions/292): by hand, most seeded first, within a size budget, with the
+same filters. Audiobooks' firehose waits for step 9.
 
 ### 10. Web UI and CLI
 

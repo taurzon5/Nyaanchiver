@@ -239,7 +239,8 @@ search queue (`book_search_queue`), by a books worker of its own (`book_search_b
 daily sweep's Literature uploads (`book_sweep_literature`); `books` shows each title's missing volumes
 and next search. The daily scan (`book_daily_scan`, off by default) goes further: it takes each day's new English
 Literature uploads that pass its filters, whatever title they are, and follows the titles AniList
-knows; `books daily` shows its last verdicts.
+knows; `books daily` shows its last verdicts. The past scan (`books past-scan start`) does the same
+for older uploads still seeded, by hand, within a size budget.
 
 | Command | What |
 |---------|------|
@@ -253,6 +254,9 @@ knows; `books daily` shows its last verdicts.
 | `books download <id> <nyaa-id> [--skip-file F]… [--magnet M --name N]` | Download the release into the title's books folder (`<folder>/Manga/<Series>/` or `Light Novels/<Series>/`, every file flat). Takes the files `books candidate` ticks; any `--skip-file` replaces that choice. Needs a download folder of kind `books`; follows the title by hand if it wasn't followed |
 | `books get-now <id>` | Search the title now, outside the search queue, and download its missing volumes by the fixed rule: the most missing volumes covered first, then the most bytes per volume. Says what it added and what is still missing |
 | `books daily` | What the daily scan made of the last sweep's English Literature uploads: each release with taken, skipped or failed, the title it matched (an AniList id, or the name's own title when AniList doesn't know it) and why. The scan is off until `config set book_daily_scan true` (with `books_enabled`); its filters are the `book_scan_*` settings |
+| `books past-scan` | The running or last past scan since the daemon started: how far it got (pages, judged, taken and their size against its budget), how it ended, each release taken or failed with why, and the skips counted by reason |
+| `books past-scan start [--query WORDS] [--pages N] [--min-seeders N] [--max-gb G]` | Start a past scan in the background: Nyaa's English Literature sorted by seeders, most first, 75 releases a page, 10 pages by default and 100 at most (Nyaa's limit). It takes what passes the daily scan's filters (`book_scan_*`, whether or not `book_daily_scan` is on), stops at a release with fewer seeders than `--min-seeders` (default `min_seeders`, at least 1) and never takes more than `--max-gb` (default 50 GiB). `--query` narrows the listing to Nyaa's search |
+| `books past-scan stop` | Stop it after the release it is on |
 | `books settings auto-download <id> on\|off\|default` | Whether its volumes download on their own (default on) |
 | `books settings root <id> <name>\|none` | The books download folder it goes to, or `none` for the fill order |
 

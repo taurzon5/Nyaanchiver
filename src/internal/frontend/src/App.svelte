@@ -16,6 +16,7 @@
   import BookDetail from "./routes/BookDetail.svelte";
   import BookReleases from "./routes/BookReleases.svelte";
   import BooksDaily from "./routes/BooksDaily.svelte";
+  import BooksPastScan from "./routes/BooksPastScan.svelte";
   import TorrentPicker from "./routes/TorrentPicker.svelte";
   import Report from "./routes/Report.svelte";
   import Blacklist from "./routes/Blacklist.svelte";
@@ -73,6 +74,7 @@
     // The Books section (the books spec, section 10); /books/add before /books/:id.
     "/books/add": AddBook,
     "/books/daily": BooksDaily,
+    "/books/past": BooksPastScan,
     "/books/:id/releases": BookReleases,
     "/books/:id": BookDetail,
     "/books": Books,

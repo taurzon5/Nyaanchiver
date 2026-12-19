@@ -94,9 +94,15 @@
     }
   }
 
-  // How a download came: picked by hand, the fixed rule's automatic volumes, or the daily scan.
+  // How a download came: picked by hand, the fixed rule's automatic volumes, the daily or the past scan.
   const originLabel = (origin: string) =>
-    origin === "hand" ? m.books_origin_hand() : origin === "scan" ? m.books_origin_scan() : m.books_origin_auto();
+    origin === "hand"
+      ? m.books_origin_hand()
+      : origin === "scan"
+        ? m.books_origin_scan()
+        : origin === "past-scan"
+          ? m.books_origin_past_scan()
+          : m.books_origin_auto();
 
   $: autoValue = book?.auto_download === undefined ? "default" : book.auto_download ? "on" : "off";
   $: owned = book?.owned_volumes ?? [];

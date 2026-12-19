@@ -148,6 +148,12 @@ test.describe('no screen scrolls horizontally', () => {
     await page.route('**/api/v1/books/30013/candidates**', r =>
       r.fulfill({ json: { success: true, data: [{ id: 1, nyaa_id: 7, name: longName, magnet: 'magnet:?xt=urn:btih:aa', size: 2040109465, seeders: '25', date: '2026-12-19T00:00:00Z', release: { title: 'Tensei', volumes: ['1-9'], source: 'digital' } }] } }),
     )
+    await page.route('**/api/v1/books/past-scan', r =>
+      r.fulfill({ json: { success: true, data: { running: true, request: { query: 'Yen Press', pages: 100, min_seeders: 3, max_gb: 50 }, started_at: '2026-12-19T06:00:00Z',
+        pages_read: 12, judged: 900, taken: 1, taken_bytes: 2040109465,
+        releases: [{ nyaa_id: 7, name: longName, size_bytes: 2040109465, verdict: 'taken', kind: 'manga', title: 'Tensei Shitara Dragon no Tamago Datta' }],
+        skipped: { 'already downloaded': 700, 'its name holds "AVIF-Compilation-With-A-Very-Long-Word"': 199 } } } }),
+    )
     await page.route('**/api/v1/books/daily', r =>
       r.fulfill({ json: { success: true, data: { enabled: true, last: { at: '2026-12-19T06:00:00Z', sweep_read_at: '2026-12-19T05:59:00Z', releases: [
         { nyaa_id: 7, name: longName, size_bytes: 2040109465, verdict: 'taken', kind: 'manga', title: 'Tensei Shitara Dragon no Tamago Datta' },
@@ -156,7 +162,7 @@ test.describe('no screen scrolls horizontally', () => {
     )
   }
 
-  for (const route of ['/#/status', '/#/downloads', '/#/config', '/#/logs', '/#/status/1', '/#/books', '/#/books/30013', '/#/books/30013/releases', '/#/books/daily', '/#/config?group=books']) {
+  for (const route of ['/#/status', '/#/downloads', '/#/config', '/#/logs', '/#/status/1', '/#/books', '/#/books/30013', '/#/books/30013/releases', '/#/books/daily', '/#/books/past', '/#/config?group=books']) {
     for (const width of [768, 1024, 1280, 1440]) {
       test(`${route} at ${width}px`, async ({ page }) => {
         await setupBusyStatusPage(page)
@@ -190,7 +196,7 @@ test.describe('no screen scrolls horizontally', () => {
   }
 
   // On a phone too, the Books pages and the section switcher above them.
-  for (const route of ['/#/books', '/#/books/30013', '/#/books/30013/releases', '/#/books/daily', '/#/books/add']) {
+  for (const route of ['/#/books', '/#/books/30013', '/#/books/30013/releases', '/#/books/daily', '/#/books/past', '/#/books/add']) {
     for (const width of [375, 414]) {
       test(`${route} at ${width}px`, async ({ page }) => {
         await setupBusyStatusPage(page)

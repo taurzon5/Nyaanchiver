@@ -341,3 +341,91 @@ func TestScanDailyBooks_WaitsForTheBooksFolder(t *testing.T) {
 		t.Errorf("judged with the books folder away: %+v", saved)
 	}
 }
+
+// A full disk stops the scan: the release it refused and every release after it fail with why, none
+// is left without a verdict, and the sweep isn't judged again for it.
+func TestJudgeBookScan_FullDiskFailsTheRest(t *testing.T) {
+	withBookStores(t)
+	cfg, _ := scanConfig(t)
+	prevSpace := diskSpace
+	diskSpace = func(string) (uint64, uint64, error) { return 1 << 40, 0, nil }
+	t.Cleanup(func() { diskSpace = prevSpace })
+	searches := 0
+	stubBookScan(t, nil, map[int][]nyaa.TorrentFile{
+		2: volumeFiles("Unknown Title", 1, 3, 150<<20),
+		4: volumeFiles("Another Unknown", 1, 1, 150<<20),
+	}, &searches)
+	scan, retry := judgeBookScan(cfg, torrentsFake(t), nil, []nyaa.Row{
+		scanRow(2, "Unknown Title v01-03 (Digital) (Ushi)", 450<<20),
+		scanRow(4, "Another Unknown v01 (Digital) (Oak)", 150<<20),
+	})
+	if retry {
+		t.Error("a full disk asked for a retry")
+	}
+	for _, r := range scan.Releases {
+		if r.Verdict != files.BookScanFailed || r.Reason == "" {
+			t.Errorf("release %d: %q (%s), want failed with the disk's reason", r.NyaaID, r.Verdict, r.Reason)
+		}
+	}
+}
+
+// Under the lock the followed titles are read again: a title whose auto-download was turned off
+// after the page was read adds nothing (decisions/292).
+func TestBookJudge_RefreshSeesAutoDownloadTurnedOff(t *testing.T) {
+	withBookStores(t)
+	fakeBookByID(t, 500, "Followed Title")
+	followByHand(t, 500)
+	cfg, _ := scanConfig(t)
+	searches := 0
+	stubBookScan(t, nil, map[int][]nyaa.TorrentFile{3: volumeFiles("Followed Title", 1, 1, 150<<20)}, &searches)
+	j := newBookJudge(t.Context(), cfg, followedBookStates(), bookScanSearch, files.BookOriginPastScan)
+	if len(j.titles) != 1 {
+		t.Fatalf("followed titles = %d, want 1", len(j.titles))
+	}
+	items, groups := j.judge([]nyaa.Row{scanRow(3, "Followed Title v01 (Digital) (Oak)", 150<<20)})
+	if len(groups) != 1 || items[0].out.MediaID != 500 {
+		t.Fatalf("judged %+v into %d groups", items[0].out, len(groups))
+	}
+	off := false
+	if _, err := bookStore.Load().Update(func(all map[int]files.BookTitle) error {
+		bt := all[500]
+		bt.AutoDownload = &off
+		all[500] = bt
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	j.refresh(groups)
+	j.take(torrentsFake(t), groups, nil)
+	if v := items[0].out; v.Verdict != files.BookScanSkipped || !strings.Contains(v.Reason, "auto-download is off") {
+		t.Errorf("verdict = %+v, want skipped for auto-download off", v)
+	}
+	if searches != 0 {
+		t.Errorf("searched AniList %d times for a followed title", searches)
+	}
+}
+
+// A followed title AniList can't be read for while the page is added stays followed: refresh asks
+// the records, not AniList, and keeps the media it judged with (decisions/239).
+func TestBookJudge_RefreshKeepsATitleAniListCantRead(t *testing.T) {
+	withBookStores(t)
+	fakeBookByID(t, 500, "Followed Title")
+	followByHand(t, 500)
+	cfg, _ := scanConfig(t)
+	searches := 0
+	stubBookScan(t, nil, map[int][]nyaa.TorrentFile{3: volumeFiles("Followed Title", 1, 1, 150<<20)}, &searches)
+	j := newBookJudge(t.Context(), cfg, followedBookStates(), bookScanSearch, files.BookOriginPastScan)
+	items, groups := j.judge([]nyaa.Row{scanRow(3, "Followed Title v01 (Digital) (Oak)", 150<<20)})
+	aniListDown(t)
+	if states := followedBookStates(); len(states) != 0 {
+		t.Fatalf("followedBookStates with AniList down = %d titles, want none (the case this guards)", len(states))
+	}
+	j.refresh(groups)
+	j.take(torrentsFake(t), groups, nil)
+	if v := items[0].out; v.Verdict != files.BookScanTaken {
+		t.Errorf("verdict = %+v, want taken: the title is still followed", v)
+	}
+	if len(j.titles) != 1 || j.titles[0].media.Id != 500 {
+		t.Errorf("next pages' titles = %d, want the followed title kept", len(j.titles))
+	}
+}

@@ -124,6 +124,8 @@ const (
 	// BookOriginScan is a release the daily scan took (book_daily_scan). One that matched no
 	// AniList title has MediaID 0 and its name's title as Name.
 	BookOriginScan = "scan"
+	// BookOriginPastScan is a release the past scan took (decisions/292).
+	BookOriginPastScan = "past-scan"
 )
 
 // BookDownload is one book torrent the app added.

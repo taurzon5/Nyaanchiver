@@ -2435,6 +2435,46 @@ export async function getBookDaily(): Promise<BookScanView> {
   return apiRequest<BookScanView>('GET', '/books/daily')
 }
 
+/** POST /books/past-scan's body (decisions/292); every field optional, the daemon fills defaults. */
+export interface PastScanRequest {
+  query?: string
+  /** Listing pages, 75 releases each: default 10, at most 100. */
+  pages?: number
+  min_seeders?: number
+  max_gb?: number
+}
+
+/** The running or last past scan since the daemon started (GET /books/past-scan). */
+export interface PastScanStatus {
+  running: boolean
+  request?: PastScanRequest
+  started_at?: string
+  finished_at?: string
+  /** "finished", "pages", "budget", "stopped" or "error"; absent while it runs. */
+  end?: string
+  error?: string
+  pages_read: number
+  judged: number
+  taken: number
+  taken_bytes: number
+  /** Taken and failed releases, then the latest skipped ones. */
+  releases: BookScanRelease[]
+  /** Every skip, counted by its reason. */
+  skipped: Record<string, number>
+}
+
+export async function getPastScan(opts: { silent?: boolean } = {}): Promise<PastScanStatus> {
+  return apiRequest<PastScanStatus>('GET', '/books/past-scan', null, opts)
+}
+
+export async function startPastScan(req: PastScanRequest): Promise<PastScanRequest> {
+  return apiRequest<PastScanRequest>('POST', '/books/past-scan', req)
+}
+
+export async function stopPastScan(): Promise<{ stopped: boolean }> {
+  return apiRequest<{ stopped: boolean }>('POST', '/books/past-scan/stop')
+}
+
 /** auto_download: "on", "off" or "default"; root: a books folder's name, or "" for the fill order. */
 export async function setBookSettings(mediaId: number, settings: { auto_download?: 'on' | 'off' | 'default'; root?: string }): Promise<BookTitle> {
   return apiRequest<BookTitle>('PUT', `/books/${mediaId}/settings`, settings)

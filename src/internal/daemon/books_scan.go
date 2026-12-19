@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"slices"
@@ -73,7 +74,7 @@ func scanDailyBooks(configs *files.Config, backend torrents.TorrentBackend, titl
 	if !last.ReadAt.After(prev.SweepReadAt) || now.UnixNano() < bookScanWaitUntil.Load() {
 		return
 	}
-	if !slices.ContainsFunc(configs.BookRoots(), func(r files.DownloadRoot) bool { return dirExists(r.Path) }) {
+	if !booksFolderThere(configs) {
 		return // nothing is judged until a books folder is there
 	}
 	since := last.ReadAt
@@ -130,6 +131,53 @@ type scanGroup struct {
 // judgeBookScan judges rows, newest sweep's included, and adds what passes. retry says a release
 // couldn't be judged for now (Nyaa's file list or AniList couldn't be read).
 func judgeBookScan(configs *files.Config, backend torrents.TorrentBackend, titles []bookTitleState, rows []nyaa.Row) (files.BookScan, bool) {
+	j := newBookJudge(context.Background(), configs, titles, bookScanSearch, files.BookOriginScan)
+	items, groups := j.judge(rows)
+	j.take(backend, groups, nil)
+	scan := files.BookScan{Releases: make([]files.BookScanRelease, 0, len(items))}
+	for _, it := range items {
+		scan.Releases = append(scan.Releases, it.out)
+	}
+	return scan, j.retry
+}
+
+// bookJudge judges Literature rows for the daily and the past scan, in two halves: judge reads
+// each row's name, files and title (Nyaa and AniList, no lock), take adds each title's releases by
+// the fixed rule (under the check lock). It keeps what it learned across calls: the rows seen and
+// the AniList searches, so the past scan's pages don't repeat them.
+type bookJudge struct {
+	ctx     context.Context
+	configs *files.Config
+	titles  []bookTitleState
+	search  func(string) ([]anilist.BookMedia, error)
+	// origin is what the adds record: BookOriginScan for the daily scan, BookOriginPastScan.
+	origin       string
+	searched     map[string][]anilist.BookMedia
+	searchFailed map[string]bool
+	seen         map[int]bool
+	// retry is set once a release couldn't be judged for now; stop once the books folder or the
+	// disk refused an add.
+	retry bool
+	stop  error
+}
+
+func newBookJudge(ctx context.Context, configs *files.Config, titles []bookTitleState, search func(string) ([]anilist.BookMedia, error), origin string) *bookJudge {
+	return &bookJudge{ctx: ctx, configs: configs, titles: titles, search: search, origin: origin,
+		searched: map[string][]anilist.BookMedia{}, searchFailed: map[string]bool{}, seen: map[int]bool{}}
+}
+
+func (j *bookJudge) skip(it *scanItem, reason string) {
+	it.out.Verdict, it.out.Reason = files.BookScanSkipped, reason
+}
+
+func (j *bookJudge) fail(it *scanItem, reason string) {
+	it.out.Verdict, it.out.Reason = files.BookScanFailed, reason
+	j.retry = true
+}
+
+// judge gives each new row its verdict or its title's group. A row seen by an earlier call is left
+// out; when ctx ends, the rows not judged yet are left out too.
+func (j *bookJudge) judge(rows []nyaa.Row) ([]*scanItem, []*scanGroup) {
 	recorded := map[int]files.BookDownload{}
 	if all, ok := loadBookDownloads(); ok {
 		for _, rec := range all {
@@ -139,62 +187,52 @@ func judgeBookScan(configs *files.Config, backend torrents.TorrentBackend, title
 		}
 	}
 	var items []*scanItem
-	seen := map[int]bool{}
-	for _, r := range rows {
-		c := nyaa.BookCandidate{Row: r, NyaaID: nyaa.ParseNyaaID(r.DetailURL), Release: nyaa.ParseBookRelease(r.Name)}
-		if c.NyaaID != 0 && seen[c.NyaaID] {
-			continue
-		}
-		seen[c.NyaaID] = true
-		items = append(items, &scanItem{cand: c, out: files.BookScanRelease{NyaaID: c.NyaaID, Name: r.Name, SizeBytes: r.Size}})
-	}
-	retry := false
-	skip := func(it *scanItem, reason string) {
-		it.out.Verdict, it.out.Reason = files.BookScanSkipped, reason
-	}
-	fail := func(it *scanItem, reason string) {
-		it.out.Verdict, it.out.Reason = files.BookScanFailed, reason
-		retry = true
-	}
 	groups := map[string]*scanGroup{}
-	var order []string
+	var order []*scanGroup
 	join := func(key string, g scanGroup, it *scanItem) {
 		if groups[key] == nil {
 			groups[key] = &g
-			order = append(order, key)
+			order = append(order, groups[key])
 		}
 		groups[key].items = append(groups[key].items, it)
 	}
-	searched := map[string][]anilist.BookMedia{}
-	searchFailed := map[string]bool{}
-	for _, it := range items {
-		c := it.cand
+	for _, r := range rows {
+		if j.ctx.Err() != nil {
+			break
+		}
+		c := nyaa.BookCandidate{Row: r, NyaaID: nyaa.ParseNyaaID(r.DetailURL), Release: nyaa.ParseBookRelease(r.Name)}
+		if c.NyaaID != 0 && j.seen[c.NyaaID] {
+			continue
+		}
+		j.seen[c.NyaaID] = true
+		it := &scanItem{cand: c, out: files.BookScanRelease{NyaaID: c.NyaaID, Name: r.Name, SizeBytes: r.Size}}
+		items = append(items, it)
 		if c.NyaaID == 0 {
-			skip(it, "no Nyaa page")
+			j.skip(it, "no Nyaa page")
 			continue
 		}
 		if rec, ok := recorded[c.NyaaID]; ok {
-			if rec.Origin == files.BookOriginScan {
+			if rec.Origin == files.BookOriginScan && j.origin == files.BookOriginScan {
 				// Taken by an earlier try at this sweep, which had to judge it again.
 				it.out.Verdict, it.out.MediaID, it.out.Title, it.out.Kind = files.BookScanTaken, rec.MediaID, rec.Name, rec.Kind
 				continue
 			}
-			skip(it, "already downloaded")
+			j.skip(it, "already downloaded")
 			continue
 		}
-		if reason := scanNameReason(configs, c); reason != "" {
-			skip(it, reason)
+		if reason := scanNameReason(j.configs, c); reason != "" {
+			j.skip(it, reason)
 			continue
 		}
 		list, err := bookFileList(c.NyaaID)
 		if err != nil {
-			fail(it, fmt.Sprintf("couldn't read its files from Nyaa: %v", err))
+			j.fail(it, fmt.Sprintf("couldn't read its files from Nyaa: %v", err))
 			continue
 		}
-		bookFiles, kind := nyaa.BookFiles(list, bookFormats(configs))
+		bookFiles, kind := nyaa.BookFiles(list, bookFormats(j.configs))
 		it.out.Kind = kind
-		if reason := scanFilesReason(configs, c, bookFiles, kind); reason != "" {
-			skip(it, reason)
+		if reason := scanFilesReason(j.configs, c, bookFiles, kind); reason != "" {
+			j.skip(it, reason)
 			continue
 		}
 		if len(it.cand.Release.Volumes) == 0 && len(it.cand.Release.Unmarked) == 0 {
@@ -208,21 +246,21 @@ func judgeBookScan(configs *files.Config, backend torrents.TorrentBackend, title
 			it.cand.Release.Volumes = nyaa.MergeNumberRanges(vols)
 		}
 		if len(it.cand.Release.Volumes) == 0 && len(it.cand.Release.Unmarked) == 0 {
-			skip(it, "neither its name nor its files number a volume")
+			j.skip(it, "neither its name nor its files number a volume")
 			continue
 		}
-		if t, ok := followedScanTitle(titles, it.cand.Release, kind); ok {
+		if t, ok := followedScanTitle(j.titles, it.cand.Release, kind); ok {
 			it.out.MediaID, it.out.Title = t.media.Id, t.media.Name()
 			if !t.title.AutoDownloads() {
-				skip(it, "a followed title whose auto-download is off")
+				j.skip(it, "a followed title whose auto-download is off")
 				continue
 			}
 			join("id:"+strconv.Itoa(t.media.Id), scanGroup{state: t}, it)
 			continue
 		}
-		m, err := anilistScanTitle(it.cand.Release, kind, searched, searchFailed)
+		m, err := anilistScanTitle(it.cand.Release, kind, j.search, j.searched, j.searchFailed)
 		if err != nil {
-			fail(it, fmt.Sprintf("couldn't search AniList: %v", err))
+			j.fail(it, fmt.Sprintf("couldn't search AniList: %v", err))
 			continue
 		}
 		if m != nil {
@@ -232,47 +270,146 @@ func judgeBookScan(configs *files.Config, backend torrents.TorrentBackend, title
 		}
 		title := strings.TrimSpace(it.cand.Release.Title)
 		it.out.Title = title
-		if !configs.BookScanUnmatched {
-			skip(it, "no AniList title matches it")
+		if !j.configs.BookScanUnmatched {
+			j.skip(it, "no AniList title matches it")
 			continue
 		}
 		if bookTitleKey(title) == "" {
-			skip(it, "its name has no title")
+			j.skip(it, "its name has no title")
 			continue
 		}
 		join("name:"+kind+":"+bookTitleKey(title), scanGroup{state: bookTitleState{media: unmatchedBookMedia(title, kind)}}, it)
 	}
-	for _, key := range order {
-		g := groups[key]
+	return items, order
+}
+
+// take adds each group's releases by the fixed rule, with the judge's origin, and follows a title
+// AniList knows once something of it is taken. budget, when set, is the bytes still to spend: a
+// release larger than what is left is skipped, and applyBookRule takes each add off it, so a group
+// never goes over. A full disk or no books folder sets stop, and every release not added yet fails
+// with it.
+func (j *bookJudge) take(backend torrents.TorrentBackend, groups []*scanGroup, budget *int64) {
+	for _, g := range groups {
+		if j.stop != nil {
+			for _, it := range g.items {
+				if it.out.Verdict == "" {
+					it.out.Verdict, it.out.Reason = files.BookScanFailed, j.stop.Error()
+				}
+			}
+			continue
+		}
 		cands := make([]nyaa.BookCandidate, 0, len(g.items))
 		for _, it := range g.items {
+			if it.out.Verdict != "" {
+				continue
+			}
+			if budget != nil && it.cand.Size > *budget {
+				j.skip(it, pastScanBudgetReason)
+				continue
+			}
 			cands = append(cands, it.cand)
 		}
-		_, added, err := applyBookRule(configs, backend, g.state, cands, files.BookOriginScan)
+		if len(cands) == 0 {
+			continue
+		}
+		_, added, err := applyBookRule(j.configs, backend, g.state, cands, j.origin, budget)
 		if len(added) > 0 && g.follow {
 			if _, ferr := FollowBook(g.state.media.Id); ferr != nil && !errors.Is(ferr, ErrBookFollowed) {
-				logger.Logger.Warn().Err(ferr).Str("title", g.state.media.Name()).Msg("Daily book scan: added a release but couldn't follow its title")
+				logger.Logger.Warn().Err(ferr).Str("title", g.state.media.Name()).Msg("Book scan: added a release but couldn't follow its title")
 			}
 		}
 		for _, it := range g.items {
+			if it.out.Verdict != "" {
+				continue
+			}
 			switch {
 			case slices.Contains(added, it.cand.Name):
 				it.out.Verdict = files.BookScanTaken
 			case err != nil && (errors.Is(err, ErrInsufficientDiskSpace) || errors.Is(err, ErrNoBooksFolder)):
-				// Not retried: the next sweep's releases wait for the same disk.
+				// Not retried: the next releases wait for the same disk.
 				it.out.Verdict, it.out.Reason = files.BookScanFailed, err.Error()
+				j.stop = err
 			case err != nil:
-				fail(it, err.Error())
+				j.fail(it, err.Error())
+			case budget != nil && it.cand.Size > *budget:
+				j.skip(it, pastScanBudgetReason)
 			default:
-				skip(it, "its volumes are owned already, or another release had them")
+				j.skip(it, "its volumes are owned already, or another release had them")
 			}
 		}
 	}
-	scan := files.BookScan{Releases: make([]files.BookScanRelease, 0, len(items))}
-	for _, it := range items {
-		scan.Releases = append(scan.Releases, it.out)
+}
+
+// pastScanBudgetReason is the skip of a release larger than what is left of the budget.
+const pastScanBudgetReason = "larger than what is left of the past scan's size budget"
+
+// refresh reads the followed titles again for a judge whose reads ran without the check lock, and
+// is called under it (decisions/292). Whether a title is followed, and its own settings, come from
+// the records (FollowedBookIDs, book_titles), with no AniList request; AniList's media is taken when
+// it could be read and kept from judge time when it couldn't, since followedBookStates leaves out
+// the titles AniList couldn't be read for (decisions/239). A group of a title no longer followed is
+// skipped, one whose auto-download was turned off adds nothing, and one followed since judge takes
+// the title's own state.
+func (j *bookJudge) refresh(groups []*scanGroup) {
+	store := bookStore.Load()
+	if store == nil {
+		return
 	}
-	return scan, retry
+	records, err := store.All()
+	if err != nil {
+		return
+	}
+	followed, err := FollowedBookIDs()
+	if err != nil {
+		return
+	}
+	read := followedBookStates()
+	byID := map[int]bookTitleState{}
+	for _, t := range read {
+		byID[t.media.Id] = t
+	}
+	current := func(t bookTitleState) bookTitleState {
+		if r, ok := byID[t.media.Id]; ok {
+			return r
+		}
+		if rec, ok := records[t.media.Id]; ok {
+			t.title = rec
+		}
+		return t
+	}
+	// The next pages' followed titles: those read now, then the followed ones AniList couldn't be
+	// read for, as judge saw them.
+	next := read
+	for _, t := range j.titles {
+		if _, ok := byID[t.media.Id]; !ok && followed[t.media.Id] {
+			next = append(next, current(t))
+		}
+	}
+	j.titles = next
+	for _, g := range groups {
+		id := g.state.media.Id
+		if id == 0 {
+			continue
+		}
+		var reason string
+		switch {
+		case !followed[id] && !g.follow:
+			reason = "no longer followed"
+		case followed[id]:
+			g.state, g.follow = current(g.state), false
+			if !g.state.title.AutoDownloads() {
+				reason = "a followed title whose auto-download is off"
+			}
+		}
+		if reason == "" {
+			continue
+		}
+		for _, it := range g.items {
+			if it.out.Verdict == "" {
+				j.skip(it, reason)
+			}
+		}
+	}
 }
 
 // scanNameReason is why the scan skips a release by its name, size and seeders alone; "" when it
@@ -361,7 +498,7 @@ func followedScanTitle(titles []bookTitleState, rel nyaa.BookRelease, kind strin
 // one of its names, case and punctuation left out: stricter than the followed titles' matching,
 // since a wrong match would follow a title nobody asked for. nil when none has; searched and failed
 // keep one scan from searching a title twice.
-func anilistScanTitle(rel nyaa.BookRelease, kind string, searched map[string][]anilist.BookMedia, failed map[string]bool) (*anilist.BookMedia, error) {
+func anilistScanTitle(rel nyaa.BookRelease, kind string, search func(string) ([]anilist.BookMedia, error), searched map[string][]anilist.BookMedia, failed map[string]bool) (*anilist.BookMedia, error) {
 	names := append([]string{rel.Title}, rel.AltTitles...)
 	want := map[string]bool{}
 	for _, n := range names {
@@ -380,7 +517,7 @@ func anilistScanTitle(rel nyaa.BookRelease, kind string, searched map[string][]a
 		found, ok := searched[key]
 		if !ok {
 			var err error
-			if found, err = bookScanSearch(n); err != nil {
+			if found, err = search(n); err != nil {
 				failed[key] = true
 				return nil, err
 			}
