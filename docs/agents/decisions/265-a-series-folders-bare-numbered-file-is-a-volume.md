@@ -45,3 +45,8 @@ volumes, inside the count.
   no count of what the title has, and chapters 1–5 fit any span that starts at 1.
 - **Counting the files inside the span and ignoring the rest**: a number past the count is the sign
   the numbers are chapters, which is the case this guards against.
+
+**Amendment (see [#226](226-a-book-releases-bare-number-is-left-unmarked-the.md)):** a file marked as one
+chapter of a volume (`Vol.01 Ch.003.cbz`) doesn't count as that volume either. A folder with every
+chapter of a volume, one file each, doesn't count as the volume: nothing says how many it has. The
+volume downloads once more, and its record counts from then on.

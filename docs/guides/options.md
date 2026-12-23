@@ -486,7 +486,7 @@ Turned on, the titles on your reading lists (**Reading Lists Followed**: the Ani
 MyAnimeList manga lists' statuses, Current and Planning by default) and those you add by hand get
 their missing volumes, into the books folders, one folder per series as Komga reads them. Also in the
 group: whether volumes already read download too, whether volumes already in a series folder count
-as owned, what happens to a title that leaves your lists, the largest book release per kind (60 GiB
+as owned (whole volumes only: a chapter file such as `Vol.01 Ch.003.cbz` doesn't make volume 1 owned), what happens to a title that leaves your lists, the largest book release per kind (60 GiB
 for manga, 2 GiB for light novels), and how missing volumes are searched (the shared search queue, a
 books worker's own searches per day, and English Literature in the daily sweep). The CLI's
 `books …` commands do the same: [CLI Guide](cli.md#books).

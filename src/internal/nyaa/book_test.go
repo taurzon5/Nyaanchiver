@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"reflect"
+	"slices"
 	"testing"
 )
 
@@ -158,6 +159,62 @@ func TestParseBookRelease_BraceGroup(t *testing.T) {
 		got := ParseBookRelease(tc.name).Groups
 		if len(got) != 1 || got[0] != tc.group {
 			t.Errorf("%s: groups %v, want [%s]", tc.name, got, tc.group)
+		}
+	}
+}
+
+// One chapter of one volume is no volume (decisions/226): a range of chapters is what the volume
+// holds, and chapters joined to it come on top of it.
+func TestParseBookRelease_VolumeChapter(t *testing.T) {
+	for name, want := range map[string]bool{
+		"Drops of God Vol.01 Ch.003.cbz":                   true,
+		"Drops of God v01 c003 (Digital).cbz":              true,
+		"Drops of God - c003 (v01) [Group].cbz":            true,
+		"Drops of God Volume 1 Chapter 10.5.cbz":           true,
+		"Drops of God c003 (v2).cbz":                       true,
+		"Drops of God c003 [v2].cbz":                       false, // a chapter's version: no volume named
+		"Drops of God c15 (v02).cbz":                       true,
+		"Drops of God c003v2 (v01).cbz":                    true,
+		"Drops of God c015x1 (v04).cbz":                    true,
+		"Drops of God Vol.1 Chapter 3_ The Start.cbz":      true,
+		"Drops of God (v1) + c006 (Digital)":               false,
+		"Drops of God - c003 - Wine & Cheese (v01).cbz":    true,
+		"Drops of God v01 + Bonus Chapter 6 (Digital)":     false,
+		"Drops of God v01 (c2c) (Digital)":                 false, // cover to cover
+		"Drops of God v01 (Digital).cbz":                   false,
+		"Drops of God Ch.003.cbz":                          false, // chapters only, no volume named
+		"Drops of God v01 (c001-008).cbz":                  false,
+		"Drops of God Volume 3 Chapters 1-10 (EPUB + PDF)": false,
+		"Drops of God v01 + 006 (2026) (Digital)":          false,
+		"Drops of God v01 + ch006 (Digital)":               false,
+		"Drops of God (v01 & ch006)":                       false,
+		"Drops of God Vol. 1, Ch. 3.cbz":                   true,
+		"Drops of God v01 c003 (v2).cbz":                   true,
+		"Drops of God v01-05 c026 (Digital)":               false,
+		"Drops of God v01, v02, c015 (Digital)":            false,
+		"Drops of God c003 (v01) [v2].cbz":                 true,
+		"Drops of God C003 (v01).cbz":                      true,
+		"C3 - Cube x Cursed x Curious v01 (Digital)":       false, // the title's own C3
+		"(C97) [Circle] Drops of God v01":                  false, // a Comiket tag
+		"(C102) [Circle] Drops of God v01":                 false,
+	} {
+		if got := ParseBookRelease(name); got.VolumeChapter != want {
+			t.Errorf("%s: VolumeChapter = %v, want %v (volumes %v, chapters %v)", name, got.VolumeChapter, want, got.Volumes, got.Chapters)
+		}
+	}
+	// A chapter's version is no volume.
+	for name, want := range map[string][]NumberRange{
+		"Drops of God c003 [v2].cbz":       nil,
+		"Drops of God c003 (v01) [v2].cbz": {{1, 1}},
+		"Drops of God v01 c003 (v2).cbz":   {{1, 1}},
+		"Drops of God c003 (v2).cbz":       {{2, 2}},
+		"Drops of God v01-03 [v2].cbz":     {{1, 3}},
+		"Drops of God v05 [v2].cbz":        {{5, 5}}, // the file's second version
+		"Drops of God v05 (v2).cbz":        {{5, 5}},
+		"Drops of God [v2].cbz":            {{2, 2}},
+	} {
+		if got := ParseBookRelease(name).Volumes; !slices.Equal(got, want) {
+			t.Errorf("%s: volumes %v, want %v", name, got, want)
 		}
 	}
 }

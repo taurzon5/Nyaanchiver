@@ -42,6 +42,8 @@ type BookFile struct {
 	Volumes  []NumberRange `json:"volumes,omitempty"`
 	Chapters []NumberRange `json:"chapters,omitempty"`
 	Unmarked []NumberRange `json:"unmarked,omitempty"`
+	// VolumeChapter says the file is one chapter of the volume it names, not the volume.
+	VolumeChapter bool `json:"volume_chapter,omitempty"`
 	// Ticked is what the download takes by default: a file of the release's kind in a wanted format,
 	// one format per volume (the most preferred the release has).
 	Ticked bool `json:"ticked"`
@@ -69,7 +71,7 @@ func BookFiles(list []TorrentFile, formats map[string][]string) (files []BookFil
 		bf := BookFile{Name: f.Name, SizeBytes: f.SizeBytes}
 		bf.Kind, bf.Format = BookFileKind(f.Name)
 		rel := ParseBookRelease(path.Base(f.Name))
-		bf.Volumes, bf.Chapters, bf.Unmarked = rel.Volumes, rel.Chapters, rel.Unmarked
+		bf.Volumes, bf.Chapters, bf.Unmarked, bf.VolumeChapter = rel.Volumes, rel.Chapters, rel.Unmarked, rel.VolumeChapter
 		bytes[bf.Kind] += f.SizeBytes
 		files = append(files, bf)
 	}

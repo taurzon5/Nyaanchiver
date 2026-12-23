@@ -394,3 +394,21 @@ func TestOwnedBookVolumes_AfterTheFolderChanged(t *testing.T) {
 		})
 	}
 }
+
+// One chapter picked by hand is recorded as that chapter, not as its whole volume, which would then
+// never download.
+func TestDownloadBook_AChapterIsNotItsVolume(t *testing.T) {
+	withBookStores(t)
+	fakeOnePieceManga(t)
+	cfg, _ := booksConfig(t)
+	backend := torrents.NewFakeBackend()
+	backend.LibraryRoot = cfg.CompletedAnimePath
+	cacheFileList(t, 611, []nyaa.TorrentFile{{Name: "One Piece Vol.01 Ch.003.cbz", SizeBytes: 30 << 20}})
+	rec, err := DownloadBook(cfg, backend, 30013, BookDownloadRequest{NyaaID: 611, Magnet: "magnet:?xt=urn:btih:" + strings.Repeat("5", 40), Name: "One Piece Vol.01 Ch.003", SizeBytes: 30 << 20})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rec.Volumes) != 0 || len(rec.Chapters) != 1 {
+		t.Errorf("recorded volumes %v, chapters %v; want chapter 3 only", rec.Volumes, rec.Chapters)
+	}
+}

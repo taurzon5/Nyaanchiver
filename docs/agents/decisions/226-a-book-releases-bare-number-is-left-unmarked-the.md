@@ -104,3 +104,46 @@ golden set:
   + Royal Academy Stories + Short Stories` kept them all in its title and missed its AniList match.
   `Jujutsu Kaisen + Modulo scanlations` now reads `Jujutsu Kaisen` (Modulo is its own one-shot). A
   `+` before a number is still the chapters past the volumes (`v001-111 + 1134-1176`).
+
+**Amendment (2026-12-22): one chapter of a volume is marked `VolumeChapter`, and holds no volume.**
+`Vol.01 Ch.003` was read as volume 1 and chapter 3, and every caller took the volume: a chapter file in
+the series folder made the volume owned, a one-chapter release was picked for its volume, and a hand
+download was recorded as it, so the volume never downloaded and nothing said so. The parser still
+gives both numbers, and says which it is (`isVolumeChapter`):
+
+- One chapter with one volume, in either order (`c003 (v01)`), is a chapter.
+- A version after the volume or the chapter is no volume, and is left out of `Volumes`
+  (`blankVersion`): `[v2]` always, `(v2)` when the volume is named elsewhere (`v05 (v2)`,
+  `v01 c003 (v2)`). Alone, `c003 (v2)` is chapter 3 of volume 2.
+- Only a chapter written as one: `Ch. 3`, `Chapter 3_ The Start`, `c003`, `c15`, `C003`, with its version
+  or extra part (`c003v2`, `c015x1`). `C3 - Cube x Cursed x Curious v01` has the `C3` of its title and
+  `(C102) [Circle] Title v01` the Comiket it was sold at: a whole volume misread as a chapter would
+  never be picked (`reBookSureChapter`). So a capital `C15 (v02)` still reads as the volume.
+- A run of chapters is what the volume holds: `Volume 3 Chapters 1-10`, `v01 (c001-008)`. Accepted: a
+  file of two or three of a volume's chapters (`Vol.01 Ch.003-004`) still reads as the volume, since
+  the name doesn't say how many the volume has.
+- `+` between the two puts the chapter past the volume, as above: `v01 + c006` holds volume 1. `&` does
+  so only right before the second one, since a chapter's title has its own (`c003 - Wine & Cheese (v01)`).
+  Two volumes named (`v01, v02, c015`) are the volumes.
+
+The callers: `ownedBookVolumes`, `addRecordSideVolumes`, `candidateVolumes`, `scanNameReason`
+("chapters only"), and `heldVolumes` for what a release's files hold (the automatic pick, the scans, a
+hand download). A volume cut into chapter files is still the volume there, when it has more than one
+file, none left out by hand, and the release's name gives it, or when the release has no number and
+every file is a chapter (a series: its last volume may be unfinished, and counts only when the name
+says "Complete"). Not when the name gives other volumes (`v01-03 + 015-018` holding `c015 (v04)`), when
+it stands beside whole volumes in an unnumbered release (the newest chapters), or after a bare number
+(`003-004`, which may be the chapters). A one-shot is its one chapter. A pick of chapters only is
+refused (`onlyChapters`), also when its files name no volume (`Title 003` holding `Chapter 3.epub`, or
+`Title v01` holding only `c001.cbz`); one that also holds volumes is taken and recorded as those.
+Tests: `TestParseBookRelease_VolumeChapter`,
+`TestOwnedBookVolumes_AChapterIsNotItsVolume`, `TestPickBookReleases_AChapterIsNotItsVolume`,
+`TestPickBookReleases_AChapterByItsFile`, `TestAddRecordSideVolumes_AChapterIsNoSideVolume`,
+`TestHeldVolumes`, `TestDownloadBook_AChapterIsNotItsVolume`.
+
+A record written before this keeps the volume it was given, and that volume still counts as owned:
+nothing in it says whether the rest of the volume came another way.
+
+**Don't "fix" by** clearing `Volumes` on such a name: a volume pack cut into chapter files is picked
+file by file from them ([#241](241-a-picked-book-pack-takes-its-files-by-volume-a.md)), and without
+them the owned volumes' files would download again.

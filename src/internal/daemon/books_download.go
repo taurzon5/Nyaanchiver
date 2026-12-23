@@ -416,14 +416,16 @@ func DownloadBook(configs *files.Config, backend torrents.TorrentBackend, mediaI
 	rec := files.BookDownload{MediaID: mediaID, Name: m.Name(), Kind: kind, Release: req.Name, NyaaID: req.NyaaID,
 		Origin: files.BookOriginHand, AddedAt: time.Now().UTC()}
 	formats := map[string]int{}
-	var volumes, chapters []nyaa.NumberRange
+	var chapters []nyaa.NumberRange
+	var taken, left []nyaa.BookFile
 	for _, f := range bookFiles {
 		if slices.Contains(skip, f.Name) {
+			left = append(left, f)
 			continue
 		}
 		rec.Files = append(rec.Files, f.Name)
 		rec.SizeBytes += f.SizeBytes
-		volumes, chapters = append(volumes, f.Volumes...), append(chapters, f.Chapters...)
+		taken, chapters = append(taken, f), append(chapters, f.Chapters...)
 		if f.Format != "" {
 			formats[f.Format]++
 		}
@@ -431,7 +433,7 @@ func DownloadBook(configs *files.Config, backend torrents.TorrentBackend, mediaI
 	if len(rec.Files) == 0 {
 		return files.BookDownload{}, ErrNotABookRelease
 	}
-	rec.Volumes, rec.Chapters = nyaa.MergeNumberRanges(volumes), nyaa.MergeNumberRanges(chapters)
+	rec.Volumes, rec.Chapters = heldVolumes(nyaa.ParseBookRelease(req.Name), taken, left, m.Format == anilist.MediaFormatOneShot), nyaa.MergeNumberRanges(chapters)
 	for f, n := range formats {
 		if n > formats[rec.Format] {
 			rec.Format = f

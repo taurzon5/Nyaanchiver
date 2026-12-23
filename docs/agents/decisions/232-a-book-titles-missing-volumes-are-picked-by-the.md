@@ -53,7 +53,8 @@ Tests: `TestPickBookReleases_FixedRule`, `TestPickBookReleases_Filters`, `TestWa
     - of the title's kind (the name's hint, then its file list);
     - seeded at least `min_seeders`;
     - under `book_max_pack_gb`, the only size gate (no ask-first, the user's choice);
-    - holding volumes, not chapters only.
+    - holding volumes, not chapters only, nor one chapter of a volume (`Vol.01 Ch.003`,
+      [#226](226-a-book-releases-bare-number-is-left-unmarked-the.md)).
   - **A bare number is a volume when it fits** (the user's choice): within AniList's count and
     volume-sized (manga at least 20 MiB a volume, a light novel at most 60). This is the caller's
     half of [#226](226-a-book-releases-bare-number-is-left-unmarked-the.md).

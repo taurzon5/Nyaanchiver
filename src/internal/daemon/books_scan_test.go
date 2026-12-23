@@ -206,6 +206,7 @@ func TestScanNameReason(t *testing.T) {
 		{"Garasu no Kamen -v01-v49-", 300 << 20, 10, "official"},
 		{"Didn't I Say to Make My Abilities Average in the Next Life! v01-v21 [Airship]", 236 << 20, 10, ""},
 		{"Harem Camp v01 (2026) (Digital) (Ushi)", 130 << 20, 1, "seeders"},
+		{"Harem Camp Vol.01 Ch.003 (Digital) (Ushi)", 130 << 20, 10, "chapters only"},
 	}
 	for _, c := range cases {
 		got := scanNameReason(cfg, bookCand(1, c.name, c.size, c.seeds))

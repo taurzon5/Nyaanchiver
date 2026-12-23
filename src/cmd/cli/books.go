@@ -382,13 +382,13 @@ func handleBooksCandidate(_ context.Context, c *cli.Command) error {
 	fmt.Printf("Kind: %s\n", strings.ReplaceAll(out.Kind, "_", " "))
 	t := table.NewWriter()
 	t.SetOutputMirror(os.Stdout)
-	t.AppendHeader(table.Row{"Take", "File", "Format", "Volumes", "Size"})
+	t.AppendHeader(table.Row{"Take", "File", "Format", "Volumes", "Chapters", "Size"})
 	for _, f := range out.Files {
 		take := ""
 		if f.Ticked {
 			take = "yes"
 		}
-		t.AppendRow(table.Row{take, f.Name, f.Format, ranges(f.Volumes, f.Unmarked), gibString(f.SizeBytes)})
+		t.AppendRow(table.Row{take, f.Name, f.Format, ranges(f.Volumes, f.Unmarked), ranges(f.Chapters, nil), gibString(f.SizeBytes)})
 	}
 	t.Render()
 	return nil

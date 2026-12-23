@@ -27,6 +27,10 @@ type BookRelease struct {
 
 	Volumes  []NumberRange `json:"volumes,omitempty"`
 	Chapters []NumberRange `json:"chapters,omitempty"`
+	// VolumeChapter says the name is one chapter of the volume it names ("Vol.01 Ch.003", "c003
+	// (v01)"): it doesn't hold the volume. False for a volume listing its chapters
+	// ("v01 (c001-008)") and for chapters joined to it ("v01 + 006") (decisions/226).
+	VolumeChapter bool `json:"volume_chapter,omitempty"`
 	// Unmarked is a bare number the name doesn't call a volume or a chapter: "One Piece 1150" (a
 	// chapter), "[EHJR] Liar Liar 01 (LN)" (a volume), "Dementia 21" (the title's own number). Read
 	// only when the name marks no volume and no chapter. The caller decides with what the name can't
@@ -123,9 +127,15 @@ var (
 	// edition, and "v01-13, 99.9" a side volume (reBookCommaExtra).
 	reBookVolumeList     = regexp.MustCompile(`(?i)\b(?:v|vol\.?|volumes?)\s*(\d{1,3}(?:\s*,\s*\d{1,3})+)\s*(?:[)\]}]|$)`)
 	reBookVolumeJapanese = regexp.MustCompile(`第\s*` + bookNumber + `(?:\s*[-‐–~～]\s*` + bookNumber + `)?\s*巻`)
-	// The number must end a word: "(c2c)" (cover to cover) is no chapter 2.
+	// The number must end a word: "(c2c)" (cover to cover) is no chapter 2. Its version or extra part may
+	// follow it ("c003v2", "c015x1"), or the "_" a file name has for a colon ("Chapter 3_ The Start").
 	reBookChapter = regexp.MustCompile(`(?i)\b(?:ch(?:apters?)?\.?\s*|c)` + bookNumber +
-		`(?:\s*[-~]\s*(?:ch\.?\s*|c)?` + bookNumber + `)?\b`)
+		`(?:\s*[-~]\s*(?:ch\.?\s*|c)?` + bookNumber + `)?(?:[vx]\d{1,2})?(?:\b|_)`)
+	// A chapter marker no title or tag looks like: "Ch. 3", "Chapter 3", "c15", "C003"; not "C3" (a
+	// title's own) nor "(C102)" (the Comiket a doujin was sold at).
+	reBookSureChapter = regexp.MustCompile(`^(?:(?i:ch)|C0|c)`)
+	// A version in its own brackets: "c003 [v2]", "v05 (v2)" (blankVersion).
+	reBookVersion = regexp.MustCompile(`(?i)\[v\d\]|\(v\d\)`)
 	// "v001-111 + 1134-1176": after the volumes, a bare range joined with "+" is the chapters past them.
 	reBookPlusChapters = regexp.MustCompile(`\+\s*` + bookNumber + `(?:\s*-\s*` + bookNumber + `)?\b`)
 	// A bracket that holds only a range is volumes: "Demon Slayer (01-23)", "[LR] RAINBOW (01-22)".
@@ -270,7 +280,9 @@ func ParseBookRelease(name string) BookRelease {
 		}
 	}
 
-	r.Volumes, r.Chapters = bookNumbers(name, tokens)
+	numbered := blankVersion(name)
+	r.Volumes, r.Chapters = bookNumbers(numbered, tokens)
+	r.VolumeChapter = isVolumeChapter(numbered, r.Volumes)
 
 	titleStart := 0
 	for _, t := range tokens {
@@ -514,6 +526,76 @@ func bookNumbers(name string, tokens []bookToken) (volumes, chapters []NumberRan
 		}
 	}
 	return mergeBookRanges(volumes), mergeBookRanges(chapters)
+}
+
+// sureChapters are the places of the chapters written as one (reBookSureChapter), as
+// FindAllStringSubmatchIndex gives them.
+func sureChapters(name string) [][]int {
+	var out [][]int
+	for _, m := range reBookChapter.FindAllStringSubmatchIndex(name, -1) {
+		if reBookSureChapter.MatchString(name[m[0]:m[1]]) {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+// firstVolume is where the name's first volume marker is, or nil.
+func firstVolume(name string) []int {
+	var first []int
+	for _, re := range []*regexp.Regexp{reBookVolume, reBookVolumeJapanese} {
+		if m := re.FindStringIndex(name); m != nil && (first == nil || m[0] < first[0]) {
+			first = m
+		}
+	}
+	return first
+}
+
+// blankVersion blanks the version a volume or a chapter has after it, "[v2]", which is no volume: in
+// square brackets always, in a parenthesis when the name has its volume elsewhere ("v01 c003 (v2)";
+// alone, "c003 (v2)" is chapter 3 of volume 2). The rest of the name keeps its places.
+func blankVersion(name string) string {
+	first := firstVolume(name)
+	if chapters := sureChapters(name); len(chapters) > 0 && (first == nil || chapters[0][0] < first[0]) {
+		first = chapters[0]
+	}
+	if first == nil {
+		return name
+	}
+	after := first[1]
+	for _, m := range reBookVersion.FindAllStringIndex(name[after:], -1) {
+		from, to := after+m[0], after+m[1]
+		blanked := name[:from] + strings.Repeat(" ", to-from) + name[to:]
+		if name[from] == '[' || firstVolume(blanked) != nil {
+			name = blanked
+		}
+	}
+	return name
+}
+
+// isVolumeChapter says whether the name is one chapter of the volume it names (VolumeChapter): one
+// chapter, one volume, and nothing joining the two ("v01 + c006" is the volume and a chapter past
+// it). Only a chapter written as one counts: a whole volume misread here would never download.
+func isVolumeChapter(name string, volumes []NumberRange) bool {
+	at := firstVolume(name)
+	if at == nil || len(volumes) != 1 || volumes[0].From != volumes[0].To {
+		return false
+	}
+	places := sureChapters(name)
+	var chapters []NumberRange
+	for _, m := range places {
+		chapters = append(chapters, bookRange(name, m[2:6]))
+	}
+	if chapters = mergeBookRanges(chapters); len(chapters) != 1 || chapters[0].From != chapters[0].To {
+		return false
+	}
+	from, to := min(at[1], places[0][1]), max(at[0], places[0][0])
+	if from >= to {
+		return true
+	}
+	// "&" joins only right before the second marker: a chapter's title has its own ("Wine & Cheese").
+	between := name[from:to]
+	return !strings.Contains(between, "+") && !strings.HasSuffix(strings.TrimRight(between, " (["), "&")
 }
 
 // bookRange reads a number and an optional end from a submatch's two index pairs.

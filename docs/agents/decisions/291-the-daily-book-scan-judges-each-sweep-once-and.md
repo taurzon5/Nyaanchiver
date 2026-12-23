@@ -89,7 +89,9 @@ With it on and `book_scan_unmatched` on, a search AniList refuses files the rele
 instead of failing it; with `book_scan_unmatched` off it still fails it, and the sweep is judged
 again, since then only AniList may take it. A retry of a
 sweep keeps the verdicts the try before settled (`settled`) and judges only what failed. A release
-named with bare numbers only takes its volumes from its files' marked ones, and a single numberless
+named with bare numbers only takes its volumes from its files' marked ones (not from a file that is one
+chapter of a volume: `heldVolumes`,
+[#226](226-a-book-releases-bare-number-is-left-unmarked-the.md)), and a single numberless
 file of a one-shot is volume 1.
 
 **Amendment (see [#295](295-books-folders-are-set-apart-from-anime-each-taking.md)):** "what has to wait" covers each kind: with the manga folder there and the

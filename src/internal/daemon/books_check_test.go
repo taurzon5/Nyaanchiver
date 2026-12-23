@@ -602,3 +602,139 @@ func torrentsFake(t *testing.T) *torrents.FakeBackend {
 	b.LibraryRoot = t.TempDir()
 	return b
 }
+
+// One chapter of a volume in the series folder doesn't make the volume owned, or it would never
+// download (decisions/265); a volume's file that lists its chapters does.
+func TestOwnedBookVolumes_AChapterIsNotItsVolume(t *testing.T) {
+	withBookStores(t)
+	cfg, books := booksConfig(t)
+	cfg.BookCountExisting = true
+	seriesFolderWith(t, books, "Drops of God", 30<<20,
+		"Drops of God Vol.01 Ch.003.cbz", "Drops of God - c009 (v02).cbz", "Drops of God v03 (c017-024).cbz", "Drops of God v04 (Digital).cbz",
+		"Drops of God v10.5 c090.cbz")
+	owned, side := ownedBookVolumes(cfg, torrentsFake(t), finishedManga(10), nyaa.BookFileManga)
+	if got := sortedKeys(owned); !slices.Equal(got, []int{3, 4}) || len(side) != 0 {
+		t.Errorf("owned = %v, side = %v; want 3 and 4 only", got, side)
+	}
+}
+
+// A release of one chapter is never picked for its volume.
+func TestPickBookReleases_AChapterIsNotItsVolume(t *testing.T) {
+	want := map[int]bool{1: true}
+	cands := []nyaa.BookCandidate{bookCand(21, "Drops of God Vol.01 Ch.003 (Digital)", 30<<20, 50)}
+	picks := pickBookReleases(files.DefaultConfig(), finishedManga(10), cands, want, nil, func(int) ([]nyaa.TorrentFile, error) {
+		return []nyaa.TorrentFile{{Name: "Drops of God Vol.01 Ch.003.cbz", SizeBytes: 30 << 20}}, nil
+	})
+	if len(picks) != 0 || !want[1] {
+		t.Errorf("picks = %+v, still wanted %v; want nothing picked", picks, want)
+	}
+}
+
+// Nor is one whose name doesn't say it is a chapter, once its only file does: its bare 003 fits the
+// title's volumes, and "v01" holds one chapter of it.
+func TestPickBookReleases_AChapterByItsFile(t *testing.T) {
+	for name, file := range map[string]string{
+		"Drops of God 003 (Digital)": "Drops of God Vol.01 Ch.003.cbz",
+		"Drops of God v01 (Digital)": "Drops of God v01 c001.cbz",
+		"Drops of God 003 (CBZ)":     "Drops of God Chapter 3.cbz",
+		"Drops of God v01 (CBZ)":     "Drops of God c001.cbz",
+	} {
+		want := map[int]bool{1: true, 3: true}
+		picks := pickBookReleases(files.DefaultConfig(), finishedManga(10), []nyaa.BookCandidate{bookCand(22, name, 30<<20, 50)}, want, nil,
+			func(int) ([]nyaa.TorrentFile, error) {
+				return []nyaa.TorrentFile{{Name: file, SizeBytes: 30 << 20}}, nil
+			})
+		if len(picks) != 0 || len(want) != 2 {
+			t.Errorf("%s: picks %+v, still wanted %v; want nothing picked", name, picks, want)
+		}
+	}
+	// A volume cut into chapter files is picked, and recorded as the volume; so is one whose files
+	// name chapters only, but for one with a volume of its own.
+	want := map[int]bool{1: true, 2: true}
+	picks := pickBookReleases(files.DefaultConfig(), finishedManga(10), []nyaa.BookCandidate{bookCand(24, "Drops of God v01 (Digital)", 60<<20, 50)}, want, nil,
+		func(int) ([]nyaa.TorrentFile, error) {
+			return []nyaa.TorrentFile{{Name: "Drops of God c001.cbz", SizeBytes: 30 << 20}, {Name: "Drops of God c003 (v2).cbz", SizeBytes: 30 << 20}}, nil
+		})
+	if len(picks) != 1 || len(picks[0].taken) != 2 || len(picks[0].volumes) != 1 || picks[0].volumes[0].From != 1 {
+		t.Errorf("a volume in unmarked chapter files: picks %+v, want it whole as volume 1", picks)
+	}
+	// A one-shot is one chapter.
+	title, oneShot := "Goodbye, Eri", nyaa.BookCandidate{}
+	oneShot = bookCand(25, "Goodbye, Eri (Digital)", 60<<20, 50)
+	oneShot.Release.Volumes = []nyaa.NumberRange{{From: 1, To: 1}} // as the scans set it
+	for _, file := range []string{"Goodbye, Eri v01 c001.cbz", "Goodbye, Eri c001.cbz"} {
+		picks = pickBookReleases(files.DefaultConfig(), anilist.BookMedia{Id: 9, Format: anilist.MediaFormatOneShot, Title: anilist.Title{English: &title}},
+			[]nyaa.BookCandidate{oneShot}, map[int]bool{1: true}, nil,
+			func(int) ([]nyaa.TorrentFile, error) {
+				return []nyaa.TorrentFile{{Name: file, SizeBytes: 60 << 20}}, nil
+			})
+		if len(picks) != 1 || len(picks[0].volumes) != 1 {
+			t.Errorf("a one-shot in %s: picks %+v, want it as volume 1", file, picks)
+		}
+	}
+	want = map[int]bool{1: true}
+	picks = pickBookReleases(files.DefaultConfig(), finishedManga(10), []nyaa.BookCandidate{bookCand(23, "Drops of God v01 (Digital)", 60<<20, 50)}, want, nil,
+		func(int) ([]nyaa.TorrentFile, error) {
+			return []nyaa.TorrentFile{{Name: "Drops of God v01 c001.cbz", SizeBytes: 30 << 20}, {Name: "Drops of God v01 c002.cbz", SizeBytes: 30 << 20}}, nil
+		})
+	if len(picks) != 1 || len(picks[0].taken) != 2 || len(picks[0].volumes) != 1 {
+		t.Errorf("a volume in chapter files: picks %+v, want it whole", picks)
+	}
+}
+
+// A side volume's chapter in a record is no side volume, as on disk (decisions/241).
+func TestAddRecordSideVolumes_AChapterIsNoSideVolume(t *testing.T) {
+	side := map[float64]bool{}
+	addRecordSideVolumes(side, files.BookDownload{Hash: "cc", Files: []string{"Drops of God v10.5 c090.cbz"}})
+	if len(side) != 0 {
+		t.Errorf("side = %v, want none", side)
+	}
+}
+
+// heldVolumes: chapter files are the volume when the release is the volume cut into chapters, not
+// when the release is chapters by its name or that one file.
+func TestHeldVolumes(t *testing.T) {
+	list := func(names ...string) []nyaa.BookFile {
+		in := make([]nyaa.TorrentFile, len(names))
+		for i, n := range names {
+			in[i] = nyaa.TorrentFile{Name: n, SizeBytes: 10 << 20}
+		}
+		out, _ := nyaa.BookFiles(in, nil)
+		return out
+	}
+	one, two := "Drops of God v01 c001.cbz", "Drops of God v01 c002.cbz"
+	for _, tc := range []struct {
+		name  string
+		files []nyaa.BookFile
+		want  int
+	}{
+		{"Drops of God v01 (Digital)", list(one, two), 1},
+		// A series all in chapters: its last volume may be unfinished.
+		{"Drops of God (Digital)", list(one, two), 0},
+		{"Drops of God (Digital)", list(one, two, "Drops of God v02 c009.cbz", "Drops of God v02 c010.cbz", "Drops of God v03 c017.cbz", "Drops of God v03 c018.cbz"), 1},
+		{"Drops of God (Digital)", list(one), 0},
+		{"Drops of God Ch.1-2 (Digital)", list(one, two), 0},
+		{"Drops of God Vol.01 Ch.001", list(one), 0},
+		{"Drops of God (Digital)", list("Drops of God v01.cbz"), 1},
+		// Chapters past the pack's volumes aren't the volume they come from.
+		{"Drops of God v01-03 + 015-018", list("Drops of God c015 (v04).cbz", "Drops of God c016 (v04).cbz"), 0},
+		// A new chapter beside the whole volumes, or alone of its volume, is only that.
+		{"Drops of God (Digital)", list("Drops of God v01.cbz", "Drops of God v02.cbz", "Drops of God c015 (v04).cbz", "Drops of God c016 (v04).cbz"), 1},
+		{"Drops of God v01-04 (Digital)", list("Drops of God v01.cbz", "Drops of God v02.cbz", "Drops of God c015 (v04).cbz"), 1},
+		{"Drops of God v01 (Digital)", list("Drops of God c001 (v01).cbz", "Drops of God c003 (v01) [v2].cbz"), 1},
+		// A bare number may be the chapters'.
+		{"Drops of God 001-002 (Digital)", list(one, two), 0},
+	} {
+		got := heldVolumes(nyaa.ParseBookRelease(tc.name), tc.files, nil, false)
+		if len(got) != tc.want || (len(got) > 0 && got[len(got)-1].To > 2) {
+			t.Errorf("%s with %d files: volumes %v, want %d range, none past 2", tc.name, len(tc.files), got, tc.want)
+		}
+	}
+	v01 := nyaa.ParseBookRelease("Drops of God v01 (Digital)")
+	if got := heldVolumes(v01, list(one, two), list("Drops of God v01 c003.cbz"), false); len(got) != 0 {
+		t.Errorf("a chapter of the volume left out: volumes %v, want none", got)
+	}
+	if got := heldVolumes(nyaa.ParseBookRelease("Goodbye, Eri (Digital)"), list("Goodbye, Eri v01 c001.cbz"), nil, true); len(got) != 1 {
+		t.Errorf("a one-shot's only chapter: volumes %v, want volume 1", got)
+	}
+}

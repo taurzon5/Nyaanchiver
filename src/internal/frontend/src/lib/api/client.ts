@@ -2323,6 +2323,8 @@ export interface BookRelease {
   alt_titles?: string[]
   volumes?: BookNumberRange[]
   chapters?: BookNumberRange[]
+  /** One chapter of the volume it names, not the volume. */
+  volume_chapter?: boolean
   unmarked?: BookNumberRange[]
   extras?: string[]
   edition?: string
@@ -2357,6 +2359,8 @@ export interface BookFile {
   format?: string
   volumes?: BookNumberRange[]
   chapters?: BookNumberRange[]
+  /** One chapter of the volume it names, not the volume. */
+  volume_chapter?: boolean
   unmarked?: BookNumberRange[]
   ticked: boolean
 }

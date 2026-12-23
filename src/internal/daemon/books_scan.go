@@ -273,14 +273,14 @@ func (j *bookJudge) judge(rows []nyaa.Row) ([]*scanItem, []*scanGroup) {
 		if len(it.cand.Release.Volumes) == 0 {
 			// A whole series named without its volumes ("BLAME! Master Edition"), or with bare
 			// numbers only ("The Apothecary Diaries 01-16"): the files' marked volumes number it.
-			var vols []nyaa.NumberRange
+			var taken []nyaa.BookFile
 			for _, f := range bookFiles {
 				if f.Ticked {
-					vols = append(vols, f.Volumes...)
+					taken = append(taken, f)
 				}
 			}
-			if len(vols) > 0 {
-				it.cand.Release.Volumes, it.cand.Release.Unmarked = nyaa.MergeNumberRanges(vols), nil
+			if vols := heldVolumes(it.cand.Release, taken, nil, false); len(vols) > 0 {
+				it.cand.Release.Volumes, it.cand.Release.Unmarked = vols, nil
 			}
 		}
 		// A release with no number at all: a one-shot when it is a single file and its title is one
@@ -423,7 +423,7 @@ func (j *bookJudge) take(backend torrents.TorrentBackend, groups []*scanGroup, b
 			case len(candidateVolumes(g.state.media, it.cand)) == 0:
 				j.skip(it, "its number isn't one of the title's volumes (a chapter, or no volume count to tell)")
 			default:
-				j.skip(it, "its volumes are owned already, or another release had them")
+				j.skip(it, "its volumes are owned already, another release had them, or its files are single chapters")
 			}
 		}
 	}
@@ -512,7 +512,7 @@ func scanNameReason(configs *files.Config, c nyaa.BookCandidate) string {
 		return "a video filed in Literature"
 	case rel.Audiobook:
 		return "an audiobook (not downloaded yet)"
-	case len(rel.Chapters) > 0 && len(rel.Volumes) == 0:
+	case rel.VolumeChapter || (len(rel.Chapters) > 0 && len(rel.Volumes) == 0):
 		return "chapters only (chapters aren't downloaded yet)"
 	case configs.BookScanMinMB > 0 && c.Size < int64(configs.BookScanMinMB)<<20:
 		return fmt.Sprintf("smaller than the scan's %d MiB minimum", configs.BookScanMinMB)

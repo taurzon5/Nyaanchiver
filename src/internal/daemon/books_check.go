@@ -72,7 +72,7 @@ func ownedBookVolumes(configs *files.Config, backend torrents.TorrentBackend, me
 				continue
 			}
 			rel := nyaa.ParseBookRelease(e.Name())
-			if d.flat && !flatFileIsOfKind(d, kind, e, rel) {
+			if rel.VolumeChapter || (d.flat && !flatFileIsOfKind(d, kind, e, rel)) {
 				continue
 			}
 			addRanges(owned, rel.Volumes)
@@ -180,11 +180,14 @@ func addRecordSideVolumes(side map[float64]bool, rec files.BookDownload) {
 	parsed := make([]nyaa.BookFile, len(rec.Files))
 	for i, f := range rec.Files {
 		rel := nyaa.ParseBookRelease(path.Base(f))
-		parsed[i] = nyaa.BookFile{Name: f, Volumes: rel.Volumes, Unmarked: rel.Unmarked, Ticked: true}
+		parsed[i] = nyaa.BookFile{Name: f, Volumes: rel.Volumes, Unmarked: rel.Unmarked, VolumeChapter: rel.VolumeChapter, Ticked: true}
 	}
 	bareAreVolumes := bareNumbersAreVolumes(parsed, span)
 	for _, f := range parsed {
 		vols := f.Volumes
+		if f.VolumeChapter {
+			vols = nil // one chapter of a side volume is not it, as on disk (decisions/226)
+		}
 		if len(vols) == 0 && bareAreVolumes {
 			vols = f.Unmarked
 		}
@@ -299,9 +302,13 @@ func volumeSized(media anilist.BookMedia, count int, sizeBytes int64) bool {
 const minMangaVolumeBytes = 20 << 20
 
 // candidateVolumes are the volumes a release's name says it holds: its marked volumes, or its bare
-// numbers when they fit as volumes. A chapter release holds none (step 3 takes volumes only).
+// numbers when they fit as volumes. A chapter release holds none (step 3 takes volumes only), one
+// that names its volume too.
 func candidateVolumes(media anilist.BookMedia, c nyaa.BookCandidate) map[int]bool {
 	vols := map[int]bool{}
+	if c.Release.VolumeChapter {
+		return vols
+	}
 	addRanges(vols, c.Release.Volumes)
 	if len(vols) > 0 || len(c.Release.Unmarked) == 0 {
 		return vols
@@ -314,6 +321,65 @@ func candidateVolumes(media anilist.BookMedia, c nyaa.BookCandidate) map[int]boo
 		}
 	}
 	return bare
+}
+
+// heldVolumes are the volumes a release's taken files hold; left are its files not taken. A file that
+// is one chapter of its volume (VolumeChapter) counts only when the release is that volume cut into
+// chapters: more than one file of the volume and none left out, and a name that gives it, or a release
+// with no number whose files are all chapters (a series; its last volume may be unfinished, so it
+// counts only when the name says the series is complete). A one-shot is its one chapter. Otherwise the
+// volume would be recorded as owned and never download (decisions/226).
+func heldVolumes(rel nyaa.BookRelease, taken, left []nyaa.BookFile, oneShot bool) []nyaa.NumberRange {
+	named := map[int]bool{}
+	if !rel.VolumeChapter {
+		addRanges(named, rel.Volumes)
+	}
+	chapterFiles := map[nyaa.NumberRange]int{}
+	series, last := len(rel.Volumes)+len(rel.Chapters)+len(rel.Unmarked) == 0, 0.0
+	for _, f := range taken {
+		switch {
+		case f.VolumeChapter:
+			chapterFiles[f.Volumes[0]]++
+			last = max(last, f.Volumes[0].To)
+		case len(f.Volumes) > 0:
+			series = false
+		}
+	}
+	for _, f := range left {
+		if f.VolumeChapter && f.Ticked {
+			delete(chapterFiles, f.Volumes[0])
+		}
+	}
+	holds := func(f nyaa.BookFile) bool {
+		if !f.VolumeChapter || oneShot {
+			return true
+		}
+		v := f.Volumes[0]
+		return chapterFiles[v] > 1 && (named[int(v.From)] || (series && (rel.Completed || v.To < last)))
+	}
+	var vols []nyaa.NumberRange
+	for _, f := range taken {
+		if holds(f) {
+			vols = append(vols, f.Volumes...)
+		}
+	}
+	return nyaa.MergeNumberRanges(vols)
+}
+
+// onlyChapters says a pick's taken files are chapters and not the volumes its release's name gives:
+// each names a chapter of another volume, or a chapter alone while the name has bare numbers only
+// (they may be the chapters'), or one file is one chapter (decisions/226).
+func onlyChapters(rel nyaa.BookRelease, taken []nyaa.BookFile) bool {
+	marked := 0
+	for _, f := range taken {
+		if f.VolumeChapter {
+			marked++
+		} else if len(f.Chapters) == 0 || len(f.Volumes) > 0 {
+			return false
+		}
+	}
+	one := len(taken) == 1 && len(taken[0].Chapters) == 1 && taken[0].Chapters[0].From == taken[0].Chapters[0].To
+	return marked == len(taken) || len(rel.Volumes) == 0 || one
 }
 
 // bookKindHint is what a release's name says its kind is, "" when it doesn't: the file list decides.
@@ -422,6 +488,7 @@ func pickBookReleases(configs *files.Config, media anilist.BookMedia, cands []ny
 		p := bookPick{cand: best.c, kind: kind, files: bookFiles}
 		bareAreVolumes := bareNumbersAreVolumes(bookFiles, best.vols)
 		var vols []nyaa.NumberRange
+		var takenFiles []nyaa.BookFile
 		for _, f := range bookFiles {
 			take := f.Ticked
 			fileVols := f.Volumes
@@ -430,7 +497,7 @@ func pickBookReleases(configs *files.Config, media anilist.BookMedia, cands []ny
 			}
 			if take && len(fileVols) > 0 {
 				take = takesBookFile(fileVols, want, haveSide)
-				if take {
+				if take && !f.VolumeChapter {
 					addSideVolumes(haveSide, fileVols)
 				}
 			}
@@ -440,13 +507,21 @@ func pickBookReleases(configs *files.Config, media anilist.BookMedia, cands []ny
 			}
 			p.taken = append(p.taken, f.Name)
 			p.size += f.SizeBytes
-			vols = append(vols, fileVols...)
+			takenFiles = append(takenFiles, f)
+			if !f.VolumeChapter {
+				vols = append(vols, fileVols...)
+			}
 			if p.format == "" {
 				p.format = f.Format
 			}
 		}
 		if len(p.taken) == 0 {
 			continue
+		}
+		oneShot := media.Format == anilist.MediaFormatOneShot
+		vols = append(vols, heldVolumes(best.c.Release, takenFiles, nil, oneShot)...)
+		if len(vols) == 0 && !oneShot && onlyChapters(best.c.Release, takenFiles) {
+			continue // whatever its name says
 		}
 		p.volumes = nyaa.MergeNumberRanges(vols)
 		if len(p.volumes) == 0 {
