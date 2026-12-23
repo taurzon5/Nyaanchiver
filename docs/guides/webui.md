@@ -180,8 +180,9 @@ Configuration and the More menu are shared. Books are off until Configuration â†
 
 - **Books** lists the followed manga and light novels: those on your reading lists and those added
   by hand, with a search box and a Manga / Light novel filter. Each opens its page.
-- **Add book** (`/books/add`) searches AniList's manga, one-shots and light novels; **Follow** adds
-  one by hand and opens its page.
+- **Add book** (`/books/add`) searches the manga, one-shots and light novels of AniList and Kitsu;
+  **Follow** adds one by hand and opens its page. A series neither lists is followed by the name you
+  searched, with **Follow as manga** or **Follow as light novel** under the results.
 - A **title's page** (`/books/:id`) shows the volumes owned and missing, the last and next search,
   its own **Auto-download** and **Books folder**, the reading lists it is on, and its downloads with
   their progress. **Find releases** opens its releases, **Get now** searches it now and downloads its
@@ -191,7 +192,8 @@ Configuration and the More menu are shared. Books are off until Configuration â†
   don't want, then **Download**.
 - **Daily scan** (`/books/daily`, linked from Books) shows what the last daily scan made of the
   sweep's English Literature uploads: each one **Taken**, **Skipped** or **Failed**, the title it
-  went to (a link for a title you follow or an AniList match, else "Filed as â€¦"), and why.
+  went to (a link when you follow it, else **Follow**, which searches its missing volumes and takes its
+  new ones from then on), and why. A title you follow is normally skipped here: it downloads on its own.
   The scan is off by default; its settings are in Configuration â†’ Books
   ([Options Guide](options.md#daily-scan)).
 - **Past scan** (`/books/past`, linked from Books and Daily scan) takes older English Literature

@@ -2315,7 +2315,11 @@ export interface BooksStatus {
 
 export interface BookSearchResult extends BookMedia {
   kind: BookKind
+  /** The site that has it; a Kitsu title's id is the app's own. */
+  source: 'anilist' | 'kitsu'
   followed: boolean
+  /** The id it is followed under, which can be another source's. */
+  followed_id?: number
 }
 
 export interface BookRelease {
@@ -2391,6 +2395,11 @@ export async function followBook(mediaId: number): Promise<BookTitle> {
   return apiRequest<BookTitle>('POST', '/books', { media_id: mediaId })
 }
 
+/** Follows any series by its name and kind: Kitsu's title of that name when it has one, else the name alone. */
+export async function followBookByName(name: string, kind: BookKind): Promise<BookTitle> {
+  return apiRequest<BookTitle>('POST', '/books', { name, kind })
+}
+
 /** Stops following a title added by hand; its volumes stay. */
 export async function unfollowBook(mediaId: number): Promise<void> {
   return apiRequest<void>('DELETE', `/books/${mediaId}`)
@@ -2429,9 +2438,11 @@ export interface BookScanRelease {
   verdict: 'taken' | 'skipped' | 'failed'
   reason?: string
   kind?: string
-  /** The AniList title it matched, 0 or absent for none; title is that one's name or the name's own title. */
+  /** The title it matched, by its id (AniList's, or the app's own); 0 or absent for none; title is that one's name or the name's own title. */
   media_id?: number
   title?: string
+  /** The followed title it belongs to now; absent for none. */
+  followed_id?: number
 }
 
 export interface BookScan {

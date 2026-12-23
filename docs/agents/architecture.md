@@ -44,7 +44,7 @@ src/internal/
 src/tests/
   unit/              → Unit tests with mocks
   integration/       → Docker-based end-to-end tests
-  mocks/             → Mock servers for Anilist, Nyaa, GitHub (the update check) and qBittorrent
+  mocks/             → Mock servers for Anilist, Nyaa, GitHub (the update check), Kitsu and qBittorrent
 ```
 
 The daemon ships as a single self-contained binary, but it is **not** a torrent client: every download goes through the user's own qBittorrent 5.0+, driven through its WebUI ([decisions/021](decisions/021-embedded-torrent-client-hardlink-into-library.md)). There is no built-in client any more (rain was dropped in 2026-11), and the app ships and starts no qBittorrent, Docker included.
@@ -228,9 +228,9 @@ Key endpoints:
 | `PUT` | `/api/v1/config/notifications` | `handleUpdateNotifications` | `endpoint_config.go` — the webhooks and the batch window only, the batch window checked as in `PUT /config`. CLI `notifications set` |
 | `GET` | `/api/v1/animes` | `handleAnimes` | `endpoint_animes.go` — `next_airing_at` is a **timestamp**, not a countdown: the response is cached 60s and a precomputed counter would freeze. `media_status` is AniList media status, copied at merge; the dashboard type filter is client-side (`lib/utils/status.ts`). Search by `alt_names` is client-side. `episodes_downloaded` is **files on disk right now**, not a lifetime total: it DROPS when the daemon prunes watched episodes, so `released - downloaded` is not "still to download" — `episodes_pending` is ([decisions/088](decisions/088-the-progress-bar-derives-downloaded-from-episodes.md)). `episodes_watched`/`episodes_pending` are the **combined** view (lowest progress across accounts); `accounts` carries each account's own pair, which the dashboard user filter projects onto (`scopeToAccounts`). `accounts` holds only the accounts that have the anime in a **download** status — orphans included, cut by `inStatuses`, and an orphan's combined `episodes_watched` is the lowest among those kept accounts, not among every account — unlike `/animes/{id}/episodes`, which lists any status. Header `X-Failed-Accounts` (`FailedAccountsHeader`): comma-separated `<source>:<username>` of the accounts whose list fetch failed for this response; absent when none did. The body stays the bare array ([decisions/125](decisions/125-the-dashboard-user-filter-re-projects-progress.md)). `recent` (optional): the episodes downloaded in the last `recent_shelf_days` and still above the watch progress, as `ranges` (inclusive runs), `is_batch` and `downloaded_at`, computed after the merge by `recentShelf`, and the same per account in `accounts[].recent` for the user filter ([decisions/151](decisions/151-the-recents-shelf-is-derived-in-get-animes-after.md)) |
 | `GET` | `/api/v1/anilist/search?q=&include_unreleased=` | `handleAniListSearch` | `endpoint_anilist_search.go` — a term shorter than 3 chars returns an empty list, **not** 400. `block_reason` per result (`""` = addable); `blacklisted` marks one on the app's blacklist, which is not a block: the add asks first |
-| `GET/POST` | `/api/v1/books` | `handleBooks` | `endpoint_books.go` — GET: `enabled` (`books_enabled`), the followed `titles` — added by hand or on a reading list, each with its record, its `lists` (account, status, volumes and chapters read) and AniList `media` (nil when AniList can't be read, then `media_error`) — and the last book check's `lists_read_at` and `check_error` ([decisions/230](decisions/230-the-book-check-runs-right-after-each-anime-check.md)). POST `{media_id}`: follows an AniList MANGA media by hand, 201; 409 `ALREADY_FOLLOWED`, 404 `NOT_FOUND`. CLI `books`, `books add` ([decisions/229](decisions/229-book-titles-are-anilist-manga-media-kept-in-tables.md)) |
-| `GET` | `/api/v1/books/search?q=` | `handleBookSearch` | `endpoint_books.go` — AniList's manga, one-shots and light novels, each with its `kind` and `followed`; a term under 3 chars returns an empty list. CLI `books search` |
-| `GET` | `/api/v1/books/daily` | `handleBookDaily` | `endpoint_books.go` — `{enabled, last, waiting}`: whether the daily scan is on (`books_enabled` and `book_daily_scan`), the last scan (`sweep_read_at`, `at`, each release's `verdict` taken/skipped/failed, `reason`, `kind`, `media_id`, `title`), and whether it judges its sweep again soon. CLI `books daily` |
+| `GET/POST` | `/api/v1/books` | `handleBooks` | `endpoint_books.go` — GET: `enabled` (`books_enabled`), the followed `titles` — added by hand or on a reading list, each with its record, its `lists` (account, status, volumes and chapters read) and AniList `media` (nil when AniList can't be read, then `media_error`) — and the last book check's `lists_read_at` and `check_error` ([decisions/230](decisions/230-the-book-check-runs-right-after-each-anime-check.md)). POST follows a title by hand, 201: `{media_id}`, an id the search shows (AniList's or a Kitsu title's), or `{name, kind}`, any series ([decisions/296](decisions/296-a-book-title-can-be-followed-without-anilist-under.md)); 409 `ALREADY_FOLLOWED`, 404 `NOT_FOUND`, 400 `INVALID_BODY`, `VALIDATION_ERROR`. CLI `books`, `books add` ([decisions/229](decisions/229-book-titles-are-anilist-manga-media-kept-in-tables.md)) |
+| `GET` | `/api/v1/books/search?q=` | `handleBookSearch` | `endpoint_books.go` — the manga, one-shots and light novels of AniList, then Kitsu's that aren't among them, each with its `kind`, `source` (`anilist`, `kitsu`), `followed` and `followed_id`; fails only when neither site can be read; a term under 3 chars returns an empty list. CLI `books search` |
+| `GET` | `/api/v1/books/daily` | `handleBookDaily` | `endpoint_books.go` — `{enabled, last, waiting}`: whether the daily scan is on (`books_enabled` and `book_daily_scan`), the last scan (`sweep_read_at`, `at`, each release's `verdict` taken/skipped/failed, `reason`, `kind`, `media_id`, `title`, and `followed_id`, the followed title it belongs to now), and whether it judges its sweep again soon. CLI `books daily` |
 | `GET`, `POST` | `/api/v1/books/past-scan` | `handleBookPastScan` | `endpoint_books.go` — the past scan ([decisions/292](decisions/292-the-past-book-scan-reads-english-literature-by.md)). GET: the running or last run since start (`running`, `request`, `started_at`, `finished_at`, `end` finished/pages/budget/stopped/error, `error`, `pages_read`, `judged`, `taken`, `taken_bytes`, `releases` taken and failed then the latest 200 skipped, `skipped` counts by reason). POST `{query?, pages?, min_seeders?, max_gb?}` starts one in the background (202, the request with its defaults: 10 pages, `min_seeders` but at least 1, 50 GiB). 409 `PAST_SCAN_RUNNING`, `BOOKS_OFF`, `NO_BOOKS_FOLDER`; 400 `VALIDATION_ERROR` (more than 100 pages). CLI `books past-scan`, `books past-scan start` |
 | `POST` | `/api/v1/books/past-scan/stop` | `handleBookPastScanStop` | `endpoint_books.go` — stops the running past scan after the release it is on; `{stopped}` false when none runs. CLI `books past-scan stop` |
 | `GET/DELETE` | `/api/v1/books/{id}` | `handleBook` | `endpoint_books.go` — a followed title; DELETE stops following a title added by hand (its volumes stay; one also on a reading list stays followed); 404 `NOT_FOLLOWED`, 409 `ON_A_LIST` for a title only on a list. CLI `books show`, `books remove --yes` |
@@ -1295,14 +1295,21 @@ writes a byte under the torrent's own names. What bites:
   records in organize (`organizeBook`, never Shoko), `reconcileBooks`, the orphan sweep, the failure
   path, the removal and the disk budget. A title's next release joins its folder through
   `bookPlacementOf`, not `pinSeriesDir` (which keeps the base name only).
+- **A followed title may not be AniList's** ([decisions/296](decisions/296-a-book-title-can-be-followed-without-anilist-under.md)): its id is then
+  the app's own (`files.IsOwnBookID`, from a billion up), and its record its media (`ownBookMedia` in
+  `books_follow.go`). Anything about to ask AniList for a book by id checks that first (`bookViews`,
+  `bookMedia`, `FollowBook`). `books_scan.go` follows nothing: following is the user's, in `books.go`
+  and `books_follow.go`.
 - **A book title without an AniList id is its name** ([decisions/291](decisions/291-the-daily-book-scan-judges-each-sweep-once-and.md)):
-  the daily scan (`books_scan.go`, run by `BookVerification` before `matchSweptBooks`, once per
-  sweep) takes a release that is no followed title's (nor AniList's, with `book_scan_anilist` on)
+  the daily scan (`books_scan.go`, run by `BookVerification` once per sweep) leaves the followed
+  titles' releases to `matchSweptBooks` (but those it would miss, decisions/296), and takes one that
+  isn't AniList's (`book_scan_anilist`)
   with media id 0 and its Kitsu title, else its name's, as `Name`.
   `sameBookTitle` is what `bookPlacementOf`, `bookRootOrder` and `bookDownloadsOf` compare with: the
-  id, or the name (case and punctuation left out) when both ids are 0. Comparing ids alone would put
-  every unknown series in one folder. Such a title is followed by nothing and has no title page; its
-  downloads show on Downloads and in `books daily`.
+  id, or the name (case and punctuation left out) when neither is AniList's. Comparing ids alone would
+  put every unknown series in one folder. Such a title is followed by nothing and has no title page
+  until the user follows it (then these releases are its own); its downloads show on Downloads and in
+  `books daily`.
 - **Two book scans, one judge** ([decisions/292](decisions/292-the-past-book-scan-reads-english-literature-by.md)):
   `bookJudge` (`books_scan.go`) reads rows (`judge`, no lock) and adds by the fixed rule (`take`).
   The daily scan runs both in the book check, under the check lock; the past scan
@@ -1468,12 +1475,15 @@ list. Nothing here runs at boot: the Browser page's `POST /browser/start` starts
   its magnet to the torrent picker, which adds or replaces through the usual endpoints, then marks it
   sent.
 
-### `src/internal/kitsu/` — the book scans' details site
+### `src/internal/kitsu/` — the books' details site
 
 `Search` is Kitsu's public manga search (no key; it answers 406 without its
-`application/vnd.api+json` Accept type), cached a day in memory. Only the book scans call it, for a
+`application/vnd.api+json` Accept type), cached a day in memory. The book scans call it for a
 title they don't match to a followed one or to AniList: its canonical name files the release, its
-volume count (once finished) and one-shot kind number it ([decisions/294](decisions/294-the-book-scans-file-a-release-by-its-kitsu-title.md)).
+volume count (once finished) and one-shot kind number it. Add book searches it beside AniList, and
+following a title without AniList reads it once (`Search`, or `Get` by id;
+[decisions/296](decisions/296-a-book-title-can-be-followed-without-anilist-under.md)). `KITSU_URL`
+overrides its address ([decisions/294](decisions/294-the-book-scans-file-a-release-by-its-kitsu-title.md)).
 It is not a metadata source for the reader and stores nothing.
 
 ### `src/internal/vpncheck/` — the live tests' VPN guard

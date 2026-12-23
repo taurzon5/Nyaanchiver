@@ -13,6 +13,11 @@ export function mediaName(m: Pick<BookMedia, 'title' | 'id'>): string {
   return m.title?.english || m.title?.romaji || m.title?.native || `#${m.id}`
 }
 
+/** Whether a title is followed without AniList: its id is then the app's own (files.KitsuBookIDBase). */
+export function isOwnBookId(id: number): boolean {
+  return id >= 1_000_000_000
+}
+
 export function bookKindLabel(kind: BookKind | string): string {
   return kind === 'light_novel' ? m.books_kind_light_novel() : m.books_kind_manga()
 }

@@ -62,8 +62,8 @@ type TorrentResponse struct {
 	MoveProgress *float64 `json:"move_progress,omitempty" example:"0.42"`
 	// Kind is "book" for a manga or light novel torrent (its book_downloads record, or a book
 	// placement) and "anime" for every other: the Downloads page lists each in its own section
-	// (decisions/295). BookTitle and BookID are a book torrent's title and AniList id, 0 for one a
-	// scan filed by name.
+	// (decisions/295). BookTitle and BookID are a book torrent's title and its id, AniList's or
+	// the app's own (decisions/296), 0 for one a scan filed by name.
 	Kind      string `json:"kind" example:"anime"`
 	BookTitle string `json:"book_title,omitempty" example:"Witch Hat Atelier"`
 	BookID    int    `json:"book_id,omitempty" example:"98263"`

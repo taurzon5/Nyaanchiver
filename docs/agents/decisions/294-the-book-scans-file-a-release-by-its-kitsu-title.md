@@ -6,7 +6,7 @@
 - `internal/daemon/books_scan.go` — `bookJudge.judge` (the title step: a followed title, AniList
   only with `book_scan_anilist`, then Kitsu with `book_scan_details`, then the name's own title;
   the one-shot rule, `volumeOne`), `detail`, `oneShotMedia`, `tickedFiles`, `bookDetailsSearch`;
-  `followBookMedia` in `books.go`; `bookDownloadsOf` (the kind for a title with no AniList id) and
+  `bookDownloadsOf` (the kind for a title with no AniList id) and
   `bookSeriesDir` (a slash becomes a dash) in `books_download.go`.
 - `internal/daemon/books_check.go` — `wantedBookVolumes` (Kitsu's count only adds for a title with
   no AniList id).
@@ -32,8 +32,7 @@ used for titles nobody follows, while AniList's matching, the obvious choice, is
   releases fail: AniList refused disposable searches to keep its budget after about 20 requests in
   a minute. Off by default, the scans ask it nothing; on with `book_scan_unmatched` on, a refused
   search files the release by title instead of failing it (with it off only AniList may take a
-  release, so a refusal still fails it and the sweep is judged again), and following a match costs
-  no second read (`followBookMedia`).
+  release, so a refusal still fails it and the sweep is judged again).
 - **An rc.4 config keeps its meaning** ([#090](090-there-is-no-configjson-versioning-the-migration.md)): rc.4 matched on AniList always, and
   `book_scan_unmatched: false` meant "only AniList's matches". A config with that and no
   `book_scan_anilist` turns AniList matching on, once (`LoadConfigs`,
@@ -80,3 +79,7 @@ used for titles nobody follows, while AniList's matching, the obvious choice, is
 - Taking a numberless release as volume 1 without a one-shot from somewhere: a complete series
   in one file isn't volume 1.
 - Asking Kitsu in tests: `TestMain` refuses it; a test stubs `bookDetailsSearch`.
+
+**Amendment (see [#296](296-a-book-title-can-be-followed-without-anilist-under.md)):** the past scan files a release under a followed title; the daily
+scan leaves it to the title's own downloads, unless they would miss it. A match with `book_scan_anilist` on is no longer
+followed. Kitsu's titles can be followed themselves, under the name the scans file them by.

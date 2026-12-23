@@ -48,3 +48,7 @@ for the step read the anime side and found that sharing breaks it:
   the name, and a day-old snapshot rewrite is a write the app doesn't need.
 - **Keying `book_titles` by anything but the AniList media id.** The reading lists and MAL resolve
   to it, as anime's do ([#43](043-an-animes-identity-is-mediaid-status-is-a-per.md)).
+
+**Amendment (see [#296](296-a-book-title-can-be-followed-without-anilist-under.md)):** a title can also be followed without AniList, under an id of the
+app's own (from 1,000,000,000 up, `files.IsOwnBookID`), and its record is then all there is of it.
+AniList's titles are keyed by their media id as above, and an id of the app's own never goes to AniList.

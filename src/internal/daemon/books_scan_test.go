@@ -71,9 +71,9 @@ func verdicts(scan files.BookScan) map[int]files.BookScanRelease {
 	return out
 }
 
-// The scan's verdicts: a release AniList knows is taken and its title followed; one it doesn't
-// know is taken into a folder named after its name's title, and two such titles never share a
-// folder; a followed title's release goes through its own rule; bundles, chapters, excluded words
+// The scan's verdicts: a release AniList knows is taken under its title, which nobody follows for
+// that; one it doesn't know is taken into a folder named after its name's title, and two such titles never share a
+// folder; a followed title's release is left alone (decisions/296); bundles, chapters, excluded words
 // and kinds the scan doesn't take are skipped with why; of two releases of one title, the fixed rule
 // takes the one covering more and skips the other (decisions/291).
 func TestJudgeBookScan_Verdicts(t *testing.T) {
@@ -116,7 +116,7 @@ func TestJudgeBookScan_Verdicts(t *testing.T) {
 	}
 	got := verdicts(scan)
 	want := map[int]string{1: files.BookScanTaken, 2: files.BookScanTaken, 3: files.BookScanSkipped, 4: files.BookScanTaken,
-		5: files.BookScanSkipped, 6: files.BookScanTaken, 7: files.BookScanSkipped, 8: files.BookScanSkipped, 9: files.BookScanSkipped}
+		5: files.BookScanSkipped, 6: files.BookScanSkipped, 7: files.BookScanSkipped, 8: files.BookScanSkipped, 9: files.BookScanSkipped}
 	for id, v := range want {
 		if got[id].Verdict != v {
 			t.Errorf("release %d: verdict %q (%s), want %q", id, got[id].Verdict, got[id].Reason, v)
@@ -128,8 +128,11 @@ func TestJudgeBookScan_Verdicts(t *testing.T) {
 	if !strings.Contains(got[5].Reason, "light novel") || !strings.Contains(got[9].Reason, "avif") || !strings.Contains(got[7].Reason, "bundle") {
 		t.Errorf("reasons: 5 %q, 9 %q, 7 %q", got[5].Reason, got[9].Reason, got[7].Reason)
 	}
-	if ids, _ := FollowedBookIDs(); !ids[500] {
-		t.Error("the title AniList knows wasn't followed")
+	if ids, _ := FollowedBookIDs(); len(ids) != 0 {
+		t.Errorf("the scan followed %v, want none: it is independent of what is followed", ids)
+	}
+	if got[6].Reason != followedScanReason {
+		t.Errorf("the followed title's release: %q, want it left to its own downloads", got[6].Reason)
 	}
 	all, _ := downloads.All()
 	dirs := map[string]string{}
@@ -140,8 +143,8 @@ func TestJudgeBookScan_Verdicts(t *testing.T) {
 		p, _ := backend.Placement(hash)
 		dirs[rec.Release] = p.SeriesDir
 	}
-	if len(all) != 4 {
-		t.Fatalf("records = %d, want 4", len(all))
+	if len(all) != 3 {
+		t.Fatalf("records = %d, want 3", len(all))
 	}
 	if d := dirs["Unknown Title v01-03 (2026) (Digital) (Ushi)"]; d != filepath.Join(books, "Manga", "Unknown Title") {
 		t.Errorf("unmatched title's folder = %q", d)
@@ -154,10 +157,10 @@ func TestJudgeBookScan_Verdicts(t *testing.T) {
 	}
 
 	// Judged again (a retry, or a restart before the mark was saved): nothing is added twice, the
-	// scan's own releases still read as taken, and the followed title's too.
+	// scan's own releases still read as taken.
 	again, _ := judgeBookScan(cfg, backend, followed, rows)
-	if n, _ := downloads.All(); len(n) != 4 {
-		t.Errorf("records after judging again = %d, want the same 4", len(n))
+	if n, _ := downloads.All(); len(n) != 3 {
+		t.Errorf("records after judging again = %d, want the same 3", len(n))
 	}
 	if v := verdicts(again)[2]; v.Verdict != files.BookScanTaken || v.Title != "Unknown Title" {
 		t.Errorf("an already-taken release judged again: %+v, want taken", v)
@@ -314,6 +317,11 @@ func TestSameBookTitle(t *testing.T) {
 		{0, "Unknown Title", 0, "Another Unknown", false},
 		{0, "Unknown Title", 7, "Unknown Title", false},
 		{0, "", 0, "", false},
+		// A title followed without AniList has what the scans took of it by name, never AniList's.
+		{files.KitsuBookIDBase + 62, "Unknown Title", 0, "unknown title!", true},
+		{0, "Unknown Title", files.KitsuBookIDBase + 62, "Unknown Title", true},
+		{files.KitsuBookIDBase + 62, "Unknown Title", 7, "Unknown Title", false},
+		{files.KitsuBookIDBase + 62, "Unknown Title", files.KitsuBookIDBase + 63, "Another Unknown", false},
 	}
 	for _, c := range cases {
 		if got := sameBookTitle(c.id, c.name, c.recID, c.recName); got != c.want {
@@ -521,8 +529,8 @@ func TestJudgeBookScan_AniListOffByDefault(t *testing.T) {
 	if v := got[1]; v.Verdict != files.BookScanTaken || v.MediaID != 0 || v.Title != "Harem Camp" {
 		t.Errorf("Harem Camp: %+v, want taken under its own title", v)
 	}
-	if v := got[6]; v.Verdict != files.BookScanTaken || v.MediaID != drops.Id {
-		t.Errorf("the followed title's release: %+v, want taken for it", v)
+	if v := got[6]; v.Verdict != files.BookScanSkipped || v.MediaID != drops.Id || v.Reason != followedScanReason {
+		t.Errorf("the followed title's release: %+v, want it left to its own downloads", v)
 	}
 	_ = books
 }

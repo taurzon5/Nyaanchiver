@@ -514,6 +514,7 @@ stack and the sandbox:
 | `anilist/mock_server.go` | 8080 | `SCENARIO=empty` → empty media list. A lookup by id (`Media(id:)`) knows one anime, 21 ("Sandbox Pack Anime", 12 episodes), for picking an anime by hand (Found files); the watch list's anime has no id |
 | `nyaa/mock_server.go` | 8081 | `SCENARIO=empty` → no results. Each result's magnet is a real v1 info hash (the SHA-1 of its title) with the title as `dn`, so a client can add it. `/download/<id>.torrent` serves `<id>.torrent` from `MOCK_NYAA_TORRENTS` (the sandbox: `.sandbox/nyaa-torrents/`), for Found files ([decisions/215](decisions/215-a-file-already-on-disk-is-tied-to-its-nyaa.md)) |
 | `github/mock_server.go` | 8082 | `LATEST_TAG` → the latest release it answers |
+| `kitsu/mock_server.go` | 8084 | — (three titles, one of them the Nyaa mock's Harem Camp under its other name; sandbox only) |
 | `qbittorrent/mock_server.go` | 8080 | `QBIT_USERNAME`/`QBIT_PASSWORD` (`admin`/`adminadmin`), `QBIT_API_KEY`, `MOCK_DOWNLOAD_SECONDS` (30), `MOCK_FILE_MB` (350), `MOCK_WEBAPI` (`2.16.2`, qBittorrent 5.3's answers; `2.11.3` answers like 5.0). A `torrents/add` with a `.torrent` upload has its file list at once |
 
 The **qBittorrent mock** speaks the part of qBittorrent 5.0's Web API (2.11) that

@@ -1,10 +1,10 @@
 <script lang="ts">
-  // Add book: search AniList's manga, one-shots and light novels and follow one by hand (POST
-  // /books, decisions/229). A followed title is checked like a reading-list one, whatever the
-  // lists say, until it is removed by hand.
+  // Add book: search AniList's and Kitsu's manga, one-shots and light novels and follow one by hand
+  // (POST /books, decisions/229), or follow any series by the name typed (decisions/296). A followed
+  // title is checked like a reading-list one, whatever the lists say, until it is removed by hand.
   import { push } from "svelte-spa-router";
   import { ArrowRight, Search } from "@lucide/svelte";
-  import { followBook, searchBooks, type BookSearchResult } from "../lib/api/client.js";
+  import { followBook, followBookByName, searchBooks, type BookKind, type BookSearchResult, type BookTitle } from "../lib/api/client.js";
   import PageHeader from "../components/shell/PageHeader.svelte";
   import Loading from "../components/Loading.svelte";
   import Button from "../components/ui/Button.svelte";
@@ -22,7 +22,9 @@
   let searching = false;
   let searched = false;
   let searchFailed = false;
-  let following: number | null = null;
+  // What was searched, for following it by name: the box may have been typed in since.
+  let searchedTerm = "";
+  let following: number | string | null = null;
   let controller: AbortController | null = null;
 
   async function runSearch() {
@@ -32,6 +34,7 @@
     controller = new AbortController();
     searching = true;
     searchFailed = false;
+    searchedTerm = q;
     try {
       results = await searchBooks(q, controller.signal);
       searched = true;
@@ -43,12 +46,15 @@
     }
   }
 
-  async function follow(r: BookSearchResult) {
-    following = r.id;
+  const follow = (r: BookSearchResult) => followWith(r.id, () => followBook(r.id));
+  const followByName = (kind: BookKind) => followWith(kind, () => followBookByName(searchedTerm, kind));
+
+  async function followWith(which: number | string, request: () => Promise<BookTitle>) {
+    following = which;
     try {
-      await followBook(r.id);
-      toast.success(m.books_followed({ title: mediaName(r) }));
-      push(`/books/${r.id}`);
+      const t = await request();
+      toast.success(m.books_followed({ title: t.name }));
+      push(`/books/${t.media_id}`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : m.books_follow_failed());
     } finally {
@@ -61,6 +67,7 @@
     if (r.startDate?.year) parts.push(String(r.startDate.year));
     if (r.status) parts.push(r.status.toLowerCase().replace(/_/g, " "));
     if (r.volumes) parts.push(m.books_volumes_total({ count: r.volumes }));
+    if (r.source === "kitsu") parts.push("Kitsu");
     return parts.join(" · ");
   }
 </script>
@@ -99,11 +106,14 @@
           </div>
           <div class="flex min-w-0 flex-1 flex-col gap-1.5">
             <p class="text-copy text-heading [overflow-wrap:anywhere]">{mediaName(r)}</p>
+            {#if r.title?.romaji && r.title.romaji !== mediaName(r)}
+              <p class="text-caption text-subtle [overflow-wrap:anywhere]">{r.title.romaji}</p>
+            {/if}
             <p class="font-mono text-caption text-subtle">{$locale && meta(r)}</p>
             <div class="mt-auto flex flex-wrap items-center gap-2">
               {#if r.followed}
                 <Chip variant="ok">{$locale && m.books_following()}</Chip>
-                <Button variant="ghost" href="#/books/{r.id}">
+                <Button variant="ghost" href="#/books/{r.followed_id || r.id}">
                   {$locale && m.books_open()}
                   <ArrowRight size={13} strokeWidth={2} aria-hidden="true" />
                 </Button>
@@ -117,5 +127,16 @@
         </li>
       {/each}
     </ul>
+  {/if}
+
+  {#if !searching && searchedTerm}
+    <section class="rounded-card border border-default bg-card p-4" data-testid="add-book-by-name">
+      <h2 class="text-card-title text-heading [overflow-wrap:anywhere]">{$locale && m.books_add_by_name({ title: searchedTerm })}</h2>
+      <p class="mt-1 text-caption text-subtle">{$locale && m.books_add_by_name_hint()}</p>
+      <div class="mt-3 flex flex-wrap gap-2">
+        <Button disabled={following !== null} on:click={() => followByName("manga")}>{$locale && m.books_add_by_name_manga()}</Button>
+        <Button disabled={following !== null} on:click={() => followByName("light_novel")}>{$locale && m.books_add_by_name_novel()}</Button>
+      </div>
+    </section>
   {/if}
 </div>

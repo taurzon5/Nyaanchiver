@@ -28,6 +28,7 @@ func TestMain(m *testing.M) {
 	testLibrary = filepath.Join(root, "completed")
 	// No test reaches Kitsu: the book scans' details lookup answers nothing unless a test stubs it.
 	bookDetailsSearch = func(string) ([]kitsu.Manga, error) { return nil, errors.New("kitsu: no network in tests") }
+	bookDetailsByID = func(int) (*kitsu.Manga, error) { return nil, errors.New("kitsu: no network in tests") }
 	code := m.Run()
 	os.RemoveAll(root)
 	os.Exit(code)

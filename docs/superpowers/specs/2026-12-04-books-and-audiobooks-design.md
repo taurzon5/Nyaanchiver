@@ -83,7 +83,7 @@ search.
 | 2 | Languages | **A setting for all of Nyaa's Literature categories, English first** |
 | 3 | Picking among releases | **All three, as a setting**: the fixed rule, the ranking lists, or the rule then the lists (default) |
 | 3 | Firehose filters | **Both**: simple switches in the section, and the Filters page for finer rules |
-| 3 | A series the firehose took | **Followed** from then on |
+| 3 | A series the firehose took | **Not followed**: the user follows it if they want it kept complete (decisions/296) |
 | 4 | Audiobooks' titles | **The same sources as books**: lists, the firehose, by hand |
 | 4 | File names | **A setting**, off by default: rename for Komga (`Series v01.cbz`) through qBittorrent, seeding on |
 | 4 | Where in the web UI | **A section switcher at the top right**: Anime, Books, Audiobooks, Live action |
@@ -242,7 +242,7 @@ which gains the Literature categories, so the firehose costs no extra Nyaa reque
 - **The Filters page** for finer rules: a filter gets a section field, and book fields (kind,
   format, edition, source, publisher).
 - A candidate that passes is matched to an AniList manga by its title. A match is downloaded and
-  its title **followed** from then on (auto-download on). One with no match waits in To review
+  its title filed under AniList's (followed by nobody: decisions/296). One with no match waits in To review
   (Follow by name, or Ignore).
 
 **Built 2026-12-19, for books (decisions/291), with the user's changes:** the setting is

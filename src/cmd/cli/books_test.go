@@ -105,3 +105,19 @@ func TestBooksDownload(t *testing.T) {
 		t.Errorf("requests: %q, want %q", *calls, want)
 	}
 }
+
+// `books add --name` follows any series by its name, manga unless told otherwise; an id and a name
+// together are refused before any request.
+func TestBooksAddByName(t *testing.T) {
+	srv, calls := opedServer(t, map[string]any{"media_id": 2000000005, "name": "My Series", "kind": "light_novel", "by_hand": true, "auto_downloads": true})
+	stdout, _, err := runCLI(t, "--endpoint", srv.URL, "books", "add", "--name", "My Series", "--kind", "light-novel")
+	if err != nil || !strings.Contains(stdout, "Following My Series (light novel)") {
+		t.Fatalf("books add --name: %v\n%s", err, stdout)
+	}
+	if _, _, err := runCLI(t, "--endpoint", srv.URL, "books", "add", "--name", "My Series", "30013"); err == nil {
+		t.Error("an id and --name together were accepted")
+	}
+	if got := strings.Join(*calls, "\n"); got != `POST /api/v1/books {"kind":"light_novel","name":"My Series"}` {
+		t.Errorf("requests:\n%s", got)
+	}
+}

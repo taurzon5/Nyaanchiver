@@ -24,6 +24,7 @@ These override values from `config.json`. Useful for Docker/CI:
 | Variable | Default | Where | Description |
 |----------|---------|-------|-------------|
 | `NYAA_URL` | `"https://nyaa.si"` | `nyaa/nyaa.go` | Override Nyaa base URL |
+| `KITSU_URL` | `"https://kitsu.io/api/edge"` | `kitsu/kitsu.go` | Override Kitsu's API base (the sandbox points it at `tests/mocks/kitsu`) |
 | `ANILIST_API_URL` | `"https://graphql.anilist.co"` | `anilist/anilist.go` | Override Anilist GraphQL endpoint |
 | `GITHUB_API_URL` | `"https://api.github.com"` | `updates/updates.go` | Override the GitHub API base the update check asks for the latest release, or the release list on the pre-release channel (the sandbox points it at `tests/mocks/github`). Not the updater's runner: it always fetches `install.sh` from `raw.githubusercontent.com` |
 
@@ -108,7 +109,7 @@ through the bridge network too, so anything on the machine would get in.
 | `MOCK_DOWNLOAD_SECONDS`, `MOCK_FILE_MB` | `30`, `350` | `tests/mocks/qbittorrent/` | How long a torrent takes to "download" in the mock qBittorrent, and the size of each file it makes up (written sparse) |
 | `MOCK_WEBAPI` | `2.16.2` | `tests/mocks/qbittorrent/` | The Web API version the mock qBittorrent reports and answers like: `2.16.2` is qBittorrent 5.3 (204, 401, JSON add result, the strict `setShareLimits`), `2.11.3` is 5.0 (`Ok.`/`Fails.`) |
 | `LATEST_TAG` | `v99.0.0` | `tests/mocks/github/` | The release tag the GitHub mock answers, as the latest release and as the one-entry release list |
-| `SANDBOX_PORT`, `SANDBOX_ANILIST_PORT`, `SANDBOX_NYAA_PORT`, `SANDBOX_GITHUB_PORT`, `SANDBOX_QBIT_PORT` | `8092`, `18080`, `18081`, `18082`, `18083` | `scripts/sandbox.sh` | Ports for the `make sandbox` daemon and its four mocks. The default `8092` lets it run next to a real daemon on `8091` |
+| `SANDBOX_PORT`, `SANDBOX_ANILIST_PORT`, `SANDBOX_NYAA_PORT`, `SANDBOX_GITHUB_PORT`, `SANDBOX_QBIT_PORT`, `SANDBOX_KITSU_PORT` | `8092`, `18080`, `18081`, `18082`, `18083`, `18084` | `scripts/sandbox.sh` | Ports for the `make sandbox` daemon and its five mocks. The default `8092` lets it run next to a real daemon on `8091` |
 | `SANDBOX_VERSION` | `0.0.1` | `scripts/sandbox.sh` | Version the sandbox daemon is built as. Not `dev`: a dev build never runs the update check, and the sandbox wants the badge |
 | `SANDBOX_SKIP_FRONTEND` | — | `scripts/sandbox.sh` | `1` = don't rebuild the frontend, embed the last `dist/` |
 | `TEST_LOGGER_INIT` | — | `logger/logger_test.go` | When empty, auto-inits logger for tests |

@@ -15,8 +15,20 @@ import (
 // the rest each check.
 const BookTitlesFileName = "book_titles.json"
 
-// BookTitle is one book title's record: an AniList MANGA media id, kept apart from the anime tables
-// (decisions/229).
+// Ids of the titles followed without AniList, above any id of its own (they are under a million): a
+// Kitsu title's is KitsuBookIDBase plus its Kitsu id, one known only by its name NamedBookIDBase plus a
+// number made from the name (decisions/296).
+const (
+	KitsuBookIDBase = 1_000_000_000
+	NamedBookIDBase = 2_000_000_000
+)
+
+// IsOwnBookID says a title is followed without AniList: AniList is never asked about it, and its
+// record is all there is of it.
+func IsOwnBookID(id int) bool { return id >= KitsuBookIDBase }
+
+// BookTitle is one book title's record: an AniList MANGA media id, or an id of the app's own
+// (IsOwnBookID), kept apart from the anime tables (decisions/229).
 type BookTitle struct {
 	MediaID int `json:"media_id"`
 	// Name is the title's name when it was added, for when AniList can't be read.
@@ -31,6 +43,14 @@ type BookTitle struct {
 	AutoDownload *bool `json:"auto_download,omitempty"`
 	// Root is the books download folder the title goes to, by name; nil takes the fill order.
 	Root *string `json:"root,omitempty"`
+	// Names are the title's other names when it was followed, which its releases may go by: Kitsu's, or
+	// AniList's for a title of its own added by hand, known by them while AniList can't be read. Volumes
+	// is its volume count once finished, OneShot that it is a single book, Cover its cover's address: only
+	// for a title followed without AniList (IsOwnBookID), as Kitsu gave them.
+	Names   []string `json:"names,omitempty"`
+	Volumes int      `json:"volumes,omitempty"`
+	OneShot bool     `json:"one_shot,omitempty"`
+	Cover   string   `json:"cover,omitempty"`
 }
 
 // AutoDownloads says whether the title's volumes are downloaded on their own.
@@ -236,10 +256,13 @@ type BookScanRelease struct {
 	Reason  string `json:"reason,omitempty"`
 	// Kind is what its files are, once read.
 	Kind string `json:"kind,omitempty"`
-	// MediaID is the AniList title it matched, 0 for none; Title is that title's name, or the name's
+	// MediaID is the title it matched, a followed one or AniList's, 0 for none; Title is that title's name, or the name's
 	// own title when it matched none.
 	MediaID int    `json:"media_id,omitempty"`
 	Title   string `json:"title,omitempty"`
+	// FollowedID is the followed title it belongs to, 0 for none: set when the scan is read, never
+	// saved, so it says what is followed now.
+	FollowedID int `json:"followed_id,omitempty"`
 }
 
 // BookScanStore is the book_scan table: the last BookScan in one row.

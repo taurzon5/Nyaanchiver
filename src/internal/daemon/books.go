@@ -29,8 +29,8 @@ func SetBookStore(s *files.BookStore) { bookStore.Store(s) }
 
 var (
 	ErrNoBookStore     = errors.New("book titles are not available in this run")
-	ErrBookNotFound    = errors.New("AniList knows no manga or light novel with this id")
-	ErrBookFollowed    = errors.New("this title was already added by hand")
+	ErrBookNotFound    = errors.New("no manga or light novel has this id")
+	ErrBookFollowed    = errors.New("this title is already followed")
 	ErrBookNotFollowed = errors.New("this title is not followed")
 	ErrBookOnList      = errors.New("this title is on a reading list: take it off the list on AniList or MyAnimeList")
 	ErrNotABooksFolder = errors.New("no books download folder has this name")
@@ -233,8 +233,8 @@ func BookVerification(ctx context.Context, fileManager FileManagerInterface, bac
 		leftBookTitles(configs, backend, prev.Titles, titles)
 	}
 	// The automatic volumes (decisions/232): the followed titles' search-queue entries, the daily
-	// scan of a new sweep (decisions/291; first, so a release it takes reads as its own), and the
-	// daily sweep's Literature uploads matched offline.
+	// scan of a new sweep (decisions/291), which leaves the followed titles' releases alone, and
+	// those matched offline in the daily sweep's Literature uploads (decisions/296).
 	states := followedBookStates()
 	observeBooks(configs, backend, states, result.At)
 	scanDailyBooks(configs, backend, states, result.At)
@@ -279,7 +279,7 @@ func followedBooks(all map[int]files.BookTitle) ([]files.BookTitle, map[int]list
 func bookViews(titles []files.BookTitle, listed map[int]listedBook, priority anilist.Priority) ([]BookView, string) {
 	var ids []int
 	for _, t := range titles {
-		if _, ok := listed[t.MediaID]; !ok {
+		if _, ok := listed[t.MediaID]; !ok && !files.IsOwnBookID(t.MediaID) {
 			ids = append(ids, t.MediaID)
 		}
 	}
@@ -294,6 +294,9 @@ func bookViews(titles []files.BookTitle, listed map[int]listedBook, priority ani
 		if lb, ok := listed[t.MediaID]; ok {
 			m := lb.Media
 			v.Media, v.Lists = &m, lb.Lists
+		} else if files.IsOwnBookID(t.MediaID) {
+			m := ownBookMedia(t)
+			v.Media = &m
 		}
 		out[i] = v
 	}
@@ -350,7 +353,7 @@ func GetBook(backend torrents.TorrentBackend, mediaID int) (BookView, error) {
 		return BookView{}, ErrBookNotFollowed
 	}
 	views, _ := bookViews([]files.BookTitle{t}, listed, anilist.PriorityCritical)
-	views[0].Downloads, views[0].OwnedVolumes = bookDownloadsOf(backend, mediaID, "", "")
+	views[0].Downloads, views[0].OwnedVolumes = bookDownloadsOf(backend, mediaID, t.Name, t.Kind)
 	withSearches(views)
 	return views[0], nil
 }
@@ -374,11 +377,18 @@ func FollowedBookIDs() (map[int]bool, error) {
 }
 
 // FollowBook adds a title by hand: followed whatever the reading lists say, until removed by hand.
-// The id must be an AniList MANGA media (manga, one-shot or light novel).
+// The id is an AniList MANGA media (manga, one-shot or light novel) or a Kitsu title's, as the search
+// shows it (decisions/296).
 func FollowBook(mediaID int) (BookView, error) {
 	store := bookStore.Load()
 	if store == nil {
 		return BookView{}, ErrNoBookStore
+	}
+	if files.IsOwnBookID(mediaID) {
+		if mediaID >= files.NamedBookIDBase {
+			return BookView{}, ErrBookNotFound
+		}
+		return followKitsuBook(mediaID - files.KitsuBookIDBase)
 	}
 	media, err := anilist.GetBooksByIDs([]int{mediaID}, anilist.PriorityCritical)
 	m, read := media[mediaID]
@@ -388,19 +398,17 @@ func FollowBook(mediaID int) (BookView, error) {
 	case m == nil:
 		return BookView{}, ErrBookNotFound
 	}
-	return followBookMedia(store, *m)
-}
-
-// followBookMedia follows a title already read from AniList (a scan's match), with no request of
-// its own: FollowBook's second half.
-func followBookMedia(store *files.BookStore, media anilist.BookMedia) (BookView, error) {
-	m, mediaID := &media, media.Id
+	// Followed from Kitsu or by name already: twice, it would download its volumes twice.
+	_, names := bookTitles(*m)
+	if files.IsOwnBookID(followedByName(followedTitles(anilist.PriorityCritical), names, m.Kind())) {
+		return BookView{}, ErrBookFollowed
+	}
 	all, err := store.Update(func(all map[int]files.BookTitle) error {
 		t, ok := all[mediaID]
 		if ok && t.ByHand {
 			return ErrBookFollowed
 		}
-		t.MediaID, t.Name, t.Kind, t.ByHand = mediaID, m.Name(), m.Kind(), true
+		t.MediaID, t.Name, t.Names, t.Kind, t.ByHand = mediaID, m.Name(), names, m.Kind(), true
 		if !ok {
 			t.AddedAt = time.Now().UTC()
 		}
@@ -410,6 +418,7 @@ func followBookMedia(store *files.BookStore, media anilist.BookMedia) (BookView,
 	if err != nil {
 		return BookView{}, err
 	}
+	adoptBookDownloads(mediaID, names, m.Kind())
 	t := all[mediaID]
 	v := BookView{BookTitle: t, Media: m, AutoDownloads: t.AutoDownloads()}
 	if lb, ok := listedBooks()[mediaID]; ok {
@@ -427,8 +436,10 @@ func UnfollowBook(mediaID int) error {
 		return ErrNoBookStore
 	}
 	_, onList := listedBooks()[mediaID]
+	var removed files.BookTitle
 	_, err := store.Update(func(all map[int]files.BookTitle) error {
 		t, ok := all[mediaID]
+		removed = t
 		if !ok || !t.ByHand {
 			if onList {
 				return ErrBookOnList
@@ -448,7 +459,19 @@ func UnfollowBook(mediaID int) error {
 		}
 		return nil
 	})
-	return err
+	if err != nil || !files.IsOwnBookID(mediaID) {
+		return err
+	}
+	// A reading list that has it too goes on following it, under AniList's id: with its volumes, or they
+	// would download again (decisions/296).
+	for id, lb := range listedBooks() {
+		if _, ok := ownFollowOf(map[int]files.BookTitle{mediaID: removed}, lb.Media); ok {
+			_, names := bookTitles(lb.Media)
+			adoptBookDownloads(id, append(append([]string{removed.Name}, removed.Names...), names...), removed.Kind)
+			break
+		}
+	}
+	return nil
 }
 
 // BookSettings is the PUT body of /books/{id}/settings: nil leaves a setting as it is.

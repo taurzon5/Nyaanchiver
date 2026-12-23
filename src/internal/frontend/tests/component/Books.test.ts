@@ -17,6 +17,7 @@ vi.mock('../../src/lib/api/client.js', () => ({
   getConfig: vi.fn(),
   searchBooks: vi.fn(),
   followBook: vi.fn(),
+  followBookByName: vi.fn(),
   unfollowBook: vi.fn(),
   getBookNow: vi.fn(),
   setBookSettings: vi.fn(),
@@ -79,7 +80,7 @@ describe('Books list (the books spec, section 10)', () => {
 })
 
 describe('Add book', () => {
-  it('searches AniList and follows a title, then opens its page', async () => {
+  it('searches and follows a title, then opens its page', async () => {
     const result = { ...novel.media!, kind: 'light_novel', followed: false } as unknown as client.BookSearchResult
     vi.mocked(client.searchBooks).mockResolvedValue([result])
     vi.mocked(client.followBook).mockResolvedValue(novel)
@@ -91,6 +92,26 @@ describe('Add book', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Follow' }))
     await waitFor(() => expect(client.followBook).toHaveBeenCalledWith(85470))
     await waitFor(() => expect(push).toHaveBeenCalledWith('/books/85470'))
+  })
+
+  it('follows by the name searched, as the kind chosen, and opens a followed one by its own id', async () => {
+    const followed = { ...novel.media!, id: 1000000062, kind: 'manga', source: 'kitsu', followed: true, followed_id: 2000000005 } as unknown as client.BookSearchResult
+    vi.mocked(client.searchBooks).mockResolvedValue([followed])
+    vi.mocked(client.followBookByName).mockResolvedValue(title({ media_id: 2000000009, name: 'My Series', kind: 'light_novel' }))
+    render(AddBook)
+    expect(screen.queryByTestId('add-book-by-name')).toBeNull()
+    await fireEvent.input(screen.getByRole('searchbox'), { target: { value: 'My Series' } })
+    await fireEvent.click(screen.getByRole('button', { name: 'Search' }))
+    const byName = await screen.findByTestId('add-book-by-name')
+    expect(byName.textContent).toContain('My Series')
+    const results = screen.getByTestId('add-book-results')
+    expect(results.textContent).toContain('Kitsu')
+    expect(within(results).getByRole('link', { name: /Open/ }).getAttribute('href')).toBe('#/books/2000000005')
+    // Typed in since: the search's name is still the one followed.
+    await fireEvent.input(screen.getByRole('searchbox'), { target: { value: 'Something else' } })
+    await fireEvent.click(within(byName).getByRole('button', { name: 'Follow as light novel' }))
+    await waitFor(() => expect(client.followBookByName).toHaveBeenCalledWith('My Series', 'light_novel'))
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/books/2000000009'))
   })
 })
 
@@ -167,7 +188,7 @@ describe('Daily scan page (decisions/291)', () => {
         at: '2026-12-19T06:00:00Z',
         sweep_read_at: '2026-12-19T05:59:00Z',
         releases: [
-          { nyaa_id: 1, name: 'Harem Camp v01 (2026) (Digital) (Ushi)', size_bytes: 138 << 20, verdict: 'taken', kind: 'manga', media_id: 500, title: 'Harem Camp' },
+          { nyaa_id: 1, name: 'Harem Camp v01 (2026) (Digital) (Ushi)', size_bytes: 138 << 20, verdict: 'taken', kind: 'manga', media_id: 500, title: 'Harem Camp', followed_id: 500 },
           { nyaa_id: 2, name: 'Unknown Title v01-03 (Digital)', size_bytes: 450 << 20, verdict: 'taken', kind: 'manga', title: 'Unknown Title' },
           { nyaa_id: 3, name: '(Partial) Weekly K Manga Chapter Updates', size_bytes: 800 << 20, verdict: 'skipped', reason: 'a bundle of several titles' },
         ],
@@ -181,6 +202,31 @@ describe('Daily scan page (decisions/291)', () => {
     expect(within(list).getByText(/Filed as Unknown Title/)).toBeTruthy()
     expect(within(list).getByText('a bundle of several titles')).toBeTruthy()
     expect(screen.queryByTestId('books-daily-off')).toBeNull()
+
+    // The scan follows nothing: the one title not followed has the button, by its name.
+    vi.mocked(client.followBookByName).mockResolvedValue(title({ media_id: 1000000062, name: 'Unknown Title' }))
+    expect(within(list).getAllByRole('button').length).toBe(1)
+    await fireEvent.click(within(list).getByRole('button', { name: 'Follow Unknown Title' }))
+    await waitFor(() => expect(client.followBookByName).toHaveBeenCalledWith('Unknown Title', 'manga'))
+    expect((await within(list).findByRole('link', { name: 'Unknown Title' })).getAttribute('href')).toBe('#/books/1000000062')
+  })
+
+  it('follows by name a title that had an id of the app’s own, unfollowed since', async () => {
+    vi.mocked(client.getBookDaily).mockResolvedValue({
+      enabled: true,
+      last: {
+        at: '2026-12-19T06:00:00Z',
+        sweep_read_at: '2026-12-19T05:59:00Z',
+        releases: [{ nyaa_id: 1, name: 'My Series v01', size_bytes: 1, verdict: 'skipped', kind: 'manga', media_id: 2000000005, title: 'My Series' }],
+      },
+    })
+    vi.mocked(client.followBookByName).mockResolvedValue(title({ media_id: 2000000005, name: 'My Series' }))
+    render(BooksDaily)
+    const list = await screen.findByTestId('books-daily-list')
+    expect(within(list).getByText(/Filed as My Series/)).toBeTruthy()
+    await fireEvent.click(within(list).getByRole('button', { name: 'Follow My Series' }))
+    await waitFor(() => expect(client.followBookByName).toHaveBeenCalledWith('My Series', 'manga'))
+    expect(client.followBook).not.toHaveBeenCalled()
   })
 
   it('says the scan is off, and when none ran yet', async () => {

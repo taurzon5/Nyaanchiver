@@ -35,15 +35,19 @@ func booksCommand() *cli.Command {
 		Commands: []*cli.Command{
 			{
 				Name:      "search",
-				Usage:     "Search AniList's manga, one-shots and light novels",
+				Usage:     "Search the manga, one-shots and light novels of AniList and Kitsu",
 				ArgsUsage: "<term>",
 				Action:    handleBooksSearch,
 			},
 			{
 				Name:      "add",
-				Usage:     "Follow a title by hand, by AniList id",
-				ArgsUsage: "<id>",
-				Action:    handleBooksAdd,
+				Usage:     "Follow a title by hand: by the id `books search` shows, or any series by its name",
+				ArgsUsage: "<id> | --name TITLE",
+				Flags: []cli.Flag{
+					&cli.StringFlag{Name: "name", Usage: "Follow the series of this `TITLE`, for one neither site lists"},
+					&cli.StringFlag{Name: "kind", Usage: "With --name: manga or light-novel", Value: "manga"},
+				},
+				Action: handleBooksAdd,
 			},
 			{
 				Name:      "show",
@@ -96,8 +100,8 @@ func booksCommand() *cli.Command {
 				Usage: "Show what the daily scan made of the last sweep's Literature uploads",
 				Description: "The daily scan (`config set book_daily_scan true`, off by default) judges each daily sweep's new\n" +
 					"English Literature uploads and downloads those that pass its filters (book_scan_*), whatever\n" +
-					"title they are, each into a folder named after its title; a release of a followed title goes to\n" +
-					"that title. AniList is asked only with book_scan_anilist on (off by default).",
+					"title they are, each into a folder named after its title. It follows nothing, and leaves a\n" +
+					"followed title's releases to the title's own downloads. AniList is asked only with book_scan_anilist on (off by default).",
 				Action: handleBooksDaily,
 			},
 			{
@@ -253,7 +257,7 @@ func handleBooksSearch(_ context.Context, c *cli.Command) error {
 	}
 	t := table.NewWriter()
 	t.SetOutputMirror(os.Stdout)
-	t.AppendHeader(table.Row{"ID", "Title", "Kind", "Year", "Status", "Volumes", ""})
+	t.AppendHeader(table.Row{"ID", "Title", "Kind", "Year", "Status", "Volumes", "From", ""})
 	for _, r := range results {
 		year := ""
 		if r.StartDate.Year != nil {
@@ -263,21 +267,30 @@ func handleBooksSearch(_ context.Context, c *cli.Command) error {
 		if r.Followed {
 			followed = "followed"
 		}
-		t.AppendRow(table.Row{r.Id, r.Name(), bookKindLabel(r.Kind), year, r.Status, bookVolumes(&r.BookMedia), followed})
+		t.AppendRow(table.Row{r.Id, r.Name(), bookKindLabel(r.Kind), year, r.Status, bookVolumes(&r.BookMedia), r.Source, followed})
 	}
 	t.Render()
 	return nil
 }
 
 func handleBooksAdd(_ context.Context, c *cli.Command) error {
-	if err := requireArgs(c, 1, "books add <id>"); err != nil {
-		return err
+	var view *daemon.BookView
+	var err error
+	if name := strings.TrimSpace(c.String("name")); name != "" {
+		if c.Args().Len() > 0 {
+			return fmt.Errorf("books add takes an id or --name, not both")
+		}
+		view, err = getClient().AddBookByName(name, strings.ReplaceAll(c.String("kind"), "-", "_"))
+	} else {
+		if err := requireArgs(c, 1, "books add <id>"); err != nil {
+			return err
+		}
+		id, perr := parsePositiveInt(c.Args().Get(0), "id")
+		if perr != nil {
+			return perr
+		}
+		view, err = getClient().AddBook(id)
 	}
-	id, err := parsePositiveInt(c.Args().Get(0), "id")
-	if err != nil {
-		return err
-	}
-	view, err := getClient().AddBook(id)
 	if err != nil {
 		return mapClientError(err)
 	}
@@ -528,10 +541,16 @@ func updateBookSettings(id int, s daemon.BookSettings) error {
 }
 
 func printBook(b daemon.BookView) {
-	fmt.Printf("%s (AniList %d)\n", bookTitle(b), b.MediaID)
+	source := "AniList"
+	if files.IsOwnBookID(b.MediaID) {
+		source = "id"
+	}
+	fmt.Printf("%s (%s %d)\n", bookTitle(b), source, b.MediaID)
 	fmt.Printf("Kind: %s\n", bookKindLabel(b.Kind))
 	if b.Media != nil {
-		fmt.Printf("Status: %s\n", b.Media.Status)
+		if b.Media.Status != "" {
+			fmt.Printf("Status: %s\n", b.Media.Status)
+		}
 		fmt.Printf("Volumes: %s\n", bookVolumes(b.Media))
 	}
 	if len(b.OwnedVolumes) > 0 {

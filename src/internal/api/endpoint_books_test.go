@@ -12,6 +12,7 @@ import (
 	"github.com/taurzon5/Nyaanchiver/src/internal/anilist"
 	"github.com/taurzon5/Nyaanchiver/src/internal/daemon"
 	"github.com/taurzon5/Nyaanchiver/src/internal/files"
+	"github.com/taurzon5/Nyaanchiver/src/internal/kitsu"
 	"github.com/taurzon5/Nyaanchiver/src/internal/nyaa"
 	"github.com/taurzon5/Nyaanchiver/src/internal/torrents"
 )
@@ -425,5 +426,50 @@ func TestUpdateConfig_BookFolderKindsAndLayout(t *testing.T) {
 	}
 	if r := fm.configs.DownloadRoots[0]; len(r.BookKinds) != 1 || r.Layout != files.RootLayoutFlat {
 		t.Errorf("saved %+v, want manga only and the flat layout", r)
+	}
+}
+
+// Any series is followed by its name and kind, with no AniList request; the body is an id or a name,
+// never both; the search marks it followed under its own id (decisions/296).
+func TestBooks_FollowByName(t *testing.T) {
+	var sent []string
+	fakeBooksAniList(t, &sent)
+	server := booksServer(t, nil)
+	h := handleBooks(server)
+	for body, want := range map[string]int{
+		`{}`:                                  http.StatusBadRequest,
+		`{"media_id":1,"name":"Title"}`:       http.StatusBadRequest,
+		`{"media_id":-4}`:                     http.StatusBadRequest,
+		`{"name":"Title"}`:                    http.StatusBadRequest,
+		`{"name":"Title","kind":"comic"}`:     http.StatusBadRequest,
+		`{"name":"!!!","kind":"manga"}`:       http.StatusBadRequest,
+		`{"name":"My Series","kind":"manga"}`: http.StatusCreated,
+		`{"media_id":2000000005}`:             http.StatusNotFound,
+	} {
+		if rec := booksRequest(t, h, http.MethodPost, "/api/v1/books", body, ""); rec.Code != want {
+			t.Errorf("POST %s = %d %s, want %d", body, rec.Code, rec.Body, want)
+		}
+	}
+	if rec := booksRequest(t, h, http.MethodPost, "/api/v1/books", `{"name":"my series!","kind":"manga"}`, ""); rec.Code != http.StatusConflict {
+		t.Errorf("followed twice = %d, want 409", rec.Code)
+	}
+	if len(sent) != 0 {
+		t.Errorf("AniList was asked %d times", len(sent))
+	}
+
+	daemon.SetBookDetails(func(string) ([]kitsu.Manga, error) {
+		return []kitsu.Manga{{ID: "9", Canonical: "My Series", Names: []string{"My Series"}, Subtype: "manga"}}, nil
+	}, nil)
+	t.Cleanup(noKitsu)
+	rec := booksRequest(t, handleBookSearch(server), http.MethodGet, "/api/v1/books/search?q=my+series", "", "")
+	var resp struct {
+		Data []BookSearchResult `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatal(err)
+	}
+	last := resp.Data[len(resp.Data)-1]
+	if last.Source != daemon.BookSourceKitsu || last.Id != files.KitsuBookIDBase+9 || !last.Followed || last.FollowedID < files.NamedBookIDBase {
+		t.Errorf("Kitsu's title in the search = %+v, want it followed under the name's id", last)
 	}
 }

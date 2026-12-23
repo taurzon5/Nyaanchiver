@@ -145,3 +145,7 @@ own title), `wantedBookVolumes` wants 1 to Kitsu's count, read only once the ser
 and every volume the releases offer too: Kitsu's count can stand for one part of a series, so it
 only adds. That count also decides whether a bare number fits (`volumeFits`), and a single
 numberless file of a one-shot is volume 1. AniList titles keep the rule above.
+
+**Amendment (see [#296](296-a-book-title-can-be-followed-without-anilist-under.md)):** a title followed without AniList keeps its queue entry with every
+volume owned: Kitsu's count can be one part's. Before the fixed rule, `numberFollowed` reads the files of
+the releases whose names give no usable volume, at most `maxBookListReads` more lists per search.

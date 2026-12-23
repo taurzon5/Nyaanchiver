@@ -45,6 +45,6 @@ refusal this entry argues against, for every install that never touched the swit
 
 **Amendment (see [#292](292-the-past-book-scan-reads-english-literature-by.md)):** a third download
 the user starts runs with books off while `books_hand_downloads` is on: the past scan, which picks
-its releases itself within the budget the user gives it, and follows the titles AniList knows. With
+its releases itself within the budget the user gives it. With
 both settings off it is refused with `BOOKS_OFF`, as the other two are. The daily scan is not one of
 these: it runs only with books on.

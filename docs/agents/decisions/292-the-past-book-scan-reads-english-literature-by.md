@@ -85,3 +85,6 @@ of the run. Now the past scan waits 20 s and asks Nyaa again, three times at mos
 (`pastScanFiles`), the error keeps Nyaa's own reason, and a failed search is tried again on the next
 page (`judge` clears `searchFailed`). AniList is asked only with `book_scan_anilist` on
 ([#294](294-the-book-scans-file-a-release-by-its-kitsu-title.md)); the budget wait applies only then.
+
+**Amendment (see [#296](296-a-book-title-can-be-followed-without-anilist-under.md)):** the past scan still files a followed title's release under that
+title, and no longer follows one AniList matches: it writes no `book_titles` row.

@@ -31,11 +31,12 @@ ANILIST_PORT="${SANDBOX_ANILIST_PORT:-18080}"
 NYAA_PORT="${SANDBOX_NYAA_PORT:-18081}"
 GITHUB_PORT="${SANDBOX_GITHUB_PORT:-18082}"
 QBIT_PORT="${SANDBOX_QBIT_PORT:-18083}"
+KITSU_PORT="${SANDBOX_KITSU_PORT:-18084}"
 VERSION="${SANDBOX_VERSION:-0.0.1}"
 
-for p in "$PORT" "$ANILIST_PORT" "$NYAA_PORT" "$GITHUB_PORT" "$QBIT_PORT"; do
+for p in "$PORT" "$ANILIST_PORT" "$NYAA_PORT" "$GITHUB_PORT" "$QBIT_PORT" "$KITSU_PORT"; do
   if (exec 3<>"/dev/tcp/127.0.0.1/$p") 2>/dev/null; then
-    echo "port $p is already in use — stop whatever holds it or set SANDBOX_PORT/SANDBOX_ANILIST_PORT/SANDBOX_NYAA_PORT/SANDBOX_GITHUB_PORT/SANDBOX_QBIT_PORT" >&2
+    echo "port $p is already in use — stop whatever holds it or set SANDBOX_PORT/SANDBOX_ANILIST_PORT/SANDBOX_NYAA_PORT/SANDBOX_GITHUB_PORT/SANDBOX_QBIT_PORT/SANDBOX_KITSU_PORT" >&2
     exit 1
   fi
 done
@@ -55,6 +56,7 @@ echo "==> Building daemon and mocks..."
 (cd "$ROOT/src/tests/mocks/nyaa" && go build -o "$SANDBOX/bin/mock-nyaa" .)
 (cd "$ROOT/src/tests/mocks/github" && go build -o "$SANDBOX/bin/mock-github" .)
 (cd "$ROOT/src/tests/mocks/qbittorrent" && go build -o "$SANDBOX/bin/mock-qbittorrent" .)
+(cd "$ROOT/src/tests/mocks/kitsu" && go build -o "$SANDBOX/bin/mock-kitsu" .)
 
 cat > "$SANDBOX/home/.nyaanchiver/config.json" <<EOF
 {
@@ -92,6 +94,8 @@ PORT="$GITHUB_PORT" "$SANDBOX/bin/mock-github" >"$SANDBOX/mock-github.log" 2>&1 
 pids+=($!)
 PORT="$QBIT_PORT" QBIT_USERNAME=sandbox QBIT_PASSWORD=sandbox "$SANDBOX/bin/mock-qbittorrent" >"$SANDBOX/mock-qbittorrent.log" 2>&1 &
 pids+=($!)
+PORT="$KITSU_PORT" "$SANDBOX/bin/mock-kitsu" >"$SANDBOX/mock-kitsu.log" 2>&1 &
+pids+=($!)
 
 env -u DISPLAY -u WAYLAND_DISPLAY \
   HOME="$SANDBOX/home" \
@@ -100,12 +104,14 @@ env -u DISPLAY -u WAYLAND_DISPLAY \
   ANILIST_API_URL="http://127.0.0.1:$ANILIST_PORT" \
   NYAA_URL="http://127.0.0.1:$NYAA_PORT" \
   GITHUB_API_URL="http://127.0.0.1:$GITHUB_PORT" \
+  KITSU_URL="http://127.0.0.1:$KITSU_PORT" \
   "$SANDBOX/bin/daemon" >"$SANDBOX/daemon.out" 2>&1 &
-pids+=($!)
+daemon_pid=$!
+pids+=("$daemon_pid")
 
 for _ in $(seq 1 50); do
   if (exec 3<>"/dev/tcp/127.0.0.1/$PORT") 2>/dev/null; then break; fi
-  if ! kill -0 "${pids[4]}" 2>/dev/null; then
+  if ! kill -0 "$daemon_pid" 2>/dev/null; then
     echo "daemon exited during startup — see $SANDBOX/daemon.out" >&2
     exit 1
   fi
@@ -116,10 +122,10 @@ cat <<EOF
 
 Sandbox up: http://localhost:$PORT
   data dir   $SANDBOX/home/.nyaanchiver
-  logs       $SANDBOX/daemon.out, mock-anilist.log, mock-nyaa.log, mock-github.log, mock-qbittorrent.log
+  logs       $SANDBOX/daemon.out, mock-anilist.log, mock-nyaa.log, mock-github.log, mock-qbittorrent.log, mock-kitsu.log
   qBittorrent http://127.0.0.1:$QBIT_PORT (the mock; user and password: sandbox)
   CLI        NYAANCHIVER_API_ENDPOINT=http://localhost:$PORT go run ./src/cmd/cli <command>
 Ctrl+C to stop.
 EOF
 
-wait "${pids[4]}"
+wait "$daemon_pid"

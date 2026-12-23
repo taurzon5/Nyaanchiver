@@ -24,8 +24,8 @@ import (
 // most nyaa.LiteratureMaxPages), once its size budget is spent, or when stopped. Each page's Nyaa
 // and AniList reads run without the check lock; its adds take it (holdCheckLock), reading the
 // followed titles, the owned volumes and the records again under it, so checks go on. What it
-// judged lives in memory; what it writes is its downloads, the titles it follows and the file
-// lists it reads, which Nyaa's cache keeps (decisions/163, decisions/225, decisions/292).
+// judged lives in memory; what it writes is its downloads and the file lists it reads,
+// which Nyaa's cache keeps (decisions/163, decisions/225, decisions/292).
 
 // Past scan defaults.
 const (
@@ -107,6 +107,7 @@ func GetPastScan() PastScanStatus {
 	if st.Releases == nil {
 		st.Releases = []files.BookScanRelease{}
 	}
+	followedReleases(st.Releases)
 	st.Skipped = make(map[string]int, len(pastScanState.Skipped))
 	for k, v := range pastScanState.Skipped {
 		st.Skipped[k] = v

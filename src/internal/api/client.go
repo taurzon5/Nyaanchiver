@@ -794,7 +794,7 @@ func (c *Client) Books() (*daemon.BooksStatus, error) {
 	return &out, nil
 }
 
-// SearchBooks searches AniList's manga, one-shots and light novels.
+// SearchBooks searches the manga, one-shots and light novels of AniList and Kitsu.
 func (c *Client) SearchBooks(term string) ([]BookSearchResult, error) {
 	var out []BookSearchResult
 	if err := c.get("/api/v1/books/search?q="+url.QueryEscape(term), &out); err != nil {
@@ -845,6 +845,15 @@ func (c *Client) StopBookPastScan() (bool, error) {
 func (c *Client) AddBook(mediaID int) (*daemon.BookView, error) {
 	var out daemon.BookView
 	if err := c.send(http.MethodPost, "/api/v1/books", map[string]int{"media_id": mediaID}, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// AddBookByName follows any series by hand, by its name and kind.
+func (c *Client) AddBookByName(name, kind string) (*daemon.BookView, error) {
+	var out daemon.BookView
+	if err := c.send(http.MethodPost, "/api/v1/books", map[string]string{"name": name, "kind": kind}, &out); err != nil {
 		return nil, err
 	}
 	return &out, nil

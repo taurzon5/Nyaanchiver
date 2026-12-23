@@ -104,3 +104,10 @@ so, not waited for. The series folder is `Manga/<title>` or `Light Novels/<title
 the default layout, `<title>` in a flat one, which takes one kind only, so a same-named manga and
 light novel share it only once a flat folder is switched to the other kind
 ([#295](295-books-folders-are-set-apart-from-anime-each-taking.md)).
+
+**Amendment (see [#296](296-a-book-title-can-be-followed-without-anilist-under.md)):** the daily scan is independent of the followed titles. A release of
+one is skipped ("a title you follow, which downloads on its own") and left to `matchSweptBooks` and the
+search queue, so nothing of it is taken twice; the scan files it under the title only when those would
+miss it (`book_sweep_literature` off, or a release only Kitsu shows to be the title's). A match with
+AniList's title is filed under it but followed by nobody. Following a title gives it the releases the
+scans took of it before.

@@ -229,7 +229,7 @@ Download a new anime: `animes search` then `animes add <media_id>`.
 
 ## Books
 
-Manga, one-shots and light novels: AniList's MANGA media, followed apart from anime. Books are off
+Manga, one-shots and light novels, followed apart from anime. Any series can be followed, listed on AniList or not. Books are off
 until `config set books_enabled true`; titles can be added by hand either way, and nothing
 downloads on its own while books are off (`books download` and `books get-now` still do). With books on, each check also reads the reading lists (AniList's
 MANGA list and MAL's manga list of the accounts in `anilist_usernames` and `mal_usernames`, in
@@ -239,21 +239,23 @@ search queue (`book_search_queue`), by a books worker of its own (`book_search_b
 daily sweep's Literature uploads (`book_sweep_literature`); `books` shows each title's missing volumes
 and next search. The daily scan (`book_daily_scan`, off by default) goes further: it takes each day's new English
 Literature uploads that pass its filters, whatever title they are, each into a folder named after
-its title (Kitsu's, `book_scan_details`); `books daily` shows its last verdicts. The past scan (`books past-scan start`) does the same
+its title (Kitsu's, `book_scan_details`). It is independent of the followed titles: it follows none, and leaves their
+releases to their own downloads; `books daily` shows its last verdicts. The past scan (`books past-scan start`) does the same
 for older uploads still seeded, by hand, within a size budget.
 
 | Command | What |
 |---------|------|
 | `books` | The followed titles: kind, AniList's volume count, where each is followed from (by hand, the reading lists), auto-download, books folder. Says when books are off, and when the last book check couldn't read a list. `--account USER` (or `anilist:USER`, `mal:USER`; repeatable) and `--kind manga\|light-novel` filter |
-| `books search <term>` | AniList's manga, one-shots and light novels; marks the followed ones |
-| `books add <id>` | Follow a title by hand, by AniList id |
+| `books search <term>` | The manga, one-shots and light novels of AniList and Kitsu, with the id `books add` takes; marks the followed ones |
+| `books add <id>` | Follow a title by hand, by the id `books search` shows |
+| `books add --name TITLE [--kind manga\|light-novel]` | Follow any series by its name, with no reading list or AniList: Kitsu's title when it has one of exactly that name (its releases' other names come with it), else the name alone. Manga unless `--kind` says otherwise |
 | `books show <id>` | One followed title |
 | `books remove <id> --yes` | Stop following a title added by hand; its downloaded volumes stay. A title also on a reading list stays followed; one only on a list is refused (`ON_A_LIST`): take it off the list |
 | `books candidates <id> [--query TEXT]` | The title's releases on Nyaa's Literature (English-translated), biggest first, with their volumes and chapters (`?` marks a bare number) |
 | `books candidate <id> <nyaa-id>` | The release's files: kind, format, volumes, chapters, and which a download takes (one format per volume) |
 | `books download <id> <nyaa-id> [--skip-file F]… [--magnet M --name N]` | Download the release into the title's books folder (`<folder>/Manga/<Series>/` or `Light Novels/<Series>/`, or `<folder>/<Series>/` in a flat folder; every file flat). Takes the files `books candidate` ticks; any `--skip-file` replaces that choice. Needs a books folder that takes the title's kind (`book_kinds`); follows the title by hand if it wasn't followed |
 | `books get-now <id>` | Search the title now, outside the search queue, and download its missing volumes by the fixed rule: the most missing volumes covered first, then the most bytes per volume. Says what it added and what is still missing |
-| `books daily` | What the daily scan made of the last sweep's English Literature uploads: each release with taken, skipped or failed, the title it went to (an AniList id for a followed title or an AniList match, else the name it was filed under, Kitsu's or its own) and why. The scan is off until `config set book_daily_scan true` (with `books_enabled`); its filters are the `book_scan_*` settings |
+| `books daily` | What the daily scan made of the last sweep's English Literature uploads: each release with taken, skipped or failed, the title it went to (with an id for a followed title, whose release it leaves alone, or an AniList match, else the name it was filed under, Kitsu's or its own) and why. The scan is off until `config set book_daily_scan true` (with `books_enabled`); its filters are the `book_scan_*` settings |
 | `books past-scan` | The running or last past scan since the daemon started: how far it got (pages, judged, taken and their size against its budget), how it ended, each release taken or failed with why, and the skips counted by reason |
 | `books past-scan start [--query WORDS] [--pages N] [--min-seeders N] [--max-gb G]` | Start a past scan in the background: Nyaa's English Literature sorted by seeders, most first, 75 releases a page, 10 pages by default and 100 at most (Nyaa's limit). It takes what passes the daily scan's filters (`book_scan_*`, whether or not `book_daily_scan` is on), stops at a release with fewer seeders than `--min-seeders` (default `min_seeders`, at least 1) and never takes more than `--max-gb` (default 50 GiB). `--query` narrows the listing to Nyaa's search |
 | `books past-scan stop` | Stop it after the release it is on |

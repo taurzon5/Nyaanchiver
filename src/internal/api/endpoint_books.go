@@ -18,13 +18,18 @@ import (
 // BookSearchResult is one title of a books search: the AniList media and whether it is followed.
 type BookSearchResult struct {
 	anilist.BookMedia
-	Kind     string `json:"kind"`
+	Kind string `json:"kind"`
+	// Source is the site that has it: "anilist" or "kitsu" (its id is then the app's own).
+	Source   string `json:"source"`
 	Followed bool   `json:"followed"`
+	// FollowedID is the id it is followed under, which can be another source's.
+	FollowedID int `json:"followed_id,omitempty"`
 }
 
-// handleBooks is /books: GET lists the followed titles and whether books are on; POST {media_id}
-// adds a title by hand (201), 409 ALREADY_FOLLOWED, 404 NOT_FOUND when AniList knows no MANGA media
-// with that id.
+// handleBooks is /books: GET lists the followed titles and whether books are on; POST follows a title
+// by hand (201): {media_id}, an id the search shows (AniList's or a Kitsu title's), or {name, kind} for
+// any series (decisions/296). 409 ALREADY_FOLLOWED, 404 NOT_FOUND for an id no title has, 400
+// VALIDATION_ERROR for a name with no letter or an unknown kind.
 func handleBooks(server *Server) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {
@@ -42,18 +47,24 @@ func handleBooks(server *Server) http.HandlerFunc {
 			JSONSuccess(w, http.StatusOK, status)
 		case http.MethodPost:
 			var body struct {
-				MediaID int `json:"media_id"`
+				MediaID int    `json:"media_id"`
+				Name    string `json:"name"`
+				Kind    string `json:"kind"`
 			}
-			if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.MediaID <= 0 {
-				JSONError(w, http.StatusBadRequest, "INVALID_BODY", "The body must be {\"media_id\": <AniList id>}")
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.MediaID < 0 || (body.MediaID > 0) == (body.Name != "") {
+				JSONError(w, http.StatusBadRequest, "INVALID_BODY", "The body must be {\"media_id\": <id>} or {\"name\": \"<title>\", \"kind\": \"manga\"|\"light_novel\"}")
 				return
 			}
-			view, err := daemon.FollowBook(body.MediaID)
+			follow := func() (daemon.BookView, error) { return daemon.FollowBook(body.MediaID) }
+			if body.Name != "" {
+				follow = func() (daemon.BookView, error) { return daemon.FollowBookByName(body.Name, body.Kind) }
+			}
+			view, err := follow()
 			if err != nil {
 				writeBookError(w, err)
 				return
 			}
-			logger.Logger.Info().Int("media_id", body.MediaID).Str("title", view.Name).Msg("Book title added by hand")
+			logger.Logger.Info().Int("media_id", view.MediaID).Str("title", view.Name).Msg("Book title added by hand")
 			JSONSuccess(w, http.StatusCreated, view)
 		default:
 			JSONError(w, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "Only GET and POST methods are allowed")
@@ -61,8 +72,9 @@ func handleBooks(server *Server) http.HandlerFunc {
 	}
 }
 
-// handleBookSearch is GET /books/search?q=: AniList's manga, one-shots and light novels matching
-// the term. A term shorter than minSearchTermLength returns an empty list without asking AniList.
+// handleBookSearch is GET /books/search?q=: the manga, one-shots and light novels matching the term on
+// AniList and Kitsu, each once. A term shorter than minSearchTermLength returns an empty list without
+// asking either; it fails only when neither can be read.
 func handleBookSearch(server *Server) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
@@ -74,20 +86,15 @@ func handleBookSearch(server *Server) http.HandlerFunc {
 			JSONSuccess(w, http.StatusOK, []BookSearchResult{})
 			return
 		}
-		results, err := anilist.SearchBooks(term)
+		results, err := daemon.SearchBookTitles(term)
 		if err != nil {
-			logger.Logger.Error().Err(err).Str("term", term).Msg("AniList book search failed")
+			logger.Logger.Error().Err(err).Str("term", term).Msg("Book search failed")
 			JSONInternalError(w, err)
 			return
 		}
-		// From the records only: the search costs one AniList request, not a second for the list.
-		followed, err := daemon.FollowedBookIDs()
-		if err != nil {
-			followed = map[int]bool{}
-		}
 		out := make([]BookSearchResult, 0, len(results))
-		for _, b := range results {
-			out = append(out, BookSearchResult{BookMedia: b, Kind: b.Kind(), Followed: followed[b.Id]})
+		for _, f := range results {
+			out = append(out, BookSearchResult{BookMedia: f.Media, Kind: f.Media.Kind(), Source: f.Source, Followed: f.Followed != 0, FollowedID: f.Followed})
 		}
 		JSONSuccess(w, http.StatusOK, out)
 	}
@@ -238,7 +245,7 @@ func handleBookSettings(server *Server) http.HandlerFunc {
 func bookID(w http.ResponseWriter, r *http.Request) (int, bool) {
 	id, err := strconv.Atoi(r.PathValue("id"))
 	if err != nil || id <= 0 {
-		JSONError(w, http.StatusBadRequest, "INVALID_ID", "Invalid AniList id")
+		JSONError(w, http.StatusBadRequest, "INVALID_ID", "Invalid title id")
 		return 0, false
 	}
 	return id, true
@@ -383,7 +390,7 @@ func writeBookError(w http.ResponseWriter, err error) {
 		JSONDownloadError(w, err, "DOWNLOAD_FAILED")
 	case errors.Is(err, daemon.ErrNoBookStore), errors.Is(err, daemon.ErrNoBookDownloads):
 		JSONError(w, http.StatusServiceUnavailable, "BOOKS_UNAVAILABLE", err.Error())
-	case errors.Is(err, daemon.ErrBookSetting):
+	case errors.Is(err, daemon.ErrBookSetting), errors.Is(err, daemon.ErrBookName):
 		JSONError(w, http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
 	default:
 		JSONInternalError(w, err)

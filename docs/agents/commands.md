@@ -88,7 +88,7 @@ kill "$(cat .sandbox/sandbox.pid)"   # stop it from another shell — TERM, not 
 `scripts/sandbox.sh` builds the frontend, the daemon and the mocks from `src/tests/mocks/`, then
 starts the daemon with `HOME=.sandbox/home` (so the data dir is a scratch copy, **wiped on every
 start** — everything in `.sandbox/` is, except `.sandbox/reports/`, where a browser check leaves its
-screenshots and videos), `ANILIST_API_URL`/`NYAA_URL` pointing at the mocks and
+screenshots and videos), `ANILIST_API_URL`/`NYAA_URL`/`KITSU_URL` pointing at the mocks and
 `DISPLAY`/`WAYLAND_DISPLAY` unset. The torrent client is the mock qBittorrent on `18083` (user and
 password `sandbox`), never the user's own.
 It writes `config.json` before boot, which is what makes it skip first boot — otherwise the daemon
@@ -111,7 +111,7 @@ GitHub is mocked too (latest release `v99.0.0`) and the daemon is built as `0.0.
 badge appears about two minutes after boot, when the first update check runs.
 
 Variables: `SANDBOX_PORT` (8092), `SANDBOX_ANILIST_PORT` (18080), `SANDBOX_NYAA_PORT` (18081),
-`SANDBOX_GITHUB_PORT` (18082), `SANDBOX_QBIT_PORT` (18083), `SANDBOX_VERSION` (0.0.1), and
+`SANDBOX_GITHUB_PORT` (18082), `SANDBOX_QBIT_PORT` (18083), `SANDBOX_KITSU_PORT` (18084), `SANDBOX_VERSION` (0.0.1), and
 `SANDBOX_SKIP_FRONTEND=1` to reuse the last frontend build. Point the CLI at it with
 `NYAANCHIVER_API_ENDPOINT=http://localhost:8092`.
 

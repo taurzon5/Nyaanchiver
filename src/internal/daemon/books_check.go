@@ -261,7 +261,7 @@ func wantedBookVolumes(configs *files.Config, media anilist.BookMedia, lists []R
 	// A title with no AniList id has Kitsu's count (decisions/294), which can stand for one part of
 	// a series: Chainsaw Man's main entry is its first part, finished at 11 volumes, with 20 out.
 	// There the count only adds; what the releases offer is wanted too.
-	if !hasCount || media.Id == 0 {
+	if !hasCount || !aniListBook(media.Id) {
 		for v := range offered {
 			want[v] = true
 		}
@@ -575,6 +575,8 @@ type bookTitleState struct {
 	title files.BookTitle
 	media anilist.BookMedia
 	lists []ReadingSource
+	// twins are the ids the reading lists follow the same title under (joinTwins).
+	twins []int
 }
 
 // followedBookStates is every followed title with its AniList media: the lists' from the last book
@@ -596,7 +598,40 @@ func followedBookStates() []bookTitleState {
 			out = append(out, bookTitleState{title: v.BookTitle, media: *v.Media, lists: v.Lists})
 		}
 	}
-	return out
+	return joinTwins(out)
+}
+
+// joinTwins makes one title of one followed without AniList that a reading list has too: the user's own
+// follow stands, with the list's names and its reading progress, or both would download its volumes
+// (decisions/296).
+func joinTwins(states []bookTitleState) []bookTitleState {
+	var own, out []bookTitleState
+	for _, s := range states {
+		if files.IsOwnBookID(s.media.Id) {
+			own = append(own, s)
+		}
+	}
+	if len(own) == 0 {
+		return states
+	}
+	for _, s := range states {
+		if files.IsOwnBookID(s.media.Id) {
+			continue
+		}
+		twin := newFollowedTitle(s.title, &s.media)
+		i := slices.IndexFunc(own, func(o bookTitleState) bool {
+			return !s.title.ByHand && o.media.Kind() == s.media.Kind() && shareKey(newFollowedTitle(o.title, nil).keys, twin.keys)
+		})
+		if i < 0 {
+			out = append(out, s)
+			continue
+		}
+		_, names := bookTitles(s.media)
+		own[i].media.Synonyms = append(slices.Clone(own[i].media.Synonyms), names...)
+		own[i].lists = append(slices.Clone(own[i].lists), s.lists...)
+		own[i].twins = append(own[i].twins, s.media.Id)
+	}
+	return append(own, out...)
 }
 
 // bookFileList reads a release's file list (cached once read): the fixed rule's and the daily scan's
@@ -668,7 +703,7 @@ func searchOneBook(configs *files.Config, backend torrents.TorrentBackend, t boo
 	if err != nil {
 		return nil, nil, err
 	}
-	missing, added, err := applyBookRule(configs, backend, t, cands, files.BookOriginAuto, nil)
+	missing, added, err := applyBookRule(configs, backend, t, numberFollowed(configs, t.media, cands), files.BookOriginAuto, nil)
 	lastBookSearches.Store(t.media.Id, bookSearchResult{At: time.Now(), Missing: missing, Added: added, Err: errText(err)})
 	return missing, added, err
 }
@@ -681,7 +716,8 @@ func errText(err error) string {
 }
 
 // matchSweptBooks is the offline half: every followed title against the daily sweep's English
-// Literature rows (book_sweep_literature), with no request but the file lists of what it picks.
+// Literature rows (book_sweep_literature), with no request but the file lists of what it picks and
+// of the releases whose names give no volume (numberFollowed).
 func matchSweptBooks(configs *files.Config, backend torrents.TorrentBackend, titles []bookTitleState, now time.Time) {
 	s := sweepStore.Load()
 	if s == nil || !configs.BookSweepLiterature {
@@ -708,6 +744,9 @@ func matchSweptBooks(configs *files.Config, backend torrents.TorrentBackend, tit
 		if len(cands) == 0 {
 			continue
 		}
+		if t.title.AutoDownloads() {
+			cands = numberFollowed(configs, t.media, cands)
+		}
 		if _, added, err := applyBookRule(configs, backend, t, cands, files.BookOriginAuto, nil); len(added) > 0 || err != nil {
 			logger.Logger.Info().Str("title", t.media.Name()).Int("count", len(added)).Err(err).Msg("Books: matched the daily sweep's Literature uploads")
 		}
@@ -733,10 +772,14 @@ func observeBooks(configs *files.Config, backend torrents.TorrentBackend, titles
 	wantEntry := map[int]bookTitleState{}
 	for _, t := range titles {
 		known[t.media.Id] = true
+		for _, id := range t.twins {
+			known[id] = true // searched as this title
+		}
 		if !t.title.AutoDownloads() {
 			continue
 		}
-		if t.media.Volumes != nil && *t.media.Volumes > 0 {
+		// Only AniList's count says a title is whole: Kitsu's can be one part's (decisions/294).
+		if aniListBook(t.media.Id) && t.media.Volumes != nil && *t.media.Volumes > 0 {
 			kind := nyaa.BookFileManga
 			if t.media.Kind() == anilist.BookKindLightNovel {
 				kind = nyaa.BookFileLightNovel
@@ -775,7 +818,7 @@ func observeBooks(configs *files.Config, backend torrents.TorrentBackend, titles
 // bookStateOf is a followed title's state for a queued search; false when it isn't followed now.
 func bookStateOf(mediaID int) (bookTitleState, bool) {
 	for _, t := range followedBookStates() {
-		if t.media.Id == mediaID {
+		if t.media.Id == mediaID || slices.Contains(t.twins, mediaID) {
 			return t, true
 		}
 	}
@@ -996,6 +1039,9 @@ func leftBookTitles(configs *files.Config, backend torrents.TorrentBackend, prev
 	for id, lb := range prev {
 		if _, still := cur[id]; still || all[id].ByHand || !leftAStillReadList(configs, lb) {
 			continue
+		}
+		if _, own := ownFollowOf(all, lb.Media); own {
+			continue // followed by the user too, without AniList: nothing left it (decisions/296)
 		}
 		switch configs.BookLeftList {
 		case files.BookLeftFollow:

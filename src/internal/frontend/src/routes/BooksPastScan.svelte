@@ -15,6 +15,7 @@
   import Loading from "../components/Loading.svelte";
   import Button from "../components/ui/Button.svelte";
   import Chip from "../components/ui/Chip.svelte";
+  import ScanTitle from "../components/books/ScanTitle.svelte";
   import * as m from "../lib/i18n/messages.js";
   import { locale } from "../lib/stores/locale.js";
   import { toast } from "../lib/stores/toast.js";
@@ -193,17 +194,7 @@
             </div>
             <a href={`https://nyaa.si/view/${r.nyaa_id}`} target="_blank" rel="noopener noreferrer"
               class="text-copy text-heading hover:underline [overflow-wrap:anywhere]">{r.name}</a>
-            {#if r.title}
-              <p class="text-caption text-subtle [overflow-wrap:anywhere]">
-                {#if r.media_id && r.verdict === "taken"}
-                  <a href="#/books/{r.media_id}" class="text-accent hover:underline">{r.title}</a>
-                {:else if r.media_id}
-                  {$locale && m.books_daily_anilist({ title: r.title })}
-                {:else}
-                  {$locale && m.books_daily_unmatched({ title: r.title })}
-                {/if}
-              </p>
-            {/if}
+            <ScanTitle release={r} />
             {#if r.reason}
               <p class="text-caption text-subtle [overflow-wrap:anywhere]">{r.reason}</p>
             {/if}

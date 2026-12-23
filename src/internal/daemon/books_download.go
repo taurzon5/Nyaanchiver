@@ -229,7 +229,16 @@ func bookPlacementOf(backend torrents.TorrentBackend, mediaID int, name, kind st
 	}
 	records, _ := loadBookDownloads() // read once, not once per placement
 	for _, p := range backend.Placements() {
-		if p.Kind != torrents.PlacementBook || !sameBookTitle(mediaID, name, p.SeriesID, p.SeriesName) {
+		if p.Kind != torrents.PlacementBook {
+			continue
+		}
+		// Its record says whose it is: a title followed later has it from then on (adoptBookDownloads),
+		// while the placement keeps the id it was made with.
+		id, title := p.SeriesID, p.SeriesName
+		if rec, ok := records[strings.ToLower(p.Hash)]; ok {
+			id, title = rec.MediaID, rec.Name
+		}
+		if !sameBookTitle(mediaID, name, id, title) {
 			continue
 		}
 		rel := p.SeriesDir
@@ -299,6 +308,21 @@ func bookTitles(m anilist.BookMedia) (queries, names []string) {
 func bookMedia(mediaID int) (anilist.BookMedia, error) {
 	if lb, ok := listedBooks()[mediaID]; ok {
 		return lb.Media, nil
+	}
+	if files.IsOwnBookID(mediaID) {
+		store := bookStore.Load()
+		if store == nil {
+			return anilist.BookMedia{}, ErrNoBookStore
+		}
+		all, err := store.All()
+		if err != nil {
+			return anilist.BookMedia{}, err
+		}
+		t, ok := all[mediaID]
+		if !ok {
+			return anilist.BookMedia{}, ErrBookNotFollowed
+		}
+		return ownBookMedia(t), nil
 	}
 	media, err := anilist.GetBooksByIDs([]int{mediaID}, anilist.PriorityCritical)
 	m, read := media[mediaID]
@@ -389,6 +413,15 @@ func DownloadBook(configs *files.Config, backend torrents.TorrentBackend, mediaI
 	m, err := bookMedia(mediaID)
 	if err != nil {
 		return files.BookDownload{}, err
+	}
+	// AniList's title of one followed without it: the download is that follow's, which would download its
+	// volumes again otherwise (decisions/296).
+	if store := bookStore.Load(); store != nil && !files.IsOwnBookID(mediaID) {
+		if all, err := store.All(); err == nil {
+			if own, ok := ownFollowOf(all, m); ok {
+				mediaID, m = own.MediaID, ownBookMedia(own)
+			}
+		}
 	}
 	if req.Magnet == "" {
 		row, ok := nyaa.FindBookCandidate(req.NyaaID)
@@ -613,7 +646,7 @@ func bookDownloadsOf(backend torrents.TorrentBackend, mediaID int, name, kind st
 	var out []BookDownloadView
 	var owned []nyaa.NumberRange
 	for _, rec := range all {
-		if !sameBookTitle(mediaID, name, rec.MediaID, rec.Name) || (kind != "" && mediaID == 0 && rec.Kind != kind) {
+		if !sameBookTitle(mediaID, name, rec.MediaID, rec.Name) || (kind != "" && !aniListBook(mediaID) && rec.Kind != kind) {
 			continue
 		}
 		v := BookDownloadView{BookDownload: rec, State: "gone"}
@@ -638,15 +671,22 @@ func bookDownloadsOf(backend torrents.TorrentBackend, mediaID int, name, kind st
 }
 
 // sameBookTitle says whether a book record or placement (recID, recName) belongs to the title
-// (mediaID, name): by AniList id, or, for a release the daily scan took with no AniList match
-// (id 0), by its name with case and punctuation left out (decisions/291).
+// (mediaID, name): by id, or, for a release a scan took with no title of an id (0), by its name with
+// case and punctuation left out (decisions/291). A title followed without AniList has the releases the
+// scans took of it before too, by that name (decisions/296).
 func sameBookTitle(mediaID int, name string, recID int, recName string) bool {
-	if mediaID != 0 || recID != 0 {
-		return mediaID == recID
+	if mediaID != 0 && mediaID == recID {
+		return true
+	}
+	if aniListBook(mediaID) || aniListBook(recID) {
+		return false
 	}
 	key := bookTitleKey(name)
 	return key != "" && key == bookTitleKey(recName)
 }
+
+// aniListBook says an id is AniList's: not one of the app's own, nor 0.
+func aniListBook(id int) bool { return id > 0 && !files.IsOwnBookID(id) }
 
 // bookTitleKey is a title's name as sameBookTitle compares it: lower case, letters and digits only,
 // one space between words.

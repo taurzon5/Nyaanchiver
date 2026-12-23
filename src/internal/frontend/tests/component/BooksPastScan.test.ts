@@ -7,6 +7,8 @@ vi.mock('../../src/lib/api/client.js', () => ({
   getPastScan: vi.fn(),
   startPastScan: vi.fn(),
   stopPastScan: vi.fn(),
+  followBook: vi.fn(),
+  followBookByName: vi.fn(),
 }))
 
 const idle: client.PastScanStatus = { running: false, pages_read: 0, judged: 0, taken: 0, taken_bytes: 0, releases: [], skipped: {} }
