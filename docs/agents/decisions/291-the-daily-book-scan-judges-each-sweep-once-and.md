@@ -100,4 +100,5 @@ mark for as long as it stays away, past `bookScanRetryWindow` too (a retry, whic
 gate). A kind with no books folder set is skipped, saying
 so, not waited for. The series folder is `Manga/<title>` or `Light Novels/<title>` in a folder with
 the default layout, `<title>` in a flat one, which takes one kind only, so a same-named manga and
-light novel never share it.
+light novel share it only once a flat folder is switched to the other kind
+([#295](295-books-folders-are-set-apart-from-anime-each-taking.md)).

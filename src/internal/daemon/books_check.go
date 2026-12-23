@@ -8,7 +8,6 @@ import (
 	"math"
 	"os"
 	"path"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -62,16 +61,9 @@ func ownedBookVolumes(configs *files.Config, backend torrents.TorrentBackend, me
 	if !configs.BookCountExisting {
 		return owned, side
 	}
-	var dirs []string
-	for _, r := range configs.BookRootsFor(kind) {
-		dirs = append(dirs, filepath.Join(r.Path, bookSeriesDir(r, kind, media.Name())))
-	}
-	if p, dir, ok := bookPlacementOf(backend, media.Id, media.Name(), kind); ok && p.RootPath != "" {
-		dirs = append(dirs, filepath.Join(p.RootPath, dir))
-	}
 	var bare []bareBookFile
-	for _, d := range dirs {
-		entries, err := os.ReadDir(d)
+	for _, d := range existingBookDirs(configs, backend, media.Id, media.Name(), kind) {
+		entries, err := os.ReadDir(d.path)
 		if err != nil {
 			continue
 		}
@@ -80,6 +72,9 @@ func ownedBookVolumes(configs *files.Config, backend torrents.TorrentBackend, me
 				continue
 			}
 			rel := nyaa.ParseBookRelease(e.Name())
+			if d.flat && !flatFileIsOfKind(d, kind, e, rel) {
+				continue
+			}
 			addRanges(owned, rel.Volumes)
 			addSideVolumes(side, rel.Volumes)
 			if len(rel.Volumes) == 0 && len(rel.Unmarked) > 0 {
@@ -94,6 +89,41 @@ func ownedBookVolumes(configs *files.Config, backend torrents.TorrentBackend, me
 		addSideVolumes(side, numbers)
 	}
 	return owned, side
+}
+
+// flatFileIsOfKind says whether a file of a series straight in a books folder is a volume of the
+// title's kind: a same-named series of the other kind may be there too (decisions/295). A comic
+// archive is manga only. An EPUB or a PDF is a novel's in a folder for novels only, and in one for
+// manga only a manga's when it is the size of a volume. In any other folder it is never a manga's
+// (none is downloaded automatically), and a novel's only when it can't be a manga's: marked as a
+// volume, with no chapter, below a manga volume's size. Any other file (a cover image) is no volume.
+func flatFileIsOfKind(d existingBookDir, kind string, e os.DirEntry, rel nyaa.BookRelease) bool {
+	switch k, _ := nyaa.BookFileKind(e.Name()); k {
+	case nyaa.BookFileManga:
+		return kind == nyaa.BookFileManga
+	case nyaa.BookFileLightNovel:
+		novel := kind == nyaa.BookFileLightNovel
+		switch {
+		case d.onlyKind && novel:
+			return true
+		case !d.onlyKind && !novel:
+			return false
+		case !d.onlyKind && (len(rel.Volumes) == 0 || len(rel.Chapters) > 0):
+			return false // a manga's chapter is as small as a novel
+		}
+		info, err := e.Info()
+		if err != nil {
+			return false
+		}
+		volumes := map[int]bool{}
+		addRanges(volumes, rel.Volumes)
+		if len(volumes) == 0 {
+			addRanges(volumes, rel.Unmarked)
+		}
+		mangaSized := info.Size()/int64(max(len(volumes), 1)) >= minMangaVolumeBytes
+		return mangaSized != novel
+	}
+	return false
 }
 
 // bareBookFile is a series folder's file that numbers itself with bare numbers only (Title 01.cbz).
@@ -262,8 +292,11 @@ func volumeSized(media anilist.BookMedia, count int, sizeBytes int64) bool {
 	if media.Kind() == anilist.BookKindLightNovel {
 		return per <= 60<<20
 	}
-	return per >= 20<<20
+	return per >= minMangaVolumeBytes
 }
+
+// minMangaVolumeBytes is the smallest a manga volume is (the user's choice of 2026-12-05).
+const minMangaVolumeBytes = 20 << 20
 
 // candidateVolumes are the volumes a release's name says it holds: its marked volumes, or its bare
 // numbers when they fit as volumes. A chapter release holds none (step 3 takes volumes only).

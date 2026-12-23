@@ -47,6 +47,18 @@ type BookFile struct {
 	Ticked bool `json:"ticked"`
 }
 
+// BookFileKind is a file's kind by its extension, and its format when it is a book's.
+func BookFileKind(name string) (kind, format string) {
+	ext := strings.ToLower(strings.TrimPrefix(path.Ext(name), "."))
+	switch {
+	case IsVideoFile(name):
+		return BookFileVideo, ""
+	case bookFileKinds[ext] != "":
+		return bookFileKinds[ext], ext
+	}
+	return BookFileOther, ""
+}
+
 // BookFiles reads a release's file list: each file's kind and format from its extension, its
 // volumes from its name, and which files a download takes by default under formats (kind → wanted
 // formats, preferred first; a kind it doesn't list takes DefaultBookFormats'). kind is the release's:
@@ -54,14 +66,8 @@ type BookFile struct {
 func BookFiles(list []TorrentFile, formats map[string][]string) (files []BookFile, kind string) {
 	bytes := map[string]int64{}
 	for _, f := range list {
-		ext := strings.ToLower(strings.TrimPrefix(path.Ext(f.Name), "."))
-		bf := BookFile{Name: f.Name, SizeBytes: f.SizeBytes, Kind: BookFileOther}
-		switch {
-		case IsVideoFile(f.Name):
-			bf.Kind = BookFileVideo
-		case bookFileKinds[ext] != "":
-			bf.Kind, bf.Format = bookFileKinds[ext], ext
-		}
+		bf := BookFile{Name: f.Name, SizeBytes: f.SizeBytes}
+		bf.Kind, bf.Format = BookFileKind(f.Name)
 		rel := ParseBookRelease(path.Base(f.Name))
 		bf.Volumes, bf.Chapters, bf.Unmarked = rel.Volumes, rel.Chapters, rel.Unmarked
 		bytes[bf.Kind] += f.SizeBytes

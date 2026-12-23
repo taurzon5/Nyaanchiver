@@ -123,7 +123,8 @@ a username changed is let go as under `keep`. Everything else above holds.
 **Amendment (see [#265](265-a-series-folders-bare-numbered-file-is-a-volume.md)):** the files
 already in the series folder are read by name as before, and a bare-numbered one (`Title 01.cbz`)
 counts as its volume when every bare number there fits AniList's volume count and the file is
-volume-sized.
+volume-sized. Straight in a books folder, a marked file also has to be of the title's kind, by its
+format, its size and the kinds the folder takes ([#295](295-books-folders-are-set-apart-from-anime-each-taking.md)).
 
 **Amendment (see [#291](291-the-daily-book-scan-judges-each-sweep-once-and.md)):** the daily scan hands each title's releases from a sweep to
 `applyBookRule` too, with origin `scan` (`applyBookRule` takes the origin; `matchSweptBooks` and

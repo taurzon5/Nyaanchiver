@@ -179,6 +179,44 @@ func bookSeriesDir(root files.DownloadRoot, kind, name string) string {
 	return filepath.Join(bookKindFolder(kind), name)
 }
 
+// existingBookDir is a folder a title's files may be in already. In a kind's subfolder the folder
+// says they are the title's kind; straight in a books folder (flat) they may be a same-named title's
+// of the other kind, less likely when the folder takes only this one (onlyKind).
+type existingBookDir struct {
+	path     string
+	flat     bool
+	onlyKind bool
+}
+
+// existingBookDirs are where a title's files may be: in every books folder, its kind subfolder and
+// straight in the folder, whatever the folder takes and however it lays its series out now, since
+// changing either moves nothing on disk (decisions/295); and its placement's folder.
+func existingBookDirs(configs *files.Config, backend torrents.TorrentBackend, mediaID int, name, kind string) []existingBookDir {
+	var out []existingBookDir
+	seen := map[string]bool{}
+	add := func(root files.DownloadRoot, rel string) {
+		d := existingBookDir{
+			path:     filepath.Join(root.Path, rel),
+			flat:     !strings.HasPrefix(rel, bookKindFolder(kind)+string(filepath.Separator)),
+			onlyKind: len(root.BookKinds) == 1 && root.BookKinds[0] == kind,
+		}
+		if !seen[d.path] {
+			seen[d.path] = true
+			out = append(out, d)
+		}
+	}
+	for _, r := range configs.BookRoots() {
+		for _, layout := range []string{files.RootLayoutKindFolders, files.RootLayoutFlat} {
+			r.Layout = layout
+			add(r, bookSeriesDir(r, kind, name))
+		}
+	}
+	if p, dir, ok := bookPlacementOf(backend, mediaID, name, kind); ok && p.RootPath != "" {
+		add(files.DownloadRoot{Path: p.RootPath}, dir)
+	}
+	return out
+}
+
 // bookPlacementOf is a placement of the title's already (sameBookTitle), of the same kind: its series keeps that
 // folder, in that download folder, as pinSeriesDir does for anime. Not pinSeriesDir: it keeps only the
 // folder's base name, which would drop the Manga/ part. seriesDir is the placement's folder relative

@@ -475,6 +475,13 @@ scans say so. In `config.json` they are the `download_roots` of kind `books`, wi
 nyaanchiver config set download_roots '[{"name":"anime","path":"/mnt/anime"},{"name":"manga","path":"/mnt/manga","kind":"books","book_kinds":["manga"],"layout":"flat"},{"name":"novels","path":"/mnt/novels","kind":"books","book_kinds":["light_novel"],"layout":"flat"}]'
 ```
 
+Changing a folder's kind or layout moves nothing, and the volumes already there still count as owned,
+with one exception: volumes you put straight in a folder yourself as EPUB, PDF, MOBI or AZW3 may
+download again once the folder no longer takes only their kind, since a manga and a light novel of
+the same name can't always be told apart there. A series the app has already put in a folder keeps its
+place, its next volumes too, while the folder still takes its kind; a new series goes where the
+settings say.
+
 Turned on, the titles on your reading lists (**Reading Lists Followed**: the AniList and
 MyAnimeList manga lists' statuses, Current and Planning by default) and those you add by hand get
 their missing volumes, into the books folders, one folder per series as Komga reads them. Also in the

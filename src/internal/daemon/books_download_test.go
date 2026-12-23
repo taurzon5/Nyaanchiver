@@ -302,3 +302,95 @@ func TestOwnedBookVolumes_FlatFolder(t *testing.T) {
 		t.Errorf("owned = %v, want volume 1 from the flat folder", owned)
 	}
 }
+
+// Changing a books folder's layout or the kind it takes moves nothing, so a title's volumes still
+// count where they were (decisions/295). Straight in a folder nothing tells the kind but the file: a
+// same-named title of the other kind doesn't count as this one's volumes.
+func TestOwnedBookVolumes_AfterTheFolderChanged(t *testing.T) {
+	withBookStores(t)
+	manga, novel := nyaa.BookFileManga, nyaa.BookFileLightNovel
+	title := "Drops of God"
+	ten := 10
+	media := map[string]anilist.BookMedia{
+		manga: {Id: 1, Format: anilist.MediaFormatManga, Title: anilist.Title{English: &title}, Volumes: &ten},
+		novel: {Id: 2, Format: anilist.MediaFormatNovel, Title: anilist.Title{English: &title}, Volumes: &ten},
+	}
+	const mangaSize, novelSize = 150 << 20, 5 << 20
+	for _, tc := range []struct {
+		name   string
+		root   files.DownloadRoot
+		dir    string
+		file   string
+		size   int64
+		kind   string
+		counts bool
+	}{
+		{"subfolders made flat", files.DownloadRoot{BookKinds: []string{manga}, Layout: files.RootLayoutFlat},
+			"Manga/Drops of God", "Drops of God v01.cbz", mangaSize, manga, true},
+		{"flat made subfolders", files.DownloadRoot{},
+			"Drops of God", "Drops of God v01.cbz", mangaSize, manga, true},
+		{"flat made subfolders, a bare number", files.DownloadRoot{},
+			"Drops of God", "Drops of God 01.cbz", mangaSize, manga, true},
+		{"takes novels only now, subfolders", files.DownloadRoot{BookKinds: []string{novel}},
+			"Manga/Drops of God", "Drops of God v01.cbz", mangaSize, manga, true},
+		{"takes novels only now, flat", files.DownloadRoot{BookKinds: []string{novel}, Layout: files.RootLayoutFlat},
+			"Drops of God", "Drops of God v01.cbz", mangaSize, manga, true},
+		{"the manga left in a flat folder is no novel", files.DownloadRoot{BookKinds: []string{novel}, Layout: files.RootLayoutFlat},
+			"Drops of God", "Drops of God v01.cbz", mangaSize, novel, false},
+		{"the novel left in a flat folder is no manga", files.DownloadRoot{BookKinds: []string{manga}, Layout: files.RootLayoutFlat},
+			"Drops of God", "Drops of God v01.epub", novelSize, manga, false},
+		{"a manga in epub is one", files.DownloadRoot{BookKinds: []string{manga}, Layout: files.RootLayoutFlat},
+			"Drops of God", "Drops of God v01.epub", mangaSize, manga, true},
+		{"a small manga volume is no novel either", files.DownloadRoot{},
+			"Drops of God", "Drops of God v01.cbz", 40 << 20, novel, false},
+		{"nor is a manga in PDF", files.DownloadRoot{},
+			"Drops of God", "Drops of God v01.pdf", mangaSize, novel, false},
+		{"nor its cover", files.DownloadRoot{},
+			"Drops of God", "Drops of God v01.jpg", 1 << 20, novel, false},
+		{"an illustrated novel in the novels folder", files.DownloadRoot{BookKinds: []string{novel}, Layout: files.RootLayoutFlat},
+			"Drops of God", "Drops of God v01.epub", 90 << 20, novel, true},
+		{"a mid-size novel is no manga", files.DownloadRoot{BookKinds: []string{novel}, Layout: files.RootLayoutFlat},
+			"Drops of God", "Drops of God v01.epub", 40 << 20, manga, false},
+		{"nor is a large one", files.DownloadRoot{BookKinds: []string{novel}, Layout: files.RootLayoutFlat},
+			"Drops of God", "Drops of God v01.epub", 90 << 20, manga, false},
+		{"a mid-size manga in PDF is no novel", files.DownloadRoot{BookKinds: []string{manga}, Layout: files.RootLayoutFlat},
+			"Drops of God", "Drops of God v01.pdf", 40 << 20, novel, false},
+		{"the novel left in a manga folder still counts", files.DownloadRoot{BookKinds: []string{manga}, Layout: files.RootLayoutFlat},
+			"Drops of God", "Drops of God v01.epub", novelSize, novel, true},
+		{"a novel straight in the folder", files.DownloadRoot{},
+			"Drops of God", "Drops of God v01.epub", novelSize, novel, true},
+		{"a pack goes by the size of each volume", files.DownloadRoot{BookKinds: []string{manga}, Layout: files.RootLayoutFlat},
+			"Drops of God", "Drops of God v01-03.epub", 3 * 10 << 20, novel, true},
+		{"a pack of small bare-numbered files is no manga", files.DownloadRoot{BookKinds: []string{manga}, Layout: files.RootLayoutFlat},
+			"Drops of God", "Drops of God 01-03.epub", 3 * 10 << 20, manga, false},
+		{"a manga chapter in PDF is no novel", files.DownloadRoot{BookKinds: []string{manga}, Layout: files.RootLayoutFlat},
+			"Drops of God", "Drops of God Vol.01 Ch.003.pdf", 8 << 20, novel, false},
+		{"nor is a bare-numbered one", files.DownloadRoot{BookKinds: []string{manga}, Layout: files.RootLayoutFlat},
+			"Drops of God", "Drops of God 01.pdf", 8 << 20, novel, false},
+		{"the other kind's subfolder", files.DownloadRoot{},
+			"Manga/Drops of God", "Drops of God v01.cbz", mangaSize, novel, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := directConfig(t.TempDir())
+			cfg.BookCountExisting = true
+			tc.root.Name, tc.root.Path, tc.root.Kind = "books", t.TempDir(), files.RootKindBooks
+			// The change is what matters, so another folder takes what this one no longer does.
+			cfg.DownloadRoots = []files.DownloadRoot{tc.root, {Name: "other", Path: t.TempDir(), Kind: files.RootKindBooks}}
+			dir := filepath.Join(tc.root.Path, filepath.FromSlash(tc.dir))
+			if err := os.MkdirAll(dir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			path := filepath.Join(dir, tc.file)
+			if err := os.WriteFile(path, nil, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Truncate(path, tc.size); err != nil {
+				t.Fatal(err)
+			}
+			owned, _ := ownedBookVolumes(cfg, torrentsFake(t), media[tc.kind], tc.kind)
+			if owned[1] != tc.counts || (!tc.counts && len(owned) > 0) {
+				t.Errorf("owned = %v, want volume 1 counted: %v", sortedKeys(owned), tc.counts)
+			}
+		})
+	}
+}

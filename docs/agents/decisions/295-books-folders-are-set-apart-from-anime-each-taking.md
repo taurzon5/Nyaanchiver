@@ -5,7 +5,9 @@
   `RootLayoutKindFolders`, `RootLayoutFlat`, `DownloadRoot.TakesBook`, `Config.BookRootsFor`.
 - `internal/daemon/books_download.go` — `bookSeriesDir` (takes the folder: flat or kind subfolder),
   `bookPlacementOf` (the kind from the placement's record), `bookRootOrder` (folders that take the
-  kind), `noBooksFolderFor`, `BookTorrents`; `books_past_scan.go` — `scanFoldersAway`; `books_check.go` — `ownedBookVolumes`, `applyBookRule`;
+  kind), `existingBookDirs` (where a title's files may be already), `noBooksFolderFor`,
+  `BookTorrents`; `books_past_scan.go` — `scanFoldersAway`; `books_check.go` — `ownedBookVolumes`,
+  `flatFileIsOfKind`, `applyBookRule`;
   `books_scan.go` — `scanFilesReason` (no folder for a kind is a skip); `books.go` —
   `SetBookSettings` (a title's own folder must take its kind).
 - `api/endpoint_config.go` — `validateDownloadRoots` (the two fields, books folders only);
@@ -16,6 +18,7 @@
   `lib/utils/torrentFilters.ts` — `groupKey` for books.
 
 Tests: `TestDownloadBook_KindFoldersAndLayout`, `TestOwnedBookVolumes_FlatFolder`,
+`TestOwnedBookVolumes_AfterTheFolderChanged`,
 `TestJudgeBookScan_NoFolderForAKind`, `TestUpdateConfig_BookFolderKindsAndLayout`, `TestBooks_Settings`,
 `TestScanDailyBooks_WaitsForEachKindsFolder`, `TestScanDailyBooks_FolderGoneMidScanKeepsTheMark`,
 `TestHandleTorrentsMarksBookTorrents`; component tests
@@ -43,7 +46,7 @@ the app depending on a switch at the top right.
   reader's library points at the folder itself.
 - **Flat takes one kind.** In a flat folder taking both, a manga and a light novel of one name
   (common: a light novel and its adaptation share the AniList title) would share `<folder>/<Series>`,
-  and with `book_count_existing` each would count the other's files as its volumes: the shared
+  one series to a reader, with an EPUB or PDF there only told apart by its size: the shared
   folder [#291](291-the-daily-book-scan-judges-each-sweep-once-and.md) and
   [#231](231-a-book-torrent-follows-the-oped-pattern-and-lands.md) guard against. So `PUT /config`
   refuses `layout: flat` unless `book_kinds` names one kind, and the settings page offers "Straight
@@ -51,6 +54,30 @@ the app depending on a switch at the top right.
 - **A flat folder's series has no `Manga/` part to tell its kind**, so `bookPlacementOf` reads the
   kind from the placement's `book_downloads` record (it always has one: written before the add,
   decisions/231), and falls back to the prefix only for a placement without one.
+- **Changing a folder's layout or kind moves nothing, so volumes count where they were**
+  (2026-12-22, found writing rc.6's notes). `ownedBookVolumes` read only the place the folder's
+  settings give now: volumes the user had put in `Manga/<Series>` were downloaded again once the
+  folder was made flat, or took novels only. It now reads, in every books folder whatever it takes,
+  the title's kind subfolder and `<folder>/<Series>`. Where a new torrent goes is unchanged: the
+  title's own folder if set, else the one its torrents already have
+  ([#231](231-a-book-torrent-follows-the-oped-pattern-and-lands.md)), each only while it takes the
+  title's kind, else what the settings say.
+- **Straight in a folder, only the files tell the kind** (`flatFileIsOfKind`), where the kind
+  subfolder does it for the rest. It matters both ways: a flat manga folder switched to novels keeps
+  the manga, which counted as the same-named novel's volumes, so those were never downloaded and
+  nothing said so. With a manga folder and a novels folder, neither ever changed, a manga title now
+  reads the novels one too, so the same-named novel must not count there. A comic archive is manga
+  only. An EPUB or PDF can be either:
+  - in a folder for novels only, it is a novel's, whatever its size (illustrated ones pass 60 MiB);
+  - in a folder for manga only, a manga's from 20 MiB a volume;
+  - in any folder not for its kind only, never a manga's (none is downloaded automatically in those
+    formats), and a novel's only when the name marks a volume and no chapter and it is below 20 MiB
+    a volume: no manga volume is that small, but a manga's chapter is.
+
+  Anything else (a cover image) is no volume. Unsure, a volume is downloaded again rather than
+  skipped, as in [#265](265-a-series-folders-bare-numbered-file-is-a-volume.md). Accepted: in a flat
+  folder switched from one kind to the other, the old kind's EPUBs and PDFs can count for the new
+  one, if a title of each has the same name; and that title's new volumes land beside the old files.
 - **A title's own folder must take its kind.** `bookRootOrder` already passes over one that
   doesn't, so saving it would be a setting that does nothing: `PUT /books/:id/settings` refuses it
   (`NOT_A_BOOKS_FOLDER`, naming the kind), and the title page offers only the folders that fit.
@@ -74,7 +101,12 @@ the app depending on a switch at the top right.
 
 **Don't "fix" by:**
 - Allowing flat on a folder that takes both kinds: same-named manga and light novels would share
-  a series folder and its owned volumes.
+  a series folder.
+- Reading owned volumes only from the folders that take the kind, in their layout now: a changed
+  folder's volumes would download again.
+- Counting every file straight in a books folder, or going by size alone in a folder not for the
+  title's kind only: it may be the same-named series of the other kind (a chapter is as small as a
+  novel), and the title's volumes would never download.
 - Splitting `download_roots` into two config fields: every folder check reads one list, and an old
   config would need a migration for no gain.
 - Telling a flat placement's kind from its path: it has none.
